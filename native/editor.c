@@ -9,7 +9,7 @@ cairo_surface_t *editor_load(const char*path){
  size_t n=fread(h,1,sizeof h,f);fclose(f);
  if(n!=sizeof h||h[0]!=137||h[1]!='P'||h[2]!='N'||h[3]!='G'||h[12]!='I'||h[13]!='H'||h[14]!='D'||h[15]!='R')return NULL;
  uint32_t w=0,t=0;for(int i=16;i<20;i++)w=(w<<8)|h[i];for(int i=20;i<24;i++)t=(t<<8)|h[i];
- if(!w||!t||w>16384||t>16384||(uint64_t)w*t>16777216)return NULL;
+ if(!w||!t||w>16384||t>16384||(uint64_t)w*t>67108864)return NULL;
  cairo_surface_t*image=cairo_image_surface_create_from_png(path);
  if(cairo_surface_status(image)!=CAIRO_STATUS_SUCCESS){cairo_surface_destroy(image);return NULL;}
  return image;
