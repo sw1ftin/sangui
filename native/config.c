@@ -29,7 +29,7 @@ static const uint32_t palettes[][7]={
 };
 static char**tray_lists[2],**tray_forced;
 static const char*builtin[]={"Sangui","Tundra","Paper"};
-static struct {char*id,*label,*command;} plugins[16];static int np;
+static struct {char*id,*label,*command;char text[257];bool active;} plugins[16];static int np;
 static bool safe_name(const char*s){return s&&*s&&strlen(s)<64&&strspn(s,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_- ")==strlen(s);}
 static void free_strings(void){
  for(int i=0;i<2;i++){g_strfreev(tray_lists[i]);tray_lists[i]=NULL;}g_strfreev(tray_forced);tray_forced=NULL;
@@ -58,18 +58,10 @@ static void theme_load(void){
  }
  g_key_file_unref(k);g_free(p);
 }
-static void plugins_load(void){
- char*pdir=g_build_filename(root,"plugins",NULL);GDir*d=g_dir_open(pdir,0,NULL);
- if(d){const char*n;while(np<16&&(n=g_dir_read_name(d))){
-   if(!g_str_has_suffix(n,".ini"))continue;char*base=g_strndup(n,strlen(n)-4);
-   if(!safe_name(base)){g_free(base);continue;}char*p=g_build_filename(pdir,n,NULL);GKeyFile*k=g_key_file_new();
-   if(g_key_file_load_from_file(k,p,G_KEY_FILE_NONE,NULL)&&g_key_file_get_integer(k,"plugin","api",NULL)==1){
-     char*l=g_key_file_get_string(k,"plugin","label",NULL);
-     if(l&&g_utf8_validate(l,-1,NULL)&&strlen(l)<100){plugins[np].id=base;plugins[np].label=l;plugins[np].command=g_key_file_get_string(k,"plugin","command",NULL);np++;base=NULL;}else g_free(l);
-   }g_key_file_unref(k);g_free(p);g_free(base);
- }g_dir_close(d);}g_free(pdir);
-}
-static int id_for(const char*n){if(!strcmp(n,"controls"))return M_CONTROLS;if(!strcmp(n,"screenshot"))return 0;for(int i=1;i<=M_MEDIA;i++)if(names[i]&&!strcmp(n,names[i]))return i;for(int i=0;i<np;i++)if(!strcmp(n,plugins[i].id))return M_PLUGIN+i;return 0;}
+/* Legacy .ini command plugins cannot establish SDK permissions. No load or execution. */
+static void plugins_load(void){np=0;}
+static int sdk_plugin_type(const char*n){for(int i=0;i<np;i++)if(plugins[i].active&&!strcmp(n,plugins[i].id))return M_PLUGIN+i;return 0;}
+static int id_for(const char*n){if(!strcmp(n,"controls"))return M_CONTROLS;if(!strcmp(n,"screenshot"))return 0;for(int i=1;i<=M_MEDIA;i++)if(names[i]&&!strcmp(n,names[i]))return i;return 0;}
 #include "widget_instance_config.inc"
 void cfg_load(void){
  g_clear_pointer(&profile_valid_path,g_free); if(!root){root=g_build_filename(g_get_user_config_dir(),"sangui",NULL);file=g_build_filename(root,"config.ini",NULL);theme_dir=g_build_filename(root,"themes",NULL);bg_dir=g_build_filename(root,"backgrounds",NULL);}
@@ -221,7 +213,7 @@ int cfg_nmodules(void){return nm;}
 int cfg_cc_osd(void){return key&&g_key_file_get_boolean(key,"controls","osd",NULL);}
 int cfg_set_cc_osd(int enabled){if(!key||enabled<0||enabled>1)return -1;g_key_file_set_boolean(key,"controls","osd",enabled!=0);return cfg_save();}
 int cfg_module(int i){return i>=0&&i<nm?wi_type(items+i):0;}
-const char*cfg_module_name(int id){if(id==M_CONTROLS)return "controls";if(id>0&&id<=M_MEDIA&&names[id]&&id!=M_SCREENSHOT)return names[id];if(id>=M_PLUGIN&&id<M_PLUGIN+np)return plugins[id-M_PLUGIN].id;return "";}
+const char*cfg_module_name(int id){if(id==M_CONTROLS)return "controls";if(id>0&&id<=M_MEDIA&&names[id]&&id!=M_SCREENSHOT)return names[id];if(id>=M_PLUGIN&&id<M_PLUGIN+np&&plugins[id-M_PLUGIN].active)return plugins[id-M_PLUGIN].id;return "";}
 int cfg_toggle(int id){int i=wi_find(id);return i>=0?cfg_remove_widget(cfg_instance(i)):cfg_add_instance(id,wi_legacy_zone(id),0)?0:-1;}
 int cfg_move(int id,int delta){int i=wi_find(id),j=i+delta;if(malformed_instances||i<0)return -1;if(j<0||j>=nm)return 0;save_panel_undo();struct wi t=items[i];items[i]=items[j];items[j]=t;return wi_commit();}
 static uint32_t mix(uint32_t a,uint32_t b,int pct){
@@ -269,9 +261,31 @@ int cfg_set_background_path(const char*path){
  if(!found){if(backgrounds->len>=65)g_ptr_array_remove_index(backgrounds,backgrounds->len-1);g_ptr_array_add(backgrounds,g_strdup(path));}return 0;
 }
 void cfg_next_bg(void){int n=cfg_bg_count();if(n)cfg_set_background((cfg_bg_index()+1)%n);}
-const char*cfg_plugin_label(int id){return id>=M_PLUGIN&&id<M_PLUGIN+np?plugins[id-M_PLUGIN].label:"";}
-const char*cfg_plugin_command(int id){return id>=M_PLUGIN&&id<M_PLUGIN+np?plugins[id-M_PLUGIN].command:NULL;}
-int cfg_plugin_count(void){return np;}
+const char*cfg_plugin_label(int id){return id>=M_PLUGIN&&id<M_PLUGIN+np&&plugins[id-M_PLUGIN].active?plugins[id-M_PLUGIN].label:"";}
+const char*cfg_plugin_command(int id){(void)id;return NULL;}
+int cfg_plugin_count(void){int n=0;for(int i=0;i<np;i++)n+=plugins[i].active;return n;}
+int cfg_sdk_plugin_library_id(int index){for(int i=0;i<np;i++)if(plugins[i].active&&index--==0)return M_PLUGIN+i;return 0;}
+const char*cfg_sdk_plugin_text(int id){return id>=M_PLUGIN&&id<M_PLUGIN+np&&plugins[id-M_PLUGIN].active?plugins[id-M_PLUGIN].text:"";}
+void cfg_sdk_plugin_revoke(const char*id){for(int i=0;i<np;i++)if(plugins[i].id&&!strcmp(id,plugins[i].id)){plugins[i].active=false;plugins[i].text[0]=0;}}
+int cfg_sdk_plugin_update(const char*id,const char*text){
+ if(!id||!text||strlen(text)>256||!g_utf8_validate(text,-1,NULL))return 0;
+ for(const char*p=text;*p;p=g_utf8_next_char(p))if(g_unichar_iscntrl(g_utf8_get_char(p))||g_unichar_type(g_utf8_get_char(p))==G_UNICODE_FORMAT)return 0;
+ for(int i=0;i<np;i++)if(plugins[i].active&&!strcmp(id,plugins[i].id)){
+   for(int j=0;j<nm;j++)if(wi_type(items+j)==M_PLUGIN+i){g_strlcpy(plugins[i].text,text,sizeof plugins[i].text);return 1;}
+   return 0;
+ }return 0;
+}
+int cfg_sdk_plugin_pin(const char*id,const char*name,const char*text){
+ if(!id||!*id||strlen(id)>32||id[0]<'a'||id[0]>'z'||strspn(id,"abcdefghijklmnopqrstuvwxyz0123456789_-")!=strlen(id)||!profile_name_valid(name)||!text||strlen(text)>256||!g_utf8_validate(text,-1,NULL))return 0;
+ for(const char*p=text;*p;p=g_utf8_next_char(p))if(g_unichar_iscntrl(g_utf8_get_char(p))||g_unichar_type(g_utf8_get_char(p))==G_UNICODE_FORMAT)return 0;
+ int i=0;while(i<np&&strcmp(plugins[i].id,id))i++;
+ if(i==np){if(np>=16)return 0;np++;plugins[i].id=g_strdup(id);plugins[i].label=g_strdup(name);}
+ if(strcmp(plugins[i].label,name)){g_free(plugins[i].label);plugins[i].label=g_strdup(name);}
+ plugins[i].active=true;g_strlcpy(plugins[i].text,text,sizeof plugins[i].text);
+ // Stable plugin:<id> instances are preserved; activation is session-local and explicit.
+ for(int j=0;j<nm;j++)if(wi_type(items+j)==M_PLUGIN+i)return cfg_instance(j);
+ int instance=cfg_add_instance(M_PLUGIN+i,2,0);if(!instance)plugins[i].active=false;return instance;
+}
 int cfg_valid_desktop_id(const char*id){return id&&*id&&strlen(id)<256&&g_str_has_suffix(id,".desktop")&&!strpbrk(id,"/\\[];\r\n")&&g_utf8_validate(id,-1,NULL);}
 char**cfg_pins(void){return g_key_file_get_string_list(key,g_key_file_has_key(key,"taskbar","pins",NULL)?"taskbar":"start","pins",NULL,NULL);}
 int cfg_is_pin(const char*id){char**pins=cfg_pins();int found=0;if(pins&&id)for(int i=0;pins[i];i++)if(!strcmp(pins[i],id)){found=1;break;}g_strfreev(pins);return found;}

@@ -56,9 +56,9 @@ int main(void){
   cfg_close();cfg_load();assert(cfg_nmodules()==3);cfg_close();
   char*plugins=g_build_filename(base,"plugins",NULL);assert(g_mkdir(plugins,0700)==0);
   char*plugin=g_build_filename(plugins,"hello.ini",NULL);assert(g_file_set_contents(plugin,"[plugin]\napi=1\nlabel=Hello\ncommand=/bin/true\n",-1,NULL));
-  cfg_load();assert(cfg_plugin_count()==1 && !strcmp(cfg_plugin_label(M_PLUGIN),"Hello"));assert(cfg_toggle(M_PLUGIN)==0);
-  cfg_close();cfg_load();assert(cfg_module(cfg_nmodules()-1)==M_PLUGIN);
+  cfg_load();assert(cfg_plugin_count()==0 && cfg_plugin_command(M_PLUGIN)==NULL);assert(cfg_toggle(M_PLUGIN)==-1);
+  cfg_close();cfg_load();assert(cfg_plugin_count()==0);
   cfg_close();g_remove(plugin);g_rmdir(plugins);g_remove(config);g_rmdir(base);g_rmdir(dir);
   g_free(plugin);g_free(plugins);g_free(config);g_free(base);g_free(dir);
-  g_print("PASS: module order, theme/language persistence, pinned apps and declarative plugins\n");
+  g_print("PASS: module order, theme/language persistence, pinned apps and disabled legacy command plugins\n");
 }

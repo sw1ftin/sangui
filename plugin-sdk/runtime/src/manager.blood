@@ -57,16 +57,18 @@ priv fn managed_text(root:str,id:str,kind:i32,cap:u64)->Option<str> needs {Manag
     if !std.bytes.is_valid_utf8(b.view_of()) {return .None}
     .Some(std.text.from_utf8_lossy(b.view_of()))
 }
-pub fn manager_import(root:str,selected:str,confirmed:bool)->bool needs {ManagerFs,Sandbox} {
+priv fn manager_import_checked(root:str,selected:str,confirmed:bool,expected_manifest:str,expected_artifact:str)->bool needs {ManagerFs,Sandbox} {
     if !confirmed {return false}
     let .Some(w)=text_file("${selected}/manifest.json",16384) else {return false}
     let .Some(m)=parse_manifest(w) else {return false}
     let .Some(d)=text_file("${selected}/sha256",64) else {return false}
     let .Some(b)=file("${selected}/plugin",16777216) else {return false}
     if b.len()<4||!b.view_of()[0..4].eq(b"\x7fELF")||!digest_matches(b.view_of(),d) {return false}
+    if expected_manifest!=""&&(fingerprint(w)!=expected_manifest||d!=expected_artifact) {return false}
     ManagerFs.install(std.bytes.of_str(root),std.bytes.of_str(m.id),std.bytes.of_str(w),b.view_of(),std.bytes.of_str(d))==0
 }
-pub fn manager_enable(root:str,id:str,grants:Vec<str>,confirmed:bool)->bool needs {ManagerFs} {
+pub fn manager_import(root:str,selected:str,confirmed:bool)->bool needs {ManagerFs,Sandbox} {manager_import_checked(root,selected,confirmed,"","")}
+priv fn manager_enable_checked(root:str,id:str,grants:Vec<str>,confirmed:bool,expected_manifest:str,expected_artifact:str)->bool needs {ManagerFs} {
     if !confirmed {return false}
     // Explicit re-enable/grant change invalidates prior consent first.
     if ManagerFs.approval(std.bytes.of_str(root),std.bytes.of_str(id),std.bytes.of_str(""))!=0||ManagerFs.probe()!=1 {return false}
@@ -76,9 +78,11 @@ pub fn manager_enable(root:str,id:str,grants:Vec<str>,confirmed:bool)->bool need
     let .Some(d)=managed_text(root,id,2,64) else {return false}
     let .Some(b)=managed_read(root,id,1,16777216) else {return false}
     if !digest_matches(b.view_of(),d) {return false}
+    if expected_manifest!=""&&(fingerprint(w)!=expected_manifest||d!=expected_artifact) {return false}
     let .Some(a)=approval_for(m,w,d,grants,true,true) else {return false}
     ManagerFs.approval(std.bytes.of_str(root),std.bytes.of_str(id),std.bytes.of_str(approval_encode(a)))==0
 }
+pub fn manager_enable(root:str,id:str,grants:Vec<str>,confirmed:bool)->bool needs {ManagerFs} {manager_enable_checked(root,id,grants,confirmed,"","")}
 pub fn manager_disable(root:str,id:str)->bool needs {ManagerFs} {
     ManagerFs.approval(std.bytes.of_str(root),std.bytes.of_str(id),std.bytes.of_str(""))==0
 }
@@ -142,12 +146,105 @@ priv fn manager_list(root:str)->Option<str> needs {ManagerFs} {
     }
     .Some(report)
 }
+@derive(std.Json)
+priv struct ManagerRow {id:str,name:str,caps:Vec<str>,grants:Vec<str>,manifest_hash:str,artifact_hash:str,enabled:bool}
+@derive(std.Json)
+priv struct ManagerRows {available:bool,rows:Vec<ManagerRow>}
+
+priv fn row_for(m:Manifest,w:str,d:str,on:bool,grants:Vec<str>)->ManagerRow {
+    ManagerRow {id:m.id.clone(),name:m.name.clone(),caps:m.caps.clone(),grants:grants.clone(),manifest_hash:fingerprint(w),artifact_hash:d.clone(),enabled:on}
+}
+priv fn inspect_selected(path:str)->Option<ManagerRow> needs {Sandbox} {
+    let .Some(w)=text_file("${path}/manifest.json",16384) else {return .None}
+    let .Some(m)=parse_manifest(w) else {return .None}
+    let .Some(d)=text_file("${path}/sha256",64) else {return .None}
+    let .Some(b)=file("${path}/plugin",16777216) else {return .None}
+    if b.len()<4||!b.view_of()[0..4].eq(b"\x7fELF")||!digest_matches(b.view_of(),d) {return .None}
+    .Some(row_for(m,w,d,false,[]))
+}
+priv fn machine_list(root:str)->Option<ManagerRows> needs {ManagerFs} {
+    let out=Vec.filled<u8>(16384,0)
+    let n=ManagerFs.list(std.bytes.of_str(root),mut out.view_of_mut())
+    if n<0||n>16384 {return .None}
+    let available=ManagerFs.probe()==1
+    let ids=std.text.from_utf8_lossy(out.view_of()[0..n.to_u64()])
+    let rows:Vec<ManagerRow>=[]
+    for id in ids.split("\n") {
+        if rows.len()>=32 {break}
+        if !word(id) {continue}
+        let .Some(w)=managed_text(root,id,0,16384) else {continue}
+        let .Some(m)=parse_manifest(w) else {continue}
+        if m.id!=id {continue}
+        let .Some(d)=managed_text(root,id,2,64) else {continue}
+        if !valid_hash(d) {continue}
+        let on=false
+        let grants:Vec<str>=[]
+        if managed_text(root,id,3,4096) is .Some(aw) {
+            if approval_decode(aw) is .Some(a) {
+                if approval_matches(a,m,w,d,true) {
+                    if managed_read(root,id,1,16777216) is .Some(b) {
+                        if digest_matches(b.view_of(),d) {on=available;grants=a.grants.clone()}
+                    }
+                }
+            }
+        }
+        rows.push(row_for(m,w,d,on,grants))
+    }
+    .Some(ManagerRows {available:available,rows:move rows})
+}
+@derive(std.Json)
+priv struct DefaultEvent {api:u64,kind:str,settings:std.json.Value,input:str}
+priv fn default_event(root:str,id:str,kind:str,input:str)->Option<str> needs {ManagerFs} {
+    let .Some(w)=managed_text(root,id,0,16384) else {return .None}
+    let .Some(m)=parse_manifest(w) else {return .None}
+    let settings=std.json.object()
+    for s in m.settings {settings.push(s.id,s.default_value)}
+    .Some(std.json.encode(DefaultEvent {api:1,kind:kind.clone(),settings:settings.finish(),input:input.clone()}))
+}
+priv fn preview_role(root:str,id:str,kind:str)->Option<str> needs {ManagerFs,Sandbox} {
+    if kind!="render"&&kind!="widget.click"&&kind!="menu"&&kind!="commands" {return .None}
+    let .Some(event)=default_event(root,id,kind,"") else {return .None}
+    let .Some(v)=manager_invoke(root,id,event,true,.None) else {return .None}
+    .Some(v.wire)
+}
+priv fn command_reviewed(root:str,id:str,item:str,priorhash:str,mh:str,ah:str,grants:Vec<str>)->Option<str> needs {ManagerFs,Sandbox} {
+    if !word(item)||!valid_hash(priorhash)||!valid_hash(mh)||!valid_hash(ah) {return .None}
+    let .Some(list)=default_event(root,id,"commands","") else {return .None}
+    let .Some(prior)=manager_invoke(root,id,list,true,.None) else {return .None}
+    if fingerprint(prior.wire)!=priorhash||prior.approval.manifest_hash!=mh||prior.approval.artifact_hash!=ah||prior.approval.grants.len()!=grants.len() {return .None}
+    for g in prior.approval.grants {if !has(grants,g) {return .None}}
+    let .Some(event)=default_event(root,id,"command",item) else {return .None}
+    let .Some(v)=manager_invoke(root,id,event,true,.Some(prior)) else {return .None}
+    .Some(v.wire)
+}
 priv fn manager_cli(args:Vec<str>)->u8 needs {std.sys.Stdio,ManagerFs,Sandbox} {
     if args.len()<3 {return 2u8}
     let action=args[1]
     let root=args[2]
     let ok=false
-    if action=="list"&&args.len()==3 {
+    if action=="list-json"&&args.len()==3 {
+        if machine_list(root) is .Some(v) {return try {std.sys.Stdio.write_out(std.json.encode(v))?;0u8} catch {_=>1u8}}
+    } else if action=="inspect-json"&&args.len()==3 {
+        if inspect_selected(root) is .Some(v) {return try {std.sys.Stdio.write_out(std.json.encode(v))?;0u8} catch {_=>1u8}}
+    } else if action=="import-reviewed"&&args.len()==7&&args[4]=="--trusted-local-build"&&valid_hash(args[5])&&valid_hash(args[6]) {
+        ok=manager_import_checked(root,args[3],true,args[5],args[6])
+    } else if action=="enable-reviewed"&&args.len()>=8&&args[4]=="--approve"&&valid_hash(args[5])&&valid_hash(args[6]) {
+        let grants:Vec<str>=[]
+        for i in 7..args.len(){grants.push(args[i].clone())}
+        ok=manager_enable_checked(root,args[3],grants,true,args[5],args[6])
+    } else if action=="preview-widget"&&args.len()==4 {
+        if preview_role(root,args[3],"render") is .Some(v) {return try {std.sys.Stdio.write_out(v)?;0u8} catch {_=>1u8}}
+    } else if action=="click-widget"&&args.len()==4 {
+        if preview_role(root,args[3],"widget.click") is .Some(v) {return try {std.sys.Stdio.write_out(v)?;0u8} catch {_=>1u8}}
+    } else if action=="preview-commands"&&args.len()==4 {
+        if preview_role(root,args[3],"commands") is .Some(v) {return try {std.sys.Stdio.write_out(v)?;0u8} catch {_=>1u8}}
+    } else if action=="preview-menu"&&args.len()==4 {
+        if preview_role(root,args[3],"menu") is .Some(v) {return try {std.sys.Stdio.write_out(v)?;0u8} catch {_=>1u8}}
+    } else if action=="command-reviewed"&&args.len()>=9 {
+        let grants:Vec<str>=[]
+        for i in 8..args.len(){grants.push(args[i].clone())}
+        if command_reviewed(root,args[3],args[4],args[5],args[6],args[7],grants) is .Some(v) {return try {std.sys.Stdio.write_out(v)?;0u8} catch {_=>1u8}}
+    } else if action=="list"&&args.len()==3 {
         if manager_list(root) is .Some(report) {
             return try {std.sys.Stdio.write_out(report)?;0u8} catch {_=>1u8}
         }

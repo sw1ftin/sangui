@@ -4,7 +4,7 @@
 #define INSTANCE_MAX 1000000000
 struct wi {int id,zone,width,min_width,gap,align,option;char kind[80];};
 static struct wi items[32],undo_items[32];static int next_id=1;static bool malformed_instances;
-static int wi_type(const struct wi*w){const char*n=w->kind;return id_for(g_str_has_prefix(n,"plugin:")?n+7:strcmp(n,"control-center")?n:"controls");}
+static int wi_type(const struct wi*w){const char*n=w->kind;return g_str_has_prefix(n,"plugin:")?sdk_plugin_type(n+7):id_for(strcmp(n,"control-center")?n:"controls");}
 static int wi_find(int id){for(int i=0;i<nm;i++)if(id>=INSTANCE_BASE?items[i].id==id-INSTANCE_BASE:wi_type(items+i)==id)return i;return -1;}
 int cfg_instance(int i){return i>=0&&i<nm?INSTANCE_BASE+items[i].id:0;}
 int cfg_instance_kind(int id){int i=wi_find(id);return i>=0?wi_type(items+i):id<INSTANCE_BASE?id:0;}
