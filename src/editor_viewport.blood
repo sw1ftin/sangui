@@ -1,0 +1,46 @@
+namespace sangui
+
+@derive(Copy, Eq)
+priv struct EditorPoint { x:i32,y:i32 }
+priv fn editor_placement(canvas:Rect,iw:i32,ih:i32,zoom:i32,dx:i32,dy:i32)->Rect {
+    let w=std.num.max(1,iw*zoom/100)
+    let h=std.num.max(1,ih*zoom/100)
+    Rect { x:canvas.x+(if w<=canvas.w {(canvas.w-w)/2} else {shot_clamp(dx,canvas.w-w,0)}),
+           y:canvas.y+(if h<=canvas.h {(canvas.h-h)/2} else {shot_clamp(dy,canvas.h-h,0)}),w:w,h:h }
+}
+priv fn editor_pixel(r:Rect,x:i32,y:i32,iw:i32,ih:i32)->EditorPoint {
+    EditorPoint { x:shot_clamp(((x-r.x).to_i64()*iw.to_i64()/r.w.to_i64()).to_i32(),0,iw-1),
+                  y:shot_clamp(((y-r.y).to_i64()*ih.to_i64()/r.h.to_i64()).to_i32(),0,ih-1) }
+}
+priv fn editor_zoom(c:Rect,r:Rect,iw:i32,ih:i32,zoom:i32,x:i32,y:i32)->Rect {
+    let p=editor_pixel(r,x,y,iw,ih)
+    let nw=std.num.max(1,iw*zoom/100)
+    let nh=std.num.max(1,ih*zoom/100)
+    editor_placement(c,iw,ih,zoom,x-c.x-p.x*nw/iw,y-c.y-p.y*nh/ih)
+}
+priv fn editor_fit(c:Rect,iw:i32,ih:i32)->i32 {
+    shot_clamp(std.num.min(c.w*100/iw,c.h*100/ih),5,400)
+}
+@derive(Copy)
+priv struct EditorToolbar { x:i32, columns:i32, height:i32 }
+priv fn editor_toolbar(width:i32)->EditorToolbar {
+    let columns=shot_clamp((width-16)/34,1,11)
+    EditorToolbar { x:std.num.max(0,(width-columns*34)/2),columns:columns,height:8+(21+columns-1)/columns*34+32 }
+}
+priv fn editor_cell(t:EditorToolbar,id:i32)->Rect {
+    Rect { x:t.x+(id-1)%t.columns*34,y:8+(id-1)/t.columns*34,w:32,h:32 }
+}
+priv fn editor_toolbar_hit(t:EditorToolbar,x:i32,y:i32)->i32 {
+    let i:i32=1
+    while i<=21 {
+        if hit(editor_cell(t,i),x,y) {return i}
+        i=i+1
+    }
+    0
+}
+priv fn editor_release(pressed:i32,target:i32)->i32 {
+    if pressed!=0&&pressed==target {pressed} else {0}
+}
+priv fn editor_canvas(w:i32,h:i32,t:EditorToolbar)->Rect {
+    Rect { x:8,y:t.height,w:std.num.max(1,w-16),h:std.num.max(1,h-t.height-8) }
+}
