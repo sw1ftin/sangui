@@ -6,6 +6,14 @@ priv extern service ShmHost {
     fn cursor_region(h:u64,x:i32,y:i32,w:i32,height:i32,role:i32) = "sangui_shm_cursor_region"
     fn agent_poll(h:u64,proc:u64,timeout:i32)->i32 = "sangui_shm_agent_poll"
     fn agent_entry(h:u64,text:[u8],x:i32,y:i32,w:i32,height:i32) = "sangui_shm_agent_entry"
+    fn shot_group() -> u64 = "sangui_shm_shot_group"
+    fn shot_close(group:u64) = "sangui_shm_shot_close"
+    fn shot_count(group:u64) -> i32 = "sangui_shm_shot_count"
+    fn shot_handle(group:u64,i:i32) -> u64 = "sangui_shm_shot_handle"
+    fn shot_output(group:u64,i:i32,field:i32) -> i32 = "sangui_shm_shot_output"
+    fn shot_wait(group:u64) -> i32 = "sangui_shm_shot_wait"
+    fn shot_target(id:i32) -> u64 = "sangui_shm_shot_target"
+    fn shot_view(h:u64,image:u64,x:i32,y:i32,w:i32,t:i32) = "sangui_shm_shot_view"
     fn editor_button(h: u64, x: i32, y: i32, w: i32, height: i32, bg: u32) = "sangui_shm_editor_button"
     fn editor_load(p: [u8]) -> u64 = "sangui_shm_editor_load"
     fn editor_capture(mode: i32) -> u64 = "sangui_shm_editor_capture"
@@ -624,6 +632,13 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         let marks: Vec<Mark> = []
         let labels: Vec<str> = []
         return editor_output(crop,marks.view_of(),labels.view_of(),0,args[2],0).to_u8()
+    }
+    if args.len()==4&&args[0]=="--preview-shot-output" {
+        if args[1]!="0"&&args[1]!="1" {return 2u8}
+        let image=ShmHost.editor_load(std.bytes.of_str(args[2]))
+        if image==0 {return 2u8}
+        defer ShmHost.editor_free(image)
+        return shot_preview_fixture(image,args[3],ShmHost.parse_int(std.bytes.of_str(args[1])))
     }
     if args.len() == 3 && (args[0] == "--preview-editor" || args[0] == "--editor-fixture") {
         let image = ShmHost.editor_load(std.bytes.of_str(args[1]))
