@@ -105,86 +105,40 @@ priv fn source_rect(area: Rect,r: Rect,iw:i32,ih:i32) -> Rect {
     let bottom=std.num.min(ih,((r.y+r.h-area.y)*ih+area.h-1)/area.h)
     Rect { x:x,y:y,w:right-x,h:bottom-y }
 }
-priv fn select_region(h:u64,image:u64) -> u64 needs { ShmHost } {
-    let active=false
-    let x0=0
-    let y0=0
-    let x1=0
-    let y1=0
-    let dirty=true
-    loop {
-        let area=image_area(h,image,48)
-        if dirty {
-            let ready=ShmHost.begin(h)
-            if ready<0 { return 0u64 }
-            if ready==1 {
-                ShmHost.fill(h,ShmHost.color(0))
-                ShmHost.editor_image(h,image,area.x,area.y,area.w,area.h)
-                ShmHost.cursor_region(h,area.x,area.y,area.w,area.h,CURSOR_CROSSHAIR)
-                ShmHost.text(h,std.bytes.of_str("Drag to select a region · Esc cancel"),16,8,36,16,1,ShmHost.color(4))
-                if active {
-                    let r=region_rect(area,x0,y0,x1,y1)
-                    if r.w>1 && r.h>1 { ShmHost.editor_selection(h,area.x,area.y,area.w,area.h,r.x,r.y,r.w,r.h) }
-                }
-                if ShmHost.present(h)<0 { return 0u64 }
-            }
-            dirty=false
-        }
-        let event=ShmHost.poll(h,-1)
-        if (event&1)!=0 { return 0u64 }
-        if (event&2)!=0 { dirty=true }
-        let a=image_area(h,image,48)
-        let e=ShmHost.editor_input(h)
-        while e!=0 {
-            let kind=(e>>32).to_i32()
-            let mx=((e>>16)&65535).to_i16().to_i32()
-            let my=(e&65535).to_i16().to_i32()
-            if kind==1 && hit(a,mx,my) { active=true; x0=mx;y0=my;x1=mx;y1=my }
-            else if active&&(kind==2||kind==3) {
-                x1=mx;y1=my
-                if kind==3 {
-                    let r=region_rect(a,x0,y0,x1,y1)
-                    if r.w>1&&r.h>1 {
-                        let crop=source_rect(a,r,ShmHost.editor_w(image),ShmHost.editor_h(image))
-                        return ShmHost.editor_crop(image,crop.x,crop.y,crop.w,crop.h)
-                    }
-                    active=false
-                }
-            }
-            dirty=true
-            e=ShmHost.editor_input(h)
-        }
-    }
-}
 priv fn run_region_capture(image:u64,copy:i32) -> u8 needs { ShmHost } {
-    let h=ShmHost.menu(1,7)
-    if h==0 { return 2u8 }
-    defer ShmHost.close(h)
-    let crop=select_region(h,image)
-    if crop==0 { return 0u8 }
-    defer ShmHost.editor_free(crop)
-    let marks:Vec<Mark> = []
-    let labels:Vec<str> = []
-    editor_output(crop,marks.view_of(),labels.view_of(),0,"",copy).to_u8()
+    let pick=shot_select(image,true)
+    if pick.image==0 {return 0u8}
+    defer ShmHost.editor_free(pick.image)
+    let marks:Vec<Mark>=[]
+    let labels:Vec<str>=[]
+    editor_output(pick.image,marks.view_of(),labels.view_of(),0,"",copy).to_u8()
 }
-priv fn run_editor(image: u64,pick_region:bool) -> u8 needs { ShmHost } {
-    let h=ShmHost.menu(1,7)
-    if h==0 { return 2u8 }
-    defer ShmHost.close(h)
+priv fn run_editor(image:u64,pick_region:bool) -> u8 needs {ShmHost} {
     if pick_region {
-        let crop=select_region(h,image)
-        if crop==0 { return 0u8 }
-        defer ShmHost.editor_free(crop)
-        return run_editor_session(h,crop)
+        let pick=shot_select(image,false)
+        if pick.image==0 {return 0u8}
+        defer ShmHost.editor_free(pick.image)
+        if pick.action==7||pick.action==8 {
+            let marks:Vec<Mark>=[]
+            let labels:Vec<str>=[]
+            return editor_output(pick.image,marks.view_of(),labels.view_of(),0,"",if pick.action==7 {1} else {0}).to_u8()
+        }
+        let h=ShmHost.shot_target(pick.output)
+        if h==0 {return 2u8}
+        defer ShmHost.close(h)
+        return run_editor_session(h,pick.image,pick.action)
     }
-    run_editor_session(h,image)
+    let h=ShmHost.menu(1,7)
+    if h==0 {return 2u8}
+    defer ShmHost.close(h)
+    run_editor_session(h,image,1)
 }
-priv fn run_editor_session(h:u64,image:u64) -> u8 needs { ShmHost } {
+priv fn run_editor_session(h:u64,image:u64,initial_tool:i32) -> u8 needs { ShmHost } {
     let marks: Vec<Mark> = []
     let labels: Vec<str> = []
     let at=0u64
     let group: i32 = 0
-    let tool: i32 = 1
+    let tool: i32 = initial_tool
     let color: i32 = 0
     let width: i32 = 4
     let active=false
