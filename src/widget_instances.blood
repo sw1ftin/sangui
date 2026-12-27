@@ -1,0 +1,161 @@
+namespace sangui
+
+pub const WIDGET_LIMIT:u64=32
+pub const WIDGET_ID_MAX:i32=1000000000
+pub struct WidgetInstance {id:i32,kind:str,zone:i32,width:i32,min_width:i32,gap:i32,align:i32,option:i32}
+pub struct WidgetPanel {items:Vec<WidgetInstance>,next:i32,undo:Vec<WidgetInstance>,has_undo:bool}
+pub struct LegacyWidget {kind:str,zone:i32,width:i32,option:i32}
+pub fn widget_panel()->WidgetPanel {WidgetPanel{items:[],next:1,undo:[],has_undo:false}}
+pub fn widget_legacy(kind:str,zone:i32,width:i32,option:i32)->LegacyWidget {LegacyWidget{kind:kind.clone(),zone:zone,width:width,option:option}}
+priv fn widget_copy(w:WidgetInstance)->WidgetInstance {WidgetInstance{id:w.id,kind:w.kind.clone(),zone:w.zone,width:w.width,min_width:w.min_width,gap:w.gap,align:w.align,option:w.option}}
+priv fn widget_copy_list(list:[WidgetInstance])->Vec<WidgetInstance> {
+    let out:Vec<WidgetInstance>=[]
+    for w in list {out.push(widget_copy(w))}
+    out
+}
+priv fn widget_valid_kind(kind:str)->bool {
+    for v in ["workspaces","start","tasks","wm-layout","language","clock","settings","tray","spacer","screenshot","runner","volume","audio","network","wifi","battery","brightness","notifications","clipboard","media","resources","cpu","memory","disk","agent-hub","control-center","calendar"] {if kind==v {return true}}
+    if !kind.starts_with("plugin:")||kind.len()<8||kind.len()>70 {return false}
+    for i in 7..kind.len() {let c=kind.byte(i);if !(c>=97&&c<=122||c>=65&&c<=90||c>=48&&c<=57||c==45||c==95) {return false}}
+    true
+}
+pub fn widget_option_count(kind:str)->i32 {
+    if kind=="clock" {return 4}
+    if kind=="language" {return 3}
+    if kind=="media"||kind=="resources" {return 4}
+    if kind=="cpu"||kind=="memory"||kind=="disk" {return 2}
+    1
+}
+priv fn widget_properties(kind:str,width:i32,min_width:i32,gap:i32,align:i32,option:i32)->bool {
+    (width==0||width>=32&&width<=640)&&min_width>=0&&min_width<=320&&(width==0||min_width<=width)&&gap>=0&&gap<=64&&align>=0&&align<=2&&option>=0&&option<widget_option_count(kind)
+}
+priv fn widget_valid(w:WidgetInstance)->bool {
+    w.id>0&&w.id<WIDGET_ID_MAX&&widget_valid_kind(w.kind)&&w.zone>=0&&w.zone<=2&&widget_properties(w.kind,w.width,w.min_width,w.gap,w.align,w.option)
+}
+priv fn widget_find(list:[WidgetInstance],id:i32)->i32 {
+    for i in 0..list.len() {if list[i].id==id {return i.to_i32()}}
+    -1
+}
+priv fn widget_record(mut p:WidgetPanel) {p.undo=widget_copy_list(p.items.view_of());p.has_undo=true}
+pub fn widget_undo(mut p:WidgetPanel)->bool {
+    if !p.has_undo {return false}
+    p.items=widget_copy_list(p.undo.view_of());p.undo=[];p.has_undo=false;true
+}
+priv fn widget_insert(mut p:WidgetPanel,w:WidgetInstance,before:i32) {
+    let result:Vec<WidgetInstance>=[]
+    let inserted=false
+    for item in p.items {
+        if item.id==before {result.push(widget_copy(w));inserted=true}
+        result.push(widget_copy(item))
+    }
+    if !inserted {result.push(widget_copy(w))}
+    p.items=result
+}
+priv fn widget_target(list:[WidgetInstance],zone:i32,before:i32)->bool {
+    if before==0 {return true}
+    let i=widget_find(list,before)
+    i>=0&&list[i.to_u64()].zone==zone
+}
+pub fn widget_add(mut p:WidgetPanel,kind:str,zone:i32,before:i32)->i32 {
+    if p.items.len()>=WIDGET_LIMIT||p.next>=WIDGET_ID_MAX||!widget_valid_kind(kind)||zone<0||zone>2||!widget_target(p.items.view_of(),zone,before) {return 0}
+    let id=p.next
+    widget_record(mut p)
+    widget_insert(mut p,WidgetInstance{id:id,kind:kind.clone(),zone:zone,width:0,min_width:0,gap:0,align:0,option:if kind=="language" {1} else {0}},before)
+    p.next=id+1;id
+}
+pub fn widget_edit(mut p:WidgetPanel,id:i32,width:i32,min_width:i32,gap:i32,align:i32,option:i32)->bool {
+    let i=widget_find(p.items.view_of(),id)
+    if i<0 {return false}
+    let n=i.to_u64()
+    let w=widget_copy(p.items[n])
+    if !widget_properties(w.kind,width,min_width,gap,align,option) {return false}
+    if w.width==width&&w.min_width==min_width&&w.gap==gap&&w.align==align&&w.option==option {return true}
+    widget_record(mut p)
+    p.items[n].width=width;p.items[n].min_width=min_width;p.items[n].gap=gap;p.items[n].align=align;p.items[n].option=option;true
+}
+pub fn widget_remove(mut p:WidgetPanel,id:i32)->bool {
+    let i=widget_find(p.items.view_of(),id)
+    if i<0 {return false}
+    widget_record(mut p)
+    try {let _=p.items.remove(i.to_u64())?;true} catch {std.NotFound {}=>false}
+}
+pub fn widget_move(mut p:WidgetPanel,id:i32,zone:i32,before:i32)->bool {
+    let i=widget_find(p.items.view_of(),id)
+    if i<0||zone<0||zone>2||before==id||!widget_target(p.items.view_of(),zone,before) {return false}
+    let w=widget_copy(p.items[i.to_u64()]);w.zone=zone
+    widget_record(mut p)
+    try {let _=p.items.remove(i.to_u64())?} catch {std.NotFound {}=>return false}
+    widget_insert(mut p,w,before);true
+}
+pub fn widget_migrate(list:[LegacyWidget])->WidgetPanel {widget_migrate_gap(list,0)}
+pub fn widget_migrate_gap(list:[LegacyWidget],gap:i32)->WidgetPanel {
+    let p=widget_panel()
+    for old in list {
+        if p.items.len()>=WIDGET_LIMIT {break}
+        let w=WidgetInstance{id:p.next,kind:old.kind.clone(),zone:old.zone,width:old.width,min_width:0,gap:std.num.max(0,std.num.min(gap,64)),align:0,option:old.option}
+        if widget_valid(w) {p.items.push(w);p.next=p.next+1}
+    }
+    p
+}
+priv fn widget_rows(list:[WidgetInstance],prefix:str)->str {
+    let out=""
+    for w in list {out.push("${prefix}\t${w.id}\t${w.kind}\t${w.zone}\t${w.width}\t${w.min_width}\t${w.gap}\t${w.align}\t${w.option}\n")}
+    out
+}
+pub fn widget_encode(p:WidgetPanel)->str {
+    "SANGUI-WIDGETS\t1\t${p.next}\t${if p.has_undo {1i32} else {0i32}}\n${widget_rows(p.items.view_of(),"I")}${widget_rows(p.undo.view_of(),"U")}"
+}
+priv fn widget_number(s:str)->i32 {
+    if s.len()==0||s.len()>10 {return -1}
+    let n=0i32
+    for i in 0..s.len() {
+        let c=s.byte(i)
+        if c<48||c>57||n>WIDGET_ID_MAX/10 {return -1}
+        n=n*10+(c-48).to_i32()
+        if n>WIDGET_ID_MAX {return -1}
+    }
+    n
+}
+pub fn widget_decode(data:str)->Option<WidgetPanel> {
+    if data.len()>16384 {return .None}
+    let lines=std.text.split(data,"\n")
+    if lines.len()==0 {return .None}
+    let head=std.text.split(lines[0],"\t")
+    if head.len()!=4||head[0]!="SANGUI-WIDGETS"||head[1]!="1" {return .None}
+    let next=widget_number(head[2]);let undo=widget_number(head[3])
+    if next<1||undo<0||undo>1 {return .None}
+    let p=widget_panel();p.next=next;p.has_undo=undo==1
+    for i in 1..lines.len() {
+        if lines[i]==""&&i==lines.len()-1 {break}
+        let f=std.text.split(lines[i],"\t")
+        if f.len()!=9 {return .None}
+        let w=WidgetInstance{id:widget_number(f[1]),kind:f[2].clone(),zone:widget_number(f[3]),width:widget_number(f[4]),min_width:widget_number(f[5]),gap:widget_number(f[6]),align:widget_number(f[7]),option:widget_number(f[8])}
+        if !widget_valid(w)||w.id>=next {return .None}
+        if f[0]=="I" {
+            if p.items.len()>=WIDGET_LIMIT||widget_find(p.items.view_of(),w.id)>=0 {return .None}
+            p.items.push(w)
+        } else if f[0]=="U"&&p.has_undo {
+            if p.undo.len()>=WIDGET_LIMIT||widget_find(p.undo.view_of(),w.id)>=0 {return .None}
+            p.undo.push(w)
+        } else {return .None}
+    }
+    .Some(p)
+}
+
+// Bit positions describe shared services, never number of subscriptions.
+pub fn widget_demand(list:[WidgetInstance])->u32 {
+    let bits=0u32
+    for w in list {
+        let k=w.kind
+        if k=="clock"||k=="calendar" {bits=bits|1}
+        if k=="workspaces"||k=="tasks"||k=="wm-layout"||k=="language" {bits=bits|2}
+        if k=="tray" {bits=bits|4}
+        if k=="media" {bits=bits|8}
+        if k=="resources"||k=="cpu"||k=="memory"||k=="disk" {bits=bits|16}
+        if k=="audio"||k=="volume"||k=="wifi"||k=="network"||k=="battery"||k=="brightness"||k=="control-center" {bits=bits|32}
+        if k=="notifications" {bits=bits|64}
+        if k=="clipboard" {bits=bits|128}
+        if k=="agent-hub" {bits=bits|256}
+    }
+    bits
+}

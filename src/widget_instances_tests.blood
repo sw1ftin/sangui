@@ -1,0 +1,111 @@
+namespace sangui
+
+test "widget instances duplicate types and keep independent local options" {
+    let p=widget_panel()
+    let a=widget_add(mut p,"clock",0,0)
+    let b=widget_add(mut p,"clock",2,0)
+    assert a>0&&b>a
+    assert widget_edit(mut p,a,160,40,4,0,2)
+    assert widget_edit(mut p,b,80,32,8,2,1)
+    assert p.items[0].option==2&&p.items[1].option==1
+    assert widget_demand(p.items.view_of())==1
+}
+
+test "widget migration preserves global order explicit zone width and language" {
+    let p=widget_migrate([widget_legacy("language",0,88,2),widget_legacy("clock",2,0,0),widget_legacy("tasks",1,180,0)])
+    assert p.items.len()==3
+    assert p.items[0].id==1&&p.items[0].kind=="language"&&p.items[0].zone==0&&p.items[0].width==88&&p.items[0].option==2
+    assert widget_encode(p)==widget_encode(widget_migrate([widget_legacy("language",0,88,2),widget_legacy("clock",2,0,0),widget_legacy("tasks",1,180,0)]))
+}
+
+test "widget persistence carries independent properties and undo across reload" {
+    let p=widget_panel()
+    let a=widget_add(mut p,"clock",0,0)
+    let b=widget_add(mut p,"clock",2,0)
+    assert widget_edit(mut p,b,96,44,5,1,3)
+    assert widget_move(mut p,a,2,b)
+    let encoded=widget_encode(p)
+    let restored=widget_decode(encoded)
+    assert restored is .Some(_)
+    if restored is .Some(q) {
+        assert widget_encode(q)==encoded
+        assert widget_undo(mut q)
+        assert q.items[0].zone==0&&q.items[1].option==3
+        assert widget_remove(mut q,a)
+        assert widget_add(mut q,"clock",0,0)>b
+    }
+}
+
+test "invalid widget changes are atomic and leave undo unchanged" {
+    let p=widget_panel()
+    let a=widget_add(mut p,"clock",0,0)
+    let before=widget_encode(p)
+    assert !widget_move(mut p,a,1,a)
+    assert !widget_edit(mut p,a,10,90,8,0,3)
+    assert !widget_edit(mut p,a,100,32,3,1,100)
+    assert widget_add(mut p,"clock;bad",0,0)==0
+    assert widget_encode(p)==before
+    assert widget_decode("SANGUI-WIDGETS\t1\t2\t0\nI\t1\tclock\t0\t32\t12\t-1\t0\t0\n") is .None
+    assert widget_decode("SANGUI-WIDGETS\t1\t2\t0\nI\t1\tclock\t0\t32\t12\t0\t0\t0\nI\t1\tclock\t2\t32\t12\t0\t0\t0\n") is .None
+}
+
+test "instance geometry is logical, aligned and clipped to zones" {
+    let p=widget_panel()
+    let a=widget_add(mut p,"clock",0,0)
+    let b=widget_add(mut p,"clock",2,0)
+    assert widget_edit(mut p,a,96,20,4,2,1)
+    assert widget_edit(mut p,b,80,20,4,0,2)
+    let g=widget_layout(p.items.view_of(),[60,60],300,1)
+    let h=widget_layout(p.items.view_of(),[60,60],300,2)
+    assert g[0].id==a&&g[0].x==0&&g[0].width==96&&g[0].content_x==36
+    assert g[1].id==b&&g[1].x==216&&g[1].width==80
+    assert h[0].x==g[0].x&&h[0].width==g[0].width&&h[1].x==g[1].x
+    let tiny=widget_layout(p.items.view_of(),[60,60],45,2)
+    assert tiny[0].x+tiny[0].width<=tiny[1].x
+    assert tiny[1].x+tiny[1].width<=45
+}
+
+test "plugin instances share type without inheriting layout settings" {
+    let p=widget_panel()
+    let a=widget_add(mut p,"plugin:example",1,0)
+    let b=widget_add(mut p,"plugin:example",2,0)
+    assert a!=0&&b>a
+    assert widget_edit(mut p,a,160,40,4,0,0)
+    assert p.items[1].width==0
+    assert !widget_edit(mut p,b,0,0,0,0,1)
+    assert widget_demand(p.items.view_of())==0
+}
+
+test "widget inspector offers typed controls and edits by selected id" {
+    let p=widget_panel()
+    let a=widget_add(mut p,"clock",0,0)
+    let b=widget_add(mut p,"language",2,0)
+    let controls=widget_inspector(p.items[0],320,260)
+    assert controls.len()==5&&controls[4].high==3
+    assert controls[4].rect.x+controls[4].rect.w<=320
+    assert widget_change(mut p,b,5,2)
+    assert p.items[0].option==0&&p.items[1].option==2
+    assert widget_undo(mut p)&&p.items[1].option==1
+    let mobile=widget_inspector(p.items[0],140,90)
+    assert mobile.len()<controls.len()
+}
+
+test "widget drag previews are copies and only a committed drop changes the panel" {
+    let p=widget_panel()
+    let a=widget_add(mut p,"clock",0,0)
+    let b=widget_add(mut p,"clock",2,0)
+    let original=widget_encode(p)
+    let ghost=widget_drag_preview(p,a,2,b)
+    assert ghost is .Some(_)
+    assert widget_encode(p)==original
+    if ghost is .Some(g) {assert g[0].zone==2&&g[0].id==a}
+    assert widget_drag_preview(p,a,1,b) is .None
+}
+
+test "clock modes select independent time and date strings" {
+    let t=std.time.utc(std.time.Timestamp{ns:0})
+    assert widget_clock_text(t,0)=="00:00"
+    assert widget_clock_text(t,1)=="00:00:00"
+    assert widget_clock_text(t,2)=="00:00 01.01"
+    assert widget_clock_text(t,3)=="01.01.1970"
+}

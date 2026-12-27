@@ -1,0 +1,56 @@
+namespace sangui
+
+pub struct WidgetControl {code:i32,label:str,kind:i32,value:i32,low:i32,high:i32,rect:Rect}
+// Native control contract: kind=2 choice, kind=3 numeric, code stable per property.
+// A compact viewport clips whole rows. Scroll by requesting rows at an offset.
+pub fn widget_inspector(w:WidgetInstance,width:i32,height:i32)->Vec<WidgetControl> {
+    widget_inspector_page(w,width,height,0)
+}
+pub fn widget_inspector_page(w:WidgetInstance,width:i32,height:i32,offset:i32)->Vec<WidgetControl> {
+    let out:Vec<WidgetControl>=[]
+    if width<100||height<32||offset<0 {return out}
+    let labels=["Width (0 = auto)","Minimum width","Gap after","Alignment",if w.kind=="clock" {"Clock format"} else if w.kind=="language" {"Language display"} else {"Display mode"}]
+    let values=[w.width,w.min_width,w.gap,w.align,w.option]
+    let high=[640i32,320,64,2,widget_option_count(w.kind)-1]
+    let count=if high[4]>0 {5i32} else {4i32}
+    let i=offset
+    while i<count&&16+(i-offset+1)*40<=height {
+        let x=std.num.max(8,width/2);let n=i.to_u64()
+        out.push(WidgetControl{code:i+1,label:labels[n].clone(),kind:if i<3 {3} else {2},value:values[n],low:0,high:high[n],rect:Rect{x:x,y:8+(i-offset)*40,w:width-x-8,h:32}})
+        i=i+1
+    }
+    out
+}
+pub fn widget_choice_label(kind:str,code:i32,value:i32)->str {
+    if code==4&&value>=0&&value<=2 {let labels=["Left","Center","Right"];return labels[value.to_u64()].clone()}
+    if code!=5||value<0||value>=widget_option_count(kind) {return ""}
+    let i=value.to_u64()
+    if kind=="clock" {let labels=["HH:MM","HH:MM:SS","HH:MM DD.MM","DD.MM.YYYY"];return labels[i].clone()}
+    if kind=="language" {let labels=["Full name","EN / RU","Flag"];return labels[i].clone()}
+    if kind=="media" {let labels=["Title","Artist and title","Controls only","Status only"];return labels[i].clone()}
+    if kind=="resources" {let labels=["CPU","Memory","Disk","All"];return labels[i].clone()}
+    if kind=="cpu"||kind=="memory"||kind=="disk" {let labels=["Percent","Value"];return labels[i].clone()}
+    "Default"
+}
+pub fn widget_change(mut p:WidgetPanel,id:i32,code:i32,value:i32)->bool {
+    let i=widget_find(p.items.view_of(),id)
+    if i<0||code<1||code>5 {return false}
+    let w=widget_copy(p.items[i.to_u64()])
+    if code==5&&widget_option_count(w.kind)==1 {return false}
+    widget_edit(mut p,id,if code==1 {value} else {w.width},if code==2 {value} else {w.min_width},if code==3 {value} else {w.gap},if code==4 {value} else {w.align},if code==5 {value} else {w.option})
+}
+pub fn widget_drag_preview(p:WidgetPanel,id:i32,zone:i32,before:i32)->Option<Vec<WidgetInstance>> {
+    let copy=WidgetPanel{items:widget_copy_list(p.items.view_of()),next:p.next,undo:[],has_undo:false}
+    if !widget_move(mut copy,id,zone,before) {return .None}
+    .Some(widget_copy_list(copy.items.view_of()))
+}
+priv fn widget_pad2(n:i32)->str {if n<10 {"0${n}"} else {"${n}"}}
+pub fn widget_clock_text(dt:std.time.DateTime,option:i32)->str {
+    let h=std.time.format_time(dt.time)
+    let short=h[0..5].clone()
+    let day=widget_pad2(dt.date.day.to_i32());let month=widget_pad2(dt.date.month.to_i32())
+    if option==1 {return h}
+    if option==2 {return "${short} ${day}.${month}"}
+    if option==3 {return "${day}.${month}.${dt.date.year}"}
+    short
+}

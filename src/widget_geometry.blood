@@ -1,0 +1,26 @@
+namespace sangui
+
+@derive(Copy, Eq)
+pub struct WidgetPlacement {id:i32,x:i32,width:i32,content_x:i32,content_width:i32}
+priv fn widget_preferred(w:WidgetInstance,natural:i32)->i32 {
+    std.num.max(w.min_width,if w.width==0 {std.num.max(0,std.num.min(natural,640))} else {w.width})
+}
+// All positions use logical pixels; drawing backend performs scale conversion once.
+pub fn widget_layout(list:[WidgetInstance],natural:[i32],width:i32,scale:i32)->Vec<WidgetPlacement> {
+    let out:Vec<WidgetPlacement>=[]
+    if scale<1||scale>8||list.len()!=natural.len()||list.len()>WIDGET_LIMIT {return out}
+    let demand=[0i32,0,0]
+    for i in 0..list.len() {let w=list[i];if widget_valid(w) {demand[w.zone.to_u64()]=demand[w.zone.to_u64()]+widget_preferred(w,natural[i])+w.gap}}
+    let z=fit_zones(std.num.max(0,std.num.min(32768,width)),demand[0],demand[1],demand[2])
+    let x=[0i32,z.center_x,z.right_x];let end=[z.left,z.center_x+z.center,z.right_x+z.right]
+    for i in 0..list.len() {
+        let w=list[i]
+        if !widget_valid(w) {continue}
+        let j=w.zone.to_u64();let at=x[j];let avail=std.num.max(0,end[j]-at);let want=widget_preferred(w,natural[i]);let actual=std.num.min(want,avail)
+        let actual=if actual<w.min_width {0} else {actual}
+        let content=std.num.min(actual,std.num.max(0,natural[i]));let extra=actual-content
+        out.push(WidgetPlacement{id:w.id,x:at,width:actual,content_x:at+if w.align==2 {extra} else if w.align==1 {extra/2} else {0},content_width:content})
+        x[j]=at+std.num.min(avail,actual+w.gap)
+    }
+    out
+}
