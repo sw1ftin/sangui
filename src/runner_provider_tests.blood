@@ -1,0 +1,59 @@
+namespace sangui
+
+test "runner provider queries are literal and preserve Unicode" {
+    let registry=runner_provider_registry("")
+    assert runner_provider_query(registry,"telegram") is .None
+    assert runner_provider_query(registry,"п тест") is .None
+    assert runner_provider_query(registry,"g ") is .None
+    assert runner_provider_query(registry,">g hello") is .None
+    let .Some(row)=runner_provider_query(registry,"g Привет & café/?") else {assert false;return}
+    assert row.id=="google"
+    assert row.label=="Search Google in browser"
+    assert row.argv.len()==2
+    assert row.argv[0]=="xdg-open"
+    assert row.argv[1]=="https://www.google.com/search?q=%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%20%26%20caf%C3%A9%2F%3F"
+    let .Some(chat)=runner_provider_query(registry,"chatgpt Hello #world") else {assert false;return}
+    assert chat.id=="chatgpt"
+    assert chat.argv[1]=="https://chatgpt.com/?q=Hello%20%23world"
+}
+
+test "runner provider actions require explicit current selection" {
+    let registry=runner_provider_registry("")
+    let launches:Vec<Vec<str>>=[]
+    if runner_provider_select(registry,"g hello","google",false) is .Some(argv) {launches.push(argv)}
+    if runner_provider_select(registry,"telegram","google",true) is .Some(argv) {launches.push(argv)}
+    if runner_provider_select(registry,"g hello","chatgpt",true) is .Some(argv) {launches.push(argv)}
+    assert launches.len()==0
+    if runner_provider_select(registry,"g hello","google",true) is .Some(argv) {launches.push(argv)}
+    assert launches.len()==1
+    assert launches[0][1]=="https://www.google.com/search?q=hello"
+}
+
+test "runner local manifests reject malformed duplicate unsafe providers" {
+    let registry=runner_provider_registry("google\tbad\tDuplicate\turl\thttps://example.com/?q=\nbad\tbad\tBad\turl\tfile:///tmp/?q=\ndocs\tdocs\tSearch Docs\turl\thttps://example.org/search?q=\ncmd\t:cmd\tOpen files\texec\t/usr/bin/nautilus\t/home/user/My Files\nevil\t:evil\tShell\texec\t/bin/sh\t-c\tid\ninvalid\tinvalid\tBad\turl\thttps://example.org@evil.net/?q=\n")
+    assert registry.len()==4
+    let .Some(row)=runner_provider_query(registry,"docs hello; rm -rf") else {assert false;return}
+    assert row.argv[1]=="https://example.org/search?q=hello%3B%20rm%20-rf"
+    let .Some(action)=runner_provider_query(registry,":cmd") else {assert false;return}
+    assert action.argv[1]=="/home/user/My Files"
+    assert runner_provider_query(registry,":cmd extra") is .None
+    assert runner_provider_query(registry,":evil") is .None
+    assert runner_provider_query(registry,"bad x") is .None
+    assert runner_provider_query(registry,"g ${"a".repeat(4097)}") is .None
+}
+
+priv fn mock_browser(argv:Vec<str>)->bool {
+    argv.len()==2&&argv[0]=="xdg-open"&&argv[1]=="https://chatgpt.com/?q=%24%28id%29"
+}
+
+test "runner dispatch adapter gets literal encoded argv only after activation" {
+    let registry=runner_provider_registry("")
+    assert !runner_provider_dispatch(registry,"gpt $(id)","chatgpt",false,mock_browser)
+    assert runner_provider_dispatch(registry,"gpt $(id)","chatgpt",true,mock_browser)
+    assert !runner_provider_dispatch(registry,"gpt $(id)","google",true,mock_browser)
+    assert !runner_provider_dispatch(registry,"gpt \nsecret","chatgpt",true,mock_browser)
+    let argv:Vec<str>=["test","a b"]
+    let packed=runner_provider_pack_argv(argv)
+    assert packed.len()==9
+    assert packed[4]==0&&packed[6]==32&&packed[8]==0
+}

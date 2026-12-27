@@ -1,0 +1,166 @@
+namespace sangui
+
+pub enum RunnerProviderKind {
+    Browser { base: str }
+    Local { argv: Vec<str> }
+}
+
+pub struct RunnerProvider {
+    id: str
+    prefixes: Vec<str>
+    label: str
+    kind: RunnerProviderKind
+}
+
+pub struct RunnerProviderResult {
+    id: str
+    label: str
+    argv: Vec<str>
+}
+
+priv fn provider_safe_text(s:str,limit:u64)->bool {
+    if s.len()==0||s.len()>limit {return false}
+    for i in 0..s.len() {
+        let c=s.byte(i)
+        if c<32||c==127 {return false}
+    }
+    true
+}
+
+priv fn provider_word(s:str)->bool {
+    if s.len()==0||s.len()>32 {return false}
+    for i in 0..s.len() {
+        let c=s.byte(i)
+        if !(c>=97&&c<=122||c>=48&&c<=57||c==45||c==95) {return false}
+    }
+    true
+}
+
+priv fn provider_url(s:str)->bool {
+    if !provider_safe_text(s,1024)||!s.starts_with("https://")||!(s.ends_with("?q=")||s.ends_with("&q=")) {return false}
+    let path=std.text.find_byte_in(s,8,s.len(),47)
+    if path==8||path==s.len() {return false}
+    for i in 8..path {
+        let c=s.byte(i)
+        if !(c>=97&&c<=122||c>=48&&c<=57||c==46||c==45) {return false}
+    }
+    for i in path..s.len() {
+        let c=s.byte(i)
+        if c<=32||c>=127||c==35||c==92 {return false}
+    }
+    true
+}
+
+priv fn provider_local_command(s:str)->bool {
+    if !s.starts_with("/usr/bin/")&&!s.starts_with("/bin/") {return false}
+    let part=if s.starts_with("/usr/bin/") {s[9..s.len()].clone()} else {s[5..s.len()].clone()}
+    if !provider_word(part) {return false}
+    !(part=="sh"||part=="bash"||part=="zsh"||part=="fish"||part=="dash"||part=="ksh"||part=="env"||part=="sudo"||part=="pkexec"||part=="busybox")
+}
+
+priv fn provider_manifest_line(line:str)->Option<RunnerProvider> {
+    let parts=std.text.split(line,"\t")
+    if parts.len()<5||parts.len()>20 {return .None}
+    let id=parts[0].clone()
+    let prefix=parts[1].clone()
+    let label=parts[2].clone()
+    if !provider_word(id)||!provider_safe_text(label,128) {return .None}
+    if parts[3]=="url"&&parts.len()==5&&provider_word(prefix)&&provider_url(parts[4]) {
+        return .Some(RunnerProvider {id:id,prefixes:[prefix],label:label,kind:.Browser(parts[4].clone())})
+    }
+    if parts[3]=="exec"&&prefix==":${id}"&&provider_local_command(parts[4]) {
+        let argv:Vec<str>=[]
+        for i in 4..parts.len() {
+            if !provider_safe_text(parts[i],512) {return .None}
+            argv.push(parts[i].clone())
+        }
+        return .Some(RunnerProvider {id:id,prefixes:[prefix],label:label,kind:.Local(argv)})
+    }
+    .None
+}
+
+priv fn runner_provider_registry(manifest:str)->Vec<RunnerProvider> {
+    let registry:Vec<RunnerProvider>=[
+        RunnerProvider {id:"google",prefixes:["g","google"],label:"Search Google in browser",kind:.Browser("https://www.google.com/search?q=")},
+        RunnerProvider {id:"chatgpt",prefixes:["gpt","chatgpt"],label:"Open ChatGPT with prompt in browser",kind:.Browser("https://chatgpt.com/?q=")}
+    ]
+    if manifest.len()>16384 {return registry}
+    for line in manifest.split("\n") {
+        if registry.len()>=32 {break}
+        if provider_manifest_line(line) is .Some(p) {
+            let duplicate=false
+            for other in registry {
+                if other.id==p.id {duplicate=true}
+                for prefix in other.prefixes {
+                    if prefix==p.prefixes[0] {duplicate=true}
+                }
+            }
+            if !duplicate {registry.push(p)}
+        }
+    }
+    registry
+}
+
+priv fn runner_provider_encode(s:str)->str {
+    let out=""
+    let hex="0123456789ABCDEF"
+    for i in 0..s.len() {
+        let c=s.byte(i)
+        if c>=65&&c<=90||c>=97&&c<=122||c>=48&&c<=57||c==45||c==46||c==95||c==126 {
+            std.text.push_byte(mut out,c)
+        }else{
+            std.text.push_byte(mut out,37)
+            let hi=(c/16).to_u64()
+            out.push(hex[hi..hi+1].clone())
+            let lo=(c%16).to_u64()
+            out.push(hex[lo..lo+1].clone())
+        }
+    }
+    out
+}
+
+priv fn runner_provider_query(registry:Vec<RunnerProvider>,text:str)->Option<RunnerProviderResult> {
+    if !provider_safe_text(text,4096) {return .None}
+    for p in registry {
+        for prefix in p.prefixes {
+            match p.kind {
+                .Browser(base) => {
+                    let marker="${prefix} "
+                    if text.starts_with(marker) {
+                        let query=text[marker.len()..text.len()].trim()
+                        if query=="" {return .None}
+                        return .Some(RunnerProviderResult {id:p.id.clone(),label:p.label.clone(),argv:["xdg-open","${base}${runner_provider_encode(query)}"]})
+                    }
+                },
+                .Local(argv) => {
+                    if text==prefix {return .Some(RunnerProviderResult {id:p.id.clone(),label:p.label.clone(),argv:argv.clone()})}
+                }
+            }
+        }
+    }
+    .None
+}
+
+priv fn runner_provider_select(registry:Vec<RunnerProvider>,text:str,id:str,confirmed:bool)->Option<Vec<str>> {
+    if !confirmed {return .None}
+    if runner_provider_query(registry,text) is .Some(result) && result.id==id {return .Some(result.argv)}
+    .None
+}
+
+/// Dispatch only after user activation. The adapter receives argv, never shell text.
+priv fn runner_provider_dispatch(registry:Vec<RunnerProvider>,text:str,id:str,confirmed:bool,launch:Vec<str> -> bool)->bool {
+    if runner_provider_select(registry,text,id,confirmed) is .Some(argv) {return launch(argv)}
+    false
+}
+
+/// Bounded NUL-delimited argv for a length-aware native spawn adapter.
+priv fn runner_provider_pack_argv(argv:Vec<str>)->Vec<u8> {
+    let out:Vec<u8>=[]
+    if argv.len()==0||argv.len()>16 {return out}
+    for arg in argv {
+        if !provider_safe_text(arg,16384)||out.len()+arg.len()+1>17408 {return []}
+        for i in 0..arg.len() {out.push(arg.byte(i))}
+        out.push(0)
+    }
+    out
+}
