@@ -119,6 +119,9 @@ priv extern service ShmHost {
     fn editor_text_active(h:u64,active:i32) = "sangui_shm_editor_text_active"
     fn editor_entry(h:u64) = "sangui_shm_editor_entry"
     fn editor_text_clear(h: u64) = "sangui_shm_editor_text_clear"
+    fn editor_choose(h:u64)->i32 = "sangui_shm_editor_choose"
+    fn editor_choose_result(h:u64,mut out:[u8])->i32 = "sangui_shm_editor_choose_result"
+    fn editor_save_as(h:u64,path:[u8])->i32 = "sangui_shm_editor_save_as"
     fn editor_export(h: u64, copy: i32) -> i32 = "sangui_shm_editor_export"
 
     fn preview_scaled(w: i32, height: i32, scale: i32) -> u64 = "sangui_shm_preview_scaled"
@@ -882,11 +885,11 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         defer ShmHost.editor_free(image)
         return shot_preview_fixture(image,args[3],ShmHost.parse_int(std.bytes.of_str(args[1])))
     }
-    if args.len() == 3 && (args[0] == "--preview-editor" || args[0] == "--editor-fixture") {
+    if args.len() == 3 && (args[0] == "--preview-editor" || args[0] == "--editor-fixture" || args[0]=="--editor-save-as-fixture") {
         let image = ShmHost.editor_load(std.bytes.of_str(args[1]))
         if image == 0 { return 2u8 }
         defer ShmHost.editor_free(image)
-        return editor_fixture(image, args[2], args[0] == "--preview-editor")
+        return editor_fixture(image,args[2],args[0]=="--preview-editor",args[0]=="--editor-save-as-fixture")
     }
     if (args.len() == 2 || args.len() == 3) && args[0] == "screenshot" {
         if args.len() == 3 && args[2] != "--copy" { return 2u8 }

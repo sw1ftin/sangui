@@ -92,6 +92,31 @@ int screenshot_export(cairo_surface_t*image,bool copy,const char*directory){
  else {printf("%s\n",path);fflush(stdout);}
  g_free(path);return rc;
 }
+/* Save As only: write through the exact fd we created, not by reopening
+ * the chooser path. Never overwrite an existing regular file or symlink. */
+static cairo_status_t png_fd_write(void*data,const unsigned char*bytes,unsigned int length){
+ int fd=*(int*)data;size_t left=length;
+ while(left){ssize_t n=write(fd,bytes,left);if(n<0&&errno==EINTR)continue;if(n<=0)return CAIRO_STATUS_WRITE_ERROR;bytes+=n;left-=(size_t)n;}
+ return CAIRO_STATUS_SUCCESS;
+}
+int screenshot_save_as(cairo_surface_t*image,const char*path){
+ if(!image||cairo_surface_status(image)!=CAIRO_STATUS_SUCCESS||!path||strnlen(path,4096)>=4096||!g_path_is_absolute(path)||!g_utf8_validate(path,-1,NULL)||path[strlen(path)-1]=='/')return 2;
+ for(const char*p=path;*p;p=g_utf8_next_char(p))if(g_unichar_iscntrl(g_utf8_get_char(p)))return 2;
+ char*dir=g_path_get_dirname(path),*name=g_path_get_basename(path);const char*ext=strrchr(name,'.');
+ if(!ext||ext==name||g_ascii_strcasecmp(ext,".png")){g_free(dir);g_free(name);return 2;}
+ int dfd=open(dir,O_RDONLY|O_DIRECTORY|O_CLOEXEC);g_free(dir);
+ if(dfd<0){g_free(name);return 2;}
+ int fd=openat(dfd,name,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);
+ if(fd<0){int rc=(errno==EEXIST||errno==ELOOP)?3:2;close(dfd);g_free(name);return rc;}
+ struct stat original,current;bool known=fstat(fd,&original)==0;
+ bool ok=known&&cairo_surface_write_to_png_stream(image,png_fd_write,&fd)==CAIRO_STATUS_SUCCESS;
+ if(ok&&fsync(fd)<0)ok=false;
+ if(close(fd)<0)ok=false;
+ if(!ok&&known&&fstatat(dfd,name,&current,AT_SYMLINK_NOFOLLOW)==0&&original.st_dev==current.st_dev&&original.st_ino==current.st_ino)unlinkat(dfd,name,0);
+ close(dfd);g_free(name);
+ if(!ok)return 2;
+ printf("%s\n",path);fflush(stdout);return 0;
+}
 int screenshot_spawn(int mode,bool copy){
  if(mode!=1&&mode!=2)return -1;
  char*argv[]={"/proc/self/exe","screenshot",mode==1?"region":"screen",copy?"--copy":NULL,NULL};

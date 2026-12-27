@@ -36,15 +36,15 @@ priv fn editor_paint(h: u64, image: u64, r: Rect, marks: [Mark], labels: [str], 
 }
 priv const EDITOR_COLORS: [u32; 5] = [0xff626e,0xffd166,0x68e3ad,0x66b8ff,0xffffff]
 priv fn editor_tip(id:i32,width:i32,zoom:i32)->str {
-    let labels:[str;21]=["Pen","Rectangle","Arrow","Redact","Text","Pan","Undo","Redo","Save","Copy","Cancel",
-    "Red","Yellow","Green","Blue","White","Stroke width: ${width}px","Zoom out","Zoom in","Fit image","Actual size"]
-    if id<=0||id>21 {return "Zoom ${zoom}% · Pan tool or scroll to zoom · Esc cancels"}
+    let labels:[str;22]=["Pen","Rectangle","Arrow","Redact","Text","Pan","Undo","Redo","Save","Copy","Cancel",
+    "Red","Yellow","Green","Blue","White","Stroke width: ${width}px","Zoom out","Zoom in","Fit image","Actual size","Save As (choose PNG file)"]
+    if id<=0||id>22 {return "Zoom ${zoom}% · Pan tool or scroll to zoom · Esc cancels"}
     labels[(id-1).to_u64()].clone()
 }
 priv fn controls(h:u64,t:EditorToolbar,tool:i32,color:i32,width:i32,zoom:i32,hover:i32,pressed:i32,can_undo:bool,can_redo:bool,status:str,text_active:bool) needs {ShmHost} {
     ShmHost.editor_button(h,4,4,ShmHost.width(h)-8,t.height-8,ShmHost.color(1))
     let i:i32=1
-    while i<=21 {
+    while i<=22 {
         let r=editor_cell(t,i)
         let enabled=!text_active&&(i!=7||can_undo)&&(i!=8||can_redo)
         let selected=i==tool||(i>=12&&i<=16&&i-12==color)
@@ -56,7 +56,7 @@ priv fn controls(h:u64,t:EditorToolbar,tool:i32,color:i32,width:i32,zoom:i32,hov
         i=i+1
     }
     if text_active {ShmHost.editor_entry_at(h,12,t.height-32,ShmHost.width(h)-24)}
-    else {ShmHost.text(h,std.bytes.of_str(if hover>0 {editor_tip(hover,width,zoom)} else if status!="" {status} else {editor_tip(0,width,zoom)}),12,t.height-32,28,12,0,ShmHost.color(4))}
+    else {ShmHost.text(h,std.bytes.of_str(if status!="" {status} else if hover>0 {editor_tip(hover,width,zoom)} else {editor_tip(0,width,zoom)}),12,t.height-32,28,12,0,ShmHost.color(4))}
 }
 priv fn editor_output(image: u64, marks: [Mark], labels: [str], at: u64, path: str, copy: i32) -> i32 needs { ShmHost } {
     let w=ShmHost.editor_w(image)
@@ -68,7 +68,10 @@ priv fn editor_output(image: u64, marks: [Mark], labels: [str], at: u64, path: s
     if ShmHost.begin(out)!=1 { return 2 }
     editor_paint(out,image,Rect { x:0,y:0,w:w,h:h },marks,labels,at)
     if ShmHost.present(out)!=0 { return 2 }
-    if path!="" { if ShmHost.save(out,std.bytes.of_str(path))==0 { return 0 } else { return 2 } }
+    if path!="" {
+        if copy==2 {return ShmHost.editor_save_as(out,std.bytes.of_str(path))}
+        if ShmHost.save(out,std.bytes.of_str(path))==0 {return 0} else {return 2}
+    }
     ShmHost.editor_export(out,copy)
 }
 priv fn editor_query(h: u64) -> str needs { ShmHost } {
@@ -171,6 +174,7 @@ priv fn run_editor_session(h:u64,image:u64,initial_tool:i32) -> u8 needs { ShmHo
                 }
                 ShmHost.editor_restore(h)
                 controls(h,t,tool,color,width,zoom,hover,pressed,at>0,at<marks.len(),status.clone(),text_active)
+                if ShmHost.agent_choose_state(h)!=0 {ShmHost.agent_choose_draw(h)}
                 if ShmHost.present(h)<0 {return 2u8}
             }
             dirty=false
@@ -178,11 +182,24 @@ priv fn run_editor_session(h:u64,image:u64,initial_tool:i32) -> u8 needs { ShmHo
         let event=ShmHost.poll(h,-1)
         apply_text_input(h)
         if (event&1)!=0 {return 0u8}
+        if ShmHost.agent_choose_state(h)>=2 {
+            let buf:[u8;4096]=[0;4096]
+            let n=ShmHost.editor_choose_result(h,mut buf)
+            if n>0 {
+                let path=std.text.from_utf8_lossy(buf[0..n.to_u64()])
+                let rc=editor_output(image,marks.view_of(),labels.view_of(),at,path,2)
+                status=if rc==0 {"Saved PNG"} else if rc==3 {"File already exists. Choose a new name."} else {"Save As failed; check destination."}
+            } else if n==-1 {status="Save As cancelled"}
+            else if n==-2 {status="System chooser unavailable. Choose Sangui picker in Settings."}
+            else {status="Save As failed; invalid destination."}
+            dirty=true
+        }
         if (event&2)!=0 {dirty=true}
         let t=editor_toolbar(ShmHost.width(h))
         let c=editor_canvas(ShmHost.width(h),ShmHost.height(h),t)
         let e=ShmHost.editor_input(h)
         while e!=0 {
+            if ShmHost.agent_choose_state(h)!=0 {e=ShmHost.editor_input(h);continue}
             let kind=(e>>32).to_i32()
             let mx=((e>>16)&65535).to_i16().to_i32()
             let my=(e&65535).to_i16().to_i32()
@@ -192,6 +209,7 @@ priv fn run_editor_session(h:u64,image:u64,initial_tool:i32) -> u8 needs { ShmHo
             let now=if kind==6 {0} else {target}
             if hover!=now {hover=now;dirty=true}
             if kind==1&&!text_active {
+                status=""
                 if target>0 {
                     pressed=if (target==7&&at==0)||(target==8&&at==marks.len()) {0} else {target}
                 } else if hit(c,mx,my)&&(hit(r,mx,my)||tool==6) {
@@ -228,6 +246,9 @@ priv fn run_editor_session(h:u64,image:u64,initial_tool:i32) -> u8 needs { ShmHo
                 else if action==9||action==10 {
                     let result=editor_output(image,marks.view_of(),labels.view_of(),at,"",if action==10 {1} else {0})
                     status=if result==0 {"Exported successfully"} else {"Export failed; see terminal"}
+                } else if action==22 {
+                    if ShmHost.editor_choose(h)==0 {status="File chooser unavailable. Choose Sangui picker in Settings."}
+                    else {status="";hover=0}
                 } else if action==11 {return 0u8}
                 else if action>=12&&action<=16 {color=action-12}
                 else if action==17 {width=if width>=12 {2} else {width+2}}
@@ -255,7 +276,7 @@ priv fn run_editor_session(h:u64,image:u64,initial_tool:i32) -> u8 needs { ShmHo
         }
     }
 }
-priv fn editor_fixture(image: u64, path: str, preview: bool) -> u8 needs { ShmHost } {
+priv fn editor_fixture(image: u64, path: str, preview: bool, save_as:bool) -> u8 needs { ShmHost } {
     let marks: Vec<Mark> = [
         make_mark(1,20,20,120,80,5,0xff626e,1,-1),
         make_mark(2,150,20,240,100,4,0xffd166,2,-1),
@@ -264,7 +285,7 @@ priv fn editor_fixture(image: u64, path: str, preview: bool) -> u8 needs { ShmHo
         make_mark(5,30,250,30,250,4,0xffffff,5,0)
     ]
     let labels: Vec<str> = ["Fixture"]
-    if !preview { return editor_output(image,marks.view_of(),labels.view_of(),marks.len(),path,0).to_u8() }
+    if !preview {return editor_output(image,marks.view_of(),labels.view_of(),marks.len(),path,if save_as {2} else {0}).to_u8()}
     let h=ShmHost.preview(960,720)
     if h==0 { return 2u8 }
     defer ShmHost.close(h)

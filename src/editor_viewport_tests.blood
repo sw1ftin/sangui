@@ -29,3 +29,16 @@ test "toolbar wraps without shrinking and release requires identical target" {
     assert editor_release(10,10)==10
     assert editor_fit(Rect { x:0,y:0,w:800,h:600 },6400,2160)==12
 }
+
+test "Save As is adjacent to Save at both output widths and needs matching release" {
+    let a=editor_toolbar(1920)
+    let b=editor_toolbar(1280)
+    let save=editor_cell(a,9)
+    let choose=editor_cell(a,22)
+    let copy=editor_cell(a,10)
+    assert choose.x==save.x+34&&copy.x==choose.x+34
+    assert choose.w==32&&editor_cell(b,22).w==32
+    assert editor_toolbar_hit(a,choose.x+1,choose.y+1)==22
+    assert editor_release(22,9)==0&&editor_release(22,0)==0
+    assert editor_release(22,22)==22
+}

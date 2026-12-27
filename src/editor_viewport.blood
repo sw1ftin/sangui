@@ -25,14 +25,15 @@ priv fn editor_fit(c:Rect,iw:i32,ih:i32)->i32 {
 priv struct EditorToolbar { x:i32, columns:i32, height:i32 }
 priv fn editor_toolbar(width:i32)->EditorToolbar {
     let columns=shot_clamp((width-16)/34,1,11)
-    EditorToolbar { x:std.num.max(0,(width-columns*34)/2),columns:columns,height:8+(21+columns-1)/columns*34+32 }
+    EditorToolbar { x:std.num.max(0,(width-columns*34)/2),columns:columns,height:8+(22+columns-1)/columns*34+32 }
 }
 priv fn editor_cell(t:EditorToolbar,id:i32)->Rect {
-    Rect { x:t.x+(id-1)%t.columns*34,y:8+(id-1)/t.columns*34,w:32,h:32 }
+    let slot=if id==22 {9} else if id>=10 {id} else {id-1}
+    Rect { x:t.x+slot%t.columns*34,y:8+slot/t.columns*34,w:32,h:32 }
 }
 priv fn editor_toolbar_hit(t:EditorToolbar,x:i32,y:i32)->i32 {
     let i:i32=1
-    while i<=21 {
+    while i<=22 {
         if hit(editor_cell(t,i),x,y) {return i}
         i=i+1
     }
