@@ -168,6 +168,8 @@ struct host {
     bool filter_valid;unsigned filter_revision;
     int last_selected;uint64_t animation_start;
     struct wl_callback *frame_callback;
+    bool shot_frame_waiting;
+    cairo_surface_t *shot_base;uint64_t shot_source;int shot_x,shot_y,shot_w,shot_h,shot_pw,shot_ph;
     bool animating,runner_frames;
     int runner_visual,runner_position,runner_hit_count,runner_capacity;
     struct {int index,y,h;} runner_hits[7];
@@ -216,6 +218,7 @@ static double motion_progress(struct host*s){if(!s->animating)return 1;double t=
 static uint32_t blend(uint32_t a,uint32_t b,double t){uint32_t c=0;for(int j=0;j<24;j+=8)c|=((uint32_t)((a>>j&255)*(1-t)+(b>>j&255)*t))<<j;return c;}
 static void frame_done(void*d,struct wl_callback*cb,uint32_t time){
  (void)time;struct host*s=d;wl_callback_destroy(cb);s->frame_callback=NULL;
+ if(s->mode==7&&s->shot_frame_waiting){s->shot_frame_waiting=false;s->pending|=REDRAW;}
  if(s->animating){if(motion_progress(s)>=1)s->animating=false;s->pending|=REDRAW;}if(s->runner_frames||s->task_frames)s->pending|=REDRAW;
 }
 static const struct wl_callback_listener frame_listener={.done=frame_done};
@@ -462,10 +465,18 @@ static void hover_update(struct host*s){
 }
 static bool hover(struct host*s,int x,int y,int w,int h){return s->inside&&s->px>=x&&s->px<x+w&&s->py>=y&&s->py<y+h;}
 static void editor_event(struct host*s,unsigned kind){
+ uint64_t event=((uint64_t)kind<<32)|((uint64_t)(uint16_t)s->px<<16)|(uint16_t)s->py;
+ bool editor_input_event=s->mode==7;
+ /* Motion without a press only changes hover. Coalesce consecutive hover
+    samples and wake the editor without forcing a full framebuffer redraw. */
+ if(s->mode==7&&kind==5&&s->editor_head!=s->editor_tail){
+   unsigned prev=(s->editor_tail+1023)%1024;
+   if((s->editor_events[prev]>>32)==5){s->editor_events[prev]=event;s->pending|=KEY;return;}
+ }
  unsigned next=(s->editor_tail+1)%1024;
  if(next==s->editor_head){s->pending|=CLOSED;return;}
- s->editor_events[s->editor_tail]=((uint64_t)kind<<32)|((uint64_t)(uint16_t)s->px<<16)|(uint16_t)s->py;
- s->editor_tail=next;s->pending|=REDRAW;
+ s->editor_events[s->editor_tail]=event;
+ s->editor_tail=next;s->pending|=editor_input_event?KEY:REDRAW;
 }
 static void start_code_event(struct host*s,unsigned code,bool eligible){
     unsigned next=(s->code_tail+1)%32;
@@ -932,6 +943,7 @@ static void destroy(struct host *s) {
     if(s->mode==72){clip_wipe(s->query,sizeof s->query);clip_wipe(s->edit_value,sizeof s->edit_value);clip_wipe(s->input_cache,sizeof s->input_cache);clip_wipe(s->edit_queue,sizeof s->edit_queue);}
     slider_cancel(s);
     if(s->frame_callback)wl_callback_destroy(s->frame_callback);
+    if(s->shot_base)cairo_surface_destroy(s->shot_base);
     if (s->cr) cairo_destroy(s->cr);
     if(s->material_path)cairo_path_destroy(s->material_path);
 
@@ -1170,6 +1182,7 @@ void sangui_shm_widget_unclip(uint64_t h){cairo_restore(host(h)->cr);}
 int32_t sangui_shm_begin(uint64_t h) {
     struct host *s = host(h);
     if (!s->configured) return 0;
+    if(s->mode==7&&s->display&&s->frame_callback){s->shot_frame_waiting=true;return 0;}
     if (s->cr) return -1;
     int w = s->width * s->scale, height = s->height * s->scale;
     struct buffer *b = NULL;
@@ -1297,7 +1310,7 @@ int32_t sangui_shm_present(uint64_t h) {
              (d.x+d.w+s->scale-1)/s->scale-d.x/s->scale,(d.y+d.h+s->scale-1)/s->scale-d.y/s->scale);
         s->shown=b;s->shown_scale=s->scale;b->busy=true;
     }
-    if(((s->animating&&cfg_motion())||s->runner_frames||s->task_frames)&&!s->frame_callback){s->frame_callback=wl_surface_frame(s->surface);if(s->frame_callback)wl_callback_add_listener(s->frame_callback,&frame_listener,s);}
+    if((s->mode==7||(s->animating&&cfg_motion())||s->runner_frames||s->task_frames)&&!s->frame_callback){s->frame_callback=wl_surface_frame(s->surface);if(s->frame_callback)wl_callback_add_listener(s->frame_callback,&frame_listener,s);}
     wl_surface_commit(s->surface);
     if(s->focus_manager&&!s->focus_grab)s->focus_grab=focus_grab_start(s->focus_manager,s->surface,grab_cleared,s);
     if (wl_display_flush(s->display) < 0 && errno != EAGAIN) return -1;
@@ -2653,10 +2666,26 @@ void sangui_shm_editor_image(uint64_t h,uint64_t image,int32_t x,int32_t y,int32
 }
 void sangui_shm_shot_view(uint64_t h,uint64_t image,int32_t x,int32_t y,int32_t w,int32_t t){
  struct host*s=host(h);if(w<=0||t<=0||s->width<=0||s->height<=0)return;
- cairo_t*cr=s->cr;cairo_save(cr);cairo_rectangle(cr,0,0,s->width,s->height);cairo_clip(cr);
- cairo_scale(cr,(double)s->width/w,(double)s->height/t);
- cairo_set_source_surface(cr,(cairo_surface_t*)(uintptr_t)image,-x,-y);
- cairo_pattern_set_filter(cairo_get_source(cr),CAIRO_FILTER_NEAREST);cairo_paint(cr);cairo_restore(cr);
+ int pw=s->width*s->scale,ph=s->height*s->scale;
+ cairo_surface_t*src=(cairo_surface_t*)(uintptr_t)image;
+ /* Most high-DPI outputs already map one capture pixel to one buffer pixel.
+    Only cache the resampled background on outputs that actually need it. */
+ bool scaled=pw!=w||ph!=t;
+ if(s->shot_base&&(!scaled||s->shot_source!=image||s->shot_x!=x||s->shot_y!=y||s->shot_w!=w||s->shot_h!=t||s->shot_pw!=pw||s->shot_ph!=ph)){
+   cairo_surface_destroy(s->shot_base);s->shot_base=NULL;
+ }
+ if(scaled&&!s->shot_base&&(uint64_t)pw*ph<=16777216){
+   cairo_surface_t*base=cairo_image_surface_create(CAIRO_FORMAT_RGB24,pw,ph);
+   if(cairo_surface_status(base)==CAIRO_STATUS_SUCCESS){
+     cairo_t*c=cairo_create(base);editor_capture_view(c,src,x,y,w,t,pw,ph);
+     bool ok=cairo_status(c)==CAIRO_STATUS_SUCCESS;cairo_destroy(c);
+     if(ok){cairo_surface_set_device_scale(base,s->scale,s->scale);s->shot_base=base;s->shot_source=image;s->shot_x=x;s->shot_y=y;s->shot_w=w;s->shot_h=t;s->shot_pw=pw;s->shot_ph=ph;}
+     else cairo_surface_destroy(base);
+   }else cairo_surface_destroy(base);
+ }
+ cairo_t*cr=s->cr;
+ if(s->shot_base){cairo_save(cr);cairo_set_source_surface(cr,s->shot_base,0,0);cairo_pattern_set_filter(cairo_get_source(cr),CAIRO_FILTER_NEAREST);cairo_paint(cr);cairo_restore(cr);}
+ else editor_capture_view(cr,src,x,y,w,t,s->width,s->height);
 }
 void sangui_shm_editor_clip(uint64_t h,int32_t x,int32_t y,int32_t w,int32_t t){
  cairo_t*cr=host(h)->cr;cairo_save(cr);cairo_rectangle(cr,x,y,w,t);cairo_clip(cr);
