@@ -21,7 +21,8 @@ priv fn setting_slots(tab:i32,ox:i32,delta:i32,widget:i32)->Vec<SettingSlot> {
     } else if tab==2 {
         let kinds=[KIND_SELECT,KIND_TOGGLE,KIND_TOGGLE,KIND_SELECT,KIND_SELECT,KIND_NUMBER,KIND_NUMBER,KIND_NUMBER]
         let i=0i32
-        while i<8 {let k=kinds[i.to_u64()];a.push(slot(i+1,k,i,if k==KIND_NUMBER {ox+418} else {x},136+i*50,if k==KIND_NUMBER {146} else {260},32));i=i+1}
+        while i<8 {let k=kinds[i.to_u64()];a.push(slot(i+1,k,i,if k==KIND_NUMBER {ox+418} else {x},136+i*46,if k==KIND_NUMBER {146} else {260},32));i=i+1}
+        a.push(slot(34,KIND_TOGGLE,8,x,504,260,32))
     } else if tab==6 {
         a.push(slot(9,KIND_SELECT,0,x,162,260,32))
         let i=0i32

@@ -4,7 +4,7 @@
 #include <string.h>
 int main(void){
   GError*err=NULL;char*dir=g_dir_make_tmp("sangui-config-XXXXXX",&err);assert(dir);g_setenv("XDG_CONFIG_HOME",dir,TRUE);
-  cfg_load();assert(cfg_nmodules()==8);assert(cfg_module(0)==M_WORKSPACES);assert(!cfg_runner_bottom());
+  cfg_load();assert(!cfg_clipboard_enabled());assert(cfg_set_clipboard_enabled(1)==0);assert(cfg_clipboard_enabled());cfg_load();assert(cfg_clipboard_enabled());assert(cfg_set_clipboard_enabled(0)==0);assert(!cfg_clipboard_enabled());assert(cfg_nmodules()==8);assert(cfg_module(0)==M_WORKSPACES);assert(!cfg_runner_bottom());
   assert(cfg_bg_count()>=4&&cfg_bg_index()==0);assert(cfg_set_background(1)==0&&!strcmp(cfg_background(),"Wallpaper"));char*bg=cfg_background_path();assert(bg);g_free(bg);
  cfg_toggle_runner_position();assert(cfg_runner_bottom());cfg_cycle_padding();assert(cfg_padding()==6);cfg_cycle_gap();assert(cfg_gap()==4);
  assert(cfg_swap_zones(0,1)==0&&cfg_zone(M_WORKSPACES)==1&&cfg_zone(M_START)==0);

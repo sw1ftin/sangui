@@ -7,7 +7,7 @@
 struct clip_panel {
  struct clip_history *history;struct clip_wayland *wayland;cairo_t *cr;cairo_surface_t *surface;
  uint32_t roles[7];uint64_t ids[CLIP_MAX_ENTRIES];int count,selected,offset;
- char query[96];bool fixture;uint64_t preview;
+ char query[96];bool fixture,external_entry;uint64_t preview;
 };
 static bool matches(const struct clip_item *p,const char *q){
  if(!*q)return true;
@@ -28,6 +28,10 @@ struct clip_panel *clip_panel_open(struct clip_history *h,struct clip_wayland *w
  if(!h||!roles)return NULL;struct clip_panel *p=calloc(1,sizeof *p);if(!p)return NULL;p->history=h;p->wayland=w;memcpy(p->roles,roles,sizeof p->roles);refresh(p);return p;
 }
 void clip_panel_close(struct clip_panel *p){if(!p)return;if(p->fixture){cairo_destroy(p->cr);cairo_surface_destroy(p->surface);clip_clear(p->history);free(p->history);}clip_wipe(p->query,sizeof p->query);free(p);}
+void clip_panel_rebind(struct clip_panel *p,struct clip_wayland *w,const uint32_t roles[7],bool external_entry){
+ p->wayland=w;memcpy(p->roles,roles,sizeof p->roles);p->external_entry=external_entry;
+}
+int clip_panel_visible(struct clip_panel *p){int n=p->count-p->offset;return n>5?5:n<0?0:n;}
 void clip_panel_begin(struct clip_panel *p,cairo_t *cr){p->cr=cr;refresh(p);}
 void clip_panel_query(struct clip_panel *p,const char *s,size_t n){
  clip_wipe(p->query,sizeof p->query);if(n>=sizeof p->query)n=sizeof p->query-1;if(s&&n){while(n&&!clip_text_valid((const unsigned char*)s,n))n--;if(n)memcpy(p->query,s,n);}p->selected=p->offset=0;p->preview=0;refresh(p);
@@ -96,24 +100,25 @@ static void fixture_image(struct clip_history *h){
  if(cairo_surface_write_to_png_stream(s,fixture_write,&p)==CAIRO_STATUS_SUCCESS)clip_add(h,CLIP_PNG,p.data,p.n,102);
  cairo_destroy(c);cairo_surface_destroy(s);clip_wipe(&p,sizeof p);
 }
-uint64_t sangui_clip_preview(void){
- struct clip_history *h=calloc(1,sizeof *h);if(!h)return 0;clip_enable(h,true);
+uint64_t sangui_clip_preview_mode(int32_t populated){
+ struct clip_history *h=calloc(1,sizeof *h);if(!h)return 0;clip_enable(h,populated!=0);
  const char *samples[]={"Build complete • 12 tests passed","https://example.org/design-notes","git status --short","A small detail is worth getting right."};
  for(int i=3;i>=0;i--){if(i==1)fixture_image(h);clip_add(h,CLIP_TEXT,samples[i],strlen(samples[i]),100+(unsigned)i);}
- clip_pin(h,h->items[1].id);
+ if(h->count>1)clip_pin(h,h->items[1].id);
  uint32_t roles[]={0x17181c,0x22242a,0xe9ebef,0xa2a5af,0xe87979,0x373a43,0x30333a};
  struct clip_panel *p=clip_panel_open(h,NULL,roles);if(!p){clip_clear(h);free(h);return 0;}
  p->fixture=true;for(size_t n=0;n<h->count;n++)if(h->items[n].kind==CLIP_PNG)p->preview=h->items[n].id;p->surface=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,360,404);p->cr=cairo_create(p->surface);return (uintptr_t)p;
 }
+uint64_t sangui_clip_preview(void){return sangui_clip_preview_mode(1);}
 int32_t sangui_clip_count(uint64_t h){return clip_panel_count(ptr(h));}
 int32_t sangui_clip_selected(uint64_t h){return clip_panel_selected(ptr(h));}
 void sangui_clip_rect(uint64_t h,int32_t x,int32_t y,int32_t w,int32_t ht,int32_t role){rect(ptr(h),x,y,w,ht,role);}
 void sangui_clip_text(uint64_t h,const unsigned char *s,size_t n,int32_t x,int32_t y,int32_t w,int32_t ht,int32_t size,int32_t role,int32_t bold){
  char b[256];if(n>=sizeof b)n=sizeof b-1;memcpy(b,s,n);b[n]=0;text(ptr(h),b,x,y,w,ht,size,role,bold!=0);clip_wipe(b,sizeof b);
 }
-void sangui_clip_search(uint64_t h,int32_t w){struct clip_panel *p=ptr(h);rect(p,12,52,w-24,36,1);icon(p,23,61,1,3);text(p,*p->query?p->query:"Search history",47,52,w-66,36,13,*p->query?2:3,false);}
+void sangui_clip_search(uint64_t h,int32_t w){struct clip_panel *p=ptr(h);rect(p,12,52,w-24,36,1);icon(p,23,61,1,3);if(!p->external_entry)text(p,*p->query?p->query:"Search history",47,52,w-66,36,13,*p->query?2:3,false);}
 void sangui_clip_status(uint64_t h,int32_t w){
- struct clip_panel *p=ptr(h);const char *s=!p->history->enabled?"History disabled":(p->fixture||clip_wayland_available(p->wayland)?"RAM only · 30 min":"Data-control unavailable");
+ struct clip_panel *p=ptr(h);const char *s=!p->history->enabled?"Disabled · Open settings here":(p->fixture||clip_wayland_available(p->wayland)?"RAM only · 30 min":"Data-control unavailable");
  text(p,s,14,30,w-94,17,11,3,false);
 }
 void sangui_clip_row(uint64_t h,int32_t row,int32_t y,int32_t w){

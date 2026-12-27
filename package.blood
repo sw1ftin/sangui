@@ -5,9 +5,9 @@ Package {
     toolchain: "0.0.25"
     caps: [.Env, .Clock, .Stdio]
     ffi: .Some { value: Ffi {
-        symbols: ["sangui_shm_*"]
+        symbols: ["sangui_shm_*", "sangui_clip_*"]
         linux: Link {
-            c_sources: ["native/video_process.c", "native/control_center.c", "native/notifications_bus.c", "native/agent_hub.c", "native/system_widgets.c", "native/media_widget.c", "native/host.c", "native/pointer_cursor.c", "native/settings_controls.c", "native/ipc.c", "native/control.c", "native/config.c", "native/icons.c", "native/tray.c", "native/screenshot.c", "native/editor.c", "native/ui.c", "native/search.c", "native/taskbar.c", "native/focus_grab.c", "native/lock_bridge.c", "native/wallpaper.c", "native/window_preview.c", "native/wlr-layer-shell-unstable-v1-protocol.c", "native/xdg-shell-protocol.c"]
+            c_sources: ["native/clipboard_bridge.c", "clipboard/native/history.c", "clipboard/native/wayland.c", "clipboard/native/panel.c", "clipboard/native/ext-data-control-v1-protocol.c", "native/video_process.c", "native/control_center.c", "native/notifications_bus.c", "native/agent_hub.c", "native/system_widgets.c", "native/media_widget.c", "native/host.c", "native/pointer_cursor.c", "native/settings_controls.c", "native/ipc.c", "native/control.c", "native/config.c", "native/icons.c", "native/tray.c", "native/screenshot.c", "native/editor.c", "native/ui.c", "native/search.c", "native/taskbar.c", "native/focus_grab.c", "native/lock_bridge.c", "native/wallpaper.c", "native/window_preview.c", "native/wlr-layer-shell-unstable-v1-protocol.c", "native/xdg-shell-protocol.c"]
             c_flags: ["-std=c17", "-I/usr/include/glib-2.0", "-I/usr/lib/glib-2.0/include", "-I/usr/include/gio-unix-2.0", "-I/usr/include/gdk-pixbuf-2.0"]
             libs: ["wayland-client", "wayland-cursor", "cairo", "xkbcommon", "gio-2.0", "glib-2.0", "gobject-2.0", "json-c", "gdk_pixbuf-2.0", "m"]
         }

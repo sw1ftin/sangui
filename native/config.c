@@ -63,7 +63,7 @@ static void plugins_load(void){
    }g_key_file_unref(k);g_free(p);g_free(base);
  }g_dir_close(d);}g_free(pdir);
 }
-static int id_for(const char*n){if(!strcmp(n,"screenshot"))return 0;for(int i=1;i<=M_RUNNER;i++)if(!strcmp(n,names[i]))return i;for(int i=0;i<np;i++)if(!strcmp(n,plugins[i].id))return M_PLUGIN+i;return 0;}
+static int id_for(const char*n){if(!strcmp(n,"clipboard"))return M_CLIPBOARD;if(!strcmp(n,"screenshot"))return 0;for(int i=1;i<=M_RUNNER;i++)if(!strcmp(n,names[i]))return i;for(int i=0;i<np;i++)if(!strcmp(n,plugins[i].id))return M_PLUGIN+i;return 0;}
 void cfg_load(void){
  if(!root){root=g_build_filename(g_get_user_config_dir(),"sangui",NULL);file=g_build_filename(root,"config.ini",NULL);theme_dir=g_build_filename(root,"themes",NULL);bg_dir=g_build_filename(root,"backgrounds",NULL);}
  if(key)g_key_file_unref(key);key=g_key_file_new();free_strings();
@@ -111,7 +111,7 @@ int cfg_save(void){
 }
 int cfg_nmodules(void){return nm;}
 int cfg_module(int i){return i>=0&&i<nm?modules[i]:0;}
-const char*cfg_module_name(int id){if(id>0&&id<=M_RUNNER&&id!=M_SCREENSHOT)return names[id];if(id>=M_PLUGIN&&id<M_PLUGIN+np)return plugins[id-M_PLUGIN].id;return "";}
+const char*cfg_module_name(int id){if(id==M_CLIPBOARD)return "clipboard";if(id>0&&id<=M_RUNNER&&id!=M_SCREENSHOT)return names[id];if(id>=M_PLUGIN&&id<M_PLUGIN+np)return plugins[id-M_PLUGIN].id;return "";}
 int cfg_toggle(int id){if(!*cfg_module_name(id))return -1;for(int i=0;i<nm;i++)if(modules[i]==id){memmove(modules+i,modules+i+1,(nm-i-1)*sizeof modules[0]);nm--;return cfg_save();}if(nm<32){modules[nm++]=id;return cfg_save();}return -1;}
 int cfg_move(int id,int delta){for(int i=0;i<nm;i++)if(modules[i]==id){int j=i+delta;if(j<0||j>=nm)return 0;int t=modules[i];modules[i]=modules[j];modules[j]=t;return cfg_save();}return -1;}
 static uint32_t mix(uint32_t a,uint32_t b,int pct){
@@ -455,3 +455,10 @@ static bool provider_id_ok(const char*id){return id&&*id&&strlen(id)<=32&&strspn
 const char*cfg_runner_manifest(void){return runner_manifest?runner_manifest:"";}
 int cfg_runner_provider_enabled(const char*id){if(!provider_id_ok(id))return 0;GError*err=NULL;int n=g_key_file_get_boolean(key,"runner-providers",id,&err);if(err){g_error_free(err);return 1;}return n;}
 int cfg_set_runner_provider_enabled(const char*id,int enabled){if(!provider_id_ok(id))return -1;g_key_file_set_boolean(key,"runner-providers",id,enabled!=0);return cfg_save();}
+
+int cfg_clipboard_enabled(void){return key&&g_key_file_get_boolean(key,"clipboard","enabled",NULL);}
+int cfg_set_clipboard_enabled(int value){
+ if(!key)return -1;
+ int old=cfg_clipboard_enabled();g_key_file_set_boolean(key,"clipboard","enabled",value!=0);
+ int result=cfg_save();if(result&&value)g_key_file_set_boolean(key,"clipboard","enabled",old!=0);return result;
+}

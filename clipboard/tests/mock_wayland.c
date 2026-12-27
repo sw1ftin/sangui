@@ -72,4 +72,5 @@ int main(void){
  clip_wayland_tick(w,now());assert(h.count==1);
  clip_wayland_clear(w);assert(!h.count&&!h.bytes);clip_wayland_close(w);wl_seat_destroy(g.seat);wl_registry_destroy(r);wl_display_disconnect(d);
  int status;assert(waitpid(pid,&status,0)==pid&&WIFEXITED(status)&&WEXITSTATUS(status)==0);
+ return 0;
 }

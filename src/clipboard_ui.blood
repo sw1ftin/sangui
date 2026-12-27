@@ -1,6 +1,7 @@
 namespace sangui
 pub extern service ClipboardHost {
  fn preview()->u64 = "sangui_clip_preview"
+ fn preview_mode(enabled:i32)->u64 = "sangui_clip_preview_mode"
  fn count(h:u64)->i32 = "sangui_clip_count"
  fn selected(h:u64)->i32 = "sangui_clip_selected"
  fn rect(h:u64,x:i32,y:i32,w:i32,ht:i32,role:i32) = "sangui_clip_rect"

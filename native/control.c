@@ -24,6 +24,7 @@ static int address(struct sockaddr_un*a){
     a->sun_family=AF_UNIX;return n>0&&n<(int)sizeof a->sun_path?0:-1;
 }
 static int decode(const char*c){
+    if(!strcmp(c,"clipboard"))return CTL_CLIPBOARD;
     if(!strcmp(c,"toggle"))return CTL_START;
     if(!strcmp(c,"runner"))return CTL_RUNNER;
     if(!strcmp(c,"settings"))return CTL_SETTINGS;
