@@ -257,3 +257,7 @@ void ipc_preview_count(int count){
 void ipc_preview_drag(void){
  ipc_preview_count(3);snprintf(tasks[2].class_name,sizeof tasks[2].class_name,"firefox");
 }
+
+void ipc_preview_group(void){
+ ipc_preview_count(3);for(int i=0;i<nt;i++){snprintf(tasks[i].class_name,sizeof tasks[i].class_name,"sangui.settings");snprintf(tasks[i].title,sizeof tasks[i].title,"Fixture window %d",i+1);}
+}

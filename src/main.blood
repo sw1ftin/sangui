@@ -40,6 +40,24 @@ priv extern service ShmHost {
     fn menu_at(parent: u64, height: i32, mode: i32, x: i32, width: i32) -> u64 = "sangui_shm_menu_at"
     fn popup_center(h: u64, mode: i32) -> i32 = "sangui_shm_popup_center"
     fn now_ms() -> u64 = "sangui_shm_now_ms"
+    fn group_fixture_setup() = "sangui_shm_group_fixture_setup"
+    fn group_fixture_pointer(h:u64,kind:i32,x:i32,y:i32) = "sangui_shm_group_fixture_pointer"
+    fn group_probe(h:u64)->u64 = "sangui_shm_group_probe"
+    fn group_epoch(h:u64,token:u64)->u64 = "sangui_shm_group_epoch"
+    fn group_inside(h:u64)->i32 = "sangui_shm_group_inside"
+    fn group_output_height(h:u64)->i32 = "sangui_shm_group_output_height"
+    fn group_center(h:u64)->i32 = "sangui_shm_group_center"
+    fn group_block(h:u64) = "sangui_shm_group_block"
+    fn group_stop() = "sangui_shm_group_stop"
+    fn group_begin(h:u64,token:u64)->i32 = "sangui_shm_group_begin"
+    fn group_valid(h:u64)->i32 = "sangui_shm_group_valid"
+    fn group_cards()->i32 = "sangui_shm_group_cards"
+    fn group_title(i:i32,mut out:[u8])->i32 = "sangui_shm_group_title"
+    fn group_image(i:i32)->u64 = "sangui_shm_group_image"
+    fn group_pointer(h:u64)->u64 = "sangui_shm_group_pointer"
+    fn group_event(h:u64)->u64 = "sangui_shm_group_event"
+    fn group_action(h:u64,kind:i32,index:i32)->i32 = "sangui_shm_group_action"
+    fn group_step(h:u64,popup:u64,budget:i32,may_start:i32)->i32 = "sangui_shm_group_step"
     fn hover_delay() -> i32 = "sangui_shm_hover_delay"
     fn hover_identity(h:u64) -> u64 = "sangui_shm_hover_identity"
     fn hover_hidden(h:u64,popup:u64)->u64 = "sangui_shm_hover_hidden"
@@ -333,6 +351,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     if args.len()==6&&args[0]=="--preview-start-home" {
         return home_preview(args[5],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])))
     }
+    if args.len()==3&&args[0]=="--preview-group-live" {return group_live_fixture(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))}
     if args.len()==4&&args[0]=="--preview-window-group" {
         return group_preview_fixture(args[3],args[1]=="cards",ShmHost.parse_int(std.bytes.of_str(args[2])))
     }
@@ -692,6 +711,11 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     let menu = 0u64
     let settings = 0u64
     let tooltip=0u64
+    let group=group_preview_state()
+    let group_surface=false
+    let group_visible=false
+    let group_n=0i32
+    let group_layout=group_preview_layout(0,0,0,0,0,0,false)
     let hover_token=0u64
     let hover_deadline=0u64
     let hover_started=false
@@ -719,6 +743,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         ShmHost.hover_reap()
         let now_ms=ShmHost.now_ms()
         let timeout=if (menu!=0&&menu_dirty)||(settings!=0&&settings_dirty)||(wallpaper!=0&&wall_dirty)||(tooltip!=0&&tooltip_dirty) { 0 }
+            else if group.phase==1||group.phase==3 {if group.deadline<=now_ms {0} else {std.num.min(1000u64,group.deadline-now_ms).to_i32()}}
             else { hover_wait_ms(hover_token,hover_started,hover_deadline,now_ms) }
         ShmHost.wait(h,menu,settings,wallpaper,tooltip,timeout)
         let control = ShmHost.ctl_next()
@@ -852,6 +877,78 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                 else if (we&2)!=0 { wall_dirty=true }
             }
         }
+        let group_event_mask=if group_surface {ShmHost.poll(tooltip,0)} else {0}
+        let tick_ms=ShmHost.now_ms()
+        let candidate=if menu==0&&settings==0&&toggle==0&&control==0 {ShmHost.group_probe(h)} else {0u64}
+        let group_rearm=group_surface&&candidate!=0&&candidate!=group.token
+        if menu!=0||settings!=0||toggle!=0||control!=0 {
+            if group.phase!=0 {group_preview_cancel(mut group)}
+        } else if group_surface&&ShmHost.group_valid(h)==0 {
+            group_preview_cancel(mut group)
+        } else if candidate!=0 {
+            if group_surface&&candidate!=group.token {group_preview_cancel(mut group)}
+            if !group_surface {let epoch=ShmHost.group_epoch(h,candidate);if epoch!=0&&ShmHost.group_output_height(h)>0 {group_preview_enter(mut group,candidate,epoch,tick_ms,ShmHost.hover_delay().to_u64())}}
+            else if group.token==candidate {group_preview_popup(mut group,tick_ms)}
+        } else if group_surface&&ShmHost.group_inside(tooltip)!=0 {
+            group_preview_popup(mut group,tick_ms)
+        } else if ShmHost.group_inside(h)!=0 {
+            group_preview_cancel(mut group)
+        } else if group.phase!=0 {group_preview_leave(mut group,tick_ms)}
+        if group.phase!=0&&!group_surface&&tooltip!=0 {
+            ShmHost.close(tooltip);tooltip=0u64;ShmHost.hover_cancel();hover_token=0u64;hover_started=false
+        }
+        if group_preview_tick(mut group,tick_ms) {
+            ShmHost.hover_cancel();hover_token=0u64;hover_started=false
+            group_n=ShmHost.group_begin(h,group.token)
+            group_layout=group_preview_layout(ShmHost.width(h),ShmHost.group_output_height(h),BAR_HEIGHT,ShmHost.group_center(h),group_n,0,ShmHost.group_cards()!=0)
+            if group_layout.capacity>0 {
+                tooltip=ShmHost.menu_at(h,group_layout.h,82,group_layout.x,group_layout.w)
+                group_surface=tooltip!=0;tooltip_dirty=true
+            }
+            if !group_surface {group_preview_cancel(mut group);ShmHost.group_block(h);ShmHost.group_stop()}
+        }
+        if group_surface {
+            let te=group_event_mask
+            if ShmHost.group_inside(tooltip)!=0 {group_preview_popup(mut group,ShmHost.now_ms())}
+            if (te&1)!=0 {group_preview_cancel(mut group);ShmHost.group_block(h)}
+            if (te&2)!=0 {tooltip_dirty=true}
+            let e=ShmHost.group_event(tooltip)
+            while e!=0&&group.phase!=0 {
+                let t=group_event_hit(group_layout,e)
+                if (e>>32)==1 {group_preview_press(mut group,t)}
+                else {
+                    let result=group_preview_release(mut group,t)
+                    if result.kind==1||result.kind==2 {let _acted=ShmHost.group_action(h,result.kind,result.index);ShmHost.group_block(h)}
+                    else if result.kind==3 {
+                        group_layout=group_preview_layout(ShmHost.width(h),ShmHost.group_output_height(h),BAR_HEIGHT,ShmHost.group_center(h),group_n,result.index,ShmHost.group_cards()!=0)
+                        ShmHost.resize_popup(tooltip,group_layout.w,group_layout.h,group_layout.x);tooltip_dirty=true
+                    }
+                }
+                e=ShmHost.group_event(tooltip)
+            }
+            if group.phase!=0 {
+                let changed=ShmHost.group_step(h,tooltip,group_preview_capture_count(group_n,group_layout.cards),if group.phase==2&&group_visible {1} else {0})
+                if changed!=0 {
+                    if group_layout.cards&&ShmHost.group_cards()==0 {
+                        group_layout=group_preview_layout(ShmHost.width(h),ShmHost.group_output_height(h),BAR_HEIGHT,ShmHost.group_center(h),group_n,0,false)
+                        if group_layout.capacity==0 {group_preview_cancel(mut group)}
+                        else {ShmHost.resize_popup(tooltip,group_layout.w,group_layout.h,group_layout.x)}
+                    }
+                    tooltip_dirty=true
+                }
+                if tooltip_dirty&&group.phase!=0 {
+                    let drawn=group_draw_live(tooltip,group_layout,group_n)
+                    if drawn<0 {group_preview_cancel(mut group)}
+                    else if drawn==1&&!group_visible {group_visible=true;let _capture=ShmHost.group_step(h,tooltip,group_preview_capture_count(group_n,group_layout.cards),if group.phase==2 {1} else {0})}
+                    tooltip_dirty=false
+                }
+            }
+            if group.phase==0 {
+                ShmHost.close(tooltip);tooltip=0u64;group_surface=false;group_visible=false;ShmHost.group_stop();tooltip_dirty=false
+                if group_rearm {let epoch=ShmHost.group_epoch(h,candidate);if epoch!=0 {group_preview_enter(mut group,candidate,epoch,tick_ms,ShmHost.hover_delay().to_u64())}}
+            }
+        }
+        if group.phase==0&&!group_surface&&candidate==0 {
         let token=if menu==0 { ShmHost.hover_identity(h) } else if mode==6 {ShmHost.hover_hidden(h,menu)} else { 0u64 }
         if token!=hover_token {
             if tooltip!=0 { ShmHost.close(tooltip);tooltip=0u64 }
@@ -876,6 +973,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                 else if (te&2)!=0 { tooltip_dirty=true }
             }
         }
+        }
         if (event & 2) != 0 { dirty = true }
         let now = current_time()
         if now != clock { clock = move now; dirty = true }
@@ -884,6 +982,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     if settings != 0 { ShmHost.close(settings) }
     if wallpaper != 0 { ShmHost.close(wallpaper) }
     if tooltip != 0 { ShmHost.close(tooltip) }
+    ShmHost.group_stop()
     ShmHost.hover_cancel()
     0u8
 }

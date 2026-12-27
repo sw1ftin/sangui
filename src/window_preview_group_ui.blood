@@ -107,3 +107,69 @@ priv fn group_preview_fixture(path:str,cards:bool,scale:i32)->u8 needs {ShmHost}
     if group_preview_draw(h,l,rows,GroupPreviewHit{kind:2,index:1})!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
     0u8
 }
+
+priv fn group_event_hit(l:GroupPreviewLayout,event:u64)->GroupPreviewHit {
+    if event==0 {return group_preview_none()}
+    group_preview_hit(l,((event>>16)&65535).to_i32(),(event&65535).to_i32())
+}
+priv fn group_draw_live(h:u64,l:GroupPreviewLayout,n:i32)->i32 needs {ShmHost} {
+    let cards:Vec<GroupPreviewCard>=[]
+    let buf=Vec.filled<u8>(512,0)
+    let i=0i32
+    while i<n {
+        let size=std.num.max(0,std.num.min(512,ShmHost.group_title(i,mut buf.view_of_mut())))
+        cards.push(GroupPreviewCard{title:std.text.from_utf8_lossy(buf.view_of()[0..size.to_u64()]),image:ShmHost.group_image(i)})
+        i=i+1
+    }
+    group_preview_draw(h,l,cards.view_of(),group_event_hit(l,ShmHost.group_pointer(h)))
+}
+
+// Explicit headless fixture: real pointer callbacks and group snapshot, no compositor requests.
+priv fn group_live_fixture(path:str,scale:i32)->u8 needs {ShmHost} {
+    ShmHost.group_fixture_setup()
+    let panel=ShmHost.preview_scaled(1280,BAR_HEIGHT,scale)
+    if panel==0 {return 2u8}
+    defer ShmHost.close(panel)
+    defer ShmHost.group_stop()
+    if draw(panel,.Hyprland,"09:41")!=1 {return 2u8}
+    ShmHost.group_fixture_pointer(panel,0,0,0)
+    let token=ShmHost.group_probe(panel)
+    if token==0 {return 2u8}
+    let s=group_preview_state()
+    group_preview_enter(mut s,token,ShmHost.group_epoch(panel,token),100u64,350u64)
+    if group_preview_tick(mut s,449u64)||!group_preview_tick(mut s,450u64) {return 2u8}
+    let n=ShmHost.group_begin(panel,token)
+    if n!=3||ShmHost.group_cards()!=0||ShmHost.group_valid(panel)==0 {return 2u8}
+    let l=group_preview_layout(1280,720,BAR_HEIGHT,ShmHost.group_center(panel),n,0,false)
+    let popup=ShmHost.preview_scaled(l.w,l.h,scale)
+    if popup==0 {return 2u8}
+    defer ShmHost.close(popup)
+    ShmHost.mode(popup,82)
+    ShmHost.group_fixture_pointer(panel,3,0,0)
+    if ShmHost.group_probe(panel)!=0 {return 2u8}
+    group_preview_leave(mut s,460u64)
+    let r=group_preview_cell(l,1)
+    ShmHost.group_fixture_pointer(popup,4,r.x+10,r.y+10)
+    if ShmHost.group_inside(popup)==0 {return 2u8}
+    group_preview_popup(mut s,600u64)
+    if s.phase!=2||group_draw_live(popup,l,n)!=1||ShmHost.save(popup,std.bytes.of_str(path))!=0 {return 2u8}
+    ShmHost.group_fixture_pointer(popup,1,r.x+10,r.y+10)
+    ShmHost.group_fixture_pointer(popup,2,r.x+10,r.y+10)
+    let press=ShmHost.group_event(popup)
+    let release=ShmHost.group_event(popup)
+    if press>>32!=1||release>>32!=2 {return 2u8}
+    group_preview_press(mut s,group_event_hit(l,press))
+    let selected=group_preview_release(mut s,group_event_hit(l,release))
+    if selected.kind!=1||selected.index!=1||ShmHost.group_action(panel,selected.kind,selected.index)!=1001 {return 2u8}
+    group_preview_enter(mut s,token,ShmHost.group_epoch(panel,token),700u64,0u64)
+    if !group_preview_tick(mut s,700u64) {return 2u8}
+    let x=group_preview_close_rect(group_preview_cell(l,2))
+    ShmHost.group_fixture_pointer(popup,1,x.x+4,x.y+4)
+    ShmHost.group_fixture_pointer(popup,2,x.x+4,x.y+4)
+    group_preview_press(mut s,group_event_hit(l,ShmHost.group_event(popup)))
+    let closed=group_preview_release(mut s,group_event_hit(l,ShmHost.group_event(popup)))
+    if closed.kind!=2||closed.index!=2||ShmHost.group_action(panel,closed.kind,closed.index)!=2002 {return 2u8}
+    ShmHost.group_stop()
+    if ShmHost.group_action(panel,1,1)!=0 {return 2u8}
+    0u8
+}

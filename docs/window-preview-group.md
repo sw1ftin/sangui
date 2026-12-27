@@ -75,3 +75,24 @@ The fixture uses synthetic titles and no captured windows. Its private
 `group_preview_fixture(path,cards,scale)` route can be exposed by the
 coordinator for headless screenshot verification. Real compositor and
 pointer/focus behavior still require a local compositor smoke test.
+
+## Integrated runtime
+
+The group popup now uses private mode 82. The existing passive pinned-app and
+tray tooltip stays mode 10. Only the group popup accepts pointer input and
+on-demand keyboard focus where supported, never an exclusive keyboard grab.
+The real event loop uses a monotonic dwell deadline and leave grace, exact
+address snapshots, stable taskbar tokens, output identity/geometry and
+membership checks. A failed/unsupported capture falls back to the actionable
+list and small outputs never start an invisible capture. Images are released
+at dismissal. The compositor capture worker is one-shot and shared with
+existing previews; the coordinator never stores a desktop image.
+
+Run `python3 tests/window_preview_group.py ./sangui` after a release build.
+It exercises real native pointer callbacks with a synthetic three-window
+group, focus/close dispatch validation without contacting a compositor,
+gap grace, stale snapshot rejection and fallback at scale 1×/2×. Real
+Wayland pointer transitions and capture protocol availability need a live
+compositor smoke check. Escape is handled when the compositor delivers keys;
+outside clicks on unrelated applications cannot be observed by a layer
+surface, so the leave timeout dismisses without a global grab.
