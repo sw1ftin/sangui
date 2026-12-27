@@ -24,6 +24,7 @@ priv fn widget_center(h:u64,t:str,x:i32,y:i32,w:i32,height:i32,size:i32,bold:i32
     widget_label(h,t,x+std.num.max(0,(w-tw)/2),y,w,height,size,bold,col)
 }
 priv fn widget_chevron(h:u64,x:i32,y:i32,dir:i32,col:u32) needs {ShmHost} {
+    if ShmHost.semantic_icon(h,std.bytes.of_str(if dir<0 {"chevron-left"} else {"chevron-right"}),x-2,y-2,14,col)!=0 {return}
     let i=0i32
     while i<5 {
         let xx=x+if dir<0 {4-i} else {i}
@@ -80,7 +81,8 @@ priv fn widget_draw_calendar(h:u64,m:WidgetMonth,today:std.time.DateTime)->i32 n
     let muted=ShmHost.color(5)
     let accent=ShmHost.color(3)
     let edge=ShmHost.color(6)
-    widget_label(h,"${WIDGET_MONTH_FULL[(m.month-1).to_u64()]} ${m.year}",16,10,202,32,20,1,fg)
+    let calendar_icon=ShmHost.semantic_icon(h,std.bytes.of_str("calendar"),16,16,20,accent)!=0
+    widget_label(h,"${WIDGET_MONTH_FULL[(m.month-1).to_u64()]} ${m.year}",if calendar_icon {43} else {16},10,if calendar_icon {175} else {202},32,20,1,fg)
     widget_chevron(h,233,22,-1,fg)
     widget_chevron(h,265,22,1,fg)
     ShmHost.cursor_region(h,222,11,30,30,CURSOR_HAND)
@@ -143,6 +145,8 @@ priv fn widget_media_click(status:i32,x:i32,y:i32)->i32 {
     0
 }
 priv fn widget_media_glyph(h:u64,x:i32,y:i32,k:i32,col:u32) needs {ShmHost} {
+    let role=if k==0 {"pause"} else if k<0 {"previous"} else if k==2 {"next"} else {"play"}
+    if ShmHost.semantic_icon(h,std.bytes.of_str(role),x-2,y-2,18,col)!=0 {return}
     if k==0 {ShmHost.rect(h,x+2,y,3,14,col);ShmHost.rect(h,x+10,y,3,14,col);return}
     let i=0i32
     while i<7 {

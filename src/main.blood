@@ -32,6 +32,7 @@ priv extern service ShmHost {
     fn cc_pointer(h:u64,mut out:[i32])->i32 = "sangui_shm_cc_pointer"
     fn cc_pointer_fixture(h:u64,scenario:i32) = "sangui_shm_cc_pointer_fixture"
     fn home_round(h:u64,x:i32,y:i32,w:i32,height:i32,r:i32,role:i32,outline:i32) = "sangui_shm_home_round"
+    fn semantic_icon(h:u64,role:[u8],x:i32,y:i32,size:i32,color:u32)->i32 = "sangui_shm_semantic_icon"
     fn home_vector(h:u64,k:i32,x:i32,y:i32,role:i32) = "sangui_shm_home_vector"
     fn home_center(h:u64,t:[u8],x:i32,y:i32,w:i32,height:i32,size:i32,role:i32) = "sangui_shm_home_center"
     fn home_tip(h:u64,x:i32,y:i32,w:i32,height:i32)->i32 = "sangui_shm_home_tip"

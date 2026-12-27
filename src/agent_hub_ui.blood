@@ -26,6 +26,8 @@ priv fn ah_fit(h:u64,t:str,w:i32,size:i32)->str needs {ShmHost} {
     ""
 }
 priv fn ah_icon(h:u64,t:str,x:i32,y:i32,col:u32) needs {ShmHost} {
+    let role=if t=="+" {"add"} else if t=="×" {"close"} else if t=="down" {"chevron-down"} else if t=="‹" {"chevron-left"} else {"chevron-right"}
+    if ShmHost.semantic_icon(h,std.bytes.of_str(role),x-8,y-8,16,col)!=0 {return}
     if t=="+" {ShmHost.rect(h,x-5,y-1,11,2,col);ShmHost.rect(h,x-1,y-5,2,11,col)}
     else if t=="×" {let i=0i32;while i<9 {ShmHost.rect(h,x-4+i,y-4+i,2,2,col);ShmHost.rect(h,x+4-i,y-4+i,2,2,col);i=i+1}}
     else if t=="down" {let i=0i32;while i<5 {ShmHost.rect(h,x-5+i,y-2+i,2,2,col);ShmHost.rect(h,x+4-i,y-2+i,2,2,col);i=i+1}}
@@ -35,7 +37,7 @@ priv fn ah_button(h:u64,t:str,x:i32,y:i32,w:i32,enabled:bool,accent:bool) needs 
     ShmHost.editor_button(h,x,y,w,30,if enabled&&accent {ShmHost.color(3)} else {ShmHost.color(2)})
     let col=if !enabled {ShmHost.color(5)} else if accent {ShmHost.color(0)} else {ShmHost.color(4)}
     if t=="×"||t=="+"||t=="‹"||t=="›" {ah_icon(h,t,x+w/2,y+15,col)}
-    else {let tw=ShmHost.text_width(h,std.bytes.of_str(t),12,1);ah_text(h,t,x+(w-tw)/2,y+4,12,1,col)}
+    else {let tw=ShmHost.text_width(h,std.bytes.of_str(t),12,1);let bookmark=t=="Saved ID"&&w>tw+28&&ShmHost.semantic_icon(h,std.bytes.of_str("bookmark"),x+8,y+7,16,col)!=0;ah_text(h,t,x+(w-tw)/2+if bookmark {8} else {0},y+4,12,1,col)}
     if enabled {ShmHost.cursor_region(h,x,y,w,30,CURSOR_HAND)}
 }
 priv fn ah_wrap(h:u64,t:str,width:i32)->Vec<str> needs {ShmHost} {

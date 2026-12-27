@@ -166,7 +166,9 @@ int picker_click(NativePicker *p,int x,int y){
     if(hit>=100){int row=hit-100;if(row==p->selected)return enter_row(p);choose_row(p,row);return 1;}return 0;
 }
 static void rgb(cairo_t *cr,uint32_t color){cairo_set_source_rgb(cr,((color>>16)&255)/255.,((color>>8)&255)/255.,(color&255)/255.);}
+extern int semantic_live_draw(cairo_t*,const char*,double,double,int,uint32_t) __attribute__((weak));
 static void draw_glyph(cairo_t*cr,int kind,int x,int y,uint32_t color){
+    const char*roles[]={"chevron-left",NULL,"folder","text","chevron-right"};if(semantic_live_draw&&kind>=0&&kind<5&&roles[kind]&&semantic_live_draw(cr,roles[kind],x,y,22,color))return;
     cairo_save(cr);rgb(cr,color);cairo_set_line_width(cr,1.6);cairo_set_line_join(cr,CAIRO_LINE_JOIN_ROUND);cairo_set_line_cap(cr,CAIRO_LINE_CAP_ROUND);
     if(kind==0){cairo_move_to(cr,x+13,y+4);cairo_line_to(cr,x+6,y+11);cairo_line_to(cr,x+13,y+18);}
     else if(kind==1){cairo_move_to(cr,x+3,y+10);cairo_line_to(cr,x+11,y+3);cairo_line_to(cr,x+19,y+10);cairo_move_to(cr,x+6,y+8);cairo_line_to(cr,x+6,y+19);cairo_line_to(cr,x+16,y+19);cairo_line_to(cr,x+16,y+8);}

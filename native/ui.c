@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <string.h>
 #include <math.h>
+extern int semantic_live_draw(cairo_t*,const char*,double,double,int,uint32_t) __attribute__((weak));
 static void rgb(cairo_t*c,uint32_t v){cairo_set_source_rgb(c,((v>>16)&255)/255.,((v>>8)&255)/255.,(v&255)/255.);}
 static void rounded(cairo_t*c,double x,double y,double w,double h,double r){
  if(r<0)r=0;if(r>w/2)r=w/2;if(r>h/2)r=h/2;
@@ -73,8 +74,9 @@ void ui_mark(cairo_t*c,int x,int y,int n,uint32_t fg){
  cairo_move_to(c,16.8,17.3);cairo_line_to(c,30.2,17.3);cairo_curve_to(c,30.1,23.8,24.6,29.4,16.8,30.1);cairo_close_path(c);
  cairo_fill(c);cairo_restore(c);
 }
-void ui_search(cairo_t*c,int x,int y,uint32_t fg){rgb(c,fg);cairo_set_line_width(c,1.8);cairo_set_line_cap(c,CAIRO_LINE_CAP_ROUND);cairo_arc(c,x+7,y+7,5.5,0,6.283185307);cairo_stroke(c);cairo_move_to(c,x+11,y+11);cairo_line_to(c,x+16,y+16);cairo_stroke(c);}
+void ui_search(cairo_t*c,int x,int y,uint32_t fg){if(semantic_live_draw&&semantic_live_draw(c,"search",x,y,18,fg))return;rgb(c,fg);cairo_set_line_width(c,1.8);cairo_set_line_cap(c,CAIRO_LINE_CAP_ROUND);cairo_arc(c,x+7,y+7,5.5,0,6.283185307);cairo_stroke(c);cairo_move_to(c,x+11,y+11);cairo_line_to(c,x+16,y+16);cairo_stroke(c);}
 void ui_sliders(cairo_t*c,int x,int y,uint32_t fg){
+ if(semantic_live_draw&&semantic_live_draw(c,"settings",x,y,18,fg))return;
  rgb(c,fg);cairo_set_line_width(c,1.6);cairo_set_line_cap(c,CAIRO_LINE_CAP_ROUND);
  for(int i=0;i<3;i++){double yy=y+3+i*6;cairo_move_to(c,x+1,yy);cairo_line_to(c,x+17,yy);cairo_stroke(c);cairo_arc(c,x+(i==1?12:6),yy,2.4,0,6.283185307);cairo_fill(c);}
 }

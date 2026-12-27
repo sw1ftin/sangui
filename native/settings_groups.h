@@ -6,13 +6,13 @@
 /* Stable internal page IDs shared with the existing controls and CLI routing. */
 enum { SG_PANEL=0, SG_THEMES, SG_LEGACY, SG_LANGUAGE, SG_TRAY, SG_PLUGINS,
  SG_TRANSPARENCY, SG_WALLPAPER, SG_LOCK, SG_SCREENSHOT, SG_PROFILE, SG_DISPLAYS,
- SG_STYLE, SG_PANEL_BEHAVIOR, SG_LAUNCHER, SG_SERVICES, SG_PLACES, SG_VIDEO };
+ SG_STYLE, SG_PANEL_BEHAVIOR, SG_LAUNCHER, SG_SERVICES, SG_PLACES, SG_VIDEO, SG_ICONS };
 enum { SG_PROFILE_GROUP, SG_APPEARANCE_GROUP, SG_PANEL_GROUP, SG_LAUNCHER_GROUP,
  SG_TOOLS_GROUP, SG_SECURITY_GROUP };
 struct sg_group {const char*name;int pages[6];};
 static const struct sg_group sg_groups[]={
  {"Profile",{SG_PROFILE,-1}},
- {"Appearance",{SG_THEMES,SG_STYLE,SG_TRANSPARENCY,SG_WALLPAPER,-1}},
+ {"Appearance",{SG_THEMES,SG_STYLE,SG_TRANSPARENCY,SG_WALLPAPER,SG_ICONS,-1}},
  {"Panel & Displays",{SG_PANEL,SG_PANEL_BEHAVIOR,SG_LANGUAGE,SG_TRAY,SG_DISPLAYS,-1}},
  {"Launcher",{SG_LAUNCHER,SG_PLACES,-1}},
  {"Tools & Services",{SG_SERVICES,SG_SCREENSHOT,-1}},
@@ -38,6 +38,7 @@ static const struct sg_page sg_pages[]={
  [SG_SERVICES]={SG_TOOLS_GROUP,"System services","Enable local services only when needed","Services"},
  [SG_PLACES]={SG_LAUNCHER_GROUP,"Places","Manage the local shortcuts shown in Start","Places"},
  [SG_VIDEO]={SG_APPEARANCE_GROUP,"Video wallpapers","Optional per-output local video playback","Video"},
+ [SG_ICONS]={SG_APPEARANCE_GROUP,"Icons","Choose an icon pack or customize each semantic role","Icons"},
 };
 static inline int settings_group_count(void){return (int)G_N_ELEMENTS(sg_groups);}
 static inline int settings_group_for_page(int page){return page>=0&&page<(int)G_N_ELEMENTS(sg_pages)?sg_pages[page].group:-1;}
@@ -54,6 +55,7 @@ static const struct sg_item sg_items[]={
  {SG_THEMES,-1,"Themes","color dark light theme"},
  {SG_STYLE,0,"Menu background","start image backdrop"},
  {SG_STYLE,1,"Animations","motion reduced motion accessibility"},
+ {SG_ICONS,-1,"Icon packs","semantic icons individual role overrides custom PNG glyph rail tile gear"},
  {SG_TRANSPARENCY,0,"Transparency preset","soft opaque alpha"},
  {SG_TRANSPARENCY,1,"Panel opacity","transparent"},
  {SG_TRANSPARENCY,2,"Start opacity","transparent menu"},

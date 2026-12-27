@@ -229,7 +229,13 @@ static void text(struct clip_panel *p,const char *s,int x,int y,int w,int h,int 
  }
  cairo_font_extents_t e;cairo_font_extents(c,&e);rgb(c,p->roles[role]);cairo_move_to(c,x,y+(h-e.ascent-e.descent)/2+e.ascent);cairo_show_text(c,shown);cairo_new_path(c);cairo_restore(c);clip_wipe(shortened,sizeof shortened);
 }
+extern int semantic_live_draw(cairo_t*,const char*,double,double,int,uint32_t) __attribute__((weak));
 static void icon(struct clip_panel *p,int x,int y,int kind,uint32_t ink,double alpha){
+ const char*roles[]={NULL,"search","pin","close","camera","text","trash","settings","unpin"};
+ if(semantic_live_draw&&kind>0&&kind<(int)(sizeof roles/sizeof *roles)){
+   if(alpha<1)cairo_push_group(p->cr);int ok=semantic_live_draw(p->cr,roles[kind],x,y,16,ink);
+   if(alpha<1){cairo_pop_group_to_source(p->cr);cairo_paint_with_alpha(p->cr,alpha);}if(ok)return;
+ }
  cairo_t *c=p->cr;cairo_save(c);cairo_translate(c,x,y);cairo_new_path(c);cairo_set_source_rgba(c,((ink>>16)&255)/255.,((ink>>8)&255)/255.,(ink&255)/255.,alpha);cairo_set_line_width(c,1.5);cairo_set_line_cap(c,CAIRO_LINE_CAP_ROUND);cairo_set_line_join(c,CAIRO_LINE_JOIN_ROUND);
  if(kind==1){cairo_arc(c,6.6,6.6,4.7,0,6.283);cairo_move_to(c,10,10);cairo_line_to(c,14.5,14.5);}
  else if(kind==2||kind==8){cairo_move_to(c,5,2);cairo_line_to(c,11,2);cairo_line_to(c,10,8);cairo_line_to(c,13,11);cairo_line_to(c,3,11);cairo_line_to(c,6,8);cairo_close_path(c);if(kind==8)cairo_fill(c);cairo_move_to(c,8,11);cairo_line_to(c,8,15.5);}

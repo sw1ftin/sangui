@@ -50,9 +50,8 @@ priv fn notice_stack_card(h:u64,v:NoticeVisual,menu:bool,muted_app:bool) needs {
         ShmHost.cursor_region(h,more.x,more.y,more.w,more.h,CURSOR_HAND)
         ShmHost.cursor_region(h,close.x,close.y,close.w,close.h,CURSOR_HAND)
     }
-    let j=0i32
-    while j<3 {ShmHost.rect(h,more.x+7+j*5,more.y+12,3,3,muted);j=j+1}
-    notice_text(h,"×",close.x+8,close.y,20,close.h,21,0,muted)
+    if ShmHost.semantic_icon(h,std.bytes.of_str("more"),more.x+6,more.y+5,18,muted)==0 {let j=0i32;while j<3 {ShmHost.rect(h,more.x+7+j*5,more.y+12,3,3,muted);j=j+1}}
+    if ShmHost.semantic_icon(h,std.bytes.of_str("close"),close.x+7,close.y+5,18,muted)==0 {notice_text(h,"×",close.x+8,close.y,20,close.h,21,0,muted)}
     if menu&&interactive {
         notice_stack_button(h,Rect{x:x+14,y:y+42,w:324,h:26},if muted_app {"Unmute application"} else {"Mute application"},false,true)
         notice_stack_button(h,Rect{x:x+14,y:y+72,w:324,h:24},"Do not disturb",false,true)

@@ -41,7 +41,8 @@ Install into your user directory (make sure `~/.local/bin` is on your `PATH`):
 install -Dm755 sangui "$HOME/.local/bin/sangui"
 install -Dm644 assets/sangui.settings.desktop "$HOME/.local/share/applications/sangui.settings.desktop"
 install -Dm644 assets/sangui.agent-hub.desktop "$HOME/.local/share/applications/sangui.agent-hub.desktop"
-install -Dm644 assets/sangui.svg "$HOME/.local/share/icons/hicolor/scalable/apps/sangui-settings.svg"
+install -Dm644 assets/sangui-settings.svg "$HOME/.local/share/icons/hicolor/scalable/apps/sangui-settings.svg"
+install -Dm644 assets/sangui-agent-hub.svg "$HOME/.local/share/icons/hicolor/scalable/apps/sangui-agent-hub.svg"
 install -Dm644 assets/pulse.jpg "$HOME/.local/share/sangui/wallpapers/pulse.jpg"
 install -Dm644 assets/pulse-angular.jpg "$HOME/.local/share/sangui/wallpapers/pulse-angular.jpg"
 ```
@@ -50,7 +51,7 @@ Optional capture tools: `sudo pacman -S --needed grim slurp wl-clipboard`. Insta
 
 ## Quick start
 
-Stop your old panel, then start `sangui` in a Hyprland session. Open Settings from the Start menu or run `sangui settings`.
+Stop your old panel, then start `sangui` in a Hyprland session. Open Settings from the Start menu or run `sangui settings`. In Appearance → Icons, select a preset or override each semantic icon individually; local PNG masks use your configured file chooser.
 
 For current Hyprland Lua configuration:
 

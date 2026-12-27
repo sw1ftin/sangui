@@ -17,6 +17,8 @@ priv fn cc_button(h:u64,t:str,x:i32,y:i32,w:i32,active:bool,enabled:bool) needs 
 }
 priv fn cc_icon(h:u64,kind:i32,x:i32,y:i32,active:bool) needs {ShmHost} {
     let fg=if active {ShmHost.color(3)} else {ShmHost.color(5)}
+    let role=if kind==CC_BATTERY {"battery"} else if kind==CC_AUDIO {if active {"volume"} else {"volume-muted"}} else if kind==CC_BRIGHTNESS {"brightness"} else if kind==CC_WIFI {"wifi"} else if kind==CC_BLUETOOTH {"bluetooth"} else {"caffeine"}
+    if ShmHost.semantic_icon(h,std.bytes.of_str(role),x,y,20,fg)!=0 {return}
     if kind==CC_BATTERY {
         ShmHost.rect(h,x,y+3,18,2,fg);ShmHost.rect(h,x,y+13,18,2,fg)
         ShmHost.rect(h,x,y+3,2,12,fg);ShmHost.rect(h,x+16,y+3,2,12,fg)
@@ -68,7 +70,7 @@ priv fn cc_draw(h:u64,s:[i32;12],kind:i32,failed:bool)->i32 needs {ShmHost} {
     let accent=ShmHost.color(3)
     let edge=ShmHost.color(6)
     let n=s[kind.to_u64()]
-    cc_icon(h,kind,16,15,n>0)
+    if kind!=CC_BATTERY||s[CC_CHARGING.to_u64()]!=1||ShmHost.semantic_icon(h,std.bytes.of_str("battery-charging"),16,15,20,accent)==0 {cc_icon(h,kind,16,15,n>0)}
     cc_label(h,cc_title(kind),44,8,36,19,1,fg)
     ShmHost.rect(h,16,48,268,1,edge)
     if failed {cc_label(h,"Denied",242,12,26,10,0,muted)}

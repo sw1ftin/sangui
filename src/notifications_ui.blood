@@ -69,6 +69,7 @@ priv fn notice_button(h:u64,r:Rect,label:str,selected:bool) needs {ShmHost} {
 }
 // Simple native pixel bell avoids font-dependent symbols and transparent icon loads.
 priv fn notice_bell(h:u64,x:i32,y:i32,c:u32) needs {ShmHost} {
+    if ShmHost.semantic_icon(h,std.bytes.of_str("notifications"),x,y,18,c)!=0 {return}
     ShmHost.rect(h,x+7,y,4,3,c)
     ShmHost.rect(h,x+4,y+3,10,3,c)
     ShmHost.rect(h,x+3,y+6,3,7,c)
@@ -77,7 +78,7 @@ priv fn notice_bell(h:u64,x:i32,y:i32,c:u32) needs {ShmHost} {
     ShmHost.rect(h,x+7,y+16,4,2,c)
 }
 priv fn notice_panel_button(h:u64,s:NoticeState,x:i32,y:i32) needs {ShmHost} {
-    notice_bell(h,x+7,y+9,ShmHost.color(if s.dnd {5} else {4}))
+    if !s.dnd||ShmHost.semantic_icon(h,std.bytes.of_str("notifications-muted"),x+7,y+9,18,ShmHost.color(5))==0 {notice_bell(h,x+7,y+9,ShmHost.color(if s.dnd {5} else {4}))}
     if notice_unread(s)>0 {ShmHost.rect(h,x+23,y+7,6,6,ShmHost.color(3))}
     ShmHost.cursor_region(h,x,y,36,36,CURSOR_HAND)
 }
@@ -92,7 +93,7 @@ priv fn notice_card(h:u64,n:Notice,w:i32,y:i32,muted_app:bool) needs {ShmHost} {
     notice_text(h,app,45,y+3,w-160,26,12,1,if n.urgency==2 {accent} else {muted})
     if notice_key_valid(n.app_key) {notice_button(h,Rect{x:w-112,y:y+4,w:64,h:26},if muted_app {"Unmute"} else {"Mute"},muted_app)}
     let close=notice_dismiss_rect(w,y)
-    notice_text(h,"×",close.x+8,close.y,close.w-8,close.h,20,0,muted)
+    if ShmHost.semantic_icon(h,std.bytes.of_str("close"),close.x+8,close.y+5,16,muted)==0 {notice_text(h,"×",close.x+8,close.y,close.w-8,close.h,20,0,muted)}
     ShmHost.cursor_region(h,close.x,close.y,close.w,close.h,CURSOR_HAND)
     notice_text(h,n.summary,20,y+27,w-40,25,15,1,fg)
     if n.body!="" {notice_body(h,n.body,w-40,y+51,if n.active&&n.actions.len()>0 {2} else {4},muted)}
