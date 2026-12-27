@@ -58,6 +58,10 @@ priv fn shot_select(image:u64,direct:bool)->ShotPick needs {ShmHost} {
     let owner=0
     let pressed:i32=0
     let hover:i32=0
+    let previous:Vec<Rect>=[]
+    let previous_toolbar:Vec<i32>=[]
+    let j=0i32
+    while j<count {previous.push(Rect {x:0,y:0,w:-1,h:-1});previous_toolbar.push(-1);j=j+1}
     let dirty=true
     loop {
         let redraw=dirty
@@ -68,7 +72,12 @@ priv fn shot_select(image:u64,direct:bool)->ShotPick needs {ShmHost} {
             let output=shot_rect(group,i)
             let event=ShmHost.poll(h,0)
             if (event&1)!=0 {return shot_pick_empty()}
-            if redraw||(event&2)!=0 {
+            let local=shot_local(output,selected)
+            let r=if local.w<=0||local.h<=0 {Rect {x:0,y:0,w:0,h:0}} else {local}
+            let show_toolbar=!active&&selected.w>1&&selected.h>1&&i==owner&&!direct
+            let toolbar_state=if show_toolbar {1+hover+pressed*16} else {0}
+            let idx=i.to_u64()
+            if (event&2)!=0||redraw&&(previous[idx]!=r||previous_toolbar[idx]!=toolbar_state) {
                 let ready=ShmHost.begin(h)
                 if ready<0 {return shot_pick_empty()}
                 if ready==1 {
@@ -76,10 +85,10 @@ priv fn shot_select(image:u64,direct:bool)->ShotPick needs {ShmHost} {
                     let p=shot_pixels(bounds,output,ShmHost.editor_w(image),ShmHost.editor_h(image))
                     ShmHost.shot_view(h,image,p.x,p.y,p.w,p.h)
                     ShmHost.cursor_region(h,0,0,output.w,output.h,CURSOR_CROSSHAIR)
-                    let r=shot_local(output,selected)
                     ShmHost.editor_selection(h,0,0,output.w,output.h,r.x,r.y,r.w,r.h)
-                    if !active&&selected.w>1&&selected.h>1&&i==owner&&!direct {shot_controls(h,shot_toolbar(output,selected),hover,pressed)}
+                    if show_toolbar {shot_controls(h,shot_toolbar(output,selected),hover,pressed)}
                     if ShmHost.present(h)<0 {return shot_pick_empty()}
+                    previous[idx]=r;previous_toolbar[idx]=toolbar_state
                 }
             }
             let e=ShmHost.editor_input(h)
