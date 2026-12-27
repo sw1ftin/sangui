@@ -1,0 +1,31 @@
+namespace sangui
+test "full composite starts at readable zoom and pans to original pixel edges" {
+    let c=Rect { x:16,y:100,w:1280,h:600 }
+    let v=editor_placement(c,8960,2880,100,0,0)
+    assert v.w==8960&&v.h==2880
+    assert editor_pixel(v,c.x,c.y,8960,2880).x==0
+    let end=editor_placement(c,8960,2880,100,-99000,-99000)
+    assert editor_pixel(end,c.x+c.w-1,c.y+c.h-1,8960,2880).x==8959
+    assert editor_pixel(end,c.x+c.w-1,c.y+c.h-1,8960,2880).y==2879
+}
+test "zoom anchors sample point and resize clamps viewport" {
+    let c=Rect { x:10,y:100,w:1000,h:600 }
+    let v=editor_placement(c,6400,2160,100,-1000,-300)
+    let before=editor_pixel(v,510,400,6400,2160)
+    let next=editor_zoom(c,v,6400,2160,200,510,400)
+    assert editor_pixel(next,510,400,6400,2160)==before
+    let tiny=editor_placement(c,100,50,100,-1000,-1000)
+    assert tiny.x==460&&tiny.y==375
+}
+test "toolbar wraps without shrinking and release requires identical target" {
+    let a=editor_toolbar(1920)
+    let b=editor_toolbar(1280)
+    let small=editor_toolbar(260)
+    assert editor_cell(a,1).w==32&&editor_cell(b,1).w==32&&editor_cell(small,1).w==32
+    let c=editor_cell(a,10)
+    assert editor_toolbar_hit(a,c.x+1,c.y+1)==10
+    assert editor_release(10,9)==0
+    assert editor_release(10,0)==0
+    assert editor_release(10,10)==10
+    assert editor_fit(Rect { x:0,y:0,w:800,h:600 },6400,2160)==12
+}
