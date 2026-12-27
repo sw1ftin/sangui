@@ -1,0 +1,146 @@
+namespace sangui
+
+priv const BREAKER_MODE:i32=70
+priv const BC_BG:u32=0x1b171d
+priv const BC_FIELD:u32=0x231d26
+priv const BC_EDGE:u32=0x403441
+priv const BC_TEXT:u32=0xf5ebf0
+priv const BC_MUTED:u32=0xc6b6c4
+priv const BC_ACCENT:u32=0xff8589
+priv const BC_ROWS:[u32;5]=[0xff8589,0xed747e,0xd46676,0xb85a6b,0x98556b]
+
+// Logical coordinates fit a fixed compact XDG window. If tiled larger, center
+// the game board instead of stretching it.
+priv fn breaker_center(h:u64,t:str,x:i32,y:i32,w:i32,height:i32,size:i32,bold:i32,col:u32) needs {ShmHost} {
+    let tw=ShmHost.text_width(h,std.bytes.of_str(t),size,bold)
+    ShmHost.text(h,std.bytes.of_str(t),x+(w-tw)/2,y,height,size,bold,col)
+}
+priv fn breaker_text(h:u64,t:str,x:i32,y:i32,height:i32,size:i32,bold:i32,col:u32) needs {ShmHost} {
+    ShmHost.text(h,std.bytes.of_str(t),x,y,height,size,bold,col)
+}
+priv fn draw_breaker(h:u64,s:Breaker)->i32 needs {ShmHost} {
+    let ready=ShmHost.begin(h)
+    if ready<=0 {return ready}
+    let ox=(ShmHost.width(h)-BREAKER_WIDTH)/2
+    let oy=(ShmHost.height(h)-BREAKER_HEIGHT)/2
+    let fx=ox+24
+    let fy=oy+88
+    ShmHost.fill(h,BC_BG)
+    breaker_text(h,"SANGUI  /  SECRET ARCADE",ox+24,oy+13,18,11,1,BC_ACCENT)
+    breaker_text(h,"Pulse Breaker",ox+24,oy+31,34,25,1,BC_TEXT)
+    breaker_text(h,"SCORE",ox+278,oy+17,18,10,1,BC_MUTED)
+    breaker_text(h,"${s.score}",ox+278,oy+36,27,19,1,BC_TEXT)
+    breaker_text(h,"ROUND",ox+373,oy+17,18,10,1,BC_MUTED)
+    breaker_text(h,"${s.round}",ox+373,oy+36,27,19,1,BC_TEXT)
+    ShmHost.rect(h,fx-1,fy-1,FIELD_W+2,FIELD_H+2,BC_EDGE)
+    ShmHost.rect(h,fx,fy,FIELD_W,FIELD_H,BC_FIELD)
+    let i=0i32
+    while i<BRICK_ROWS*BRICK_COLS {
+        if breaker_alive(s,i) {
+            let b=brick_rect(i)
+            ShmHost.rect(h,fx+b.x,fy+b.y,b.w,b.h,BC_ROWS[(i/BRICK_COLS).to_u64()])
+            ShmHost.rect(h,fx+b.x+2,fy+b.y+2,b.w-4,2,BC_ACCENT)
+        }
+        i=i+1
+    }
+    ShmHost.rect(h,fx+s.pad/256-PAD_W/2,fy+PAD_Y,PAD_W,7,BC_TEXT)
+    ShmHost.rect(h,fx+s.pad/256-PAD_W/2+6,fy+PAD_Y+7,PAD_W-12,2,BC_ACCENT)
+    let bx=fx+s.x/256
+    let by=fy+s.y/256
+    ShmHost.rect(h,bx-BALL_R+1,by-BALL_R,6,8,BC_TEXT)
+    ShmHost.rect(h,bx-BALL_R,by-BALL_R+1,8,6,BC_TEXT)
+    if s.phase!=1 {
+        let cy=fy+197
+        ShmHost.rect(h,fx+54,cy,FIELD_W-108,116,BC_EDGE)
+        ShmHost.rect(h,fx+55,cy+1,FIELD_W-110,114,BC_BG)
+        ShmHost.rect(h,fx+55,cy+1,3,114,BC_ACCENT)
+        let title=if s.phase==0 {if s.round==1&&s.ticks==0 {"Ready to play?"} else {"Ready?"}} else if s.phase==2 {"Paused"} else {"Game over"}
+        let detail=if s.phase==0 {"Clear the tiles, keep the pulse alive."} else if s.phase==2 {"Take a breath."} else {"Final score: ${s.score}"}
+        let action=if s.phase==3 {"SPACE  ·  Retry"} else if s.phase==2 {"SPACE  ·  Resume"} else {"SPACE  ·  Launch ball"}
+        breaker_center(h,title,fx+55,cy+12,FIELD_W-110,29,21,1,BC_TEXT)
+        breaker_center(h,detail,fx+55,cy+44,FIELD_W-110,20,12,0,BC_MUTED)
+        breaker_center(h,action,fx+55,cy+74,FIELD_W-110,24,13,1,BC_ACCENT)
+    }
+    breaker_text(h,"LIVES",ox+24,oy+509,18,10,1,BC_MUTED)
+    i=0
+    while i<3 {
+        ShmHost.rect(h,ox+68+i*15,oy+516,10,5,if i<s.lives {BC_ACCENT} else {BC_EDGE})
+        i=i+1
+    }
+    let sec=s.ticks*8/1000
+    breaker_text(h,"${sec}s active",ox+151,oy+509,18,11,1,BC_MUTED)
+    breaker_text(h,"Left / Right  Move     P   Pause     Esc   Exit",ox+24,oy+532,18,12,0,BC_MUTED)
+    breaker_text(h,"×",ox+440,oy+4,30,22,1,BC_MUTED)
+    if ShmHost.present(h)<0 {return -1}
+    1
+}
+priv fn preview_breaker(path:str,playing:bool)->u8 needs {ShmHost} {
+    let h=ShmHost.preview(BREAKER_WIDTH,BREAKER_HEIGHT)
+    if h==0 {return 2u8}
+    defer ShmHost.close(h)
+    ShmHost.mode(h,BREAKER_MODE)
+    let s=breaker_new()
+    if playing {
+        s=breaker_toggle(s)
+        let i=0i32
+        while i<135 {s=breaker_step(s,0);i=i+1}
+    }
+    if draw_breaker(h,s)!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
+    0u8
+}
+priv fn run_breaker()->u8 needs {ShmHost} {
+    let h=ShmHost.menu(BREAKER_HEIGHT,BREAKER_MODE)
+    if h==0 {return 2u8}
+    defer ShmHost.close(h)
+    let s=breaker_new()
+    let left=false
+    let right=false
+    let dirty=true
+    let last=ShmHost.now_ms()
+    let carry=0u64
+    let next_frame=0u64
+    loop {
+        let frame_now=ShmHost.now_ms()
+        if dirty&&(s.phase!=1||frame_now>=next_frame) {
+            let result=draw_breaker(h,s)
+            if result<0 {return 2u8}
+            dirty=false
+            next_frame=frame_now+16
+        }
+        let wait=breaker_wait(s,left,right)
+        let event=ShmHost.poll(h,if wait<0 {-1} else if dirty&&next_frame>frame_now {(next_frame-frame_now).to_i32()} else {16})
+        if (event&1)!=0 {return 0u8}
+        let now=ShmHost.now_ms()
+        let delta=std.num.min(now-last,64u64)
+        last=now
+        if wait>=0 {
+            carry=carry+delta
+            while carry>=8 {
+                s=breaker_step(s,if left==right {0} else if left {-1} else {1})
+                carry=carry-8
+                dirty=true
+            }
+        } else {carry=0u64}
+        if (event&2)!=0 {dirty=true}
+        let e=ShmHost.editor_input(h)
+        while e!=0 {
+            let kind=(e>>32).to_i32()
+            let mx=((e>>16)&65535).to_i16().to_i32()-(ShmHost.width(h)-BREAKER_WIDTH)/2
+            let my=(e&65535).to_i16().to_i32()-(ShmHost.height(h)-BREAKER_HEIGHT)/2
+            if kind==20 {left=true} else if kind==21 {left=false}
+            else if kind==22 {right=true} else if kind==23 {right=false}
+            else if kind==24 {s=breaker_toggle(s);carry=0u64}
+            else if kind==25 {left=false;right=false;s=breaker_pause(s);carry=0u64}
+            else if kind==27&&s.phase==1&&mx>=24&&mx<456&&my>=88&&my<502 {s=breaker_move(s,(mx-24)*256)}
+            else if kind==26 {
+                if mx>=426&&my<39&&my>=0 {return 0u8}
+                if mx>=24&&mx<456&&my>=88&&my<502 {
+                    s=breaker_move(s,(mx-24)*256)
+                    if s.phase!=1 {s=breaker_toggle(s);carry=0u64}
+                }
+            }
+            dirty=true
+            e=ShmHost.editor_input(h)
+        }
+    }
+}
