@@ -112,3 +112,70 @@ disposable XDG config directory:
 cc -std=c17 -Wall -Wextra -Werror $(pkg-config --cflags gio-2.0) -I native tests/notifications_mutes_test.c native/notifications_bus.c $(pkg-config --libs gio-2.0) -o /tmp/sangui-notification-mutes-test
 /tmp/sangui-notification-mutes-test
 ```
+
+## Integrated shell runtime
+
+The regular Sangui process now owns a `NoticeRuntime` and registers both
+notification layer surfaces in the native poll loop. A neutral bell sits next
+to the clock even when the daemon is off, opening a status-only center.
+**Settings → Appearance → Notification daemon** is an explicit persistent
+toggle; disabled is the fresh-install default. No notification bus or login
+observer is started until enabled. A failed acquisition or another owner is
+reported in Settings and the center; no takeover, autostart, automatic retry or
+system daemon change is performed. Toggle off/on to retry.
+
+Notification toasts use a dedicated TOP layer with TOP|RIGHT anchors, no
+keyboard interactivity, no focus grab and exclusive zone zero. The center
+uses BOTTOM|RIGHT and on-demand keyboard interaction where supported. Both
+choose the panel's actual output by default, rather than an arbitrary
+monitor. Optional settings in `$XDG_CONFIG_HOME/sangui/config.ini` are:
+
+```ini
+[notifications]
+enabled=false
+output=DP-1
+margin-top=12
+margin-right=12
+```
+
+Omit `output` to follow the panel. An explicit missing connector or output
+too small for the initial surface is not silently replaced with another
+monitor. Output names are exact; margins are clamped 0–96 logical pixels.
+`sangui reload` closes/reconciles the surfaces with changed settings. The
+toast surface uses Cairo ARGB clearing, rounded cards, per-card swipe/entry/
+exit opacity, and an input region formed solely from clipped live-card
+rectangles; ghosts and transparent gaps have no input.
+
+Privacy stays fail-closed. The system login observer requests only the
+current process's logind session and checks present boolean `Active` and
+`LockedHint` properties, a known bus owner and local lock lifecycle.
+Logind Lock/Unlock signals are observed, and lost/replaced owners invalidate
+the observation. Missing properties, absent logind/session or inactive
+session keep all contents private. Sangui's Start lock action unmaps both
+notification surfaces before launching its locker, and the local guard stays
+closed until the child successfully exits; a crashed/failed locker leaves
+the guard private. Third-party lock implementations must faithfully publish
+their logind lock state; no generic Wayland client can determine another
+locker's state independently. Sangui notification surfaces are never on the
+lockscreen/overlay layer.
+
+The input path queues native pointer edges and motion in order, rejects stale
+drawn revisions, wrong cards, movement-return taps, accidental multi-button
+release and leave/cancel. No action is triggered by arrival/hover/swipe.
+Mute data remains opaque keys only; failure to persist is shown in history.
+The shell pumps the bounded GLib queue even during frame activity and uses
+the nearest expiration/motion deadline, so the stack adds no idle wake.
+Synthetic previews and tests (never a live desktop D-Bus session):
+
+```sh
+blood check
+blood test --engine vm -k notification -k toast -k swipe -k mute -k hover -k settings
+python3 tests/notifications_preview.py ./sangui
+./sangui --preview-notification-motion entry entry.png
+./sangui --preview-notification-motion drag drag.png
+./sangui --preview-notification-motion exit exit.png
+```
+
+The runtime still needs compositor smoke testing of actual layer placement,
+pointer grabs and lock/unlock propagation. Headless frames are not evidence
+of such a smoke test.

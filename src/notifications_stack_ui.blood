@@ -2,10 +2,7 @@ namespace sangui
 
 // No image loading: a notification's application and body are untrusted strings.
 priv fn notice_round(h:u64,r:Rect,c:u32) needs {ShmHost} {
-    ShmHost.rect(h,r.x+6,r.y,r.w-12,r.h,c)
-    ShmHost.rect(h,r.x,r.y+6,r.w,r.h-12,c)
-    ShmHost.rect(h,r.x+3,r.y+1,r.w-6,r.h-2,c)
-    ShmHost.rect(h,r.x+1,r.y+3,r.w-2,r.h-6,c)
+    ShmHost.notice_round(h,r.x,r.y,r.w,r.h,c)
 }
 priv fn notice_stack_action(x:i32,y:i32,i:i32)->Rect {
     Rect{x:x+14+(i%2)*166,y:y+87+(i/2)*24,w:158,h:21}
@@ -73,11 +70,10 @@ priv fn notice_stack_card(h:u64,v:NoticeVisual,menu:bool,muted_app:bool) needs {
 priv fn notice_stack_draw(h:u64,s:NoticeState,stack:NoticeStack)->i32 needs {ShmHost} {
     let ready=ShmHost.begin(h)
     if ready<=0 {return ready}
-    // Integrator can replace the opaque fallback with a transparent clear here.
-    ShmHost.fill(h,ShmHost.color(0))
+    ShmHost.notice_clear_surface(h)
     if !s.locked&&!s.dnd {
-        for v in stack.cards {if v.leaving {notice_stack_card(h,v,false,false)}}
-        for v in stack.cards {if !v.leaving {notice_stack_card(h,v,stack.menu==v.item.id,notice_muted(s,v.item.app_key))}}
+        for v in stack.cards {if v.leaving {notice_stack_paint(h,v,false,false)}}
+        for v in stack.cards {if !v.leaving {notice_stack_paint(h,v,stack.menu==v.item.id,notice_muted(s,v.item.app_key));ShmHost.notice_input_region(h,v.x+4,v.y+4,344,132)}}
     }
     if ShmHost.present(h)<0 {-1} else {1}
 }
@@ -109,4 +105,13 @@ priv fn notice_stack_escape(mut stack:NoticeStack,mut s:NoticeState) {
     if stack.menu!=0 {stack.menu=0;return}
     if s.hover_id!=0 {notice_dismiss(mut s,s.hover_id)}
     else {let id=notice_toast(s);if id!=0 {notice_dismiss(mut s,id)}}
+}
+
+priv fn notice_stack_paint(h:u64,v:NoticeVisual,menu:bool,muted:bool) needs {ShmHost} {
+    let dx=if v.x<0 {-v.x} else {v.x}
+    let alpha=std.num.max(0,100-dx*100/NOTICE_STACK_WIDTH)
+    if alpha==0 {return}
+    if alpha<100 {ShmHost.notice_group(h,1,100)}
+    notice_stack_card(h,v,menu,muted)
+    if alpha<100 {ShmHost.notice_group(h,0,alpha)}
 }

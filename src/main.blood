@@ -39,6 +39,14 @@ priv extern service ShmHost {
     fn menu(height: i32, mode: i32) -> u64 = "sangui_shm_menu"
     fn menu_at(parent: u64, height: i32, mode: i32, x: i32, width: i32) -> u64 = "sangui_shm_menu_at"
     fn popup_center(h: u64, mode: i32) -> i32 = "sangui_shm_popup_center"
+    fn notice_config()->i32 = "sangui_shm_notice_config"
+    fn notice_panel(status:i32,unread:i32,dnd:i32) = "sangui_shm_notice_panel"
+    fn notice_surface(parent:u64,mode:i32,w:i32,height:i32)->u64 = "sangui_shm_notice_surface"
+    fn notice_clear_surface(h:u64) = "sangui_shm_notice_clear_surface"
+    fn notice_input_region(h:u64,x:i32,y:i32,w:i32,height:i32) = "sangui_shm_notice_input_region"
+    fn notice_pointer(h:u64,mut out:[i32])->u64 = "sangui_shm_notice_pointer"
+    fn notice_round(h:u64,x:i32,y:i32,w:i32,height:i32,color:u32) = "sangui_shm_notice_round"
+    fn notice_group(h:u64,begin:i32,alpha:i32) = "sangui_shm_notice_group"
     fn now_ms() -> u64 = "sangui_shm_now_ms"
     fn hover_delay() -> i32 = "sangui_shm_hover_delay"
     fn hover_identity(h:u64) -> u64 = "sangui_shm_hover_identity"
@@ -311,7 +319,7 @@ priv fn draw_wallpaper(h:u64) -> i32 needs { ShmHost } {
     if ShmHost.present(h)<0 { return -1 }
     1
 }
-priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, AcpPipe } {
+priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, AcpPipe, NoticeBus } {
     ShmHost.cfg_open()
     defer ShmHost.cfg_close()
     refresh_palette()
@@ -321,6 +329,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     if args.len()==5&&args[0]=="--agent-hub-fixture" {return agent_fixture(args[1],args[2],args[3],args[4])}
     if args.len()==2&&args[0]=="--preview-notification-center" {return notice_preview(args[1],false)}
     if args.len()==2&&args[0]=="--preview-notification-toast" {return notice_preview(args[1],true)}
+    if args.len()==3&&args[0]=="--preview-notification-motion" {return notice_preview_motion(args[2],args[1])}
     if args.len()==3&&args[0]=="--preview-control-center" {return cc_preview(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))}
     if args.len()==2&&args[0]=="--preview-video-wallpaper" {return preview_video_wallpaper(args[1])}
     if args.len()==6&&args[0]=="--preview-start-home" {
@@ -693,7 +702,10 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     let clock = current_time()
     let dirty = true
     let drag=task_drag_new()
+    let notifications=notice_runtime()
+    defer notice_runtime_stop(mut notifications)
     loop {
+        if notice_runtime_prepare(mut notifications,h,ShmHost.now_ms()) {dirty=true;settings_dirty=true}
         if dirty {
             let result = draw_panel(h,compositor,clock,mut drag,ShmHost.now_ms())
             if result < 0 {
@@ -707,7 +719,8 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         let now_ms=ShmHost.now_ms()
         let timeout=if (menu!=0&&menu_dirty)||(settings!=0&&settings_dirty)||(wallpaper!=0&&wall_dirty)||(tooltip!=0&&tooltip_dirty) { 0 }
             else { hover_wait_ms(hover_token,hover_started,hover_deadline,now_ms) }
-        ShmHost.wait(h,menu,settings,wallpaper,tooltip,timeout)
+        ShmHost.wait(h,menu,settings,wallpaper,tooltip,notice_runtime_wait(notifications,now_ms,timeout))
+        notice_runtime_poll(mut notifications,ShmHost.now_ms())
         let control = ShmHost.ctl_next()
         if control>=8&&control<=11 {
             // Freeze the still-mapped shell before consuming popup focus-loss events.
@@ -718,11 +731,17 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         if (event & 1) != 0 { break }
         if control == 5 { break }
         if control == 7 && ShmHost.layout_refresh()!=0 {dirty=true}
-        if control == 4 { ShmHost.cfg_reload(); refresh_palette(); let _export=export_hyprland(false); dirty = true; menu_dirty = true; settings_dirty = true }
+        if control == 4 { ShmHost.cfg_reload(); notice_runtime_relocate(mut notifications); refresh_palette(); let _export=export_hyprland(false); dirty = true; menu_dirty = true; settings_dirty = true }
         let action = if (event & 4) != 0 { ShmHost.panel_click(h) } else { 0 }
+        if action==80 {
+            if menu!=0 {ShmHost.close(menu);menu=0u64}
+            if settings!=0 {ShmHost.close(settings);settings=0u64}
+            notice_runtime_toggle(mut notifications,h)
+            dirty=true
+        }
         if (event & 2) != 0 && mode == 6 && menu != 0u64 { menu_dirty=true }
         let toggle = if (control >= 1 && control <= 3) || control == 6 { control } else { action }
-        if toggle!=0 {code_state=empty_code()}
+        if toggle!=0 {code_state=empty_code();if toggle!=80 {notice_runtime_close_center(mut notifications)}}
         if toggle == 3 {
             if menu != 0 { ShmHost.close(menu); menu = 0u64 }
             if settings == 0 { settings = open_popup(h, 3); settings_dirty = true }
@@ -875,5 +894,5 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio, ShmHost, AcpPipe } { run() }
+    provide { std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio, ShmHost, AcpPipe, NoticeBus } { run() }
 }

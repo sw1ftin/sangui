@@ -178,3 +178,57 @@ int32_t sangui_shm_notice_mutes_write(const uint8_t *text,uint64_t len){
     gboolean ok=g_mkdir_with_parents(dir,0700)==0&&g_file_set_contents_full(path,len?(const char*)text:"",(gssize)len,G_FILE_SET_CONTENTS_CONSISTENT|G_FILE_SET_CONTENTS_DURABLE,0600,NULL);
     g_free(dir);g_free(path);return ok?0:-1;
 }
+
+
+// Observe logind only while the user has enabled the notification service.
+// Missing owner/session/property, inactive session or invalidated state is private.
+#define LOGIN "org.freedesktop.login1"
+#define LOGIN_PATH "/org/freedesktop/login1"
+#define LOGIN_SESSION LOGIN ".Session"
+static GDBusProxy *login_session;
+static bool login_signal_locked,login_owner_invalidated,local_lock;
+bool notice_privacy_allowed(bool owner,bool active_known,bool active,bool lock_known,bool locked,bool signal_locked,bool local){
+    return owner&&active_known&&active&&lock_known&&!locked&&!signal_locked&&!local;
+}
+static void login_signal(GDBusProxy*p,gchar*sender,gchar*name,GVariant*params,gpointer data){
+    (void)p;(void)sender;(void)params;(void)data;
+    if(!strcmp(name,"Lock"))login_signal_locked=true;
+    else if(!strcmp(name,"Unlock"))login_signal_locked=false;
+}
+static void login_owner_changed(GObject *obj,GParamSpec*prop,gpointer data){
+    (void)obj;(void)prop;(void)data;
+    // An owner replacement destroys the observation's trust, requiring re-enable.
+    login_owner_invalidated=true;
+}
+void sangui_shm_notice_privacy_stop(void){g_clear_object(&login_session);login_signal_locked=false;login_owner_invalidated=false;}
+int32_t sangui_shm_notice_privacy_start(void){
+    sangui_shm_notice_privacy_stop();
+    GDBusConnection *system=g_bus_get_sync(G_BUS_TYPE_SYSTEM,NULL,NULL);
+    if(!system)return -1;
+    GVariant *r=g_dbus_connection_call_sync(system,LOGIN,LOGIN_PATH,LOGIN ".Manager","GetSessionByPID",g_variant_new("(u)",(guint32)getpid()),G_VARIANT_TYPE("(o)"),G_DBUS_CALL_FLAGS_NO_AUTO_START,1000,NULL,NULL);
+    if(!r){g_object_unref(system);return -1;}
+    const char*path;g_variant_get(r,"(&o)",&path);
+    login_session=g_dbus_proxy_new_sync(system,G_DBUS_PROXY_FLAGS_DO_NOT_AUTO_START,NULL,LOGIN,path,LOGIN_SESSION,NULL,NULL);
+    g_variant_unref(r);g_object_unref(system);
+    if(!login_session)return -1;
+    g_signal_connect(login_session,"g-signal",G_CALLBACK(login_signal),NULL);
+    g_signal_connect(login_session,"notify::g-name-owner",G_CALLBACK(login_owner_changed),NULL);
+    return 0;
+}
+int32_t sangui_shm_notice_privacy_unlocked(void){
+    if(!login_session)return 0;
+    gchar*owner=g_dbus_proxy_get_name_owner(login_session);
+    GVariant*a=g_dbus_proxy_get_cached_property(login_session,"Active");
+    GVariant*l=g_dbus_proxy_get_cached_property(login_session,"LockedHint");
+    bool ak=a&&g_variant_is_of_type(a,G_VARIANT_TYPE_BOOLEAN),lk=l&&g_variant_is_of_type(l,G_VARIANT_TYPE_BOOLEAN);
+    bool ok=notice_privacy_allowed(owner!=NULL&&!login_owner_invalidated,ak,ak&&g_variant_get_boolean(a),lk,lk&&g_variant_get_boolean(l),login_signal_locked,local_lock);
+    g_free(owner);if(a)g_variant_unref(a);if(l)g_variant_unref(l);return ok;
+}
+void sangui_notice_local_lock(bool locked){local_lock=locked;}
+
+// Drain bounded ready default-context events before any pointer action, even
+// when a Wayland frame was already pending; never spin or dispatch while off.
+void sangui_shm_notice_dispatch(void){
+    if(sangui_shm_notice_status()!=1)return;
+    for(int i=0;i<8&&g_main_context_pending(NULL);i++)g_main_context_iteration(NULL,FALSE);
+}

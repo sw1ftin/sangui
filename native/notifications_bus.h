@@ -25,4 +25,11 @@ void sangui_shm_notice_finish(uint32_t id,int32_t accepted);
 void sangui_shm_notice_signal(uint32_t id,int32_t reason,const uint8_t *sender,uint64_t sender_len,const uint8_t *key,uint64_t key_len);
 int32_t sangui_shm_notice_mutes_read(uint8_t *out,uint64_t cap);
 int32_t sangui_shm_notice_mutes_write(const uint8_t *text,uint64_t len);
+/* Only a known active, unlocked logind session can reveal notification text. */
+int32_t sangui_shm_notice_privacy_start(void);
+void sangui_shm_notice_privacy_stop(void);
+int32_t sangui_shm_notice_privacy_unlocked(void);
+void sangui_notice_local_lock(bool locked);
+bool notice_privacy_allowed(bool owner,bool active_known,bool active,bool lock_known,bool locked,bool signal_locked,bool local_lock);
+void sangui_shm_notice_dispatch(void);
 #endif

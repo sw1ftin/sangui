@@ -6,6 +6,7 @@
 #include "focus_grab.h"
 #include "pointer_cursor.h"
 #include "lock_bridge.h"
+#include "notifications_bus.h"
 #include <errno.h>
 #include <math.h>
 #include <time.h>
@@ -57,6 +58,7 @@ struct output {
     int scale,mode_w,mode_h,transform,logical_w,logical_h;
     struct wl_proxy *xdg;
     bool entered;
+    char connector[128];
 };
 struct host {
     struct wl_display *display;
@@ -153,7 +155,13 @@ struct host {
     uint64_t code_events[32]; unsigned code_head,code_tail;
     bool code_down[256];
     bool configured, waiting, inside;
+    struct {int kind,x,y;uint64_t time;} notice_events[64];unsigned notice_head,notice_tail;
+    struct {int x,y,w,h;} notice_regions[3];int notice_region_count;
+    bool notice_right_pressed;
+
 };
+static struct host *notice_surfaces[2];
+static int notice_panel_status,notice_panel_unread,notice_panel_dnd;
 static unsigned config_revision;static cairo_surface_t*hover_image;static uint64_t hover_job_token,hover_result_token;static bool hover_result_tray,export_requested;static int export_status;
 static struct host *host(uint64_t h) { return (struct host *)(uintptr_t)h; }
 static uint64_t millis(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return (uint64_t)t.tv_sec*1000+t.tv_nsec/1000000;}
@@ -195,10 +203,11 @@ static void xdg_logical_position(void*d,struct wl_proxy*p,int32_t x,int32_t y){(
 static void xdg_logical_size(void*d,struct wl_proxy*p,int32_t w,int32_t h){(void)p;struct output*o=d;if(w>0&&h>0){o->logical_w=w;o->logical_h=h;}}
 static void xdg_output_done(void*d,struct wl_proxy*p){(void)d;(void)p;}
 static void xdg_output_string(void*d,struct wl_proxy*p,const char*s){(void)d;(void)p;(void)s;}
+static void xdg_output_name(void*d,struct wl_proxy*p,const char*s){(void)p;struct output*o=d;snprintf(o->connector,sizeof o->connector,"%s",s);}
 static void output_attach(struct host*s,struct output*o){
  if(!s->output_manager||!o->wl||o->xdg)return;uint32_t version=wl_proxy_get_version(s->output_manager);
  o->xdg=wl_proxy_marshal_flags(s->output_manager,1,&sangui_xdg_output,version,0,NULL,o->wl);
- static void(*listener[])(void)={(void(*)(void))xdg_logical_position,(void(*)(void))xdg_logical_size,(void(*)(void))xdg_output_done,(void(*)(void))xdg_output_string,(void(*)(void))xdg_output_string};
+ static void(*listener[])(void)={(void(*)(void))xdg_logical_position,(void(*)(void))xdg_logical_size,(void(*)(void))xdg_output_done,(void(*)(void))xdg_output_name,(void(*)(void))xdg_output_string};
  if(o->xdg)wl_proxy_add_listener(o->xdg,listener,o);
 }
 static void output_detach(struct output*o){if(o->xdg){wl_proxy_marshal_flags(o->xdg,0,NULL,wl_proxy_get_version(o->xdg),WL_MARSHAL_FLAG_DESTROY);o->xdg=NULL;}}
@@ -267,7 +276,7 @@ static int settings_origin(struct host*s){return s->width>=780?180+(s->width-780
 static int settings_rows(struct host*s){int n=(s->height-(s->settings_tab==1?202:164)-56)/40;return n<1?1:n>16?16:n;}
 static int wallpaper_preview_height(struct host*s){int h=s->height-456;return h<130?130:h>224?224:h;}
 static int settings_total(struct host*s){
- return s->settings_tab==0?10+cfg_plugin_count():s->settings_tab==1?cfg_theme_count()+1:s->settings_tab==2?8:s->settings_tab==3?3:s->settings_tab==4?1:s->settings_tab==5?cfg_plugin_count():s->settings_tab==6?6:s->settings_tab==8?10:s->settings_tab==9?4:5;
+ return s->settings_tab==0?10+cfg_plugin_count():s->settings_tab==1?cfg_theme_count()+1:s->settings_tab==2?9:s->settings_tab==3?3:s->settings_tab==4?1:s->settings_tab==5?cfg_plugin_count():s->settings_tab==6?6:s->settings_tab==8?10:s->settings_tab==9?4:5;
 }
 static int widget_hit_at(struct host*s,int x,int y){
  for(int i=0;i<s->widget_hits_count;i++){struct widget_hit*r=&s->widget_hits[i];if(x>=r->x&&x<r->x+r->w&&y>=r->y&&y<r->y+r->h)return i;}return -1;
@@ -376,7 +385,7 @@ static int zone(struct host*s,int x,int y){
       if(id==M_WORKSPACES)j=dx/36;
       else if(id==M_TASKS&&taskbar_count()){int hit=task_hit_at(s,x);if(hit<0)return -1;j=hit;}
       else if(id==M_TRAY)j=dx/TRAY_SLOT;
-      if(id==M_SPACER||id==M_CLOCK)return -1;
+      if(id==M_SPACER||(id==M_CLOCK&&(s->module_w[i]<104||dx<s->module_w[i]-34)))return -1;
       return 1000+i*128+j;
    }
  }
@@ -456,7 +465,7 @@ static int pointer_role(struct host*s){
    }
    if(dx<20||dx>=580)return POINTER_DEFAULT;
    if(s->settings_tab==1||s->settings_tab==5){if(y>=164&&y<164+settings_rows(s)*40)return POINTER_HAND;}
-   if(s->settings_tab==2&&y>=128&&y<528||s->settings_tab==3&&y>=168&&y<372||s->settings_tab==4&&y>=232&&y<280||s->settings_tab==6&&y>=156&&y<492||s->settings_tab==7&&y>=378+wallpaper_preview_height(s)-224&&y<570+wallpaper_preview_height(s)-224||s->settings_tab==8&&y>=116&&y<516||s->settings_tab==9&&y>=128&&y<352)return POINTER_HAND;
+   if(s->settings_tab==2&&y>=128&&y<578||s->settings_tab==3&&y>=168&&y<372||s->settings_tab==4&&y>=232&&y<280||s->settings_tab==6&&y>=156&&y<492||s->settings_tab==7&&y>=378+wallpaper_preview_height(s)-224&&y<570+wallpaper_preview_height(s)-224||s->settings_tab==8&&y>=116&&y<516||s->settings_tab==9&&y>=128&&y<352)return POINTER_HAND;
    return POINTER_DEFAULT;
  }
  int z=zone(s,x,y);
@@ -470,17 +479,28 @@ static int pointer_role(struct host*s){
 static void cursor_update(struct host*s){
  if(s->inside)pointer_cursor_update(&s->pointer_cursor,s->compositor,s->shm,s->pointer,pointer_role(s),s->scale);
 }
+void sangui_shm_notice_hide(void);
+static bool notice_mode(const struct host*s){return s->mode==80||s->mode==81;}
+static void notice_event(struct host*s,int kind){
+ unsigned n=(s->notice_tail+1)%64;
+ // Coalesce consecutive motion, preserve ordered button and leave events.
+ if(kind==1&&s->notice_head!=s->notice_tail){unsigned prev=(s->notice_tail+63)%64;if(s->notice_events[prev].kind==1){s->notice_events[prev].x=s->px;s->notice_events[prev].y=s->py;s->notice_events[prev].time=millis();return;}}
+ if(n==s->notice_head){s->notice_head=s->notice_tail=0;n=1;kind=7;s->pointer_pressed=s->notice_right_pressed=false;}
+ s->notice_events[s->notice_tail].kind=kind;s->notice_events[s->notice_tail].x=s->px;s->notice_events[s->notice_tail].y=s->py;s->notice_events[s->notice_tail].time=millis();
+ s->notice_tail=n;s->pending|=REDRAW;
+}
 static void pointer_enter(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *surface, wl_fixed_t x, wl_fixed_t y) {
     (void)p; (void)serial;
     struct host *s = d;
     s->inside = surface == s->surface;s->pointer_cursor.serial=s->inside?serial:0;
-    s->px = wl_fixed_to_int(x); s->py = wl_fixed_to_int(y);hover_update(s);cursor_update(s);
+    s->px = wl_fixed_to_int(x); s->py = wl_fixed_to_int(y);if(notice_mode(s)){notice_event(s,1);cursor_update(s);return;}hover_update(s);cursor_update(s);
 }
-static void pointer_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *surface) { (void)p; (void)serial; (void)surface; struct host*s=d;s->inside=false;pointer_cursor_leave(&s->pointer_cursor);if(!s->pointer_pressed&&s->mode==3){if(s->widget_dragged)s->pending|=REDRAW;s->pressed_widget=0;s->widget_dragged=false;s->widget_zone=-1;}hover_update(s); }
+static void pointer_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *surface) { (void)p; (void)serial; (void)surface; struct host*s=d;s->inside=false;pointer_cursor_leave(&s->pointer_cursor);if(notice_mode(s)){notice_event(s,4);return;}if(!s->pointer_pressed&&s->mode==3){if(s->widget_dragged)s->pending|=REDRAW;s->pressed_widget=0;s->widget_dragged=false;s->widget_zone=-1;}hover_update(s); }
 static void pointer_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t x, wl_fixed_t y) {
     (void)p; (void)t;
     struct host *s = d;
     s->px = wl_fixed_to_int(x); s->py = wl_fixed_to_int(y);
+    if(notice_mode(s)){notice_event(s,1);cursor_update(s);return;}
     if(s->mode==3&&s->opacity_drag){slider_update(s,s->px);cursor_update(s);return;}
     if(s->mode==70){cursor_update(s);editor_event(s,27);return;}
     if(s->mode==7){cursor_update(s);if(s->editor_down)editor_event(s,2);return;}
@@ -492,6 +512,12 @@ static void pointer_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t
 static void pointer_button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t t, uint32_t button, uint32_t state) {
     (void)p; (void)serial; (void)t;
     struct host *s = d;
+    if(notice_mode(s)){
+      bool down=state==WL_POINTER_BUTTON_STATE_PRESSED;
+      if(button==0x110){if(down&&s->inside){s->pointer_pressed=true;notice_event(s,2);}else if(!down&&s->pointer_pressed){s->pointer_pressed=false;notice_event(s,3);}}
+      if(button==0x111){if(down&&s->inside){s->notice_right_pressed=true;notice_event(s,5);}else if(!down&&s->notice_right_pressed){s->notice_right_pressed=false;notice_event(s,6);}}
+      return;
+    }
     if(s->mode==70){if(s->inside&&button==0x110&&state==WL_POINTER_BUTTON_STATE_PRESSED)editor_event(s,26);return;}
     if(s->mode==1&&state==WL_POINTER_BUTTON_STATE_PRESSED)start_code_event(s,0,false);
     if(s->mode==7){if(button==0x110){if(s->editor_entry_active&&input_click(s,s->px,s->py))return;s->editor_down=state==WL_POINTER_BUTTON_STATE_PRESSED;editor_event(s,s->editor_down?1:3);}return;}
@@ -675,7 +701,7 @@ static const struct wl_keyboard_listener keyboard_listener={.keymap=keymap,.ente
 static void seat_caps(void *d, struct wl_seat *seat, uint32_t caps) {
     struct host *s = d;
     if(s->mode==9||s->mode==10)return;
-    if(s->menu && (caps&WL_SEAT_CAPABILITY_KEYBOARD) && !s->keyboard){s->keyboard=wl_seat_get_keyboard(seat);if(s->keyboard)wl_keyboard_add_listener(s->keyboard,&keyboard_listener,s);}
+    if(s->menu && s->mode!=81 && (caps&WL_SEAT_CAPABILITY_KEYBOARD) && !s->keyboard){s->keyboard=wl_seat_get_keyboard(seat);if(s->keyboard)wl_keyboard_add_listener(s->keyboard,&keyboard_listener,s);}
     if(!(caps&WL_SEAT_CAPABILITY_KEYBOARD) && s->keyboard){wl_keyboard_destroy(s->keyboard);s->keyboard=NULL;}
     if ((caps & WL_SEAT_CAPABILITY_POINTER) && !s->pointer) {
         s->pointer = wl_seat_get_pointer(seat);
@@ -698,7 +724,7 @@ static void global(void *d, struct wl_registry *reg, uint32_t name, const char *
         s->layer_shell = wl_registry_bind(reg, name, &zwlr_layer_shell_v1_interface, version<4?version:4);
     } else if(!strcmp(iface,xdg_wm_base_interface.name)&&(s->mode==3||s->mode==70)&&!s->wm){
         s->wm=wl_registry_bind(reg,name,&xdg_wm_base_interface,version<3?version:3);if(s->wm)xdg_wm_base_add_listener(s->wm,&wm_listener,s);
-    } else if(!strcmp(iface,sangui_focus_manager_interface.name)&&s->menu&&s->mode!=3&&s->mode!=7&&s->mode!=10&&s->mode!=70&&!s->focus_manager){
+    } else if(!strcmp(iface,sangui_focus_manager_interface.name)&&s->menu&&s->mode!=3&&s->mode!=7&&s->mode!=10&&s->mode!=70&&!notice_mode(s)&&!s->focus_manager){
         s->focus_manager=wl_registry_bind(reg,name,&sangui_focus_manager_interface,1);
     } else if (!strcmp(iface,"wp_cursor_shape_manager_v1")){
         pointer_cursor_bind(&s->pointer_cursor,reg,name,version);
@@ -777,6 +803,7 @@ static bool new_buffer(struct host *s, struct buffer *b, int w, int h) {
 }
 static void destroy(struct host *s) {
     if (!s) return;
+    for(int i=0;i<2;i++)if(notice_surfaces[i]==s)notice_surfaces[i]=NULL;
     if(s->mode==1)background_clear();
     slider_cancel(s);
     if(s->frame_callback)wl_callback_destroy(s->frame_callback);
@@ -837,6 +864,20 @@ static uint64_t open_layer(int32_t height, int mode, struct host *parent, int le
     struct wl_output *target=NULL;
     if(parent)for(int i=0;i<OUTPUT_COUNT&&!target;i++)if(parent->outputs[i].entered)
         for(int j=0;j<OUTPUT_COUNT;j++)if(s->outputs[j].wl&&s->outputs[j].name==parent->outputs[i].name){target=s->outputs[j].wl;break;}
+    if(notice_mode(s)){
+      if(wl_display_roundtrip(s->display)<0){destroy(s);return 0;}
+      char*connector=cfg_notification_output();
+      if(connector&&*connector){
+        target=NULL;for(int j=0;j<OUTPUT_COUNT;j++)if(s->outputs[j].wl&&!strcmp(s->outputs[j].connector,connector)){target=s->outputs[j].wl;break;}
+      }
+      g_free(connector);
+      if(!target){destroy(s);return 0;}
+      for(int j=0;j<OUTPUT_COUNT;j++)if(s->outputs[j].wl==target){
+        struct output*o=&s->outputs[j];int ow=o->logical_w>0?o->logical_w:((o->transform&1)?o->mode_h:o->mode_w)/MAX(1,o->scale);
+        int oh=logical_height(o);
+        if(ow<=0||oh<=0||width+2*cfg_notification_margin(1)>ow||height+2*cfg_notification_margin(0)+(parent?parent->height:0)>oh){destroy(s);return 0;}
+      }
+    }
     s->layer = zwlr_layer_shell_v1_get_layer_surface(s->layer_shell, s->surface, target, mode==9?ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND:mode==7?ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY:ZWLR_LAYER_SHELL_V1_LAYER_TOP, mode==9?"sangui-wallpaper":"sangui");
     if (!s->layer) { destroy(s); return 0; }
     zwlr_layer_surface_v1_add_listener(s->layer, &layer_listener, s);
@@ -844,6 +885,11 @@ static uint64_t open_layer(int32_t height, int mode, struct host *parent, int le
       zwlr_layer_surface_v1_set_size(s->layer,0,0);
       zwlr_layer_surface_v1_set_anchor(s->layer,15);
       zwlr_layer_surface_v1_set_exclusive_zone(s->layer,-1);
+    }else if(notice_mode(s)){
+      zwlr_layer_surface_v1_set_size(s->layer,width,height);
+      zwlr_layer_surface_v1_set_anchor(s->layer,(mode==81?ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP:ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM)|ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT);
+      zwlr_layer_surface_v1_set_exclusive_zone(s->layer,0);
+      zwlr_layer_surface_v1_set_margin(s->layer,mode==81?cfg_notification_margin(0):0,cfg_notification_margin(1),mode==80?cfg_notification_margin(0):0,0);
     }else if(mode==2){
       int oh=output_height(parent);if(!oh&&wl_display_roundtrip(s->display)>=0)oh=output_height(s);
       struct runner_layer_plan p=runner_plan(s->runner_position,oh);
@@ -858,7 +904,8 @@ static uint64_t open_layer(int32_t height, int mode, struct host *parent, int le
       zwlr_layer_surface_v1_set_exclusive_zone(s->layer,menu?0:height);
       if(menu)zwlr_layer_surface_v1_set_margin(s->layer,0,0,mode==10&&parent?MAX(6,parent->hover_bottom_margin):6,parent?left:0);
     }
-    zwlr_layer_surface_v1_set_keyboard_interactivity(s->layer, menu&&mode!=10?(mode!=7&&wl_proxy_get_version((struct wl_proxy*)s->layer)>=4?ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND:ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE):ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);
+    zwlr_layer_surface_v1_set_keyboard_interactivity(s->layer, mode==81?ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE:mode==80?(wl_proxy_get_version((struct wl_proxy*)s->layer)>=4?ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND:ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE):menu&&mode!=10?(mode!=7&&wl_proxy_get_version((struct wl_proxy*)s->layer)>=4?ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND:ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE):ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);
+    if(notice_mode(s))notice_surfaces[mode-80]=s;
     wl_surface_commit(s->surface); /* initial commit must have no buffer */
     return (uint64_t)(uintptr_t)s;
 }
@@ -871,7 +918,7 @@ void sangui_shm_resize_popup(uint64_t h,int32_t w,int32_t height,int32_t left){
  if(s->requested_w==w&&s->requested_h==height&&s->popup_left==left)return;
  bool resize=s->requested_w!=w||s->requested_h!=height;s->requested_w=w;s->requested_h=height;s->bar_height=height;s->popup_left=left;
  zwlr_layer_surface_v1_set_size(s->layer,w,height);
- zwlr_layer_surface_v1_set_margin(s->layer,0,0,6,left);
+ if(notice_mode(s))zwlr_layer_surface_v1_set_margin(s->layer,s->mode==81?cfg_notification_margin(0):0,cfg_notification_margin(1),s->mode==80?cfg_notification_margin(0):0,0);else zwlr_layer_surface_v1_set_margin(s->layer,0,0,6,left);
  if(resize)s->configured=false;
  wl_surface_commit(s->surface);wl_display_flush(s->display);
 }
@@ -1016,7 +1063,8 @@ int32_t sangui_shm_present(uint64_t h) {
     if(!d.w&&!animate&&!s->input_dirty)return 0;
     wl_surface_set_buffer_scale(s->surface,s->scale);
     if(s->input_dirty){
-      if(s->mode==9||s->mode==10){struct wl_region*r=wl_compositor_create_region(s->compositor);if(r){wl_surface_set_input_region(s->surface,r);wl_region_destroy(r);}}
+      if(s->mode==81){struct wl_region*r=wl_compositor_create_region(s->compositor);if(r){for(int i=0;i<s->notice_region_count;i++)region_rounded(r,s->notice_regions[i].x,s->notice_regions[i].y,s->notice_regions[i].w,s->notice_regions[i].h,6);wl_surface_set_input_region(s->surface,r);wl_region_destroy(r);}}
+      else if(s->mode==9||s->mode==10){struct wl_region*r=wl_compositor_create_region(s->compositor);if(r){wl_surface_set_input_region(s->surface,r);wl_region_destroy(r);}}
       else if(s->material_radius||s->material_inset){
         int inset=s->material_inset,r=s->material_radius,w=s->width-2*inset,height=s->material_extent-2*inset,top=s->material_y;
         struct wl_region*input=wl_compositor_create_region(s->compositor);
@@ -1351,7 +1399,7 @@ int32_t sangui_shm_menu_event(uint64_t h,int32_t event){
     if(s->mode==2)return runner_event(s,event);
     if(s->mode==1&&((event&KEY)&&s->keycode==6))return 2;
     if(s->mode==1&&((event&CLICK)&&s->click_button==0x110&&s->click_x>=s->width-126&&s->click_y>=20&&s->click_y<54))return 2;
-    if(s->mode==1&&cfg_lock_setting(8)&&(event&CLICK)&&s->click_button==0x110&&s->click_x>=s->width-210&&s->click_x<s->width-134&&s->click_y>=20&&s->click_y<54){if(!sangui_lock_launch())return 1;snprintf(s->notice,sizeof s->notice,"Locker unavailable. Run sangui lock --check.");return 0;}
+    if(s->mode==1&&cfg_lock_setting(8)&&(event&CLICK)&&s->click_button==0x110&&s->click_x>=s->width-210&&s->click_x<s->width-134&&s->click_y>=20&&s->click_y<54){sangui_shm_notice_hide();if(!sangui_lock_launch())return 1;snprintf(s->notice,sizeof s->notice,"Locker unavailable. Run sangui lock --check.");return 0;}
     int pick=-1;
     int total=s->result_count+s->folder_count,step=s->mode==1?4:1;
     int old_selected=s->selected;
@@ -1415,8 +1463,8 @@ void sangui_shm_preview_caret_queue(uint64_t h){struct host*s=host(h);queue_edit
 void sangui_shm_preview_caret_phase(uint64_t h,int32_t on){struct host*s=host(h);s->focused=true;s->preview_caret_explicit=true;s->caret_on=on!=0;}
 void sangui_shm_wait(uint64_t main_handle,uint64_t menu_handle,uint64_t settings_handle,uint64_t wallpaper_handle,uint64_t tooltip_handle,int32_t timeout){
     struct host*a=host(main_handle),*b=host(menu_handle);
-    struct host*hosts[]={a,b,host(settings_handle),host(wallpaper_handle),host(tooltip_handle)};struct pollfd fds[40];int n=0;
-    for(int i=0;i<5;i++){
+    struct host*hosts[]={a,b,host(settings_handle),host(wallpaper_handle),host(tooltip_handle),notice_surfaces[0],notice_surfaces[1]};struct pollfd fds[48];int n=0;
+    for(int i=0;i<7;i++){
       struct host*s=hosts[i];if(!s)continue;
       if(wl_display_dispatch_pending(s->display)<0){s->pending|=CLOSED;return;}
       if(s->pending)return;
@@ -1428,7 +1476,7 @@ void sangui_shm_wait(uint64_t main_handle,uint64_t menu_handle,uint64_t settings
     fd=ctl_fd();if(fd>=0)fds[n++]=(struct pollfd){.fd=fd,.events=POLLIN};
     fd=window_preview_fd();if(fd>=0)fds[n++]=(struct pollfd){.fd=fd,.events=POLLIN};
     timeout=tray_timeout(timeout);
-    GMainContext*ctx=tray_active()?g_main_context_default():NULL;GPollFD glib[32];int gn=0,priority=0,gt=-1,base=n;
+    GMainContext*ctx=(tray_active()||sangui_shm_notice_status()==1)?g_main_context_default():NULL;GPollFD glib[32];int gn=0,priority=0,gt=-1,base=n;
     bool acquired=ctx&&g_main_context_acquire(ctx);
     if(acquired){
       bool ready=g_main_context_prepare(ctx,&priority);
@@ -1438,7 +1486,7 @@ void sangui_shm_wait(uint64_t main_handle,uint64_t menu_handle,uint64_t settings
       if(ready)timeout=0;else if(gt>=0&&(timeout<0||gt<timeout))timeout=gt;
     }
     int result=poll(fds,n,timeout);if(result<0&&errno!=EINTR)a->pending|=CLOSED;
-    if(acquired){if(result>=0&&gn>0){for(int i=0;i<gn;i++)glib[i].revents=fds[base+i].revents;if(g_main_context_check(ctx,priority,glib,gn))g_main_context_dispatch(ctx);}g_main_context_release(ctx);}
+    if(acquired){if(result>=0&&gn>=0){for(int i=0;i<gn;i++)glib[i].revents=fds[base+i].revents;if(g_main_context_check(ctx,priority,glib,gn))g_main_context_dispatch(ctx);}g_main_context_release(ctx);}
 
 }
 
@@ -1472,7 +1520,7 @@ static int mod_width(int id){
  case M_SPACER:return 16;
  case M_WM_LAYOUT:return 40;
  case M_LANGUAGE:return cfg_lang_mode()==0?language_width():44;
- case M_CLOCK:return 68;
+ case M_CLOCK:return 104;
  case M_SETTINGS:return 44;
  case M_TRAY:return tray_count()+tray_group_count(1)?(tray_count()+1)*TRAY_SLOT:0;
  default:return id>=M_PLUGIN?96:0;
@@ -1589,7 +1637,15 @@ void sangui_shm_module(uint64_t h,int32_t i,int32_t x,int32_t w){
      }else ui_center(s->cr,shortname,x,0,w,H,13,1,fg);
    }
  }else if(id==M_SETTINGS){if(hover(s,x,0,w,H))ui_fill(s->cr,x+4,4,w-8,H-8,10,cfg_color(C_HOVER));ui_sliders(s->cr,x+13,(H-18)/2,fg);}
- else if(id==M_TRAY){
+ else if(id==M_CLOCK&&w>=104){
+   int bx=x+w-32,cy=(H-18)/2;uint32_t c=notice_panel_status==1&&!notice_panel_dnd?fg:cfg_color(C_MUTED);
+   if(hover(s,bx-2,0,34,H))ui_fill(s->cr,bx-2,4,34,H-8,8,card);
+   ui_fill(s->cr,bx+10,cy,4,3,1,c);ui_fill(s->cr,bx+7,cy+3,10,3,1,c);
+   ui_fill(s->cr,bx+6,cy+6,3,7,1,c);ui_fill(s->cr,bx+15,cy+6,3,7,1,c);
+   ui_fill(s->cr,bx+4,cy+13,16,2,1,c);ui_fill(s->cr,bx+10,cy+16,4,2,1,c);
+   if(notice_panel_status==1&&notice_panel_unread>0)ui_fill(s->cr,bx+20,cy,6,6,3,accent);
+   sangui_shm_cursor_region(h,bx-2,0,34,H,POINTER_HAND);
+ }else if(id==M_TRAY){
    int n=tray_count(),source=s->tray_dragged?tray_token_index(0,s->pressed_tray):-1;
    int target=s->tray_dragged?tray_panel_slot(s,s->px,s->py):-1;
    for(int a=0;a<n&&(a+1)*TRAY_SLOT<=w;a++){
@@ -1659,6 +1715,7 @@ int32_t sangui_shm_panel_click(uint64_t h){
    }
    if(s->click_button!=0x110)return 0;
    if(id==M_START)return 1;if(id==M_RUNNER)return 2;if(id==M_SETTINGS)return 3;
+   if(id==M_CLOCK&&w>=104&&dx>=w-34)return 80;
    if(id==M_WORKSPACES&&dx>=4){int j=(dx-4)/36;if(j<ipc_count())ipc_focus(j);}
    
    if(id>=M_PLUGIN)spawn_command(cfg_plugin_command(id));
@@ -1844,8 +1901,9 @@ void sangui_shm_settings(uint64_t h){
      if(active){color(s->cr,accent);cairo_set_line_width(s->cr,1.8);cairo_move_to(s->cr,550,y+17);cairo_line_to(s->cr,555,y+22);cairo_line_to(s->cr,565,y+12);cairo_stroke(s->cr);}
    }
  }else if(s->settings_tab==2){
-   const char*titles[]={"Menu background","Panel labels","Animations","App dock alignment","Quick run position","Panel padding","Widget gap","Window preview delay"};
-   for(int i=0;i<8;i++){int y=128+i*50;ui_fill(s->cr,20,y,560,48,8,i==s->selected?cfg_color(C_SELECTED):hover(s,20,y,560,48)?cfg_color(C_HOVER):card);ui_text(s->cr,titles[i],36,y,48,14,1,fg);}
+   const char*titles[]={"Menu background","Panel labels","Animations","App dock alignment","Quick run position","Panel padding","Widget gap","Window preview delay","Notification daemon"};
+   for(int i=0;i<9;i++){int y=128+i*50;ui_fill(s->cr,20,y,560,48,8,i==s->selected?cfg_color(C_SELECTED):hover(s,20,y,560,48)?cfg_color(C_HOVER):card);ui_text(s->cr,titles[i],36,i==8?y+2:y,i==8?24:48,14,1,fg);}
+   ui_text_fit(s->cr,!cfg_notifications_enabled()?"Off · opt in to receive notifications":notice_panel_status==-2?"Another notification daemon owns the service":notice_panel_status==1?"Active · history stays in RAM":"Unavailable · toggle off/on to retry",36,552,266,20,10,0,muted);
  }else if(s->settings_tab==3){
    ui_text(s->cr,"Keyboard layout display",24,126,30,18,1,fg);
    const char*formats[]={"Full layout name","Two letters (EN / RU)","Layout flag"};
@@ -2002,7 +2060,7 @@ int32_t sangui_shm_settings_event(uint64_t h,int32_t event){
  }
  if(s->settings_tab==1&&y>=116&&y<156){s->selected=0;return setting_activate(s,setting_by_row(s,0),0,true);}
  if(s->settings_tab==1&&y>=202&&y<202+settings_rows(s)*40){int i=(y-202)/40+s->settings_scroll;if(i<cfg_theme_count()){cfg_set_theme(i);icons_clear();s->selected=i+1;return 1;}}
- if(s->settings_tab==2&&y>=128&&y<528){s->selected=(y-128)/50;return setting_activate(s,setting_by_row(s,s->selected),0,true);}
+ if(s->settings_tab==2&&y>=128&&y<578){s->selected=(y-128)/50;return setting_activate(s,setting_by_row(s,s->selected),0,true);}
  if(s->settings_tab==3&&y>=168&&y<372){int i=(y-168)/68;if(i<3){cfg_set_lang(i);s->selected=i;return 1;}}
  if(s->settings_tab==4&&y>=232&&y<280)return 2;
  if(s->settings_tab==8&&y>=116&&y<516){s->selected=(y-116)/40;return setting_activate(s,setting_by_row(s,s->selected),0,true);}
@@ -2336,3 +2394,39 @@ int32_t sangui_shm_breaker_spawn(void){
  gboolean ok=g_spawn_async(NULL,argv,NULL,0,NULL,NULL,NULL,&err);
  g_free(path);g_clear_error(&err);return ok?0:-1;
 }
+
+
+// Native notification surface ABI. Blood owns all history and gesture decisions.
+int32_t sangui_shm_notice_config(void){return cfg_notifications_enabled();}
+void sangui_shm_notice_panel(int32_t status,int32_t unread,int32_t dnd){notice_panel_status=status;notice_panel_unread=unread;notice_panel_dnd=dnd;}
+uint64_t sangui_shm_notice_surface(uint64_t parent,int32_t mode,int32_t w,int32_t height){
+ if(mode!=80&&mode!=81)return 0;
+ if(notice_surfaces[mode-80])return 0;
+ return open_layer(height,mode,host(parent),0,w);
+}
+void sangui_shm_notice_hide(void){
+ for(int i=0;i<2;i++){
+   struct host*s=notice_surfaces[i];if(!s||!s->surface)continue;
+   wl_surface_attach(s->surface,NULL,0,0);wl_surface_commit(s->surface);wl_display_flush(s->display);s->pending|=CLOSED;
+ }
+}
+void sangui_shm_notice_clear_surface(uint64_t h){
+ struct host*s=host(h);if(!s||!s->cr)return;
+ s->opacity=0;s->notice_region_count=0;s->input_dirty=true;
+ cairo_save(s->cr);cairo_set_operator(s->cr,CAIRO_OPERATOR_CLEAR);cairo_paint(s->cr);cairo_restore(s->cr);
+}
+void sangui_shm_notice_input_region(uint64_t h,int32_t x,int32_t y,int32_t w,int32_t height){
+ struct host*s=host(h);if(!s||s->notice_region_count>=3||w<=0||height<=0)return;
+ // Wayland input region is clipped to the actual surface, so moving ghosts
+ // and transparent gaps never intercept unrelated pointer clicks.
+ int x2=MIN(s->width,x+w),y2=MIN(s->height,y+height);x=MAX(0,x);y=MAX(0,y);
+ if(x2<=x||y2<=y)return;
+ int i=s->notice_region_count++;s->notice_regions[i].x=x;s->notice_regions[i].y=y;s->notice_regions[i].w=x2-x;s->notice_regions[i].h=y2-y;
+}
+uint64_t sangui_shm_notice_pointer(uint64_t h,int32_t*out,uint64_t cap){
+ struct host*s=host(h);if(!s||cap<3||s->notice_head==s->notice_tail)return 0;
+ unsigned i=s->notice_head;s->notice_head=(i+1)%64;out[0]=s->notice_events[i].kind;out[1]=s->notice_events[i].x;out[2]=s->notice_events[i].y;return s->notice_events[i].time;
+}
+
+void sangui_shm_notice_round(uint64_t h,int32_t x,int32_t y,int32_t w,int32_t ht,uint32_t color){struct host*s=host(h);if(s&&s->cr)ui_fill(s->cr,x,y,w,ht,8,color);}
+void sangui_shm_notice_group(uint64_t h,int32_t begin,int32_t alpha){struct host*s=host(h);if(!s||!s->cr)return;if(begin)cairo_push_group(s->cr);else{cairo_pop_group_to_source(s->cr);cairo_paint_with_alpha(s->cr,CLAMP(alpha,0,100)/100.0);}}

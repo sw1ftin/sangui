@@ -1,7 +1,8 @@
 namespace sangui
 test "settings controls have logical bounds and menu flips before clipping" {
     let controls=setting_slots(2,240,0,0)
-    assert controls.len()==8
+    assert controls.len()==9
+    assert controls[8].code==33&&controls[8].kind==KIND_TOGGLE
     assert controls[0].code==1&&controls[0].kind==KIND_SELECT
     assert controls[5].kind==KIND_NUMBER
     let r=dropdown_rect(controls[4].rect,3,900,680)

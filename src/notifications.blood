@@ -6,8 +6,8 @@ priv struct NoticeAction {key:str,label:str}
 priv struct NoticeRequest {sender:str,replace:u32,app:str,app_key:str,summary:str,body:str,actions:Vec<NoticeAction>,urgency:i32,timeout:i32,resident:bool,transient:bool}
 priv struct Notice {id:u32,sender:str,app:str,app_key:str,summary:str,body:str,actions:Vec<NoticeAction>,urgency:i32,resident:bool,transient:bool,active:bool,unread:bool,toast:bool,deadline:u64}
 priv struct NoticeEvent {id:u32,sender:str,reason:i32,key:str}
-priv struct NoticeState {items:Vec<Notice>,events:Vec<NoticeEvent>,next:u32,dnd:bool,locked:bool,revision:u64,muted:Vec<str>,hover_id:u32,hover_since:u64}
-priv fn notice_state()->NoticeState {NoticeState{items:[],events:[],next:1,dnd:false,locked:true,revision:0,muted:[],hover_id:0,hover_since:0}}
+priv struct NoticeState {items:Vec<Notice>,events:Vec<NoticeEvent>,next:u32,dnd:bool,locked:bool,revision:u64,muted:Vec<str>,hover_id:u32,hover_since:u64,mute_error:bool}
+priv fn notice_state()->NoticeState {NoticeState{items:[],events:[],next:1,dnd:false,locked:true,revision:0,muted:[],hover_id:0,hover_since:0,mute_error:false}}
 priv fn notice_fixture(sender:str,replace:u32,summary:str,timeout:i32)->NoticeRequest {
     NoticeRequest{sender:sender.clone(),replace:replace,app:"Sangui",app_key:"",summary:summary.clone(),body:"",actions:[],urgency:1,timeout:timeout,resident:false,transient:false}
 }

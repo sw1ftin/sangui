@@ -115,7 +115,7 @@ priv fn notice_center_draw(h:u64,s:NoticeState,page:i32)->i32 needs {ShmHost} {
     let muted=ShmHost.color(5)
     if s.locked {notice_text(h,"Notifications hidden",18,12,w-36,40,17,1,fg);return if ShmHost.present(h)<0 {-1} else {1}}
     notice_text(h,"Notifications",16,7,w-100,29,20,1,fg)
-    notice_text(h,"${notice_unread(s)} unread · ${s.items.len()} in history",16,35,w-100,20,11,0,muted)
+    notice_text(h,if s.mute_error {"Mute storage unavailable · session only"} else {"${notice_unread(s)} unread · ${s.items.len()} in history"},16,35,w-100,20,11,0,muted)
     notice_button(h,Rect{x:w-96,y:12,w:82,h:24},if s.dnd {"DND on"} else {"DND off"},s.dnd)
     notice_button(h,Rect{x:w-96,y:39,w:82,h:20},"Clear all",false)
     ShmHost.rect(h,12,62,w-24,1,ShmHost.color(6))
@@ -196,5 +196,28 @@ priv fn notice_preview(path:str,toast:bool)->u8 needs {ShmHost} {
     defer ShmHost.close(h)
     let result=if toast {notice_stack_draw(h,s,stack)} else {notice_center_draw(h,s,0)}
     if result!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
+    0u8
+}
+
+// Native animation frame fixtures; no session daemon, bus or private content.
+priv fn notice_preview_motion(path:str,stage:str)->u8 needs {ShmHost} {
+    if stage!="entry"&&stage!="drag"&&stage!="exit" {return 2u8}
+    let s=notice_state();notice_lock(mut s,false)
+    let req=notice_fixture(":1.100",0,"Build finished",0)
+    req.app="Developer tools";req.body="All checks passed. The package is ready."
+    let id=notice_add(mut s,req,100u64)
+    let stack=notice_stack_state()
+    notice_stack_sync(mut stack,mut s,100u64,false)
+    if stage=="entry" {notice_stack_sync(mut stack,mut s,180u64,false)}
+    else {
+        notice_stack_sync(mut stack,mut s,260u64,false)
+        notice_stack_press(mut stack,mut s,id,120,280u64)
+        notice_stack_drag(mut stack,if stage=="drag" {63} else {10})
+        if stage=="exit" {let _=notice_stack_release(mut stack,mut s,10,380u64);notice_stack_sync(mut stack,mut s,440u64,false)}
+    }
+    let h=ShmHost.preview(NOTICE_STACK_WIDTH,NOTICE_STACK_CARD)
+    if h==0 {return 2u8}
+    defer ShmHost.close(h)
+    if notice_stack_draw(h,s,stack)!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
     0u8
 }

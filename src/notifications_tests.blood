@@ -225,3 +225,14 @@ test "reduced motion is immediate and unknown lock clears even exiting ghosts" {
     notice_stack_sync(mut stack,mut s,1u64,false)
     assert stack.cards.len()==0
 }
+
+test "notification runtime actions reject stale revisions, wrong cards, movement or leave" {
+    let p=NoticePointer{id:2,x:40,y:20,revision:7,right:false,inside:true,pressed:true}
+    assert notice_stationary(p,44,22,7,2,false)
+    assert !notice_stationary(p,46,22,7,2,false)
+    assert !notice_stationary(p,44,22,8,2,false)
+    assert !notice_stationary(p,44,22,7,3,false)
+    assert !notice_stationary(p,44,22,7,2,true)
+    p.inside=false
+    assert !notice_stationary(p,44,22,7,2,false)
+}

@@ -1,4 +1,5 @@
 #include "lock_bridge.h"
+#include "notifications_bus.h"
 #include <glib.h>
 #include <stdio.h>
 #include <sys/wait.h>
@@ -17,7 +18,10 @@ static int locker_run(const char*path,bool check,bool quiet){
 }
 int sangui_lock_cli(bool check){char*path=locker_path();if(!path){fprintf(stderr,"sangui: optional sangui-lock executable is not installed\n");return 2;}int result=locker_run(path,check,false);g_free(path);return result;}
 int sangui_lock_check(void){char*path=locker_path();if(!path)return 2;int result=locker_run(path,true,true);g_free(path);return result;}
+static GPid active_locker;
+static void lock_exited(GPid pid,gint status,gpointer data){(void)data;g_spawn_close_pid(pid);active_locker=0;if(WIFEXITED(status)&&WEXITSTATUS(status)==0)sangui_notice_local_lock(false);}
 int sangui_lock_launch(void){
+ if(active_locker)return 0;
  char*path=locker_path();if(!path)return 2;if(locker_run(path,true,true)){g_free(path);return 2;}
- char*argv[]={path,"--lock",NULL};bool ok=g_spawn_async(NULL,argv,NULL,0,NULL,NULL,NULL,NULL);g_free(path);return ok?0:2;
+ char*argv[]={path,"--lock",NULL};GPid pid=0;sangui_notice_local_lock(true);bool ok=g_spawn_async(NULL,argv,NULL,G_SPAWN_DO_NOT_REAP_CHILD,NULL,NULL,&pid,NULL);g_free(path);if(ok){active_locker=pid;g_child_watch_add(pid,lock_exited,NULL);}else sangui_notice_local_lock(false);return ok?0:2;
 }

@@ -1,0 +1,216 @@
+namespace sangui
+
+priv struct NoticePointer {id:u32,x:i32,y:i32,revision:u64,right:bool,inside:bool,pressed:bool}
+priv fn notice_pointer_state()->NoticePointer {NoticePointer{id:0,x:0,y:0,revision:0,right:false,inside:false,pressed:false}}
+priv fn notice_stationary(p:NoticePointer,x:i32,y:i32,rev:u64,id:u32,right:bool)->bool {
+    p.pressed&&p.inside&&p.revision==rev&&p.id==id&&p.right==right&&x>=p.x-5&&x<=p.x+5&&y>=p.y-5&&y<=p.y+5
+}
+priv struct NoticeRuntime {
+    state:NoticeState,stack:NoticeStack,enabled:bool,status:i32,
+    center:u64,toast:u64,center_page:i32,center_drawn:u64,toast_drawn:u64,
+    center_valid:bool,toast_valid:bool,center_dirty:bool,toast_dirty:bool,animating:bool,
+    panel_revision:u64,attempt_revision:u64,toast_height:i32,
+    center_press:NoticePointer,toast_press:NoticePointer,hover_inside:bool,hover_x:i32,hover_y:i32
+}
+priv fn notice_runtime()->NoticeRuntime {
+    NoticeRuntime{state:notice_state(),stack:notice_stack_state(),enabled:false,status:0,
+        center:0,toast:0,center_page:0,center_drawn:0,toast_drawn:0,
+        center_valid:false,toast_valid:false,center_dirty:false,toast_dirty:false,animating:false,
+        panel_revision:0,attempt_revision:18446744073709551615u64,toast_height:0,
+        center_press:notice_pointer_state(),toast_press:notice_pointer_state(),hover_inside:false,hover_x:0,hover_y:0}
+}
+priv fn notice_runtime_close_center(mut rt:NoticeRuntime) needs {ShmHost} {
+    if rt.center!=0 {ShmHost.close(rt.center);rt.center=0}
+    rt.center_valid=false;rt.center_dirty=false;rt.center_press=notice_pointer_state()
+}
+priv fn notice_runtime_close_toast(mut rt:NoticeRuntime,now:u64) needs {ShmHost} {
+    if rt.toast!=0 {ShmHost.close(rt.toast);rt.toast=0}
+    notice_hover(mut rt.state,0,now)
+    rt.stack=notice_stack_state();rt.toast_valid=false;rt.toast_dirty=false;rt.animating=false;rt.toast_press=notice_pointer_state();rt.hover_inside=false
+}
+priv fn notice_runtime_stop(mut rt:NoticeRuntime) needs {ShmHost,NoticeBus} {
+    notice_runtime_close_center(mut rt);notice_runtime_close_toast(mut rt,ShmHost.now_ms())
+    if rt.enabled {notice_shutdown(mut rt.state);NoticeBus.privacy_stop()}
+    rt.enabled=false;rt.status=0
+}
+priv fn notice_runtime_toggle(mut rt:NoticeRuntime,parent:u64) needs {ShmHost} {
+    if rt.center!=0 {notice_runtime_close_center(mut rt);return}
+    notice_runtime_close_toast(mut rt,ShmHost.now_ms())
+    if rt.status==1&&!rt.state.locked {notice_read(mut rt.state)}
+    rt.center=ShmHost.notice_surface(parent,80,NOTICE_WIDTH,NOTICE_CENTER_HEIGHT)
+    rt.center_page=0;rt.center_dirty=true;rt.center_valid=false
+}
+priv fn notice_runtime_wait(rt:NoticeRuntime,now:u64,max_ms:i32)->i32 {
+    if (rt.center!=0&&rt.center_dirty)||(rt.toast!=0&&rt.toast_dirty) {return 0}
+    let timeout=if rt.status==1 {notice_wait(rt.state,now,max_ms)} else {max_ms}
+    notice_stack_wait(rt.stack,now,timeout)
+}
+priv fn notice_status_draw(h:u64,status:i32,enabled:bool,locked:bool)->i32 needs {ShmHost} {
+    let ready=ShmHost.begin(h)
+    if ready<=0 {return ready}
+    ShmHost.fill(h,ShmHost.color(0))
+    let w=ShmHost.width(h)
+    let fg=ShmHost.color(4);let muted=ShmHost.color(5)
+    notice_text(h,"Notifications",18,12,w-36,34,20,1,fg)
+    notice_bell(h,w/2-9,90,muted)
+    let title=if !enabled {"Notification daemon is off"} else if status==-2 {"Another daemon is active"} else if status!=1 {"Notification service unavailable"} else if locked {"Notifications are private"} else {"No notifications"}
+    notice_text(h,title,20,124,w-40,34,16,1,fg)
+    let detail=if !enabled {"Enable Notification daemon in Settings → Appearance."} else if status==-2 {"Sangui will not replace another notification service."} else if status!=1 {"Toggle off/on in Settings to retry."} else {"Session unlock could not be verified. No content is shown."}
+    notice_stack_text(h,detail,20,164,w-40,4,muted)
+    if ShmHost.present(h)<0 {-1} else {1}
+}
+priv fn notice_runtime_prepare(mut rt:NoticeRuntime,parent:u64,now:u64)->bool needs {ShmHost,NoticeBus} {
+    let previous_status=rt.status
+    let previous_enabled=rt.enabled
+    let was_locked=rt.state.locked
+    let enabled=ShmHost.notice_config()!=0
+    if enabled!=rt.enabled {
+        notice_runtime_stop(mut rt)
+        rt.state=notice_state();rt.enabled=enabled
+        if enabled {
+            rt.status=NoticeBus.enable(1)
+            if rt.status==1 {let _=NoticeBus.privacy_start();if !notice_load_mutes(mut rt.state) {rt.state.mute_error=true}}
+        }
+        rt.panel_revision=18446744073709551615u64
+    }
+    if rt.status==1&&NoticeBus.status()!=1 {
+        notice_runtime_stop(mut rt);rt.enabled=enabled;rt.status=-1;rt.state=notice_state()
+    }
+    if rt.status==1 {
+        let locked=NoticeBus.privacy_unlocked()==0
+        if locked&&!rt.state.locked {notice_runtime_close_center(mut rt);notice_runtime_close_toast(mut rt,now)}
+        notice_lock(mut rt.state,locked)
+        notice_pump(mut rt.state,now)
+        if rt.center!=0&&!rt.state.locked&&notice_unread(rt.state)>0 {notice_read(mut rt.state)}
+    }
+    let changed=rt.panel_revision!=rt.state.revision||previous_status!=rt.status||previous_enabled!=rt.enabled||was_locked!=rt.state.locked
+    if changed {
+        ShmHost.notice_panel(rt.status,if rt.state.locked {0} else {notice_unread(rt.state).to_i32()},if rt.state.dnd {1} else {0})
+        rt.panel_revision=rt.state.revision;rt.center_dirty=true;rt.toast_dirty=true
+    }
+    if rt.center!=0&&rt.center_dirty {
+        let result=if rt.status==1&&!rt.state.locked {notice_center_draw(rt.center,rt.state,rt.center_page)} else {notice_status_draw(rt.center,rt.status,rt.enabled,rt.state.locked)}
+        rt.center_dirty=false;rt.center_valid=result==1
+        if result<0 {notice_runtime_close_center(mut rt)}
+        else if result==1 {rt.center_drawn=rt.state.revision}
+    }
+    if rt.status!=1||rt.state.locked||rt.state.dnd||rt.center!=0 {
+        if rt.toast!=0||rt.stack.cards.len()>0 {notice_runtime_close_toast(mut rt,now)}
+        return changed
+    }
+    let was_animating=rt.animating
+    notice_stack_sync(mut rt.stack,mut rt.state,now,ShmHost.runner_motion()==0)
+    if rt.hover_inside&&!rt.toast_press.pressed {
+        notice_hover(mut rt.state,notice_stack_hit(rt.stack,rt.hover_x,rt.hover_y),now)
+    }
+    let height=notice_stack_height(rt.stack)
+    if height==0 {if rt.toast!=0 {notice_runtime_close_toast(mut rt,now)};return changed}
+    if rt.toast==0&&rt.attempt_revision!=rt.state.revision {
+        rt.attempt_revision=rt.state.revision
+        rt.toast=ShmHost.notice_surface(parent,81,NOTICE_STACK_WIDTH,height)
+        rt.toast_height=height;rt.toast_dirty=true
+    }
+    if rt.toast==0 {rt.animating=false;rt.stack=notice_stack_state();return changed}
+    if height!=rt.toast_height {
+        ShmHost.resize_popup(rt.toast,NOTICE_STACK_WIDTH,height,0)
+        rt.toast_height=height;rt.toast_dirty=true
+    }
+    rt.animating=notice_stack_wait(rt.stack,now,-1)>=0
+    if rt.toast_dirty||was_animating||rt.animating {
+        let result=notice_stack_draw(rt.toast,rt.state,rt.stack)
+        rt.toast_dirty=false;rt.toast_valid=result==1
+        if result<0 {notice_runtime_close_toast(mut rt,now)}
+        else if result==1 {rt.toast_drawn=rt.state.revision}
+    }
+    changed
+}
+priv fn notice_runtime_center_events(mut rt:NoticeRuntime) needs {ShmHost,NoticeBus} {
+    let e=ShmHost.poll(rt.center,0)
+    if (e&1)!=0 {notice_runtime_close_center(mut rt);return}
+    if (e&2)!=0 {rt.center_dirty=true}
+    let data=Vec.filled<i32>(3,0)
+    let t=ShmHost.notice_pointer(rt.center,mut data.view_of_mut())
+    while t!=0 {
+        let kind=data[0];let x=data[1];let y=data[2]
+        if kind==1&&rt.center_press.pressed&&(x<rt.center_press.x-5||x>rt.center_press.x+5||y<rt.center_press.y-5||y>rt.center_press.y+5) {rt.center_press.inside=false}
+        else if kind==2&&rt.center_valid&&!rt.center_press.pressed {
+            rt.center_press=NoticePointer{id:1,x:x,y:y,revision:rt.center_drawn,right:false,inside:true,pressed:true}
+        } else if kind==4||kind==7 {rt.center_press=notice_pointer_state()}
+        else if kind==3 {
+            if rt.center_valid&&rt.status==1&&!rt.state.locked&&notice_stationary(rt.center_press,x,y,rt.state.revision,1,false) {
+                let old=rt.state.muted.len()
+                rt.center_page=notice_center_click(mut rt.state,rt.center_page,ShmHost.width(rt.center),ShmHost.height(rt.center),x,y,rt.center_drawn)
+                if old!=rt.state.muted.len() {notice_runtime_save_mutes(mut rt)}
+                rt.center_valid=false;rt.center_dirty=true
+            }
+            rt.center_press=notice_pointer_state()
+        }
+        t=ShmHost.notice_pointer(rt.center,mut data.view_of_mut())
+    }
+}
+priv fn notice_runtime_toast_events(mut rt:NoticeRuntime) needs {ShmHost,NoticeBus} {
+    let now=ShmHost.now_ms()
+    let e=ShmHost.poll(rt.toast,0)
+    if (e&1)!=0 {notice_runtime_close_toast(mut rt,now);return}
+    if (e&2)!=0 {rt.toast_dirty=true}
+    let data=Vec.filled<i32>(3,0)
+    let t=ShmHost.notice_pointer(rt.toast,mut data.view_of_mut())
+    while t!=0 {
+        let kind=data[0];let x=data[1];let y=data[2]
+        let id=if rt.toast_valid {notice_stack_hit(rt.stack,x,y)} else {0u32}
+        if kind==1 {
+            rt.hover_inside=true;rt.hover_x=x;rt.hover_y=y
+            if rt.toast_press.pressed {
+                if x<rt.toast_press.x-5||x>rt.toast_press.x+5||y<rt.toast_press.y-5||y>rt.toast_press.y+5 {rt.toast_press.inside=false}
+                if !rt.toast_press.right {notice_stack_drag(mut rt.stack,x);rt.toast_dirty=true}
+            }
+            else {notice_hover(mut rt.state,id,t)}
+        } else if kind==2||kind==5 {
+            if !rt.toast_press.pressed&&rt.toast_valid&&id!=0&&rt.toast_drawn==rt.state.revision {
+                rt.toast_press=NoticePointer{id:id,x:x,y:y,revision:rt.toast_drawn,right:kind==5,inside:true,pressed:true}
+                if kind==2 {notice_stack_press(mut rt.stack,mut rt.state,id,x,t)}
+            }
+        } else if kind==4 {
+            rt.hover_inside=false;rt.toast_press.inside=false
+            if !rt.toast_press.pressed {notice_hover(mut rt.state,0,t)}
+        } else if kind==7 {
+            rt.toast_press=notice_pointer_state();rt.stack.pressed=0;notice_hover(mut rt.state,0,t);rt.toast_dirty=true
+        } else if (kind==3||kind==6)&&rt.toast_press.pressed&&rt.toast_press.right==(kind==6) {
+            let press=rt.toast_press
+            let swipe=if kind==3&&press.pressed&&!press.right {notice_stack_release(mut rt.stack,mut rt.state,x,t)} else {false}
+            if !swipe&&rt.toast_valid&&notice_stationary(press,x,y,rt.state.revision,id,kind==6) {
+                let old=rt.state.muted.len()
+                notice_stack_click(mut rt.stack,mut rt.state,id,x,y,rt.toast_drawn,kind==6)
+                if old!=rt.state.muted.len() {notice_runtime_save_mutes(mut rt)}
+            }
+            rt.toast_press=notice_pointer_state()
+            notice_hover(mut rt.state,if rt.hover_inside {id} else {0u32},t)
+            rt.toast_valid=false;rt.toast_dirty=true
+        }
+        t=ShmHost.notice_pointer(rt.toast,mut data.view_of_mut())
+    }
+}
+priv fn notice_runtime_poll(mut rt:NoticeRuntime,now:u64) needs {ShmHost,NoticeBus} {
+    // Recheck privacy before processing any queued click or action.
+    if rt.status==1 {NoticeBus.dispatch()}
+    if rt.status==1&&(NoticeBus.status()!=1||NoticeBus.privacy_unlocked()==0)&&!rt.state.locked {
+        notice_lock(mut rt.state,true)
+        notice_runtime_close_center(mut rt);notice_runtime_close_toast(mut rt,now)
+        return
+    }
+    if rt.status==1 {notice_pump(mut rt.state,now)}
+    if rt.center!=0 {notice_runtime_center_events(mut rt)}
+    if rt.toast!=0 {notice_runtime_toast_events(mut rt)}
+    if rt.status==1 {notice_flush(mut rt.state)}
+}
+
+priv fn notice_runtime_save_mutes(mut rt:NoticeRuntime) needs {NoticeBus} {
+    rt.state.mute_error=!notice_save_mutes(rt.state)
+    rt.state.revision=rt.state.revision+1
+}
+
+priv fn notice_runtime_relocate(mut rt:NoticeRuntime) needs {ShmHost} {
+    notice_runtime_close_center(mut rt)
+    notice_runtime_close_toast(mut rt,ShmHost.now_ms())
+    rt.attempt_revision=18446744073709551615u64
+}

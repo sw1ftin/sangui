@@ -455,3 +455,18 @@ static bool provider_id_ok(const char*id){return id&&*id&&strlen(id)<=32&&strspn
 const char*cfg_runner_manifest(void){return runner_manifest?runner_manifest:"";}
 int cfg_runner_provider_enabled(const char*id){if(!provider_id_ok(id))return 0;GError*err=NULL;int n=g_key_file_get_boolean(key,"runner-providers",id,&err);if(err){g_error_free(err);return 1;}return n;}
 int cfg_set_runner_provider_enabled(const char*id,int enabled){if(!provider_id_ok(id))return -1;g_key_file_set_boolean(key,"runner-providers",id,enabled!=0);return cfg_save();}
+
+
+// Notification ownership is explicit and off for every fresh configuration.
+int cfg_notifications_enabled(void){return key&&g_key_file_get_boolean(key,"notifications","enabled",NULL);}
+int cfg_notifications_set(int enabled){
+ if(!key)return -1;
+ gboolean old=cfg_notifications_enabled();g_key_file_set_boolean(key,"notifications","enabled",enabled!=0);
+ if(cfg_save()==0)return 0;
+ g_key_file_set_boolean(key,"notifications","enabled",old);return -1;
+}
+int cfg_notification_margin(int axis){
+ const char*n=axis?"margin-right":"margin-top";
+ return key&&g_key_file_has_key(key,"notifications",n,NULL)?CLAMP(g_key_file_get_integer(key,"notifications",n,NULL),0,96):12;
+}
+char *cfg_notification_output(void){return key?g_key_file_get_string(key,"notifications","output",NULL):NULL;}
