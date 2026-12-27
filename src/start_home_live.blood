@@ -1,0 +1,166 @@
+namespace sangui
+
+priv fn home_fetch_text(h:u64,history:i32)->str needs {ShmHost} {
+    let buf=Vec.filled<u8>(if history==0 {4096} else {65536},0)
+    let n=ShmHost.home_fetch(h,history,mut buf.view_of_mut())
+    std.text.from_utf8_lossy(buf.view_of()[0..std.num.max(0,n).to_u64()])
+}
+priv fn home_app_field(h:u64,i:i32,field:i32)->str needs {ShmHost} {
+    let b:[u8;512]=[0;512]
+    let n=ShmHost.home_record(h,i,field,mut b)
+    std.text.from_utf8_lossy(b[0..std.num.max(0,n).to_u64()])
+}
+priv fn home_catalog_live(h:u64)->Vec<HomeApp> needs {ShmHost} {
+    let n=ShmHost.home_catalog(h)
+    let apps:Vec<HomeApp>=[]
+    for i in 0..n {apps.push(HomeApp{id:home_app_field(h,i,0),title:home_app_field(h,i,1),category:home_app_field(h,i,2),folder:home_app_field(h,i,3),visible:true})}
+    apps
+}
+priv fn home_history_live(h:u64,c:HomeConfig,apps:Vec<HomeApp>)->Vec<HomeUse> needs {ShmHost} {
+    if !c.history {let _clear=ShmHost.home_clear(h,0);return []}
+    let text=home_fetch_text(h,1)
+    let rows=home_history_load(text,apps,true)
+    let normalized=home_history_text(rows)
+    if text!=normalized {let _saved=ShmHost.home_store(h,1,std.bytes.of_str(normalized))}
+    rows
+}
+priv fn home_track_success(h:u64) needs {ShmHost} {
+    let b:[u8;256]=[0;256]
+    let n=ShmHost.home_launched(h,mut b)
+    if n<=0 {return}
+    let c=home_config(home_fetch_text(h,0))
+    if !c.history {let _clear=ShmHost.home_clear(h,0);return}
+    let apps=home_catalog_live(h)
+    let id=std.text.from_utf8_lossy(b[0..n.to_u64()])
+    if home_index(apps,id)<0 {return}
+    let history=home_history_live(h,c,apps)
+    home_record(mut history,true,apps,id,true)
+    let _saved=ShmHost.home_store(h,1,std.bytes.of_str(home_history_text(history)))
+}
+priv fn home_live_cells(h:u64,c:HomeConfig,apps:Vec<HomeApp>,history:Vec<HomeUse>)->Vec<HomeCell> needs {ShmHost} {
+    let w=ShmHost.width(h);let height=ShmHost.height(h)
+    let pending=ShmHost.home_state(h,1)
+    let view=ShmHost.home_view(h)
+    let raw_offset=ShmHost.home_state(h,0)
+    let offset=std.num.min(raw_offset,home_scroll_max(c,apps,history,view,w,height))
+    if raw_offset!=offset {ShmHost.home_set_state(h,0,offset)}
+    if pending!=0 {home_confirmation(w,height,pending)}
+    else if view==HOME_PREFS {home_prefs_cells(c,w,height,offset)}
+    else if view!=0 {home_browse_cells(apps,history,view,w,height,offset)}
+    else {home_cells(c,apps,history,w,height,offset)}
+}
+priv fn home_clickable(c:HomeCell)->bool {c.action.kind!=HOME_NONE&&c.action.kind!=HOME_SECTION}
+priv fn home_focus_cells(cells:Vec<HomeCell>)->Vec<i32> {
+    let indices:Vec<i32>=[]
+    for i in 0..cells.len() {if home_clickable(cells[i]) {indices.push(i.to_i32())}}
+    indices
+}
+priv fn home_draw_live_cell(h:u64,c:HomeCell,selected:bool) needs {ShmHost} {
+    let r=c.rect;let kind=c.action.kind
+    let fg=ShmHost.color(4);let accent=ShmHost.color(3)
+    if kind>=HOME_CFG_TOGGLE||r.h==38&&(kind==HOME_LAUNCH||kind==HOME_PLACE||kind==HOME_BROWSE&&c.action.index>=1000) {
+        ShmHost.rect(h,r.x,r.y,r.w,r.h,ShmHost.color(2))
+        let inset=if kind==HOME_LAUNCH||kind==HOME_PLACE||kind==HOME_BROWSE {34} else {9}
+        if kind==HOME_LAUNCH {ShmHost.home_icon(h,c.action.index,r.x+8,r.y+8,22)}
+        else if kind==HOME_PLACE||kind==HOME_BROWSE {home_glyph(h,if kind==HOME_PLACE&&c.action.index==3 {8} else {1},r.x+8,r.y+9,accent)}
+        let tw=if c.detail!=""&&kind>=HOME_CFG_TOGGLE {38} else {0}
+        home_label(h,c.label,Rect{x:r.x+inset,y:r.y,w:r.w-inset-tw-8,h:r.h},12,1,fg)
+        if tw>0 {home_label(h,c.detail,Rect{x:r.x+r.w-34,y:r.y,w:30,h:r.h},11,1,accent)}
+        ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)
+    } else if kind==HOME_CONFIRM||kind==HOME_CANCEL {
+        home_frame(h,r,if kind==HOME_CONFIRM {accent} else {ShmHost.color(6)})
+        home_label(h,c.label,Rect{x:r.x+8,y:r.y,w:r.w-16,h:r.h},12,1,fg)
+        ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)
+    } else {
+        home_draw_cell(h,c)
+        if kind==HOME_LAUNCH {
+            ShmHost.rect(h,r.x+5,r.y+5,23,23,ShmHost.color(2))
+            ShmHost.home_icon(h,c.action.index,r.x+7,r.y+5,22)
+        }
+    }
+    if selected {home_frame(h,r,ShmHost.color(10))}
+    else if home_clickable(c)&&ShmHost.home_hover(h,r.x,r.y,r.w,r.h)!=0 {home_frame(h,r,ShmHost.color(6))}
+}
+priv fn home_render_live(h:u64)->i32 needs {ShmHost} {
+    let ready=ShmHost.begin(h);if ready<=0 {return ready}
+    let w=ShmHost.width(h);let ht=ShmHost.height(h)
+    let apps=home_catalog_live(h);let c=home_config(home_fetch_text(h,0));let history=home_history_live(h,c,apps)
+    let cells=home_live_cells(h,c,apps,history)
+    let choices=home_focus_cells(cells)
+    let focus=ShmHost.home_state(h,2)
+    let selected=if choices.len()==0||focus<=0 {-1} else {choices[std.num.min(choices.len()-1,(focus-1).to_u64())]}
+    let pending=ShmHost.home_state(h,1)
+    ShmHost.fill(h,ShmHost.color(1))
+    if pending!=0 {
+        let pw=std.num.min(320,w-24);let px=(w-pw)/2;let py=ht/2-68
+        ShmHost.rect(h,px,py,pw,132,ShmHost.color(2));home_frame(h,Rect{x:px,y:py,w:pw,h:132},ShmHost.color(6))
+        home_label(h,if pending==2 {"Log out of this session?"} else {"Shut down this computer?"},Rect{x:px+12,y:py+12,w:pw-24,h:30},16,1,ShmHost.color(4))
+        home_label(h,"Save your open work first.",Rect{x:px+12,y:py+46,w:pw-24,h:20},12,0,ShmHost.color(5))
+    }
+    for i in 0..cells.len() {home_draw_live_cell(h,cells[i],i.to_i32()==selected)}
+    if pending==0&&ShmHost.home_view(h)==0 {ShmHost.rect(h,12,ht-48,w-24,1,ShmHost.color(6))}
+    let notice:[u8;192]=[0;192];let n=ShmHost.home_notice(h,mut notice)
+    if n>0 {ShmHost.rect(h,12,ht-66,w-24,22,ShmHost.color(2));home_label(h,std.text.from_utf8_lossy(notice[0..n.to_u64()]),Rect{x:16,y:ht-66,w:w-32,h:22},12,1,ShmHost.color(3))}
+    if ShmHost.present(h)<0 {return -1}
+    1
+}
+priv fn home_event_live(h:u64,event:i32)->i32 needs {ShmHost} {
+    if (event&12)==0 {return 0}
+    let apps=home_catalog_live(h);let c=home_config(home_fetch_text(h,0));let history=home_history_live(h,c,apps)
+    let cells=home_live_cells(h,c,apps,history);let choices=home_focus_cells(cells)
+    let a=HomeAction{kind:HOME_NONE,index:0}
+    if (event&4)!=0 {
+        a=home_click(cells,ShmHost.click_x(h),ShmHost.click_y(h))
+        if ShmHost.home_state(h,4)==273&&a.kind==HOME_LAUNCH {let _ctx=ShmHost.home_context(h,a.index);return 3}
+        if ShmHost.home_state(h,4)!=272 {return 0}
+    } else {
+        let key=ShmHost.home_state(h,3);let old=ShmHost.home_state(h,2)
+        if key==2||key==3 {
+            let next=if key==2 {std.num.max(1,old-1)} else {std.num.min(choices.len().to_i32(),old+1)}
+            ShmHost.home_set_state(h,2,next);return 3
+        }
+        if key!=1||choices.len()==0 {return 0}
+        a=cells[choices[std.num.min(choices.len()-1,std.num.max(0,old-1).to_u64())].to_u64()].action
+    }
+    let before=ShmHost.home_state(h,1)
+    let result=home_select(a,before)
+    let action=result.action
+    if before!=0&&action.kind==HOME_SESSION {
+        let rc=ShmHost.home_session(h,action.index);ShmHost.home_set_state(h,1,0);ShmHost.home_set_state(h,2,0)
+        return if rc==0 {1} else {3}
+    }
+    if before!=result.pending {ShmHost.home_set_state(h,1,result.pending);ShmHost.home_set_state(h,2,0);return 3}
+    if action.kind==HOME_SEARCH||action.kind==HOME_BROWSE&&action.index==HOME_GRID {ShmHost.home_set_view(h,-1);return 3}
+    if action.kind==HOME_BROWSE {ShmHost.home_set_view(h,action.index);return 3}
+    if action.kind==HOME_SCROLL {ShmHost.home_set_state(h,0,ShmHost.home_state(h,0)+action.index);ShmHost.home_set_state(h,2,0);return 3}
+    if action.kind==HOME_LAUNCH {return if ShmHost.home_launch(h,action.index)==0 {1} else {3}}
+    if action.kind==HOME_PLACE {if action.index==3 {return 2};return if ShmHost.home_place(h,action.index)==0 {1} else {3}}
+    if action.kind==HOME_SESSION {
+        if action.index==0 {ShmHost.home_set_view(h,HOME_PREFS);return 3}
+        if action.index==1 {return if ShmHost.home_session(h,1)==0 {1} else {3}}
+    }
+    if action.kind==HOME_CFG_CLEAR {let _clear=ShmHost.home_clear(h,1);return 3}
+    if action.kind>=HOME_CFG_TOGGLE&&action.kind<=HOME_CFG_HISTORY {
+        let cfg=home_config_change(c,action.kind,action.index)
+        if action.kind==HOME_CFG_HISTORY&&cfg.history&&ShmHost.home_clear(h,1)!=0 {return 3}
+        if ShmHost.home_store(h,0,std.bytes.of_str(home_config_text(cfg)))==0&&!cfg.history {let _clear=ShmHost.home_clear(h,1)}
+        return 3
+    }
+    0
+}
+
+// Headless test entry uses an isolated fixture XDG directory supplied by tests/start_home.py.
+priv fn home_native_fixture(path:str,scale:i32)->u8 needs {ShmHost} {
+    let h=ShmHost.preview_scaled(520,465,scale)
+    if h==0 {return 2u8};defer ShmHost.close(h)
+    ShmHost.mode(h,1)
+    let apps=home_catalog_live(h)
+    let idx=home_index(apps,"FixtureEditor.desktop")
+    if idx<0||home_index(apps,"fixtureeditor.desktop")>=0||home_index(apps,"FixtureHidden.desktop")>=0||home_index(apps,"FixtureLocalHidden.desktop")>=0 {return 3u8}
+    let a=apps[idx.to_u64()]
+    if a.title!="Edited name"||a.category!="Development"||a.folder!="Work" {return 4u8}
+    let c=home_config(home_fetch_text(h,0));let history=home_history_live(h,c,apps)
+    if !c.history||history.len()!=1||history[0].id!="FixtureEditor.desktop" {return 5u8}
+    if home_render_live(h)!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 6u8}
+    0u8
+}

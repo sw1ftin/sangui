@@ -69,3 +69,37 @@ test "start confirmation overlay changes hit targets and has explicit cancel" {
     assert home_click(cells,cells[0].rect.x,cells[0].rect.y).kind==HOME_CANCEL
     assert home_click(cells,cells[1].rect.x,cells[1].rect.y).kind==HOME_CONFIRM
 }
+
+test "start browses all places and real folder members within compact pages" {
+    let apps=home_fixture_apps()
+    let history:Vec<HomeUse>=[]
+    let places=home_browse_cells(apps,history,HOME_PLACES,280,380,0)
+    let found=0i32
+    for cell in places {if cell.action.kind==HOME_PLACE {found=found+1}}
+    assert found==4
+    let folder=home_browse_cells(apps,history,1000,280,380,0)
+    let members=0i32
+    for cell in folder {if cell.action.kind==HOME_LAUNCH {members=members+1;assert cell.action.index==0||cell.action.index==2}}
+    assert members==2
+}
+
+test "start history defaults to opt-in and preferences reorder or hide independently" {
+    let c=home_config("")
+    assert !c.history
+    let next=home_config_change(c,HOME_CFG_TOGGLE,HOME_GRID)
+    assert next.sections.len()==c.sections.len()-1
+    let restored=home_config_change(next,HOME_CFG_TOGGLE,HOME_GRID)
+    assert restored.sections[restored.sections.len()-1]==HOME_GRID
+    let moved=home_config_change(restored,HOME_CFG_UP,HOME_GRID)
+    assert moved.sections[moved.sections.len()-2]==HOME_GRID
+}
+
+test "start scroll clamps to a finite visible content extent" {
+    let apps=home_fixture_apps()
+    let c=home_config("sections=apps,recent,frequent,folders,places\nhistory=on\n")
+    let history:Vec<HomeUse>=[]
+    let max=home_scroll_max(c,apps,history,HOME_PREFS,260,200)
+    assert max>0&&max<300
+    assert home_scroll_max(c,apps,history,HOME_PLACES,260,380)==0
+    assert home_scroll_max(c,apps,history,0,520,600)==0
+}

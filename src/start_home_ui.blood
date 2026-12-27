@@ -110,7 +110,7 @@ priv fn home_preview(path:str,w:i32,height:i32,scale:i32,pending:i32)->u8 needs 
     if h==0 {return 2u8};defer ShmHost.close(h)
     let apps=home_fixture_apps()
     let history:Vec<HomeUse>=[HomeUse{id:"files.desktop",count:2},HomeUse{id:"editor.desktop",count:7},HomeUse{id:"terminal.desktop",count:1}]
-    let config=home_config("sections=apps,recent,places,folders\n")
+    let config=home_config("sections=apps,recent,places,folders\nhistory=on\n")
     if home_draw(h,config,apps,history,0,pending)<0 {return 3u8}
     if ShmHost.save(h,std.bytes.of_str(path))!=0 {return 4u8}
     0u8
