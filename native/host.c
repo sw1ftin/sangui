@@ -208,6 +208,10 @@ static void transition(struct host*s){if(s->display&&s->mode!=2&&cfg_motion()){s
 static double motion_progress(struct host*s){if(!s->animating)return 1;double t=(millis()-s->animation_start)/140.0;if(t>=1)return 1;double v=1-t;return 1-v*v*v;}
 static uint32_t blend(uint32_t a,uint32_t b,double t){uint32_t c=0;for(int j=0;j<24;j+=8)c|=((uint32_t)((a>>j&255)*(1-t)+(b>>j&255)*t))<<j;return c;}
 static bool clipboard_frames(struct host*s){return s->mode==72&&s->clip_panel&&clip_panel_animating(s->clip_panel,millis());}
+static void clipboard_thumbnail_step(struct host*s){
+ if(s->mode==0)clip_thumb_reap_cancelled();
+ if(s->mode==72&&s->clip_panel&&clip_panel_thumbnail_event(s->clip_panel))s->pending|=REDRAW;
+}
 static void frame_done(void*d,struct wl_callback*cb,uint32_t time){
  (void)time;struct host*s=d;wl_callback_destroy(cb);s->frame_callback=NULL;
  if(s->animating){if(motion_progress(s)>=1)s->animating=false;s->pending|=REDRAW;}if(s->runner_frames||s->task_frames||s->mode==72)s->pending|=REDRAW;
@@ -1047,6 +1051,7 @@ static int32_t host_poll(uint64_t h,uint64_t acp,int32_t timeout) {
     if (wl_display_dispatch_pending(s->display) < 0) return CLOSED;
     paste_attach(s);paste_step(s);
     if(s->mode==0)clipboard_sync(s);
+    clipboard_thumbnail_step(s);
     caret_tick(s);
     if(s->mode==0){
       int changed=ipc_events()|tray_events();
@@ -1054,9 +1059,10 @@ static int32_t host_poll(uint64_t h,uint64_t acp,int32_t timeout) {
       if(changed)s->pending|=REDRAW;
     }
     if (!s->pending) {
-        struct pollfd fds[4] = {{ .fd = wl_display_get_fd(s->display), .events = POLLIN }};
+        struct pollfd fds[5] = {{ .fd = wl_display_get_fd(s->display), .events = POLLIN }};
         struct pollfd*fd=&fds[0];int nf=1;if(acp)nf+=acp_poll_prepare(acp,&fds[1],&timeout);
         nf+=(int)paste_transport_poll(s->paste,&fds[nf],&timeout,millis());
+        int thumb_fd=(s->mode==0||s->mode==72)?clip_thumb_fd():-1;if(thumb_fd>=0)fds[nf++]=(struct pollfd){.fd=thumb_fd,.events=POLLIN};
         if (wl_display_flush(s->display) < 0) {
             if (errno != EAGAIN) return CLOSED;
             fd->events |= POLLOUT;
@@ -1071,6 +1077,7 @@ static int32_t host_poll(uint64_t h,uint64_t acp,int32_t timeout) {
     }
     paste_step(s);
     if(s->mode==0)clipboard_sync(s);
+    clipboard_thumbnail_step(s);
     caret_tick(s);
     unsigned pending = s->pending;
     s->pending = 0;
@@ -1630,7 +1637,7 @@ void sangui_shm_wait(uint64_t main_handle,uint64_t menu_handle,uint64_t settings
     for(size_t i=0;i<sizeof hosts/sizeof hosts[0];i++){
       struct host*s=hosts[i];if(!s)continue;
       if(wl_display_dispatch_pending(s->display)<0){s->pending|=CLOSED;return;}
-      paste_attach(s);paste_step(s);
+      paste_attach(s);paste_step(s);clipboard_thumbnail_step(s);
       if(s->pending)return;
       timeout=caret_timeout(s,timeout);
       short events=POLLIN;if(wl_display_flush(s->display)<0){if(errno!=EAGAIN){s->pending|=CLOSED;return;}events|=POLLOUT;}
@@ -1645,6 +1652,7 @@ void sangui_shm_wait(uint64_t main_handle,uint64_t menu_handle,uint64_t settings
     int fd=ipc_fd();if(fd>=0)fds[n++]=(struct pollfd){.fd=fd,.events=POLLIN};
     fd=ctl_fd();if(fd>=0)fds[n++]=(struct pollfd){.fd=fd,.events=POLLIN};
     fd=window_preview_fd();if(fd>=0)fds[n++]=(struct pollfd){.fd=fd,.events=POLLIN};
+    fd=clip_thumb_fd();if(fd>=0)fds[n++]=(struct pollfd){.fd=fd,.events=POLLIN};
     timeout=tray_timeout(timeout);
     GMainContext*ctx=(tray_active()||sangui_shm_media_active()||sangui_shm_notice_status()==1||sangui_shm_cc_active())?g_main_context_default():NULL;GPollFD glib[32];int gn=0,priority=0,gt=-1,base=n;
     bool acquired=ctx&&g_main_context_acquire(ctx);
@@ -1703,7 +1711,7 @@ void sangui_shm_mode(uint64_t h,int32_t mode){struct host*s=host(h);paste_cancel
 
 void sangui_shm_cfg_open(void){cfg_load();}
 void sangui_shm_group_stop(void);
-void sangui_shm_cfg_close(void){sangui_shm_group_stop();window_preview_shutdown();if(hover_image)cairo_surface_destroy(hover_image);hover_image=NULL;taskbar_clear();wallpaper_clear();icons_clear();cfg_close();}
+void sangui_shm_cfg_close(void){sangui_shm_group_stop();clip_thumb_shutdown();window_preview_shutdown();if(hover_image)cairo_surface_destroy(hover_image);hover_image=NULL;taskbar_clear();wallpaper_clear();icons_clear();cfg_close();}
 void sangui_shm_cfg_reload(void){icons_clear();cfg_load();taskbar_invalidate();config_revision++;}
 uint32_t sangui_shm_color(int32_t role){return cfg_color(role);}
 void sangui_shm_background(uint64_t h){struct host*s=host(h);char*path=cfg_background_path();image_background(s->cr,path,s->width,s->height);g_free(path);}

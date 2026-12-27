@@ -25,6 +25,12 @@ def main():
             assert pixel(width//2,143)!=pixel(1,98)
             # Rounded three controls and text must be inside image bounds.
             assert any(pixel(x,26)!=pixel(1,98) for x in range(width-78,width-14))
+            # The pinned head's interior is filled with the default accent.
+            assert pixel(width-57,122)==(244,143,164)
+            # Its ordinary outline counterpart has a different interior.
+            assert pixel(width-57,176)!=pixel(width-57,122)
+            # Automatic fixture PNG is visible without pressing a preview action.
+            assert any(pixel(x,y)==(232,121,121) for y in range(212,252) for x in range(20,60))
         path=Path(temp)/"disabled.png"
         subprocess.run([str(binary),"--preview-clipboard-disabled",str(path)],env=env,check=True)
         assert load_png(path)[:2]==(360,404)

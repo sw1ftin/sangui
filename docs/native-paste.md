@@ -13,7 +13,7 @@ cc -std=c17 -Wall -Wextra $(pkg-config --cflags glib-2.0) tests/paste_transport_
 /tmp/paste-policy
 cc -std=c17 -Wall -Wextra $(pkg-config --cflags glib-2.0) tests/paste_wire_test.c native/paste_transport.c $(pkg-config --libs glib-2.0 wayland-client wayland-server) -o /tmp/paste-wire
 /tmp/paste-wire
-cc -std=c17 -ffunction-sections -fdata-sections $(pkg-config --cflags glib-2.0 gio-unix-2.0 gdk-pixbuf-2.0) tests/paste_host_test.c native/paste_transport.c clipboard/native/history.c clipboard/native/panel.c clipboard/native/wayland.c clipboard/native/ext-data-control-v1-protocol.c -Wl,--gc-sections $(pkg-config --libs glib-2.0 wayland-client wayland-server cairo) -lm -o /tmp/paste-host
+cc -std=c17 -ffunction-sections -fdata-sections $(pkg-config --cflags glib-2.0 gio-unix-2.0 gdk-pixbuf-2.0) tests/paste_host_test.c native/paste_transport.c clipboard/native/history.c clipboard/native/panel.c clipboard/native/thumbnail.c clipboard/native/wayland.c clipboard/native/ext-data-control-v1-protocol.c -Wl,--gc-sections $(pkg-config --libs glib-2.0 wayland-client wayland-server cairo) -lm -o /tmp/paste-host
 /tmp/paste-host
 ```
 

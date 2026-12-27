@@ -1,12 +1,30 @@
 /* Native render/hit geometry and cache fixtures; no display connection. */
 #include "../native/panel.c"
 #include <assert.h>
+#include <poll.h>
 
 static void draw(struct clip_panel *p,cairo_t *cr,int w,uint64_t now,bool motion){
  clip_panel_frame(p,cr,now,motion);
  sangui_clip_header((uintptr_t)p,w);sangui_clip_search((uintptr_t)p,w);
  for(int i=0;i<clip_panel_visible(p);i++)sangui_clip_row((uintptr_t)p,i,100+i*54,w);
  sangui_clip_footer((uintptr_t)p,w);
+}
+static int cache_count(struct clip_panel *p){int n=0;for(int i=0;i<CLIP_THUMB_CACHE;i++)if(p->thumbs[i].id)n++;return n;}
+static void wait_cache(struct clip_panel *p,int expected){
+ for(int i=0;i<32&&cache_count(p)<expected;i++){
+   int fd=clip_thumb_fd();assert(fd>=0);
+   struct pollfd event={.fd=fd,.events=POLLIN};assert(poll(&event,1,2000)>0);
+   clip_panel_thumbnail_event(p);
+ }
+ assert(cache_count(p)==expected);assert(clip_thumb_fd()<0);
+}
+static void add_unique_png(struct clip_history *h,unsigned n){
+ struct fixture_png bytes={0};
+ cairo_surface_t *s=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,32,24);cairo_t *cr=cairo_create(s);
+ cairo_set_source_rgb(cr,(double)n/16.,.2,.4);cairo_paint(cr);
+ assert(cairo_surface_write_to_png_stream(s,fixture_write,&bytes)==CAIRO_STATUS_SUCCESS);
+ assert(clip_add(h,CLIP_PNG,bytes.data,bytes.n,100+n));
+ cairo_destroy(cr);wipe_surface(s);clip_wipe(&bytes,sizeof bytes);
 }
 int main(void){
  struct clip_history h={0};clip_enable(&h,true);
@@ -31,6 +49,9 @@ int main(void){
  draw(p,cr,360,1000,true);
  assert(clip_panel_animating(p,1001));assert(!clip_panel_hit(p,100,120,1001).action);
  draw(p,cr,360,1140,true);assert(!p->reordering);assert(clip_panel_hit(p,100,120,1140).id==b);
+ // Interior of the pinned head is solid accent, not hollow outline.
+ cairo_surface_flush(surf);uint32_t *pixels=(uint32_t*)cairo_image_surface_get_data(surf);
+ int stride=cairo_image_surface_get_stride(surf)/4;assert((pixels[122*stride+303]&0xffffff)==roles[4]);
  clip_panel_pointer(p,-1,-1,false,false,1140,false);draw(p,cr,360,1140,false);
  assert(!clip_panel_animating(p,1140));
  assert(clip_panel_action_target(p,(struct clip_target){202,a},1200)==1);
@@ -43,13 +64,34 @@ int main(void){
  assert(clip_panel_visible(p)==0);assert(clip_panel_hit(p,230,30,1203).action==2);
  assert(clip_panel_action_target(p,(struct clip_target){2,0},1203)==4&&h.count==2);
  assert(clip_panel_action_target(p,(struct clip_target){2,0},1204)==1&&!h.count&&!h.bytes);
- /* Explicit PNG decode is bound to the visible ID and retained across frames. */
- fixture_image(&h);assert(h.count==1);uint64_t image_id=h.items[0].id;
- draw(p,cr,260,1300,false);assert(clip_panel_action_target(p,(struct clip_target){400,image_id},1300)==4);
- draw(p,cr,260,1301,false);assert(p->thumbnail&&p->thumbnail_id==image_id);
- cairo_surface_t *thumb=p->thumbnail;
- draw(p,cr,260,1302,false);assert(p->thumbnail==thumb);
- clip_panel_query(p,"no match",8);assert(!p->thumbnail&&!p->preview);
- clip_panel_close(p);cairo_destroy(cr);cairo_surface_destroy(surf);clip_clear(&h);
- puts("PASS: native clipboard pin/select/reorder, exact hit targets, clear confirmation, motion and thumbnail cache");
+ /* Automatic visible image + one-row overscan per side. */
+ for(unsigned i=1;i<=10;i++)add_unique_png(&h,i);
+ assert(h.count==10);
+ draw(p,cr,260,1300,false);assert(p->desired_count==6&&cache_count(p)==0&&clip_thumb_fd()>=0);
+ wait_cache(p,6);
+ for(int i=0;i<6;i++)assert(thumb_find(p,h.items[i].id)&&thumb_find(p,h.items[i].id)->surface);
+ for(int i=6;i<10;i++)assert(!thumb_find(p,h.items[i].id));
+ cairo_surface_t *retained=thumb_find(p,h.items[3].id)->surface;
+ draw(p,cr,260,1301,false);assert(clip_thumb_fd()<0&&thumb_find(p,h.items[3].id)->surface==retained);
+ clip_panel_select(p,6);draw(p,cr,260,1302,false);assert(p->offset==2&&p->desired_count==7);
+ wait_cache(p,7);assert(!thumb_find(p,h.items[0].id)&&thumb_find(p,h.items[3].id)->surface==retained);
+ for(int i=1;i<=7;i++)assert(thumb_find(p,h.items[i].id)&&thumb_find(p,h.items[i].id)->surface);
+ assert(!thumb_find(p,h.items[8].id)&&!thumb_find(p,h.items[9].id));
+ // Filtering wipes caches outside the desired set and cancels in-flight jobs.
+ clip_panel_query(p,"no match",8);assert(!cache_count(p)&&!p->desired_count);
+ clip_panel_query(p,"",0);draw(p,cr,260,1303,false);assert(clip_thumb_fd()>=0);
+ clip_panel_query(p,"no match",8);assert(!cache_count(p));
+ if(clip_thumb_fd()>=0){struct pollfd e={.fd=clip_thumb_fd(),.events=POLLIN};assert(poll(&e,1,2000)>0);clip_panel_thumbnail_event(p);}
+ assert(!cache_count(p)&&clip_thumb_fd()<0);
+ // A malformed PNG is cached as a failed placeholder, not retried per frame.
+ clip_clear(&h);static const unsigned char broken[24]={0x89,'P','N','G',13,10,26,10,0,0,0,13,'I','H','D','R',0,0,0,16,0,0,0,16};
+ assert(clip_add(&h,CLIP_PNG,broken,sizeof broken,200));uint64_t invalid=h.items[0].id;
+ clip_panel_query(p,"",0);draw(p,cr,260,1310,false);wait_cache(p,1);
+ assert(thumb_find(p,invalid)&&!thumb_find(p,invalid)->surface);
+ draw(p,cr,260,1311,false);assert(clip_thumb_fd()<0&&!clip_panel_animating(p,1311));
+ clip_clear(&h);for(unsigned i=1;i<=10;i++)add_unique_png(&h,i);
+ // Closing while decoding never waits on the worker; final shutdown reaps it.
+ clip_panel_query(p,"",0);draw(p,cr,260,1304,false);assert(clip_thumb_fd()>=0);
+ clip_panel_close(p);clip_thumb_shutdown();cairo_destroy(cr);cairo_surface_destroy(surf);clip_clear(&h);
+ puts("PASS: native clipboard pin/select/reorder, exact hit targets, clear confirmation, motion, solid pin, bounded async visible/overscan cache and cancellation");
 }

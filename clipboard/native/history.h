@@ -6,7 +6,7 @@
 enum {CLIP_MAX_ENTRIES=24,CLIP_MAX_ITEM=2*1024*1024,CLIP_MAX_BYTES=8*1024*1024,CLIP_TTL=30*60*1000};
 enum clip_kind {CLIP_TEXT=1,CLIP_PNG=2};
 struct clip_item {uint64_t id,stamp; enum clip_kind kind; bool pinned; size_t size; unsigned char *data;};
-struct clip_history {bool enabled; size_t count,bytes; uint64_t serial; struct clip_item items[CLIP_MAX_ENTRIES];};
+struct clip_history {bool enabled; size_t count,bytes; uint64_t serial,revision; struct clip_item items[CLIP_MAX_ENTRIES];};
 const char *clip_mime(const char *const *mimes,size_t count);
 void clip_wipe(void *p,size_t n);
 bool clip_text_valid(const unsigned char *data,size_t size);

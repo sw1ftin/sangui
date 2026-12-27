@@ -20,10 +20,10 @@ const char *clip_mime(const char *const *mimes,size_t count) {
 void clip_wipe(void *p,size_t n){volatile unsigned char *b=p;while(n--)*b++=0;}
 static void drop(struct clip_history *h,size_t i) {
  struct clip_item *p=&h->items[i];clip_wipe(p->data,p->size);free(p->data);h->bytes-=p->size;
- memmove(p,p+1,(h->count-i-1)*sizeof *p);h->count--;memset(&h->items[h->count],0,sizeof *p);
+ memmove(p,p+1,(h->count-i-1)*sizeof *p);h->count--;h->revision++;memset(&h->items[h->count],0,sizeof *p);
 }
 void clip_clear(struct clip_history *h){while(h->count)drop(h,h->count-1);}
-void clip_enable(struct clip_history *h,bool enabled){h->enabled=enabled;if(!enabled)clip_clear(h);}
+void clip_enable(struct clip_history *h,bool enabled){if(h->enabled!=enabled)h->revision++;h->enabled=enabled;if(!enabled)clip_clear(h);}
 void clip_expire(struct clip_history *h,uint64_t now){for(size_t i=h->count;i>0;i--)if(!h->items[i-1].pinned&&now>=h->items[i-1].stamp&&now-h->items[i-1].stamp>=CLIP_TTL)drop(h,i-1);}
 const struct clip_item *clip_get(const struct clip_history *h,uint64_t id){for(size_t i=0;i<h->count;i++)if(h->items[i].id==id)return &h->items[i];return NULL;}
 bool clip_delete(struct clip_history *h,uint64_t id){for(size_t i=0;i<h->count;i++)if(h->items[i].id==id){drop(h,i);return true;}return false;}
@@ -41,7 +41,7 @@ bool clip_pin(struct clip_history *h,uint64_t id,uint64_t now){
    size_t pins=first_recent(h);
    bool pin=!h->items[i].pinned;h->items[i].pinned=pin;
    if(!pin)h->items[i].stamp=now; /* Unpin starts a fresh ordinary lifetime. */
-   move_item(h,i,pin?0:pins-1);return true;
+   move_item(h,i,pin?0:pins-1);h->revision++;return true;
  }
  return false;
 }
@@ -60,7 +60,7 @@ bool clip_add(struct clip_history *h,enum clip_kind kind,const void *data,size_t
  else return false;
  clip_expire(h,now);
  for(size_t i=0;i<h->count;i++)if(h->items[i].kind==kind&&h->items[i].size==size&&!memcmp(h->items[i].data,data,size)){
-   h->items[i].stamp=now;if(!h->items[i].pinned)move_item(h,i,first_recent(h));return true;
+   h->items[i].stamp=now;if(!h->items[i].pinned)move_item(h,i,first_recent(h));h->revision++;return true;
  }
  size_t removable=0,unpinned=0;
  for(size_t i=0;i<h->count;i++)if(!h->items[i].pinned){removable+=h->items[i].size;unpinned++;}
@@ -70,5 +70,5 @@ bool clip_add(struct clip_history *h,enum clip_kind kind,const void *data,size_t
    size_t i=h->count;while(i&&h->items[i-1].pinned)i--;if(!i){clip_wipe(b,size);free(b);return false;}drop(h,i-1);
  }
  size_t at=first_recent(h);memmove(h->items+at+1,h->items+at,(h->count-at)*sizeof *h->items);
- h->items[at]=(struct clip_item){.id=++h->serial,.stamp=now,.kind=kind,.size=size,.data=b};h->count++;h->bytes+=size;return true;
+ h->items[at]=(struct clip_item){.id=++h->serial,.stamp=now,.kind=kind,.size=size,.data=b};h->count++;h->bytes+=size;h->revision++;return true;
 }

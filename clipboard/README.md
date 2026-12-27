@@ -3,7 +3,7 @@
 Run `sangui clipboard` to open the native popup; the panel designer also has an optional Clipboard widget.
 History is **off by default**, even if you add its widget or open the popup. Click the settings gear or go to **Settings → Appearance → Clipboard history** to enable it. The setting is saved as a boolean in the shell's local config. No clipboard payload is written to disk.
 
-Use Up/Down to select, Enter or a deliberate row click to restore the selected item to the clipboard, and Escape to close. Search is local, with UTF-8 literal matching and ASCII case-insensitive matching. Hover or select a row to reveal its 16px controls. Pin moves the item to the pinned section at the top; it survives expiry and eviction while history remains enabled. Unpin returns it to recent items and starts a fresh ordinary lifetime. Click the image icon to display a bounded cached PNG thumbnail. The trash button requires a second deliberate click to clear all items, including pins and any clipboard ownership created by restore. Sangui never pastes automatically.
+Use Up/Down to select, Enter or a deliberate row click to restore the selected item to the clipboard, and Escape to close. Search is local, with UTF-8 literal matching and ASCII case-insensitive matching. Hover or select a row to reveal its 16px controls. The outline pin becomes a solid filled accent pin when active. Pin moves the item to the pinned section at the top; it survives expiry and eviction while history remains enabled. Unpin returns it to recent items and starts a fresh ordinary lifetime. PNG thumbnails load automatically for the visible rows and one adjacent row on each side. A single asynchronous worker decodes only already-captured RAM data; at most seven 80×80 thumbnails and one bounded compressed copy are retained. The worker limits temporary decode dimensions to 2048×2048 and frees the full-size image before delivering the small result; and filtered/removed/closed entries are cancelled and wiped. No idle polling or decoding occurs when the cache is complete. The trash button requires a second deliberate click to clear all items, including pins and any clipboard ownership created by restore. Sangui never pastes automatically.
 
 Optional manual compositor shortcuts (check existing bindings first):
 
@@ -38,9 +38,9 @@ python3 tests/clipboard_integration.py ./sangui
 python3 tests/clipboard_preview.py ./sangui
 cc -std=c17 -Wall -Wextra clipboard/tests/history_test.c clipboard/native/history.c -o /tmp/clip-history-test
 /tmp/clip-history-test
-cc -std=c17 -Wall -Wextra clipboard/tests/panel_test.c clipboard/native/history.c clipboard/native/wayland.c clipboard/native/ext-data-control-v1-protocol.c -lwayland-client -lcairo -lm -o /tmp/clip-panel-test
+cc -std=c17 -Wall -Wextra $(pkg-config --cflags glib-2.0) clipboard/tests/panel_test.c clipboard/native/history.c clipboard/native/wayland.c clipboard/native/thumbnail.c clipboard/native/ext-data-control-v1-protocol.c $(pkg-config --libs glib-2.0 wayland-client cairo) -lm -o /tmp/clip-panel-test
 /tmp/clip-panel-test
-cc -std=c17 -Wall -Wextra $(pkg-config --cflags glib-2.0) tests/clipboard_bridge_test.c native/clipboard_bridge.c native/config.c clipboard/native/history.c clipboard/native/panel.c clipboard/native/wayland.c clipboard/native/ext-data-control-v1-protocol.c $(pkg-config --libs glib-2.0 wayland-client wayland-server cairo) -lm -o /tmp/clip-bridge-test
+cc -std=c17 -Wall -Wextra $(pkg-config --cflags glib-2.0) tests/clipboard_bridge_test.c native/clipboard_bridge.c native/config.c clipboard/native/history.c clipboard/native/panel.c clipboard/native/thumbnail.c clipboard/native/wayland.c clipboard/native/ext-data-control-v1-protocol.c $(pkg-config --libs glib-2.0 wayland-client wayland-server cairo) -lm -o /tmp/clip-bridge-test
 /tmp/clip-bridge-test
 ```
 

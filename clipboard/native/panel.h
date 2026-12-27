@@ -2,6 +2,7 @@
 #define SANGUI_CLIP_PANEL_H
 #include "history.h"
 #include "wayland.h"
+#include "thumbnail.h"
 #include <cairo/cairo.h>
 /* role order: background, raised, text, muted, accent, line, selected. */
 struct clip_panel;
@@ -12,6 +13,7 @@ void clip_panel_rebind(struct clip_panel *,struct clip_wayland *,const uint32_t 
 int clip_panel_visible(struct clip_panel *);
 void clip_panel_begin(struct clip_panel *,cairo_t *);
 void clip_panel_frame(struct clip_panel *,cairo_t *,uint64_t now,bool motion);
+bool clip_panel_thumbnail_event(struct clip_panel *);
 bool clip_panel_animating(const struct clip_panel *,uint64_t now);
 bool clip_panel_pointer(struct clip_panel *,int x,int y,bool inside,bool pressed,uint64_t now,bool motion);
 struct clip_target clip_panel_hit(const struct clip_panel *,int x,int y,uint64_t now);
