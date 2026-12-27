@@ -5,6 +5,7 @@
 #include <cairo/cairo.h>
 #define TASKBAR_LIMIT 128
 #define TASKBAR_KEY 264
+/* Indices and members follow ipc_view_output(); key/token identity and pin order are canonical. */
 void taskbar_invalidate(void);
 void taskbar_clear(void);
 void taskbar_preview_separate(void);

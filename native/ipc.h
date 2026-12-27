@@ -1,6 +1,12 @@
 #ifndef SANGUI_IPC_H
 #define SANGUI_IPC_H
-/* Single panel connection; compositor updates are processed on the UI thread. */
+/* Shared IPC connection, canonical task list and UI-thread output context.
+ * Pass NULL/empty/unknown for the original global compatibility view.
+ * Select before panel/popup draw, sizing and event handling. */
+int ipc_view_output(const char *connector);
+unsigned ipc_view_revision(void);
+int ipc_task_on_output(int canonical_index);
+int ipc_task_active_on_output(int canonical_index);
 int ipc_open(void);
 int ipc_events(void);
 int ipc_layout_tick(void);

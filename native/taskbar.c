@@ -14,7 +14,9 @@ typedef struct {
 } Task;
 static Task *items[TASKBAR_LIMIT];
 static int count;
-static unsigned revision;
+static unsigned revision,view_revision;
+static int view_indices[TASKBAR_LIMIT],view_count;
+static gboolean view_invalid=TRUE;
 static uint64_t token_serial;
 static gboolean invalid=TRUE,separate_preview;
 static GHashTable *classes;
@@ -65,7 +67,7 @@ static Task* append(Task**list,int*n,const char*key,const char*id,const char*cl)
 static void task_free(Task*t){if(t->icon)g_object_unref(t->icon);g_free(t);}
 static void refresh(void){
  unsigned rev=ipc_task_revision();if(!invalid&&revision==rev)return;
- invalid=FALSE;revision=rev;
+ invalid=FALSE;revision=rev;view_invalid=TRUE;
  Task*next[TASKBAR_LIMIT]={0};int n=0;
  char**pins=cfg_pins();if(pins)for(int i=0;pins[i]&&n<64;i++){
    if(!cfg_valid_desktop_id(pins[i]))continue;
@@ -100,26 +102,42 @@ static void refresh(void){
  }
  g_strfreev(pins);memcpy(items,ordered,sizeof items);count=k;
 }
-void taskbar_clear(void){for(int i=0;i<count;i++)task_free(items[i]);count=0;memset(items,0,sizeof items);if(classes)g_hash_table_destroy(classes);classes=NULL;invalid=TRUE;separate_preview=FALSE;}
+void taskbar_clear(void){for(int i=0;i<count;i++)task_free(items[i]);count=0;memset(items,0,sizeof items);if(classes)g_hash_table_destroy(classes);classes=NULL;invalid=TRUE;view_invalid=TRUE;separate_preview=FALSE;}
 void taskbar_invalidate(void){invalid=TRUE;if(classes)g_hash_table_remove_all(classes);}
 void taskbar_preview_separate(void){separate_preview=TRUE;invalid=TRUE;}
-static Task*at(int i){refresh();return i>=0&&i<count?items[i]:NULL;}
-int taskbar_count(void){refresh();return count;}
+static int local_count(const Task*t){int n=0;if(t)for(int j=0;j<t->n;j++)if(ipc_task_on_output(t->members[j]))n++;return n;}
+static int local_member(const Task*t,int i){
+ if(t&&i>=0)for(int j=0;j<t->n;j++)if(ipc_task_on_output(t->members[j])&&i--==0)return t->members[j];
+ return -1;
+}
+static int local_active(const Task*t){
+ if(t)for(int j=0;j<t->n;j++)if(ipc_task_active_on_output(t->members[j]))return t->members[j];
+ return -1;
+}
+static void view_refresh(void){
+ refresh();unsigned v=ipc_view_revision();if(!view_invalid&&view_revision==v)return;
+ view_revision=v;view_invalid=FALSE;view_count=0;
+ for(int i=0;i<count;i++)if(items[i]->pinned||local_count(items[i])>0)view_indices[view_count++]=i;
+}
+static Task*at(int i){view_refresh();return i>=0&&i<view_count?items[view_indices[i]]:NULL;}
+int taskbar_count(void){view_refresh();return view_count;}
 const char*taskbar_key(int i){Task*t=at(i);return t?t->key:"";}
 const char*taskbar_id(int i){Task*t=at(i);return t?t->id:"";}
 const char*taskbar_name(int i){Task*t=at(i);return t?t->name:"";}
-const char*taskbar_title(int i){Task*t=at(i);return t&&t->n?ipc_task_title(t->members[t->active>=0?t->active:0]):t?t->name:"";}
-const char*taskbar_address(int i,int member){Task*t=at(i);return t&&member>=0&&member<t->n?ipc_task_address(t->members[member]):"";}
-const char*taskbar_member_title(int i,int member){Task*t=at(i);return t&&member>=0&&member<t->n?ipc_task_title(t->members[member]):"";}
-int taskbar_windows(int i){Task*t=at(i);return t?t->n:0;}
-int taskbar_active(int i){Task*t=at(i);return t&&t->active>=0;}
-int taskbar_attention(int i){Task*t=at(i);return t&&t->attention;}
+const char*taskbar_title(int i){Task*t=at(i);int m=local_active(t);if(m<0)m=local_member(t,0);return m>=0?ipc_task_title(m):t?t->name:"";}
+const char*taskbar_address(int i,int j){int m=local_member(at(i),j);return m>=0?ipc_task_address(m):"";}
+const char*taskbar_member_title(int i,int j){int m=local_member(at(i),j);return m>=0?ipc_task_title(m):"";}
+int taskbar_windows(int i){return local_count(at(i));}
+int taskbar_active(int i){return local_active(at(i))>=0;}
+int taskbar_attention(int i){Task*t=at(i);if(t)for(int j=0;j<t->n;j++)if(ipc_task_on_output(t->members[j])&&ipc_task_urgent(t->members[j]))return 1;return 0;}
 int taskbar_pinned(int i){Task*t=at(i);return t&&t->pinned;}
-int taskbar_find(const char*key){refresh();for(int i=0;i<count;i++)if(!strcmp(key,items[i]->key))return i;return -1;}
+int taskbar_find(const char*key){view_refresh();for(int i=0;i<view_count;i++)if(!strcmp(key,items[view_indices[i]]->key))return i;return -1;}
+static int canonical_find(const char*key){refresh();for(int i=0;i<count;i++)if(!strcmp(key,items[i]->key))return i;return -1;}
 uint64_t taskbar_token(int i){Task*t=at(i);return t?t->token:0;}
 int taskbar_move(const char*source,const char*target){
- int from=taskbar_find(source),to=taskbar_find(target);if(from<0||to<0||from==to)return -1;
- Task*t=items[from];if(from<to)memmove(items+from,items+from+1,(to-from)*sizeof items[0]);else memmove(items+to+1,items+to,(from-to)*sizeof items[0]);items[to]=t;
+ if(taskbar_find(source)<0||taskbar_find(target)<0)return -1;
+ int from=canonical_find(source),to=canonical_find(target);if(from<0||to<0||from==to)return -1;
+ Task*t=items[from];if(from<to)memmove(items+from,items+from+1,(to-from)*sizeof items[0]);else memmove(items+to+1,items+to,(from-to)*sizeof items[0]);items[to]=t;view_invalid=TRUE;
  const char*ids[128];int n=0;for(int i=0;i<count;i++)if(items[i]->pinned)ids[n++]=items[i]->id;
  return n?cfg_order_pins(ids,n):0;
 }
@@ -134,10 +152,10 @@ int taskbar_launch(const char*id){
 }
 int taskbar_activate(const char*key){
  Task*t=at(taskbar_find(key));if(!t)return -1;
- if(!t->n)return taskbar_launch(t->id);
- int member=t->active>=0?(t->active+1)%t->n:0;
- if(t->n==1&&t->active==0)return 0;
- return ipc_task_focus_address(ipc_task_address(t->members[member]));
+ int n=local_count(t);if(!n)return taskbar_launch(t->id);
+ int selected=local_active(t),member=0;
+ if(selected>=0){if(n==1)return 0;for(int j=0;j<n;j++)if(local_member(t,j)==selected){member=(j+1)%n;break;}}
+ return ipc_task_focus_address(ipc_task_address(local_member(t,member)));
 }
 int taskbar_draw_icon(cairo_t*cr,int i,int x,int y,int size){
  Task*t=at(i);if(!t)return 0;int ok=icon_draw(cr,t->icon,x,y,size);
