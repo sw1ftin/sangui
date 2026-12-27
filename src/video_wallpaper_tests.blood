@@ -12,6 +12,8 @@ test "video wallpaper options never include user paths and constrain input" {
 test "video output matching is exact and never expands wildcards" {
     assert video_output_ok("DP-1")
     assert !video_output_ok("ALL")
+    assert !video_output_ok("all")
+    assert !video_output_ok("All")
     assert !video_output_ok("*")
     assert !video_output_ok("-DP-1")
     assert !video_output_ok("DP-1 DP-2")
@@ -49,4 +51,25 @@ test "video wallpaper card hit targets are bounded and static hides decoder cont
     assert video_card_hit(143,119,true)==VIDEO_PICK_FILE
     assert video_card_hit(423,232,true)==VIDEO_RETRY
     assert video_card_hit(424,232,true)==0
+}
+test "video integration is idle without players and only schedules active health deadlines" {
+    let v=video_slots()
+    assert v.len()==16
+    assert video_health_wait(v.view_of(),2000)== -1
+    let s=video_slot()
+    s.player=VideoState{handle:42,revision:1,attempted:true,phase:VIDEO_RUNNING}
+    s.checked=2000
+    v[3]=s
+    assert video_health_wait(v.view_of(),2000)==1000
+    assert video_health_wait(v.view_of(),2750)==250
+    assert video_health_wait(v.view_of(),3000)==0
+}
+test "video controls fit minimum settings size and use reserved slots" {
+    let slots=setting_slots(17,0,0,0)
+    assert slots.len()==6
+    assert slots[0].code==50&&slots[0].kind==KIND_SELECT
+    assert slots[1].kind==KIND_TOGGLE
+    assert slots[2].kind==KIND_TEXT&&slots[3].kind==KIND_TEXT
+    assert slots[4].kind==KIND_TOGGLE&&slots[5].kind==KIND_ACTION
+    assert slots[5].rect.y+slots[5].rect.h<600
 }

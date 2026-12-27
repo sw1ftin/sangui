@@ -43,7 +43,7 @@ with tempfile.TemporaryDirectory(prefix="sangui-video-") as tmp:
                     "while True: time.sleep(.02)\n")
     fake.chmod(0o700)
     assert avail() == 1
-    invalid = [b"", b"ALL", b"*", b"-p", b"DP-1 DP-2", b"DP-1\0bad"]
+    invalid = [b"", b"ALL", b"all", b"All", b"*", b"-p", b"DP-1 DP-2", b"DP-1\0bad"]
     for output in invalid:
         assert launch(output=output) == 0, output
     for path in [b"https://example.org/a.mp4", b"relative.mp4", b"/missing.mp4", os.fsencode(root)]:
@@ -69,7 +69,7 @@ with tempfile.TemporaryDirectory(prefix="sangui-video-") as tmp:
         deadline = time.monotonic() + 2
         while not log.exists() and time.monotonic() < deadline:
             time.sleep(.01)
-        assert log.read_bytes().split(b"\0") == [b"-o", opts, b"--", b"DP-2", os.fsencode(video)]
+        assert log.read_bytes().split(b"\0") == [b"-l", b"bottom", b"-o", opts, b"--", b"DP-2", os.fsencode(video)]
         assert status(handle) == 1
         pid = wait_pid()
     finally:

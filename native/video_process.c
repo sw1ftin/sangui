@@ -47,7 +47,7 @@ static char *copy_arg(const uint8_t *arg,uint64_t len,size_t cap) {
     return strndup((const char*)arg,(size_t)len);
 }
 static int exact_output(const char *s) {
-    if (*s=='-' || !strcmp(s,"ALL")) return 0;
+    if (*s=='-' || !strcasecmp(s,"ALL")) return 0;
     for (;*s;s++) if (!((*s>='0'&&*s<='9')||(*s>='A'&&*s<='Z')||
                          (*s>='a'&&*s<='z')||*s=='-'||*s=='.'||*s=='_')) return 0;
     return 1;
@@ -128,7 +128,8 @@ uint64_t sangui_shm_video_start(const uint8_t *output,uint64_t olen,
     long maxfd=sysconf(_SC_OPEN_MAX);
     if (maxfd<0) maxfd=1024;
     pid_t parent=getpid();
-    char *argv[]={exe,"-o",opts,"--",out,path,NULL};
+    /* Bottom layer remains behind regular windows and above our static fallback. */
+    char *argv[]={exe,"-l","bottom","-o",opts,"--",out,path,NULL};
     pid_t pid=fork();
     if (pid==0) {
         close(errpipe[0]);

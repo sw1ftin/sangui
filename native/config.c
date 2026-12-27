@@ -6,10 +6,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/stat.h>
+#include <unistd.h>
 static GKeyFile *key;
 static char *root,*file,*theme_dir,*bg_dir;
 static GPtrArray *themes,*backgrounds,*wallpapers;
 static char *wallpaper;static unsigned wallpaper_rev,palette_rev;
+static void video_reload(void);
+static void video_clear(void);
 static int modules[32], nm, language, labels, motion;
 static int undo_modules[32],undo_zones[32],undo_nm=-1;
 static char *theme,*icons,*background,*runner_manifest;
@@ -100,9 +103,9 @@ void cfg_load(void){
  }
  if(list){for(gsize i=0;i<len&&nm<32;i++){int id=id_for(list[i]);bool dup=false;for(int j=0;j<nm;j++)if(modules[j]==id)dup=true;if(id&&!dup)modules[nm++]=id;}g_strfreev(list);}
  else {int def[]={M_WORKSPACES,M_START,M_RUNNER,M_TASKS,M_WM_LAYOUT,M_LANGUAGE,M_TRAY,M_CLOCK};nm=sizeof def/sizeof def[0];memcpy(modules,def,sizeof def);}
- theme_load();
+ theme_load();video_reload();
 }
-void cfg_close(void){if(key)g_key_file_unref(key);key=NULL;free_strings();g_clear_pointer(&root,g_free);g_clear_pointer(&file,g_free);g_clear_pointer(&theme_dir,g_free);g_clear_pointer(&bg_dir,g_free);}
+void cfg_close(void){video_clear();if(key)g_key_file_unref(key);key=NULL;free_strings();g_clear_pointer(&root,g_free);g_clear_pointer(&file,g_free);g_clear_pointer(&theme_dir,g_free);g_clear_pointer(&bg_dir,g_free);}
 int cfg_save(void){
  if(!key||g_mkdir_with_parents(root,0700)<0)return -1;
  const char*list[32];for(int i=0;i<nm;i++)list[i]=cfg_module_name(modules[i]);
@@ -399,8 +402,80 @@ int cfg_set_wallpaper(int i){
  g_key_file_set_string(key,"wallpaper","selected",wallpaper);wallpaper_rev++;theme_load();return cfg_save();
 }
 void cfg_next_wallpaper(void){int n=cfg_wallpaper_count();if(n)cfg_set_wallpaper((cfg_wallpaper_index()+1)%n);}
+/* Per-output records are bounded by the existing compositor discovery limit.
+ * A revision changes only when that output selection changes or Retry is used. */
+#define VIDEO_OUTPUTS 16
+struct video_cfg {char name[128];char *file,*poster;int enabled,hwdec,phase;uint64_t rev;};
+static struct video_cfg video_cfgs[VIDEO_OUTPUTS];
+static int video_count,video_selected;
+static uint64_t video_serial;
+static char video_palette_name[128];
+static bool video_name_ok(const char*n){return n&&*n&&*n!='-'&&strlen(n)<128&&g_ascii_strcasecmp(n,"ALL")&&strspn(n,"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-")==strlen(n);}
+static struct video_cfg *video_cfg(const char*name){if(!name)return NULL;for(int i=0;i<video_count;i++)if(!strcmp(name,video_cfgs[i].name))return &video_cfgs[i];return NULL;}
+static char *video_group(const char*name){return g_strdup_printf("wallpaper-video %s",name);}
+static bool video_local(const char*p,int poster){
+ if(!p||!g_path_is_absolute(p)||strlen(p)>4095||!g_utf8_validate(p,-1,NULL))return false;
+ struct stat st;if(stat(p,&st)||!S_ISREG(st.st_mode)||access(p,R_OK))return false;
+ const char*ext=strrchr(p,'.');if(!ext)return false;
+ const char*video_ext[]={".mp4",".mov",".m4v",".mkv",".webm",".avi",".ogv",NULL};
+ const char*poster_ext[]={".png",".jpg",".jpeg",".webp",NULL};
+ const char**allowed=poster?poster_ext:video_ext;
+ for(int i=0;allowed[i];i++)if(!g_ascii_strcasecmp(ext,allowed[i]))return true;
+ return false;
+}
+static void video_read(struct video_cfg*v){
+ char*g=video_group(v->name),*f=g_key_file_get_string(key,g,"file",NULL),*p=g_key_file_get_string(key,g,"poster",NULL);
+ int en=g_key_file_get_boolean(key,g,"enabled",NULL),hw=g_key_file_get_boolean(key,g,"hwdec",NULL);g_free(g);
+ if(!f)f=g_strdup("");if(!p)p=g_strdup("");
+ if(!v->rev||v->enabled!=en||v->hwdec!=hw||g_strcmp0(v->file,f)||g_strcmp0(v->poster,p)){
+   g_free(v->file);g_free(v->poster);v->file=f;v->poster=p;v->enabled=en;v->hwdec=hw;v->rev=++video_serial;
+ }else{g_free(f);g_free(p);}
+}
+static void video_reload(void){for(int i=0;i<video_count;i++)video_read(&video_cfgs[i]);}
+static void video_clear(void){for(int i=0;i<video_count;i++){g_free(video_cfgs[i].file);g_free(video_cfgs[i].poster);}memset(video_cfgs,0,sizeof video_cfgs);video_count=video_selected=0;video_palette_name[0]=0;}
+int cfg_video_outputs(const char*const*names,int n){
+ const char*unique[VIDEO_OUTPUTS];int count=0;
+ for(int i=0;i<n&&count<VIDEO_OUTPUTS;i++){if(!video_name_ok(names[i]))continue;bool duplicate=false;for(int j=0;j<count;j++)if(!strcmp(names[i],unique[j]))duplicate=true;if(!duplicate)unique[count++]=names[i];}
+ bool same=count==video_count;for(int i=0;same&&i<count;i++)if(strcmp(unique[i],video_cfgs[i].name))same=false;if(same)return 0;
+ char prev[128];g_strlcpy(prev,cfg_video_selected(),sizeof prev);
+ struct video_cfg old[VIDEO_OUTPUTS];memcpy(old,video_cfgs,sizeof old);memset(video_cfgs,0,sizeof video_cfgs);int old_count=video_count;video_count=count;video_selected=0;
+ for(int i=0;i<count;i++){
+   for(int j=0;j<old_count;j++)if(!strcmp(unique[i],old[j].name)){video_cfgs[i]=old[j];memset(&old[j],0,sizeof old[j]);break;}
+   if(!video_cfgs[i].name[0]){g_strlcpy(video_cfgs[i].name,unique[i],sizeof video_cfgs[i].name);video_read(&video_cfgs[i]);}
+   if(!strcmp(unique[i],prev))video_selected=i;
+ }
+ for(int j=0;j<old_count;j++){g_free(old[j].file);g_free(old[j].poster);}
+ return 1;
+}
+int cfg_video_output_count(void){return video_count;}
+const char*cfg_video_output_name(int i){return i>=0&&i<video_count?video_cfgs[i].name:"";}
+const char*cfg_video_selected(void){return cfg_video_output_name(video_selected);}
+int cfg_video_selected_index(void){return video_count?video_selected:0;}
+int cfg_video_select(int i){if(i<0||i>=video_count)return -1;video_selected=i;return 0;}
+int cfg_video_enabled(const char*name){struct video_cfg*v=video_cfg(name);return v?v->enabled:0;}
+int cfg_video_hwdec(const char*name){struct video_cfg*v=video_cfg(name);return v?v->hwdec:0;}
+char*cfg_video_path(const char*name,int poster){struct video_cfg*v=video_cfg(name);return g_strdup(v?(poster?v->poster:v->file):"");}
+uint64_t cfg_video_revision(const char*name){struct video_cfg*v=video_cfg(name);return v?v->rev:0;}
+static int video_updated(struct video_cfg*v){video_read(v);wallpaper_rev++;theme_load();return cfg_save();}
+int cfg_video_set_path(const char*name,int poster,const char*path){
+ struct video_cfg*v=video_cfg(name);if(!v||!path||(*path&&!video_local(path,poster)))return -1;
+ char*g=video_group(name);g_key_file_set_string(key,g,poster?"poster":"file",path);if(!poster&&!*path)g_key_file_set_boolean(key,g,"enabled",FALSE);g_free(g);return video_updated(v);
+}
+int cfg_video_set_enabled(const char*name,int enabled){
+ struct video_cfg*v=video_cfg(name);if(!v||(enabled&&!video_local(v->file,0)))return -1;
+ char*g=video_group(name);g_key_file_set_boolean(key,g,"enabled",!!enabled);g_free(g);return video_updated(v);
+}
+int cfg_video_set_hwdec(const char*name,int enabled){
+ struct video_cfg*v=video_cfg(name);if(!v)return -1;char*g=video_group(name);g_key_file_set_boolean(key,g,"hwdec",!!enabled);g_free(g);return video_updated(v);
+}
+int cfg_video_retry(const char*name){struct video_cfg*v=video_cfg(name);if(!v||!v->enabled)return -1;v->rev=++video_serial;return 0;}
+int cfg_video_phase(const char*name){struct video_cfg*v=video_cfg(name);return v?v->phase:0;}
+int cfg_video_set_phase(const char*name,int phase){struct video_cfg*v=video_cfg(name);if(!v||v->phase==phase)return 0;v->phase=phase;return 1;}
+int cfg_video_palette_output(const char*name){if(!name)name="";if(!strcmp(video_palette_name,name))return 0;g_strlcpy(video_palette_name,name,sizeof video_palette_name);theme_load();return 1;}
+char*cfg_video_poster_path(const char*name){struct video_cfg*v=video_cfg(name);return v&&v->enabled&&video_local(v->poster,1)?g_strdup(v->poster):NULL;}
+char*cfg_video_palette_path(void){return cfg_wallpaper_managed()?cfg_video_poster_path(video_palette_name):NULL;}
 int cfg_wallpaper_managed(void){return g_key_file_get_boolean(key,"wallpaper","managed",NULL);}
-void cfg_toggle_wallpaper(void){g_key_file_set_boolean(key,"wallpaper","managed",!cfg_wallpaper_managed());wallpaper_rev++;cfg_save();}
+void cfg_toggle_wallpaper(void){g_key_file_set_boolean(key,"wallpaper","managed",!cfg_wallpaper_managed());wallpaper_rev++;theme_load();cfg_save();}
 unsigned cfg_wallpaper_revision(void){return wallpaper_rev;}
 unsigned cfg_palette_revision(void){return palette_rev;}
 int cfg_auto_palette(void){return g_key_file_get_boolean(key,"wallpaper","auto_palette",NULL);}

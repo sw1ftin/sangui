@@ -25,7 +25,7 @@ priv fn video_new()->VideoState {
     VideoState {handle:0,revision:0,attempted:false,phase:VIDEO_STATIC}
 }
 priv fn video_output_ok(output:str)->bool {
-    if output==""||output=="ALL"||output.starts_with("-")||output.len()>=128 {return false}
+    if output==""||std.text.ascii_lower_str(output)=="all"||output.starts_with("-")||output.len()>=128 {return false}
     let i=0u64
     while i<output.len() {
         let c=output.byte(i)

@@ -54,7 +54,8 @@ struct buffer {
 struct output {
     struct host *owner;
     struct wl_output *wl;
-    uint32_t name;
+    uint32_t name,connector_token;
+    char connector[128];
     int scale,mode_w,mode_h,transform,logical_w,logical_h;
     struct wl_proxy *xdg;
     bool entered;
@@ -120,6 +121,7 @@ struct host {
     int input_n,input_offsets[256];double input_advances[256];
 
     char edit_value[256];
+    bool video_settings;
     int settings_tab,settings_scroll,tray_scroll[2],tray_menu_offset;
     struct setting_hit {int code,kind,row,x,y,w,h;} setting_hits[24];
     int setting_hit_count,setting_dropdown,setting_dropdown_selected,setting_dropdown_scroll,setting_edit;
@@ -156,6 +158,8 @@ struct host {
     bool code_down[256];
     bool configured, waiting, inside;
 };
+static struct host*video_backgrounds[OUTPUT_COUNT];
+static uint32_t connector_serial;
 static unsigned config_revision;static cairo_surface_t*hover_image;static uint64_t hover_job_token,hover_result_token;static bool hover_result_tray,export_requested;static int export_status;
 static struct host *host(uint64_t h) { return (struct host *)(uintptr_t)h; }
 static uint64_t millis(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return (uint64_t)t.tv_sec*1000+t.tv_nsec/1000000;}
@@ -184,7 +188,19 @@ static void output_scale(void *d, struct wl_output *o, int32_t scale) {
     out->scale = scale > 0 && scale <= 8 ? scale : 1;
     recompute_scale(out->owner);
 }
-static const struct wl_output_listener output_listener = { .geometry = output_geometry, .mode = output_mode, .done = output_done, .scale = output_scale };
+static void output_connector(struct output*out,const char*name){
+ if(!name||strlen(name)>=sizeof out->connector||!strcmp(out->connector,name))return;
+ snprintf(out->connector,sizeof out->connector,"%s",name);if(++connector_serial==0)++connector_serial;out->connector_token=connector_serial;out->owner->pending|=REDRAW;
+}
+#ifdef WL_OUTPUT_NAME_SINCE_VERSION
+static void output_name(void*d,struct wl_output*o,const char*n){(void)o;output_connector(d,n);}
+static void output_description(void*d,struct wl_output*o,const char*n){(void)d;(void)o;(void)n;}
+#endif
+static const struct wl_output_listener output_listener = { .geometry = output_geometry, .mode = output_mode, .done = output_done, .scale = output_scale
+#ifdef WL_OUTPUT_NAME_SINCE_VERSION
+, .name=output_name,.description=output_description
+#endif
+};
 /* xdg-output protocol copyright 2017 Red Hat Inc.; see THIRD_PARTY_NOTICES.md. */
 static const struct wl_interface sangui_xdg_output;
 static const struct wl_interface*xdg_output_types[]={&sangui_xdg_output,&wl_output_interface};
@@ -196,11 +212,12 @@ static const struct wl_interface sangui_xdg_output={"zxdg_output_v1",2,1,xdg_out
 static void xdg_logical_position(void*d,struct wl_proxy*p,int32_t x,int32_t y){(void)d;(void)p;(void)x;(void)y;}
 static void xdg_logical_size(void*d,struct wl_proxy*p,int32_t w,int32_t h){(void)p;struct output*o=d;if(w>0&&h>0){o->logical_w=w;o->logical_h=h;}}
 static void xdg_output_done(void*d,struct wl_proxy*p){(void)d;(void)p;}
+static void xdg_output_name(void*d,struct wl_proxy*p,const char*s){(void)p;output_connector(d,s);}
 static void xdg_output_string(void*d,struct wl_proxy*p,const char*s){(void)d;(void)p;(void)s;}
 static void output_attach(struct host*s,struct output*o){
  if(!s->output_manager||!o->wl||o->xdg)return;uint32_t version=wl_proxy_get_version(s->output_manager);
  o->xdg=wl_proxy_marshal_flags(s->output_manager,1,&sangui_xdg_output,version,0,NULL,o->wl);
- static void(*listener[])(void)={(void(*)(void))xdg_logical_position,(void(*)(void))xdg_logical_size,(void(*)(void))xdg_output_done,(void(*)(void))xdg_output_string,(void(*)(void))xdg_output_string};
+ static void(*listener[])(void)={(void(*)(void))xdg_logical_position,(void(*)(void))xdg_logical_size,(void(*)(void))xdg_output_done,(void(*)(void))xdg_output_name,(void(*)(void))xdg_output_string};
  if(o->xdg)wl_proxy_add_listener(o->xdg,listener,o);
 }
 static void output_detach(struct output*o){if(o->xdg){wl_proxy_marshal_flags(o->xdg,0,NULL,wl_proxy_get_version(o->xdg),WL_MARSHAL_FLAG_DESTROY);o->xdg=NULL;}}
@@ -269,7 +286,7 @@ static int settings_origin(struct host*s){return s->width>=780?180+(s->width-780
 static int settings_rows(struct host*s){int n=(s->height-(s->settings_tab==1?202:164)-56)/40;return n<1?1:n>16?16:n;}
 static int wallpaper_preview_height(struct host*s){int h=s->height-456;return h<130?130:h>224?224:h;}
 static int settings_total(struct host*s){
- return s->settings_tab==0?10+cfg_plugin_count():s->settings_tab==1?cfg_theme_count()+1:s->settings_tab==2?8:s->settings_tab==3?3:s->settings_tab==4?1:s->settings_tab==5?1+cfg_plugin_count():s->settings_tab==6?6:s->settings_tab==8?10:s->settings_tab==9?4:5;
+ return s->settings_tab==0?10+cfg_plugin_count():s->settings_tab==1?cfg_theme_count()+1:s->settings_tab==2?8:s->settings_tab==3?3:s->settings_tab==4?1:s->settings_tab==5?1+cfg_plugin_count():s->settings_tab==6?6:s->settings_tab==8?10:s->settings_tab==9?4:s->settings_tab==7&&s->video_settings?7:6;
 }
 static int widget_hit_at(struct host*s,int x,int y){
  for(int i=0;i<s->widget_hits_count;i++){struct widget_hit*r=&s->widget_hits[i];if(x>=r->x&&x<r->x+r->w&&y>=r->y&&y<r->y+r->h)return i;}return -1;
@@ -457,6 +474,7 @@ static int pointer_role(struct host*s){
      return POINTER_DEFAULT;
    }
    if(dx<20||dx>=580)return POINTER_DEFAULT;
+   if(s->settings_tab==7&&in_rect(dx,y,440,112,140,30))return POINTER_HAND;
    if(s->settings_tab==1||s->settings_tab==5){if(y>=164&&y<164+settings_rows(s)*40)return POINTER_HAND;}
    if(s->settings_tab==2&&y>=128&&y<528||s->settings_tab==3&&y>=168&&y<372||s->settings_tab==4&&y>=232&&y<280||s->settings_tab==6&&y>=156&&y<492||s->settings_tab==7&&y>=378+wallpaper_preview_height(s)-224&&y<570+wallpaper_preview_height(s)-224||s->settings_tab==8&&y>=116&&y<516||s->settings_tab==9&&y>=128&&y<352)return POINTER_HAND;
    return POINTER_DEFAULT;
@@ -715,7 +733,11 @@ static void global(void *d, struct wl_registry *reg, uint32_t name, const char *
         for (int i = 0; i < OUTPUT_COUNT; ++i) if (!s->outputs[i].wl) {
             struct output *o = &s->outputs[i];
             o->owner = s; o->name = name; o->scale = 1;
-            o->wl = wl_registry_bind(reg, name, &wl_output_interface, version < 2 ? version : 2);
+            #ifdef WL_OUTPUT_NAME_SINCE_VERSION
+            o->wl=wl_registry_bind(reg,name,&wl_output_interface,MIN(version,4));
+#else
+            o->wl=wl_registry_bind(reg,name,&wl_output_interface,MIN(version,2));
+#endif
             if (o->wl){wl_output_add_listener(o->wl, &output_listener, o);output_attach(s,o);}
             break;
         }
@@ -727,7 +749,7 @@ static void global_remove(void *d, struct wl_registry *reg, uint32_t name) {
     for (int i = 0; i < OUTPUT_COUNT; ++i) if (s->outputs[i].wl && s->outputs[i].name == name) {
         output_detach(&s->outputs[i]);wl_output_destroy(s->outputs[i].wl);
         memset(&s->outputs[i], 0, sizeof(s->outputs[i]));
-        recompute_scale(s);
+        s->pending|=REDRAW;recompute_scale(s);
     }
     if (s->seat && s->seat_name == name) {
         if(s->keyboard) {wl_keyboard_destroy(s->keyboard);s->keyboard=NULL;}
@@ -779,6 +801,7 @@ static bool new_buffer(struct host *s, struct buffer *b, int w, int h) {
 }
 static void destroy(struct host *s) {
     if (!s) return;
+    for(int i=0;i<OUTPUT_COUNT;i++)if(video_backgrounds[i]==s)video_backgrounds[i]=NULL;
     if(s->mode==1)background_clear();
     slider_cancel(s);
     if(s->frame_callback)wl_callback_destroy(s->frame_callback);
@@ -811,7 +834,7 @@ static void destroy(struct host *s) {
     if (s->display) wl_display_disconnect(s->display);
     free(s);
 }
-static uint64_t open_layer(int32_t height, int mode, struct host *parent, int left, int width) {
+static uint64_t open_layer_named(int32_t height, int mode, struct host *parent, int left, int width,const char*connector) {
     bool menu=mode!=0&&mode!=9;
     if (height <= 0 || height > 1024) return 0;
     struct host *s = calloc(1, sizeof(*s));
@@ -837,7 +860,12 @@ static uint64_t open_layer(int32_t height, int mode, struct host *parent, int le
       wl_surface_commit(s->surface);return (uint64_t)(uintptr_t)s;
     }
     struct wl_output *target=NULL;
-    if(parent)for(int i=0;i<OUTPUT_COUNT&&!target;i++)if(parent->outputs[i].entered)
+    if(connector){
+      if(wl_display_roundtrip(s->display)<0){destroy(s);return 0;}
+      for(int i=0;i<OUTPUT_COUNT;i++)if(s->outputs[i].wl&&!strcmp(s->outputs[i].connector,connector)){target=s->outputs[i].wl;break;}
+      if(!target){destroy(s);return 0;}
+    }
+    if(!connector&&parent)for(int i=0;i<OUTPUT_COUNT&&!target;i++)if(parent->outputs[i].entered)
         for(int j=0;j<OUTPUT_COUNT;j++)if(s->outputs[j].wl&&s->outputs[j].name==parent->outputs[i].name){target=s->outputs[j].wl;break;}
     s->layer = zwlr_layer_shell_v1_get_layer_surface(s->layer_shell, s->surface, target, mode==9?ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND:mode==7?ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY:ZWLR_LAYER_SHELL_V1_LAYER_TOP, mode==9?"sangui-wallpaper":"sangui");
     if (!s->layer) { destroy(s); return 0; }
@@ -864,6 +892,7 @@ static uint64_t open_layer(int32_t height, int mode, struct host *parent, int le
     wl_surface_commit(s->surface); /* initial commit must have no buffer */
     return (uint64_t)(uintptr_t)s;
 }
+static uint64_t open_layer(int32_t height,int mode,struct host*parent,int left,int width){return open_layer_named(height,mode,parent,left,width,NULL);}
 uint64_t sangui_shm_open(int32_t height){return open_layer(height,0,NULL,0,0);}
 uint64_t sangui_shm_menu(int32_t height,int32_t mode){return open_layer(height,mode,NULL,0,0);}
 uint64_t sangui_shm_menu_at(uint64_t parent,int32_t height,int32_t mode,int32_t left,int32_t width){return open_layer(height,mode,host(parent),left,width);}
@@ -1435,8 +1464,9 @@ void sangui_shm_preview_caret_queue(uint64_t h){struct host*s=host(h);queue_edit
 void sangui_shm_preview_caret_phase(uint64_t h,int32_t on){struct host*s=host(h);s->focused=true;s->preview_caret_explicit=true;s->caret_on=on!=0;}
 void sangui_shm_wait(uint64_t main_handle,uint64_t menu_handle,uint64_t settings_handle,uint64_t wallpaper_handle,uint64_t tooltip_handle,int32_t timeout){
     struct host*a=host(main_handle),*b=host(menu_handle);
-    struct host*hosts[]={a,b,host(settings_handle),host(wallpaper_handle),host(tooltip_handle)};struct pollfd fds[40];int n=0;
-    for(int i=0;i<5;i++){
+    struct host*hosts[5+OUTPUT_COUNT]={a,b,host(settings_handle),host(wallpaper_handle),host(tooltip_handle)};struct pollfd fds[40+OUTPUT_COUNT];int n=0;
+    for(int i=0;i<OUTPUT_COUNT;i++)hosts[5+i]=video_backgrounds[i];
+    for(int i=0;i<5+OUTPUT_COUNT;i++){
       struct host*s=hosts[i];if(!s)continue;
       if(wl_display_dispatch_pending(s->display)<0){s->pending|=CLOSED;return;}
       if(s->pending)return;
@@ -1782,7 +1812,7 @@ static void toggle_pill(struct host*s,int x,int y,bool on){
  ui_fill(s->cr,x,y,38,22,11,on?cfg_color(C_ACCENT):cfg_color(C_LINE));
  ui_fill(s->cr,x+(on?19:3),y+3,16,16,8,on?cfg_color(C_ON_ACCENT):cfg_color(C_MUTED));
 }
-int32_t sangui_shm_setting_tab(uint64_t h){return host(h)->settings_tab;}
+int32_t sangui_shm_setting_tab(uint64_t h){struct host*s=host(h);return s->settings_tab==7&&s->video_settings?17:s->settings_tab;}
 int32_t sangui_shm_setting_origin(uint64_t h){return settings_origin(host(h));}
 int32_t sangui_shm_setting_delta(uint64_t h){return wallpaper_preview_height(host(h))-224;}
 int32_t sangui_shm_setting_widget(uint64_t h){return host(h)->widget_selected;}
@@ -1798,7 +1828,7 @@ void sangui_shm_setting_draw(uint64_t h,int32_t code,int32_t kind,int32_t row,in
  uint32_t fg=cfg_color(C_TEXT),muted=cfg_color(C_MUTED),accent=cfg_color(C_ACCENT),bg=cfg_color(C_PANEL);int value=setting_value(code,s->widget_selected);
  if(kind==SETTING_SELECT){
    ui_fill(s->cr,x,y,w,height,7,bg);if(s->setting_dropdown==code||hover(s,x,y,w,height))ui_outline(s->cr,x,y,w,height,7,1,s->setting_dropdown==code?cfg_color(C_FOCUS):cfg_color(C_LINE));
-   char*label=setting_option_label(code,value);ui_text_fit(s->cr,label,x+10,y,w-34,height,13,0,fg);g_free(label);setting_chevron(s,x+w-15,y+height/2);
+   char*label=code==SET_VIDEO_OUTPUT&&!cfg_video_output_count()?g_strdup("No named output"):setting_option_label(code,value);ui_text_fit(s->cr,label,x+10,y,w-34,height,13,0,fg);g_free(label);setting_chevron(s,x+w-15,y+height/2);
  }else if(kind==SETTING_TOGGLE){
    ui_text(s->cr,value?"On":"Off",x+w-90,y,height,13,0,muted);toggle_pill(s,x+w-42,y+(height-22)/2,value!=0);
  }else if(kind==SETTING_NUMBER){
@@ -1811,10 +1841,13 @@ void sangui_shm_setting_draw(uint64_t h,int32_t code,int32_t kind,int32_t row,in
    ui_fill(s->cr,x+8,cy-2,tw,4,2,bg);ui_fill(s->cr,x+8,cy-2,pos,4,2,accent);ui_fill(s->cr,x+8+pos-6,cy-6,12,12,6,accent);
    if(s->selected==row)ui_outline(s->cr,x+8+pos-8,cy-8,16,16,8,1,fg);
    char text[16];snprintf(text,sizeof text,"%d%%",value);ui_center(s->cr,text,x+w-58,y,58,height,13,1,fg);
+ }else if(kind==SETTING_ACTION){
+   ui_fill(s->cr,x,y,w,height,7,bg);ui_center(s->cr,"Retry player",x,y,w,height,13,1,fg);
  }else if(kind==SETTING_TEXT){
+   const char*placeholder=code==SET_VIDEO_FILE?"Absolute local video path":code==SET_VIDEO_POSTER?"Use static wallpaper":"Pictures/Screenshots";
    ui_fill(s->cr,x,y,w,height,7,bg);
-   if(s->setting_edit==code){ui_outline(s->cr,x,y,w,height,7,1,cfg_color(C_FOCUS));draw_input(s,1,0,x+10,y,w-20,height,13,false,"Pictures/Screenshots",true);}
-   else {char*path=cfg_screenshot_directory();ui_text_fit(s->cr,path?path:"Pictures/Screenshots",x+10,y,w-20,height,13,0,path?fg:muted);g_free(path);}
+   if(s->setting_edit==code){ui_outline(s->cr,x,y,w,height,7,1,cfg_color(C_FOCUS));draw_input(s,1,0,x+10,y,w-20,height,13,false,placeholder,true);}
+   else {char*path=code==SET_VIDEO_FILE||code==SET_VIDEO_POSTER?cfg_video_path(cfg_video_selected(),code==SET_VIDEO_POSTER):cfg_screenshot_directory();ui_text_fit(s->cr,path&&*path?path:placeholder,x+10,y,w-20,height,13,0,path&&*path?fg:muted);g_free(path);}
  }
 }
 void sangui_shm_setting_popup(uint64_t h,int32_t x,int32_t y,int32_t w,int32_t height){
@@ -1905,8 +1938,21 @@ void sangui_shm_settings(uint64_t h){
    ui_text_fit(s->cr,"The editor saves or copies only when requested. Default capture excludes the cursor.",20,424,560,28,12,0,muted);
    ui_text(s->cr,"Hotkeys: sangui capture region / sangui capture screen",20,454,28,12,0,muted);
  }else{
+   if(s->video_settings){
+     ui_text(s->cr,"Video wallpaper · per output",20,112,30,15,1,fg);
+     ui_fill(s->cr,440,112,140,30,7,s->selected==6?cfg_color(C_SELECTED):card);ui_center(s->cr,"Back to wallpaper",440,112,140,30,12,1,fg);
+     const char*labels[]={"Connected output","Enable local video","Video file","Poster / palette","Hardware decode","Player"};
+     for(int i=0;i<6;i++)ui_text(s->cr,labels[i],34,150+i*44,32,13,0,fg);
+     int phase=cfg_video_phase(cfg_video_selected());const char*statuses[]={"Static wallpaper","mpvpaper not installed · static fallback","Player running (unverified)","Could not play · static fallback","Invalid local video/output · static fallback"};
+     if(!cfg_video_output_count())ui_text(s->cr,"No named output; video is unavailable.",20,425,24,12,1,muted);
+     else if(!cfg_wallpaper_managed())ui_text(s->cr,"Enable Manage desktop wallpaper to start.",20,425,24,12,1,muted);
+     else ui_text(s->cr,statuses[CLAMP(phase,0,4)],20,425,24,12,1,phase==2?accent:muted);
+     ui_text(s->cr,"Muted loop · local files only · no fullscreen/idle pause",20,451,24,12,0,muted);
+     ui_text(s->cr,"Video uses more CPU/GPU and memory than static.",20,475,24,12,0,muted);
+     ui_text(s->cr,"Enter a local absolute path, Enter to save; Esc to cancel.",20,499,24,11,0,muted);
+   }else{
    int preview_height=wallpaper_preview_height(s),delta=preview_height-224;
-   char*path=cfg_wallpaper_path();ui_text(s->cr,"Selected image",20,112,30,15,1,fg);
+   char*path=cfg_wallpaper_path();ui_text(s->cr,"Selected image",20,112,30,15,1,fg);ui_fill(s->cr,440,112,140,30,7,s->selected==5?cfg_color(C_SELECTED):card);ui_center(s->cr,"Video wallpapers",440,112,140,30,12,1,fg);
    ui_fill(s->cr,20,146,560,preview_height,10,card);if(path){cairo_save(s->cr);cairo_rectangle(s->cr,24,150,552,preview_height-8);cairo_clip(s->cr);wallpaper_draw(s->cr,path,24,150,552,preview_height-8,1);cairo_restore(s->cr);}else ui_center(s->cr,"Wallpaper file unavailable",20,146,560,preview_height,14,0,muted);g_free(path);
    ui_fill(s->cr,20,378+delta,560,36,8,card);ui_text(s->cr,"Wallpaper",34,378+delta,36,14,1,fg);
    const char*labels[]={"Manage desktop wallpaper","Color source","Auto-export Hyprland theme"};
@@ -1915,6 +1961,7 @@ void sangui_shm_settings(uint64_t h){
    for(int j=0;j<7;j++)ui_fill(s->cr,344+j*28,536+delta,24,24,5,cfg_color(j));
    ui_fill(s->cr,20,538+delta,280,32,8,card);ui_center(s->cr,"Export Hyprland theme now",20,538+delta,280,32,12,1,fg);
    ui_text(s->cr,export_status>0?"Exported to sangui/generated/":export_status<0?"Theme export failed":"Generated files are separate from your compositor config.",20,s->height-55,22,11,0,muted);
+   }
  }
  footer(s,s->notice[0]?s->notice:"Tab: view  ·  Enter: select  ·  Arrows: move  ·  Esc: close");
  s->width=actual_width;s->px=original_x;cairo_restore(s->cr);
@@ -1940,24 +1987,30 @@ void sangui_shm_preview_lock_settings(uint64_t h){host(h)->settings_tab=8;}
 void sangui_shm_preview_settings_tab(uint64_t h,int32_t tab,int32_t dropdown){struct host*s=host(h);s->settings_tab=CLAMP(tab,0,9);if(dropdown>0&&setting_options(dropdown))setting_open_dropdown(s,dropdown);}
 static int setting_apply(struct host*s,int code,int value,int persist){
  if(code==SET_LOCK_ACTION){if(cfg_lock_setting(8)!=!!value)lock_setting_change(s,8);return 1;}
- return setting_write(code,s->widget_selected,value,persist)==0?1:0;
+ int good=setting_write(code,s->widget_selected,value,persist)==0;
+ if(code==SET_VIDEO_MODE&&!good)snprintf(s->notice,sizeof s->notice,"Choose a readable local video file first.");
+ else if(code>=SET_VIDEO_OUTPUT&&code<=SET_VIDEO_RETRY&&good)s->notice[0]=0;
+ return good?1:0;
 }
 static void setting_edit_begin(struct host*s,int code){
  s->setting_edit=code;s->input_shift=0;
- if(code==SET_CAPTURE_DIRECTORY){char*p=cfg_screenshot_directory();snprintf(s->edit_value,sizeof s->edit_value,"%s",p?p:"");g_free(p);}
+ if(code==SET_CAPTURE_DIRECTORY||code==SET_VIDEO_FILE||code==SET_VIDEO_POSTER){char*p=code==SET_CAPTURE_DIRECTORY?cfg_screenshot_directory():cfg_video_path(cfg_video_selected(),code==SET_VIDEO_POSTER);snprintf(s->edit_value,sizeof s->edit_value,"%s",p?p:"");g_free(p);}
  else snprintf(s->edit_value,sizeof s->edit_value,"%d",setting_value(code,s->widget_selected));
  s->cursor[1]=strlen(s->edit_value);s->anchor[1]=0;caret_reset(s);
 }
 static int setting_edit_commit(struct host*s){
  int code=s->setting_edit;if(!code)return 0;int result=0;
  if(code==SET_CAPTURE_DIRECTORY)result=cfg_set_screenshot_directory(s->edit_value)==0?1:0;
+ else if(code==SET_VIDEO_FILE||code==SET_VIDEO_POSTER)result=cfg_video_set_path(cfg_video_selected(),code==SET_VIDEO_POSTER,s->edit_value)==0?1:0;
  else {char*end=NULL;errno=0;long v=strtol(s->edit_value,&end,10);if(end!=s->edit_value&&!*end&&!errno&&v>=-1000000&&v<=1000000)result=setting_apply(s,code,(int)v,1);}
- if(result){s->setting_edit=0;s->setting_visual=true;}else snprintf(s->notice,sizeof s->notice,"Enter a valid %s, or Esc to cancel.",code==SET_CAPTURE_DIRECTORY?"absolute path":"number");
+ if(result){s->setting_edit=0;s->setting_visual=true;s->notice[0]=0;}else snprintf(s->notice,sizeof s->notice,"Enter a valid %s, or Esc to cancel.",code==SET_CAPTURE_DIRECTORY||code==SET_VIDEO_FILE||code==SET_VIDEO_POSTER?"absolute local path":"number");
  s->pending|=REDRAW;return result;
 }
 static int setting_activate(struct host*s,struct setting_hit*r,int x,bool key){
  if(!r)return 0;if(s->settings_tab!=0)s->selected=r->row;
+ if(r->code>=SET_VIDEO_OUTPUT&&r->code<=SET_VIDEO_RETRY&&!cfg_video_output_count())return 0;
  if(r->kind==SETTING_SELECT){setting_open_dropdown(s,r->code);return 0;}
+ if(r->kind==SETTING_ACTION)return setting_apply(s,r->code,1,1);
  if(r->kind==SETTING_TOGGLE)return setting_apply(s,r->code,!setting_value(r->code,s->widget_selected),1);
  if(r->kind==SETTING_TEXT){setting_edit_begin(s,r->code);return 0;}
  if(r->kind==SETTING_NUMBER){int bw=MIN(30,r->w/4);
@@ -2003,7 +2056,8 @@ int32_t sangui_shm_settings_event(uint64_t h,int32_t event){
    if(s->keycode==2||s->keycode==3){s->selected+=s->keycode==2?-1:1;settings_scroll_to(s);transition(s);return 1;}
 
    if(s->keycode==1){if(s->settings_tab==1&&s->selected>0){cfg_set_theme(s->selected-1);icons_clear();}else if(s->settings_tab==3)cfg_set_lang(s->selected);else if(s->settings_tab==4)return 2;else if(s->settings_tab==5){if(s->selected==0){cfg_set_runner_provider_enabled("google",!cfg_runner_provider_enabled("google"));config_revision++;}else cfg_toggle(M_PLUGIN+s->selected-1);}
-      else if(s->settings_tab==7){if(s->selected==1)cfg_toggle_wallpaper();else if(s->selected==3)cfg_toggle_theme_export();else if(s->selected==4)export_requested=true;}return 1;}
+      else if(s->settings_tab==7&&s->video_settings){if(s->selected==6){s->video_settings=false;s->selected=5;}}
+      else if(s->settings_tab==7){if(s->selected==5){s->video_settings=true;s->selected=0;}else if(s->selected==1)cfg_toggle_wallpaper();else if(s->selected==3)cfg_toggle_theme_export();else if(s->selected==4)export_requested=true;}return 1;}
  }
  if(!(event&CLICK)||s->click_button!=0x110)return 0;
  int x=s->click_x,y=s->click_y,origin=settings_origin(s);
@@ -2033,6 +2087,8 @@ int32_t sangui_shm_settings_event(uint64_t h,int32_t event){
  if(s->settings_tab==8&&y>=116&&y<516){s->selected=(y-116)/40;return setting_activate(s,setting_by_row(s,s->selected),0,true);}
  if(s->settings_tab==9&&y>=128&&y<352){s->selected=(y-128)/56;return setting_activate(s,setting_by_row(s,s->selected),0,true);}
  if(s->settings_tab==7){
+   if(y>=112&&y<142&&x>=440&&x<580){s->video_settings=!s->video_settings;s->selected=0;s->notice[0]=0;return 1;}
+   if(s->video_settings){if(y>=150&&y<414){s->selected=(y-150)/44;return setting_activate(s,setting_by_row(s,s->selected),0,true);}return 0;}
    y-=wallpaper_preview_height(s)-224;
    if(y>=378&&y<414){s->selected=0;return setting_activate(s,setting_by_row(s,0),0,true);}
    if(y>=422&&y<536){int i=(y-422)/38;if(i==0)cfg_toggle_wallpaper();else if(i==1){s->selected=2;return setting_activate(s,setting_by_row(s,2),0,true);}else if(i==2)cfg_toggle_theme_export();s->selected=i+1;return 1;}
@@ -2243,7 +2299,8 @@ int32_t sangui_shm_task_menu_event(uint64_t h,int32_t event){
 static unsigned palette_seen,export_seen;
 int32_t sangui_shm_palette_pixels(uint32_t*out,uint64_t cap){
  unsigned rev=cfg_palette_revision();if(palette_seen==rev)return 0;palette_seen=rev;
- if(!cfg_auto_palette())return 0;char*path=cfg_wallpaper_path();int n=wallpaper_samples(path,out,cap);g_free(path);return n;
+ if(!cfg_auto_palette())return 0;char*path=cfg_video_palette_path();int n=path?wallpaper_samples(path,out,cap):0;g_free(path);
+ if(!n){path=cfg_wallpaper_path();n=wallpaper_samples(path,out,cap);g_free(path);}return n;
 }
 void sangui_shm_palette_set(const uint32_t*colors,uint64_t n){if(n==8)cfg_set_palette(colors,8);}
 void sangui_shm_palette_focus(uint32_t color){cfg_set_focus_color(color);}
@@ -2265,7 +2322,53 @@ uint32_t sangui_shm_wallpaper_revision(void){return cfg_wallpaper_revision();}
 void sangui_shm_wallpaper_draw(uint64_t h){
  struct host*s=host(h);char*p=cfg_wallpaper_path();wallpaper_draw(s->cr,p,0,0,s->width,s->height,0);g_free(p);
 }
+/* Narrow output adapter for video selections. The bar still uses its existing
+ * discovery/lifecycle; the main loop holds per-output Blood state. */
+int32_t sangui_shm_video_sync(uint64_t h,uint64_t settings_handle){
+ struct host*s=host(h);const char*names[OUTPUT_COUNT];int n=0;const char*primary=NULL;
+ for(int i=0;i<OUTPUT_COUNT;i++)if(s->outputs[i].wl&&s->outputs[i].connector[0]){
+   names[n++]=s->outputs[i].connector;if(s->outputs[i].entered)primary=s->outputs[i].connector;
+ }
+ int changed=cfg_video_outputs(names,n);
+ if(!primary&&n==1)primary=names[0];
+ changed|=cfg_video_palette_output(primary);
+ if(changed&&settings_handle){struct host*settings=host(settings_handle);if(settings->setting_edit>=SET_VIDEO_OUTPUT&&settings->setting_edit<=SET_VIDEO_RETRY)settings->setting_edit=0;if(settings->setting_dropdown==SET_VIDEO_OUTPUT)settings->setting_dropdown=0;settings->pending|=REDRAW;}
+ return changed;
+}
+uint32_t sangui_shm_video_output_id(uint64_t h,int32_t i){
+ struct host*s=host(h);if(i<0||i>=OUTPUT_COUNT||!s->outputs[i].wl||!s->outputs[i].connector[0])return 0;
+ for(int j=0;j<OUTPUT_COUNT;j++)if(j!=i&&s->outputs[j].wl&&!strcmp(s->outputs[j].connector,s->outputs[i].connector))return 0;
+ return s->outputs[i].connector_token;
+}
+static int32_t video_copy(const char*s,uint8_t*out,uint64_t cap){size_t n=s?strlen(s):0;if(n>=cap)return 0;memcpy(out,s?s:"",n);return (int32_t)n;}
+int32_t sangui_shm_video_output_name(uint64_t h,int32_t i,uint8_t*out,uint64_t cap){
+ struct host*s=host(h);return i>=0&&i<OUTPUT_COUNT&&s->outputs[i].wl?video_copy(s->outputs[i].connector,out,cap):0;
+}
+uint64_t sangui_shm_video_selection(uint64_t h,int32_t i){
+ struct host*s=host(h);if(i<0||i>=OUTPUT_COUNT||!s->outputs[i].wl)return 0;
+ const char*n=s->outputs[i].connector;return (cfg_video_revision(n)<<2)|(uint64_t)cfg_video_enabled(n)|((uint64_t)cfg_video_hwdec(n)<<1);
+}
+int32_t sangui_shm_video_path(uint64_t h,int32_t i,uint8_t*out,uint64_t cap){
+ struct host*s=host(h);if(i<0||i>=OUTPUT_COUNT||!s->outputs[i].wl)return 0;
+ char*p=cfg_video_path(s->outputs[i].connector,0);int n=video_copy(p,out,cap);g_free(p);return n;
+}
+int32_t sangui_shm_video_phase(uint64_t h,int32_t i,int32_t phase){
+ struct host*s=host(h);return i>=0&&i<OUTPUT_COUNT&&s->outputs[i].wl?cfg_video_set_phase(s->outputs[i].connector,phase):0;
+}
+uint64_t sangui_shm_video_background_open(uint64_t h,int32_t i){
+ struct host*s=host(h);if(i<0||i>=OUTPUT_COUNT||!s->outputs[i].wl||!s->outputs[i].connector[0])return 0;
+ int slot=0;while(slot<OUTPUT_COUNT&&video_backgrounds[slot])slot++;if(slot==OUTPUT_COUNT)return 0;
+ uint64_t result=open_layer_named(1,9,NULL,0,0,s->outputs[i].connector);
+ if(result)video_backgrounds[slot]=host(result);return result;
+}
+void sangui_shm_video_background_draw(uint64_t background,uint64_t main_handle,int32_t i){
+ struct host*s=host(background),*main=host(main_handle);char*p=NULL;
+ if(i>=0&&i<OUTPUT_COUNT&&main->outputs[i].wl)p=cfg_video_poster_path(main->outputs[i].connector);
+ int ok=p&&*p?wallpaper_draw(s->cr,p,0,0,s->width,s->height,0):0;g_free(p);
+ if(!ok){p=cfg_wallpaper_path();wallpaper_draw(s->cr,p,0,0,s->width,s->height,0);g_free(p);}
+}
 void sangui_shm_preview_wallpaper_settings(uint64_t h){host(h)->settings_tab=7;}
+void sangui_shm_preview_video_settings(uint64_t h){host(h)->settings_tab=7;host(h)->video_settings=true;static const char*names[]={"DP-1","HDMI-A-1"};cfg_video_outputs(names,2);}
 
 uint64_t sangui_shm_now_ms(void){return millis();}
 int32_t sangui_shm_hover_delay(void){return cfg_preview_delay();}

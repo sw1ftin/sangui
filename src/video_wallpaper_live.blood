@@ -1,0 +1,109 @@
+namespace sangui
+
+priv const VIDEO_OUTPUT_LIMIT:u64=16
+priv struct VideoSlot {
+    id:u32,
+    player:VideoState,
+    background:u64,
+    image_revision:u32,
+    selection_revision:u64,
+    ready:bool,
+    failed:bool,
+    checked:u64
+}
+priv fn video_slot()->VideoSlot {
+    VideoSlot{id:0,player:video_new(),background:0,image_revision:0,selection_revision:0,ready:false,failed:false,checked:0}
+}
+priv fn video_slots()->Vec<VideoSlot> {
+    let v:Vec<VideoSlot>=[]
+    let i=0u64
+    while i<VIDEO_OUTPUT_LIMIT {v.push(video_slot());i=i+1}
+    v
+}
+priv fn video_slot_close(s:VideoSlot)->VideoSlot needs {ShmHost,VideoHost} {
+    let _stopped=video_stop(s.player)
+    if s.background!=0 {ShmHost.close(s.background)}
+    video_slot()
+}
+priv fn video_slots_close(mut slots:Vec<VideoSlot>) needs {ShmHost,VideoHost} {
+    let i=0u64
+    while i<slots.len() {slots[i]=video_slot_close(slots[i]);i=i+1}
+}
+priv fn video_health_wait(slots:[VideoSlot],now:u64)->i32 {
+    let wait:i32 = -1
+    for s in slots {
+        if video_wait_ms(s.player)>=0 {
+            let due=s.checked+1000
+            let time=if now>=due {0} else {(due-now).to_i32()}
+            if wait<0||time<wait {wait=time}
+        }
+    }
+    wait
+}
+priv fn video_fallback_draw(h:u64,bar:u64,slot:i32)->i32 needs {ShmHost} {
+    let ready=ShmHost.begin(h)
+    if ready<=0 {return ready}
+    ShmHost.fill(h,ShmHost.color(0))
+    ShmHost.video_background_draw(h,bar,slot)
+    if ShmHost.present(h)<0 {return -1}
+    1
+}
+priv fn video_live_step(s:VideoSlot,bar:u64,index:i32,managed:bool,image_rev:u32,now:u64)->VideoSlot needs {ShmHost,VideoHost} {
+    let next=s
+    let id=ShmHost.video_output_id(bar,index)
+    if next.id!=id {next=video_slot_close(next);next.id=id}
+    if id==0 {return next}
+    let code=ShmHost.video_selection(bar,index)
+    let enabled=(code&1)!=0
+    let rev=code>>2
+    if !managed||!enabled {
+        if next.background!=0||next.player.attempted||next.failed {next=video_slot_close(next);next.id=id}
+        return next
+    }
+    // A changed selection permits one new attempt; unrelated wallpaper or theme
+    // revisions only redraw the fallback image, not the video decoder.
+    if next.selection_revision!=rev {
+        next.selection_revision=rev
+        next.failed=false
+    }
+    if next.failed {return next}
+    if next.background==0 {
+        next.background=ShmHost.video_background_open(bar,index)
+        if next.background==0 {next.failed=true;return next}
+        next.ready=false
+    }
+    let event=ShmHost.poll(next.background,0)
+    if (event&1)!=0 {
+        next=video_slot_close(next);next.id=id;next.selection_revision=rev;next.failed=true;return next
+    }
+    if !next.ready||image_rev!=next.image_revision||(event&2)!=0 {
+        let painted=video_fallback_draw(next.background,bar,index)
+        if painted<0 {next=video_slot_close(next);next.id=id;next.selection_revision=rev;next.failed=true;return next}
+        if painted>0 {next.ready=true;next.image_revision=image_rev}
+    }
+    // Map and commit the static fallback first, before starting the background
+    // player. A failure remains static and is not retried until selection change.
+    if next.ready&&(!next.player.attempted||next.player.revision!=rev||(next.player.handle!=0&&now>=next.checked+1000)) {
+        let output=Vec.filled<u8>(128,0)
+        let path=Vec.filled<u8>(4096,0)
+        let on=ShmHost.video_output_name(bar,index,mut output.view_of_mut())
+        let pn=ShmHost.video_path(bar,index,mut path.view_of_mut())
+        let name=std.text.from_utf8_lossy(output.view_of()[0..on.to_u64()])
+        let file=std.text.from_utf8_lossy(path.view_of()[0..pn.to_u64()])
+        next.player=video_reconcile(next.player,true,true,true,rev,name,file,(code&2)!=0)
+        next.checked=now
+    }
+    next
+}
+priv fn video_live_tick(mut slots:Vec<VideoSlot>,bar:u64,settings:u64,managed:bool,image_rev:u32,now:u64)->i32 needs {ShmHost,VideoHost} {
+    let result:i32=if ShmHost.video_sync(bar,settings)!=0 {2} else {0}
+    let i=0u64
+    while i<slots.len() {
+        let next=video_live_step(slots[i],bar,i.to_i32(),managed,image_rev,now)
+        let phase=if next.failed {VIDEO_FAILED} else {next.player.phase}
+        if ShmHost.video_phase(bar,i.to_i32(),phase)!=0 {result=result|1}
+        slots[i]=next
+        i=i+1
+    }
+    result
+}

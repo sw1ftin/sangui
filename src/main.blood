@@ -69,6 +69,16 @@ priv extern service ShmHost {
     fn wallpaper_managed() -> i32 = "sangui_shm_wallpaper_managed"
     fn wallpaper_revision() -> u32 = "sangui_shm_wallpaper_revision"
     fn wallpaper_draw(h:u64) = "sangui_shm_wallpaper_draw"
+    fn video_sync(h:u64,settings:u64)->i32 = "sangui_shm_video_sync"
+    fn video_output_id(h:u64,index:i32)->u32 = "sangui_shm_video_output_id"
+    fn video_output_name(h:u64,index:i32,mut out:[u8])->i32 = "sangui_shm_video_output_name"
+    fn video_selection(h:u64,index:i32)->u64 = "sangui_shm_video_selection"
+    fn video_path(h:u64,index:i32,mut out:[u8])->i32 = "sangui_shm_video_path"
+    fn video_phase(h:u64,index:i32,phase:i32)->i32 = "sangui_shm_video_phase"
+    fn video_background_open(h:u64,index:i32)->u64 = "sangui_shm_video_background_open"
+    fn video_background_draw(background:u64,h:u64,index:i32) = "sangui_shm_video_background_draw"
+    fn preview_video_settings(h:u64) = "sangui_shm_preview_video_settings"
+
     fn lock_cli(check:i32)->i32 = "sangui_shm_lock_cli"
     fn preview_lock_settings(h:u64) = "sangui_shm_preview_lock_settings"
     fn preview_wallpaper_settings(h:u64) = "sangui_shm_preview_wallpaper_settings"
@@ -318,7 +328,7 @@ priv fn draw_wallpaper(h:u64) -> i32 needs { ShmHost } {
     if ShmHost.present(h)<0 { return -1 }
     1
 }
-priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, AcpPipe } {
+priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, AcpPipe, VideoHost } {
     ShmHost.cfg_open()
     defer ShmHost.cfg_close()
     refresh_palette()
@@ -495,12 +505,13 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         if draw_menu(p,3)!=1||ShmHost.save(p,std.bytes.of_str(args[args.len()-1]))!=0 {return 2u8}
         return 0u8
     }
-    if args.len() == 2 && (args[0] == "--preview-settings-window" || args[0] == "--preview-wallpaper-settings" || args[0] == "--preview-lock-settings") {
+    if args.len() == 2 && (args[0] == "--preview-settings-window" || args[0] == "--preview-wallpaper-settings" || args[0] == "--preview-video-settings" || args[0] == "--preview-lock-settings") {
         let preview = ShmHost.preview(900, 680)
         if preview == 0 { return 2u8 }
         defer ShmHost.close(preview)
         ShmHost.mode(preview, 3)
         if args[0]=="--preview-wallpaper-settings" { ShmHost.preview_wallpaper_settings(preview) }
+        if args[0]=="--preview-video-settings" { ShmHost.preview_video_settings(preview) }
         if args[0]=="--preview-lock-settings" {ShmHost.preview_lock_settings(preview)}
         if draw_menu(preview, 3) != 1 || ShmHost.save(preview, std.bytes.of_str(args[1])) != 0 { return 2u8 }
         return 0u8
@@ -689,6 +700,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     let wallpaper=if ShmHost.wallpaper_managed()!=0 { ShmHost.wallpaper_open() } else { 0u64 }
     let wall_rev=ShmHost.wallpaper_revision()
     let wall_dirty=wallpaper!=0
+    let video=video_slots()
     let menu = 0u64
     let settings = 0u64
     let tooltip=0u64
@@ -711,6 +723,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             let result = draw_panel(h,compositor,clock,mut drag,ShmHost.now_ms())
             if result < 0 {
                 std.sys.Stdio.eprintln("sangui: failed to render shared-memory buffer")
+                video_slots_close(mut video)
                 return 2u8
             }
             // A configure or a buffer-release event requests the next paint.
@@ -720,6 +733,8 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         let now_ms=ShmHost.now_ms()
         let timeout=if (menu!=0&&menu_dirty)||(settings!=0&&settings_dirty)||(wallpaper!=0&&wall_dirty)||(tooltip!=0&&tooltip_dirty) { 0 }
             else { hover_wait_ms(hover_token,hover_started,hover_deadline,now_ms) }
+        let video_timeout=video_health_wait(video.view_of(),now_ms)
+        if video_timeout>=0&&(timeout<0||video_timeout<timeout) {timeout=video_timeout}
         ShmHost.wait(h,menu,settings,wallpaper,tooltip,timeout)
         let control = ShmHost.ctl_next()
         if control>=8&&control<=11 {
@@ -852,6 +867,9 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                 else if (we&2)!=0 { wall_dirty=true }
             }
         }
+        let video_result=video_live_tick(mut video,h,settings,ShmHost.wallpaper_managed()!=0,wall_rev,ShmHost.now_ms())
+        if (video_result&1)!=0 {settings_dirty=true}
+        if (video_result&2)!=0 {refresh_palette();let _export=export_hyprland(false);dirty=true;settings_dirty=true;menu_dirty=true}
         let token=if menu==0 { ShmHost.hover_identity(h) } else if mode==6 {ShmHost.hover_hidden(h,menu)} else { 0u64 }
         if token!=hover_token {
             if tooltip!=0 { ShmHost.close(tooltip);tooltip=0u64 }
@@ -880,6 +898,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         let now = current_time()
         if now != clock { clock = move now; dirty = true }
     }
+    video_slots_close(mut video)
     if menu != 0 { ShmHost.close(menu) }
     if settings != 0 { ShmHost.close(settings) }
     if wallpaper != 0 { ShmHost.close(wallpaper) }
@@ -889,5 +908,5 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio, ShmHost, AcpPipe } { run() }
+    provide { std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio, ShmHost, AcpPipe, VideoHost } { run() }
 }
