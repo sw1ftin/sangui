@@ -8,45 +8,52 @@ for event subscription, and `brightnessctl` for brightness changes. No
 commands execute when controls are not requested, apart from explicitly
 enabled caffeine holding its descriptor.
 
-## Constructor/host integration
+## Enable and use
 
-- Register module IDs `battery` (default on), `audio`, `brightness`, `wifi`,
-  `bluetooth`, `caffeine` (optional/off initially). Battery and clock are
-  distinct. Use 66 logical pixels per control or 28 for icon-only (draw
-  `cc_draw_bar(h, snapshot, kind, x, width)`). All call kinds are
-  `CC_BATTERY=0, CC_AUDIO=5, CC_BRIGHTNESS=7, CC_WIFI=8, CC_BLUETOOTH=9,
-  CC_CAFFEINE=4`. Do not register night-light or privacy indicators yet.
-- Add `native/control_center.c` to `package.blood`, include
-  `control_center.h` in host, add the `CcHost` effect to the root `run`
-  and its `provide`. Activate the default GLib context in native wait
-  for `tray_active() || sangui_shm_cc_active()` (union with media,
-  notifications and other receivers).
-- Track one snapshot `[i32;12]` starting at `cc_empty()`. Compute the
-  OR of `cc_mask(kind)` over visible tiles/open control surfaces;
-  additionally keep caffeine's mask bit while its inhibitor is active
-  and retain audio/brightness bits if opt-in OSD is enabled.
-  Once an actual visibility transition occurs, call `CcHost.enable(mask)`.
-  On wake compare `CcHost.revision()` then `cc_snapshot()` and redraw
-  only if changed. When opening a popup, explicitly
-  `CcHost.refresh(cc_mask(kind))` to obtain fresh observed state.
-- Create the same native anchored popup surface as other modules, sized
-  `CC_WIDTH=300` × `cc_height(kind)`. Call `cc_draw(handle, snapshot, kind,
-  failed)`. On a real pointer click use `cc_click(snapshot,kind,x,y)`;
-  only nonnegative action fields may be passed to
-  `CcHost.action(action.field,action.value)`. A -1 result displays
-  “Denied” with the observed state unchanged; refresh the snapshot after
-  any action. Never apply optimistic UI state.
-- OSD: initialize `cc_osd_new()`. On revision, call
-  `cc_osd_step(osd,old_snapshot,new_snapshot,monotonic_ms)` only if OSD
-  opt-in enabled. On expiry call with unchanged snapshots to clear it.
-  `kind>=0` draws a noninteractive 300×70 native surface via
-  `cc_draw_osd`, ending at `until` (1200ms after observed change).
-  First discovery does not show an OSD. If user has no `pactl` event stream,
-  existing volume hotkey handlers should call `CcHost.refresh(2)`;
-  likewise backlight keys may call `CcHost.refresh(4)` for drivers that
-  do not generate file-change events. Never add continuous polling.
-- On actual shutdown call `CcHost.enable(0)`, which cancels subscriptions,
-  ends the optional pactl child process, and closes the inhibitor FD.
+Open Settings → Panel layout → Widget library, select **Controls**, and
+add or drag it to the panel. This opt-in strip is off by default; the
+clock remains a separate widget. Its 214 logical pixels contain six
+independent controls in order: battery/power profiles, audio,
+brightness, Wi-Fi radio, Bluetooth and caffeine. Click one icon for
+its compact, separate popup; click it again or press Escape to close.
+Clipped icons do not accept actions. An unavailable device or backend
+is indicated in grey, with an explicit unavailable state in its popup.
+The controls never request credentials or change device settings until
+a valid left-button press/release on the relevant control.
+
+The battery shows the observed charge and state plus advertised profiles.
+Audio has a volume slider and mute/unmute; brightness is bounded to
+1–100%. Wi-Fi and Bluetooth toggle only their radio/adapter property.
+Caffeine is a session-only inhibitor, not a persisted setting.
+If caffeine is on, removing the strip does not silently cancel the
+user's inhibitor: add the strip again and toggle caffeine off, or
+stop Sangui to release it.
+
+Select Controls in the constructor and turn on **Show volume / brightness
+OSD** to display a compact top-center overlay for 1.2 seconds after
+an observed change. No OSD appears on first discovery; it does not take
+pointer or keyboard focus. This option is independent of panel visibility
+and off by default. Without a supported event source, open the relevant
+control popup to refresh the state; not all hardware provides
+reliable unsolicited backlight events.
+
+The panel module is serialized as `controls` in the existing INI layout
+and its OSD preference as `[controls] osd=true`. These settings configure
+Sangui only, never the device settings themselves.
+
+## Native integration
+
+The constructor reserves module ID 31 and setting code 42. The popup
+modes are 83 (control detail) and 84 (noninteractive OSD). The Blood
+model owns strip geometry, press/release validation and OSD expiry;
+native host reports genuine button gestures and supplies the same
+layer-shell surfaces and shared GLib/Wayland wait loop as existing
+widgets. No dedicated polling thread or second D-Bus loop is used.
+The transport's demand mask is 63 with the strip enabled, otherwise
+only the opted-in OSD bits (6) and active caffeine bit (32). Opening
+details explicitly refreshes that device. Changes to device state are
+observed through revision updates and never applied optimistically.
+On exit, demand is reset to zero and the inhibitor closes.
 
 ## Capabilities and limits
 
@@ -95,10 +102,25 @@ timeout 10 dbus-run-session -- /tmp/cc-bus
 The D-Bus test supplies a private fake logind service with a real pipe
 descriptor so it cannot change the owner's system. A restricted environment
 may deny Unix sockets; run on a developer machine in that case.
-The fixture renderer uses the real native host, with only hard-coded
-illustrative state: add the CLI branch `if args.len()==3 &&
-args[0]=="--preview-control-center" { return cc_preview(args[2],
-ShmHost.parse_int(std.bytes.of_str(args[1]))) }`. It never acquires
-an inhibitor or touches local system settings. All additions use the
-repository license and existing linked GLib/GIO libraries; optional
+The fixture renderer uses the real native host with only illustrative
+state. It never acquires an inhibitor or touches local system settings:
+
+```sh
+blood build --release -o ./sangui
+./sangui --preview-control-strip strip.png
+./sangui --preview-control-center 0 battery.png
+./sangui --preview-control-center 5 audio.png
+./sangui --preview-control-osd osd.png
+python3 tests/control_center_integration.py ./sangui
+cc -std=c17 native/config.c native/settings_controls.c tests/control_center_config_test.c \
+  $(pkg-config --cflags --libs glib-2.0) -o /tmp/cc-config
+/tmp/cc-config
+```
+
+The native fixture exercises real press/release dispatch, rejects a right
+click, an unmatched press, a release without a press, and a pointer
+leave. The config test uses a temporary configuration root and proves
+that the tile and OSD are optional and persist correctly. Live
+compositor and actual device changes are not claimed. All additions use
+the repository license and existing linked GLib/GIO libraries; optional
 system executables are not bundled.

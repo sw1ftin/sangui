@@ -63,7 +63,7 @@ static void plugins_load(void){
    }g_key_file_unref(k);g_free(p);g_free(base);
  }g_dir_close(d);}g_free(pdir);
 }
-static int id_for(const char*n){if(!strcmp(n,"screenshot"))return 0;for(int i=1;i<=M_RUNNER;i++)if(!strcmp(n,names[i]))return i;for(int i=0;i<np;i++)if(!strcmp(n,plugins[i].id))return M_PLUGIN+i;return 0;}
+static int id_for(const char*n){if(!strcmp(n,"controls"))return M_CONTROLS;if(!strcmp(n,"screenshot"))return 0;for(int i=1;i<=M_RUNNER;i++)if(!strcmp(n,names[i]))return i;for(int i=0;i<np;i++)if(!strcmp(n,plugins[i].id))return M_PLUGIN+i;return 0;}
 void cfg_load(void){
  if(!root){root=g_build_filename(g_get_user_config_dir(),"sangui",NULL);file=g_build_filename(root,"config.ini",NULL);theme_dir=g_build_filename(root,"themes",NULL);bg_dir=g_build_filename(root,"backgrounds",NULL);}
  if(key)g_key_file_unref(key);key=g_key_file_new();free_strings();
@@ -111,8 +111,10 @@ int cfg_save(void){
  gsize len=0;char*data=g_key_file_to_data(key,&len,NULL);bool ok=g_file_set_contents(file,data,(gssize)len,NULL);g_free(data);return ok?0:-1;
 }
 int cfg_nmodules(void){return nm;}
+int cfg_cc_osd(void){return key&&g_key_file_get_boolean(key,"controls","osd",NULL);}
+int cfg_set_cc_osd(int enabled){if(!key||enabled<0||enabled>1)return -1;g_key_file_set_boolean(key,"controls","osd",enabled!=0);return cfg_save();}
 int cfg_module(int i){return i>=0&&i<nm?modules[i]:0;}
-const char*cfg_module_name(int id){if(id>0&&id<=M_RUNNER&&id!=M_SCREENSHOT)return names[id];if(id>=M_PLUGIN&&id<M_PLUGIN+np)return plugins[id-M_PLUGIN].id;return "";}
+const char*cfg_module_name(int id){if(id==M_CONTROLS)return "controls";if(id>0&&id<=M_RUNNER&&id!=M_SCREENSHOT)return names[id];if(id>=M_PLUGIN&&id<M_PLUGIN+np)return plugins[id-M_PLUGIN].id;return "";}
 int cfg_toggle(int id){if(!*cfg_module_name(id))return -1;for(int i=0;i<nm;i++)if(modules[i]==id){memmove(modules+i,modules+i+1,(nm-i-1)*sizeof modules[0]);nm--;return cfg_save();}if(nm<32){modules[nm++]=id;return cfg_save();}return -1;}
 int cfg_move(int id,int delta){for(int i=0;i<nm;i++)if(modules[i]==id){int j=i+delta;if(j<0||j>=nm)return 0;int t=modules[i];modules[i]=modules[j];modules[j]=t;return cfg_save();}return -1;}
 static uint32_t mix(uint32_t a,uint32_t b,int pct){

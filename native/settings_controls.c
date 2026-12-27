@@ -3,6 +3,7 @@
 
 int setting_value(int code,int widget){
  switch(code){
+ case SET_CONTROL_OSD:return cfg_cc_osd();
  case SET_BG:return cfg_bg_index();case SET_LABELS:return cfg_labels();case SET_MOTION:return cfg_motion();
  case SET_DOCK:return cfg_dock_zone();case SET_RUNNER:return cfg_runner_position();
  case SET_PADDING:return cfg_padding();case SET_GAP:return cfg_gap();case SET_DELAY:return cfg_preview_delay();case SET_PRESET:return cfg_effect_preset();
@@ -33,6 +34,7 @@ int setting_write(int code,int widget,int value,int persist){
  if(code>=SET_OPACITY_PANEL&&code<=SET_OPACITY_TRAY)return cfg_set_surface_opacity(code-SET_OPACITY_PANEL,value,persist);
  if(code>=SET_LOCK_CLOCK&&code<SET_LOCK_ACTION)return cfg_set_lock_setting(code-SET_LOCK_CLOCK,value);
  switch(code){
+ case SET_CONTROL_OSD:return cfg_set_cc_osd(value);
  case SET_BG:return cfg_set_background(value);
  case SET_LABELS:if(cfg_labels()!=!!value)cfg_toggle_labels();return 0;
  case SET_MOTION:if(cfg_motion()!=!!value)cfg_toggle_motion();return 0;

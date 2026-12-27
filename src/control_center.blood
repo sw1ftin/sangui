@@ -102,3 +102,41 @@ priv fn cc_osd_step(osd:CcOsd,old:[i32;12],next:[i32;12],now:u64)->CcOsd {
     }
     if now>=osd.until {cc_osd_new()} else {osd}
 }
+
+priv const CC_MODULE:i32=31
+priv const CC_POPUP:i32=83
+priv const CC_OSD_MODE:i32=84
+priv const CC_STRIP_WIDTH:i32=214
+priv const CC_STRIP_KINDS:[i32;6]=[CC_BATTERY,CC_AUDIO,CC_BRIGHTNESS,CC_WIFI,CC_BLUETOOTH,CC_CAFFEINE]
+priv fn cc_panel_kind(dx:i32,width:i32)->i32 {
+    if dx<0||dx>=width||dx>=CC_STRIP_WIDTH {return -1}
+    if dx<54 {return if width>=54 {CC_BATTERY} else {-1}}
+    let i=(dx-54)/32+1
+    if width<54+32*i {return -1}
+    CC_STRIP_KINDS[i.to_u64()]
+}
+priv fn cc_pointer_action(s:[i32;12],kind:i32,px:i32,py:i32,x:i32,y:i32)->CcAction {
+    let press=cc_click(s,kind,px,py)
+    let release=cc_click(s,kind,x,y)
+    if release.field>=0&&press.field==release.field&&(press.value==release.value||release.field==CC_AUDIO||release.field==CC_BRIGHTNESS) {
+        return release
+    }
+    CcAction{field:-1,value:-1}
+}
+priv fn cc_demand(visible:bool,osd:bool,s:[i32;12])->i32 {
+    if visible {return 63}
+    (if osd {6} else {0}) | (if s[CC_CAFFEINE.to_u64()]==1 {32} else {0})
+}
+priv fn cc_module_enabled()->bool needs {ShmHost} {
+    let i=0i32
+    while i<ShmHost.modules() {
+        if ShmHost.module_kind(i)==CC_MODULE {return true}
+        i=i+1
+    }
+    false
+}
+priv fn cc_popup_event(h:u64,s:[i32;12],kind:i32)->CcAction needs {ShmHost} {
+    let xy:[i32;4]=[0;4]
+    if ShmHost.cc_pointer(h,mut xy)==0 {return CcAction{field:-1,value:-1}}
+    cc_pointer_action(s,kind,xy[0],xy[1],xy[2],xy[3])
+}

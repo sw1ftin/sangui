@@ -73,7 +73,7 @@ priv fn cc_draw(h:u64,s:[i32;12],kind:i32,failed:bool)->i32 needs {ShmHost} {
     ShmHost.rect(h,16,48,268,1,edge)
     if failed {cc_label(h,"Denied",242,12,26,10,0,muted)}
     if kind==CC_BATTERY {
-        cc_label(h,cc_status(s,kind),16,53,30,22,1,fg)
+        cc_label(h,if n<0 {"N/A"} else {cc_status(s,kind)},16,53,30,22,1,fg)
         cc_label(h,cc_charge(s[CC_CHARGING.to_u64()]),104,53,30,12,0,muted)
         cc_label(h,"Power profile",16,87,26,12,1,muted)
         let names:[str;3]=["Saver","Balanced","Performance"]
@@ -104,6 +104,7 @@ priv fn cc_preview(path:str,kind:i32)->u8 needs {ShmHost} {
     let h=ShmHost.preview(CC_WIDTH,cc_height(kind))
     if h==0 {return 2u8}
     defer ShmHost.close(h)
+    ShmHost.mode(h,CC_POPUP)
     if cc_draw(h,cc_fixture(),kind,false)!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
     0u8
 }
@@ -119,4 +120,63 @@ priv fn cc_draw_osd(h:u64,osd:CcOsd)->i32 needs {ShmHost} {
     ShmHost.rect(h,16,48,268*osd.value/100,5,if osd.muted {ShmHost.color(5)} else {ShmHost.color(3)})
     if ShmHost.present(h)<0 {return -1}
     1
+}
+
+priv fn cc_draw_strip(h:u64,s:[i32;12],x:i32,w:i32,height:i32) needs {ShmHost} {
+    let i=0i32
+    while i<6 {
+        let start=if i==0 {0} else {54+(i-1)*32}
+        let cell=if i==0 {54} else {32}
+        if start+cell<=w {
+            let kind=CC_STRIP_KINDS[i.to_u64()]
+            let n=s[kind.to_u64()]
+            cc_icon(h,kind,x+start+6,std.num.max(0,(height-20)/2),n>0)
+            if i==0 {cc_label(h,if n<0 {"N/A"} else {"${n}%"},x+start+29,0,height,11,1,ShmHost.color(4))}
+            else if n<0 {ShmHost.rect(h,x+start+7,height-4,18,1,ShmHost.color(5))}
+            else if n>0 {ShmHost.rect(h,x+start+13,height-4,6,2,ShmHost.color(3))}
+            ShmHost.cursor_region(h,x+start,0,cell,height,CURSOR_HAND)
+        }
+        i=i+1
+    }
+}
+priv fn cc_open_control(h:u64,kind:i32)->u64 needs {ShmHost} {
+    let p=fit_popup(ShmHost.width(h),CC_WIDTH,ShmHost.popup_center(h,CC_POPUP))
+    ShmHost.menu_at(h,cc_height(kind),CC_POPUP,p.x,p.width)
+}
+priv fn cc_open_osd(h:u64)->u64 needs {ShmHost} {
+    let p=fit_popup(ShmHost.width(h),CC_WIDTH,ShmHost.width(h)/2)
+    ShmHost.menu_at(h,70,CC_OSD_MODE,p.x,p.width)
+}
+priv fn cc_strip_preview(path:str)->u8 needs {ShmHost} {
+    let h=ShmHost.preview(CC_STRIP_WIDTH,40)
+    if h==0 {return 2u8}
+    defer ShmHost.close(h)
+    if ShmHost.begin(h)!=1 {return 2u8}
+    ShmHost.fill(h,ShmHost.color(1))
+    cc_draw_strip(h,cc_fixture(),0,CC_STRIP_WIDTH,40)
+    if ShmHost.present(h)<0||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
+    0u8
+}
+priv fn cc_osd_preview(path:str)->u8 needs {ShmHost} {
+    let h=ShmHost.preview(CC_WIDTH,70)
+    if h==0 {return 2u8}
+    defer ShmHost.close(h)
+    ShmHost.mode(h,CC_OSD_MODE)
+    if cc_draw_osd(h,CcOsd{kind:CC_AUDIO,value:58,muted:false,until:1200})!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
+    0u8
+}
+priv fn cc_pointer_fixture(scenario:i32,path:str)->u8 needs {ShmHost} {
+    let h=ShmHost.preview(CC_WIDTH,cc_height(CC_WIFI))
+    if h==0 {return 2u8}
+    defer ShmHost.close(h)
+    ShmHost.mode(h,CC_POPUP)
+    let s=cc_fixture()
+    ShmHost.cc_pointer_fixture(h,scenario)
+    let fired=cc_popup_event(h,s,CC_WIFI)
+    if scenario==0 {
+        if fired!=(CcAction{field:CC_WIFI,value:0}) {return 2u8}
+        s[CC_WIFI.to_u64()]=0
+    } else if fired.field!=-1 {return 2u8}
+    if cc_draw(h,s,CC_WIFI,false)!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
+    0u8
 }

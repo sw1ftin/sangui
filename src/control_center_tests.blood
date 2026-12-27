@@ -29,3 +29,28 @@ test "OSD displays only actual observed level or mute changes and expires" {
     c[CC_BRIGHTNESS.to_u64()]=99
     assert cc_osd_step(osd,b,c,101u64).kind==CC_BRIGHTNESS
 }
+test "Control strip cells are independently selected and never clickable when clipped" {
+    assert cc_panel_kind(0,214)==CC_BATTERY
+    assert cc_panel_kind(53,214)==CC_BATTERY
+    assert cc_panel_kind(54,214)==CC_AUDIO
+    assert cc_panel_kind(85,214)==CC_AUDIO
+    assert cc_panel_kind(86,214)==CC_BRIGHTNESS
+    assert cc_panel_kind(213,214)==CC_CAFFEINE
+    assert cc_panel_kind(54,85)==-1
+    assert cc_panel_kind(214,214)==-1
+}
+test "Pointer activation requires matching pressed and released control" {
+    let v=cc_fixture()
+    assert cc_pointer_action(v,CC_WIFI,20,60,20,60)==CcAction{field:CC_WIFI,value:0}
+    assert cc_pointer_action(v,CC_WIFI,20,30,20,60)==CcAction{field:-1,value:-1}
+    assert cc_pointer_action(v,CC_BATTERY,60,130,140,130)==CcAction{field:-1,value:-1}
+    assert cc_pointer_action(v,CC_AUDIO,20,72,283,72)==CcAction{field:CC_AUDIO,value:100}
+}
+test "Demand retains active caffeine plus opted-in audio and brightness OSD" {
+    assert cc_demand(false,false,cc_empty())==0
+    assert cc_demand(true,false,cc_empty())==63
+    assert cc_demand(false,true,cc_empty())==6
+    let s=cc_fixture()
+    s[CC_CAFFEINE.to_u64()]=1
+    assert cc_demand(false,false,s)==32
+}
