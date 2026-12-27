@@ -15,7 +15,7 @@ blood build --release -o ../sangui-lock
 ../sangui-lock --preview 480 720 2 caps lock-2x.png
 ```
 
-States: `idle`, `typing`, `caps`, `checking`, `error`, `error-mid`. Previews are real offscreen renderer images, not Wayland screenshots: no compositor connection or authentication occurs. Build beside the root `assets/` directory for development; installed wallpaper assets use the parent's XDG data locations. Missing/corrupt wallpaper falls back to the opaque theme background. Wallpaper-only CPU blur and dim never read desktop pixels.
+States: `idle`, `typing`, `caps`, `checking`, `error`, `error-mid`; layout fixtures `idle-ru`, `idle-unknown` and `idle-l2` show Russian, unavailable or another real group-index marker. The default preview uses an English fixture, not a read of your real keyboard. Previews are real offscreen renderer images, not Wayland screenshots: no compositor connection or authentication occurs. Build beside the root `assets/` directory for development; installed wallpaper assets use the parent's XDG data locations. Missing/corrupt wallpaper falls back to the opaque theme background. Wallpaper-only CPU blur and dim never read desktop pixels.
 
 The shared XDG `sangui/config.ini`, theme files, `wallpaper.selected`, and `wallpaper.auto_palette` are read at invocation; no config or theme files are written. `[appearance] motion=false` disables all movement. The scoped defaults are:
 
@@ -29,9 +29,10 @@ dim=60
 blur=0
 motion=true
 duration=140
+keyboard_layout=english
 ```
 
-`alignment`: center, left, right. `background`: wallpaper, solid. `dim`: 58–90% (minimum preserves readable white clock/status even on white wallpaper). `blur`: 0–16 logical px, approximate CPU blur. `duration`: 120–160ms. Reduced motion is immediate. The authentication rejection moves the field by at most 4 logical px then settles; no animation frame callbacks while idle or on reduced motion. The opaque background is always presented; never fade the desktop in or out. Clock/date redraw at minute boundaries, not at frame rate.
+`alignment`: center, left, right. `background`: wallpaper, solid. `dim`: 58–90% (minimum preserves readable white clock/status even on white wallpaper). `blur`: 0–16 logical px, approximate CPU blur. `duration`: 120–160ms. Reduced motion is immediate. `keyboard_layout`: `english` (default) or `last`. English mode selects an actual English-named group from the compositor's keymap, preserving the current English variant if already active. With no English group, it uses the actual current group instead. Last preserves the compositor's effective group at lock; it is not saved across sessions. The field displays `EN`/`RU` based on the effective XKB group; other groups are honestly shown as `L1`, `L2`, etc. and unavailable state as `—`. Ctrl+Space cycles real local groups if the compositor delivers that chord; compositor group changes also update the indicator. None of these operations changes the compositor's global layout or reinterprets already-entered password bytes. The field waits for its updated indicator to be rendered before accepting keystrokes with the new group. The authentication rejection moves the field by at most 4 logical px then settles; no animation frame callbacks while idle or on reduced motion. The opaque background is always presented; never fade the desktop in or out. Clock/date redraw at minute boundaries, not at frame rate.
 
 ## Secure lock (experimental)
 
@@ -58,9 +59,9 @@ The first command builds `sangui-lock-pam` with `makepkg` and uses the ordinary 
 
 The secure path requires an unprivileged process, working memory locking, a usable Wayland keyboard and `ext-session-lock-v1`, plus a nonempty regular administrator-owned `/etc/pam.d/sangui-lock` service file (not group/world writable, not a symlink). The packaged Arch/CachyOS service includes the system login authentication and account policy without replacing it. On other distributions, an administrator/package maintainer must supply and review an appropriate service using the distro's trusted local password/account policy. Do not copy a random online PAM file, use `pam_permit`, or run/setuid the locker as root. There is no implicit PAM `other` fallback. The supported flow is one non-empty local password prompt; fingerprint, multiple authentication prompts, MFA, password renewal and compose/IME handling are not implemented. The application uses no network for credentials; the PAM stack itself is administrator-controlled, so use an appropriate local-only policy. Automated tests only submit fixture credentials to a separately linked mock worker; no actual password is tested.
 
-The compositor creates opaque coverage for every output before its `locked` event. Password input is ignored before that event. A private worker receives only one bounded transient UTF-8 secret at a time; the parent clears its memory after submission and the worker clears its copy after PAM returns. The process disables dumps, uses locked memory for primary secret buffers, clears on Escape, keyboard leave and backspace, and never stores or logs passwords. PAM's internal copies and administrative logging are managed by PAM itself. Enter submits, Backspace deletes one codepoint, Ctrl+U/Escape clears. The right-arrow marker denotes the keyboard submission action, not a pointer button. No clipboard paste, notification content or desktop capture.
+The compositor creates opaque coverage for every output before its `locked` event. Password input is ignored before that event. A private worker receives only one bounded transient UTF-8 secret at a time; the parent clears its memory after submission and the worker clears its copy after PAM returns. The process disables dumps, uses locked memory for primary secret buffers, clears on Escape, keyboard leave and backspace, and never stores or logs passwords. PAM's internal copies and administrative logging are managed by PAM itself. Enter submits, Backspace deletes one codepoint, Ctrl+U/Escape clears, Ctrl+Space cycles available keyboard groups locally. The right-arrow marker denotes the keyboard submission action, not a pointer button. No clipboard paste, notification content or desktop capture.
 
-A native unlock request requires confirmed compositor lock plus the current worker's successful `pam_authenticate` and `pam_acct_mgmt`; protocol synchronization is required before successful exit. Auth rejection or worker loss cannot request unlock. Hotplug creates an output-specific opaque lock surface and removal frees it. Fractional-scale protocol, multiple independent-seat input validation, and real compositor recovery remain unverified. If prerequisites are absent, it fails before requesting a lock, and the caller should report that failure; use a trusted installed compositor-supported secure locker such as `swaylock` as a separate fallback. Never attempt a fallback overlay after a lock request.
+A native unlock request requires confirmed compositor lock plus the current worker's successful `pam_authenticate` and `pam_acct_mgmt`; protocol synchronization is required before successful exit. Auth rejection or worker loss cannot request unlock. Hotplug creates an output-specific opaque lock surface and removal frees it. Fractional-scale protocol, simultaneous independent-seat focus on a real compositor, and real compositor recovery remain unverified. Each Wayland seat keeps its own keymap/group; only one focused active seat accepts input at a time. If prerequisites are absent, it fails before requesting a lock, and the caller should report that failure; use a trusted installed compositor-supported secure locker such as `swaylock` as a separate fallback. Never attempt a fallback overlay after a lock request.
 
 ## Verification
 
@@ -71,6 +72,9 @@ python3 tests/preview.py ../sangui-lock
 python3 tests/lifecycle.py ../sangui-lock
 python3 tests/packaging.py
 python3 tests/auth_probe.py "$(command -v blood)"
+cc -std=c17 -Wall -Wextra -Werror tests/keyboard_group_test.c native/keyboard_group.c $(pkg-config --cflags --libs xkbcommon) -o /tmp/pulse-group-test
+/tmp/pulse-group-test
+python3 tests/layout_protocol.py "$(command -v blood)"
 cc -std=c17 -Wall -Wextra -Werror tests/policy_test.c native/policy.c -o /tmp/pulse-policy-test
 /tmp/pulse-policy-test
 cc -std=c17 -Wall -Wextra -Werror tests/auth_test.c native/secret.c $(pkg-config --cflags --libs glib-2.0) -o /tmp/pulse-secret-test

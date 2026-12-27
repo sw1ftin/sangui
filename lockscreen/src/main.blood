@@ -29,6 +29,7 @@ priv extern service LockHost {
  fn live_current()->i32 = "pulse_lock_live_current"
  fn live_state()->i32 = "pulse_lock_live_state"
  fn live_count()->i32 = "pulse_lock_live_count"
+ fn live_layout()->i32 = "pulse_lock_live_layout"
  fn live_caps()->i32 = "pulse_lock_live_caps"
  fn live_elapsed()->i32 = "pulse_lock_live_elapsed"
  fn live_time(mut out:[u8],date:i32)->i32 = "pulse_lock_live_time"
@@ -45,7 +46,7 @@ priv fn refresh_palette() needs {LockHost} {
  LockHost.set_palette(colors)
 }
 priv fn safe_ink(c:u32,bg:u32)->u32 {if contrast(c,bg)>=4.5 {c} else if contrast(0xffffff,bg)>=4.5 {0xffffff} else {0x000000}}
-priv fn draw(h:u64,clock:str,date:str,short_date:str,state:i32,count:i32,caps:bool,elapsed:i32) needs {LockHost} {
+priv fn draw(h:u64,clock:str,date:str,short_date:str,state:i32,count:i32,caps:bool,language:i32,elapsed:i32) needs {LockHost} {
  let r=lock_layout(LockHost.width(h),LockHost.height(h),LockHost.setting(2),LockHost.setting(0)!=0,LockHost.setting(1)!=0)
  let photo=LockHost.background(h)!=0
  let bg=LockHost.color(0)
@@ -61,7 +62,8 @@ priv fn draw(h:u64,clock:str,date:str,short_date:str,state:i32,count:i32,caps:bo
  if r.date_h>0 {LockHost.text(h,std.bytes.of_str(if r.w<220 {short_date}else{date}),r.x,r.date_y,r.w,r.date_h,15,0,muted,0)}
  let offset=if state==3 {shake_offset(elapsed,LockHost.setting(7))}else{0}
  LockHost.field(h,r.x+offset,r.field_y,r.w,r.field_h,panel,if state==3{error}else{edge},ink,count)
- if count==0 {LockHost.text(h,std.bytes.of_str(if state==2{"Checking…"}else{"Password"}),r.x+offset+16,r.field_y,r.w-54,r.field_h,14,0,placeholder,1)}
+ if count==0 {LockHost.text(h,std.bytes.of_str(if state==2{"Checking…"}else{"Password"}),r.x+offset+16,r.field_y,std.num.max(0,r.w-90),r.field_h,14,0,placeholder,1)}
+ LockHost.text(h,std.bytes.of_str(keyboard_group_label(language)),r.x+offset+r.w-76,r.field_y,38,r.field_h,12,1,placeholder,0)
  let status=if state==4 {"Authentication unavailable"} else if state==3 {if caps {"Incorrect password · Caps Lock"} else {"Incorrect password"}} else if caps {"Caps Lock is on"} else {""}
  if status!="" {LockHost.text(h,std.bytes.of_str(status),r.x,r.status_y,r.w,20,13,0,muted,0)}
 }
@@ -102,7 +104,7 @@ priv fn live(check_only:bool) -> u8 needs {std.sys.Stdio,LockHost} {
    let p=LockHost.live_next()
    let pending=p
    while pending!=0 {
-      draw(pending,live_label(0),live_label(1),live_label(2),LockHost.live_state(),LockHost.live_count(),LockHost.live_caps()!=0,LockHost.live_elapsed())
+      draw(pending,live_label(0),live_label(1),live_label(2),LockHost.live_state(),LockHost.live_count(),LockHost.live_caps()!=0,LockHost.live_layout(),LockHost.live_elapsed())
       let ok=LockHost.live_present(pending)
       LockHost.close(pending)
       if ok!=0 {std.sys.Stdio.eprintln("sangui-lock: cannot render locked output; compositor retains secure cover")}
@@ -124,13 +126,13 @@ priv fn run() -> u8 needs {std.sys.Env,std.sys.Stdio,LockHost} {
     return 2u8
  }
  let w=LockHost.parse_int(std.bytes.of_str(args[1]));let h=LockHost.parse_int(std.bytes.of_str(args[2]));let s=LockHost.parse_int(std.bytes.of_str(args[3]))
- let state:i32=if args[4]=="idle" {0}else if args[4]=="typing"||args[4]=="caps"{1}else if args[4]=="checking"{2}else if args[4]=="error"||args[4]=="error-mid"{3}else{-1}
+ let state:i32=if args[4]=="idle"||args[4]=="idle-ru"||args[4]=="idle-unknown"||args[4]=="idle-l2" {0}else if args[4]=="typing"||args[4]=="caps"{1}else if args[4]=="checking"{2}else if args[4]=="error"||args[4]=="error-mid"{3}else{-1}
  if state<0 {return 2u8}
  LockHost.config_open();defer LockHost.config_close()
  refresh_palette()
  let p=LockHost.preview(w,h,s);if p==0{return 2u8}
  defer LockHost.close(p)
- draw(p,"09:41","Sunday, December 27","Dec 27",state,if state==1{5}else{0},args[4]=="caps"||args[4]=="error"||args[4]=="error-mid",if args[4]=="error-mid"{LockHost.setting(7)/4}else{LockHost.setting(7)})
+ draw(p,"09:41","Sunday, December 27","Dec 27",state,if state==1{5}else{0},args[4]=="caps"||args[4]=="error"||args[4]=="error-mid",if args[4]=="idle-ru"{2}else if args[4]=="idle-unknown"{0}else if args[4]=="idle-l2"{11}else{1},if args[4]=="error-mid"{LockHost.setting(7)/4}else{LockHost.setting(7)})
  if LockHost.save(p,std.bytes.of_str(args[5]))!=0 {return 2u8}
  0u8
 }

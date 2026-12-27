@@ -26,3 +26,10 @@ priv fn shake_offset(elapsed:i32,duration:i32)->i32 {
     let third=3*duration/4
     if elapsed<=quarter {4*elapsed/quarter} else if elapsed<=half {4*(half-elapsed)/std.num.max(1,half-quarter)} else if elapsed<=third {-4*(elapsed-half)/std.num.max(1,third-half)} else {-4*(duration-elapsed)/std.num.max(1,duration-third)}
 }
+
+priv fn keyboard_group_label(code:i32)->str {
+    if code==1 {return "EN"}
+    if code==2 {return "RU"}
+    if code>=10&&code<1009 {let n=code-9;return "L${n}"}
+    "—"
+}

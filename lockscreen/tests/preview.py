@@ -17,6 +17,10 @@ with tempfile.TemporaryDirectory() as work:
         return im
     ini.write_text('[lockscreen]\nbackground=solid\n')
     start = render('idle')
+    ru = render('idle-ru')
+    unknown=render('idle-unknown')
+    assert ImageChops.difference(start.convert('RGB'),ru.convert('RGB')).getbbox(), 'EN/RU markers visibly differ'
+    assert ImageChops.difference(ru.convert('RGB'),unknown.convert('RGB')).getbbox(), 'unknown must not fabricate a language'
     error = render('error')
     assert ImageChops.difference(start.convert('RGB'),error.convert('RGB')).getbbox(), 'feedback must visibly change'
     assert start.getpixel((0,0)) == (24,26,36,255)

@@ -7,37 +7,45 @@ P=pathlib.Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location('wire',P.parent/'tests/mock_wayland.py');wire=importlib.util.module_from_spec(spec);spec.loader.exec_module(wire)
 words, string, read_string=wire.words, wire.string, wire.read_string
 
-def keymap():
+def keymap(layout="us"):
+    class Names(ctypes.Structure):
+        _fields_=[(name,ctypes.c_char_p) for name in ("rules","model","layout","variant","options")]
+    names=Names(None,None,layout.encode(),None,None)
     x=ctypes.CDLL('libxkbcommon.so.0');x.xkb_context_new.restype=ctypes.c_void_p
     x.xkb_keymap_new_from_names.argtypes=[ctypes.c_void_p,ctypes.c_void_p,ctypes.c_int];x.xkb_keymap_new_from_names.restype=ctypes.c_void_p
     x.xkb_keymap_get_as_string.argtypes=[ctypes.c_void_p,ctypes.c_int];x.xkb_keymap_get_as_string.restype=ctypes.c_void_p
     x.xkb_keymap_unref.argtypes=[ctypes.c_void_p];x.xkb_context_unref.argtypes=[ctypes.c_void_p]
     libc=ctypes.CDLL(None);libc.free.argtypes=[ctypes.c_void_p]
-    context=x.xkb_context_new(0);km=x.xkb_keymap_new_from_names(context,None,0);assert km
+    context=x.xkb_context_new(0);km=x.xkb_keymap_new_from_names(context,ctypes.byref(names),0);assert km
     p=x.xkb_keymap_get_as_string(km,1);value=ctypes.string_at(p)+b'\0';libc.free(p);x.xkb_keymap_unref(km);x.xkb_context_unref(context)
     fd=os.memfd_create('test-keymap');os.write(fd,value);os.lseek(fd,0,os.SEEK_SET);return fd,len(value)
 
 class Session(wire.Server):
-    def __init__(self,conn):
+    def __init__(self,conn,layouts="us",initial_group=0):
         super().__init__(conn)
+        self.layouts=layouts;self.initial_group=initial_group
         self.globals=[(1,'wl_compositor',4),(2,'wl_shm',1),(3,'ext_session_lock_manager_v1',1),(4,'wl_seat',1),(5,'wl_output',2)]
         self.registry_id=None;self.kbd=None;self.lock=None;self.surfaces={};self.outputs={};self.roles={};self.pending={};self.scales={};self.acked=set();self.unlocks=0;self.requested_frames=0;self.locked=False;self.finished=False;self.syncs=0
     def send_keymap(self,kbd):
-        fd,n=keymap();p=words(1,n);header=wire.HEADER.pack(kbd,((len(p)+8)<<16)|0)
+        fd,n=keymap(self.layouts);p=words(1,n);header=wire.HEADER.pack(kbd,((len(p)+8)<<16)|0)
         self.conn.sendmsg([header+p],[(socket.SOL_SOCKET,socket.SCM_RIGHTS,array.array('i',[fd]))]);os.close(fd)
     def request(self,oid,op,p):
         kind=self.objects[oid];v=struct.unpack('='+('I'*(len(p)//4)),p)
         if kind=='display' and op==1:
             self.registry_id=v[0];self.objects[v[0]]='registry'
             for i,n,k in self.globals:self.send(v[0],0,words(i)+string(n)+words(k))
-        elif kind=='display' and op==0:self.syncs+=1;self.send(v[0],0,words(0));self.delete(v[0])
+        elif kind=='display' and op==0:
+            self.syncs+=1;self.objects.pop(v[0],None)
+            # Deliver the sync callback and its delete_id together; an unlocking
+            # client is allowed to disconnect immediately after the callback.
+            self.conn.sendall(wire.HEADER.pack(v[0],(12<<16)|0)+words(0)+wire.HEADER.pack(1,(12<<16)|1)+words(v[0]))
         elif kind=='registry' and op==0:
             iface,after=read_string(p,4);version,new=struct.unpack_from('=II',p,after);self.objects[new]=iface
             if iface=='wl_seat':self.send(new,0,words(2))
             elif iface=='wl_shm':self.send(new,0,words(1));self.send(new,0,words(0))
             elif iface=='wl_output':
                 scale=2 if v[0]==6 else 1;self.outputs[new]=(v[0],scale);self.send(new,3,words(scale));self.send(new,2)
-        elif kind=='wl_seat' and op==1:self.kbd=v[0];self.objects[v[0]]='keyboard';self.send_keymap(v[0]);self.send(v[0],4,words(1,0,0,0,0))
+        elif kind=='wl_seat' and op==1:self.kbd=v[0];self.objects[v[0]]='keyboard';self.send_keymap(v[0]);self.send(v[0],4,words(1,0,0,0,self.initial_group))
         elif kind=='ext_session_lock_manager_v1' and op==1:self.lock=v[0];self.objects[v[0]]='lock'
         elif kind=='wl_compositor' and op==0:self.objects[v[0]]='surface';self.surfaces[v[0]]=None
         elif kind=='lock' and op==1:

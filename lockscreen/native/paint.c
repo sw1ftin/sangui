@@ -14,16 +14,21 @@
 
 #include "paint.h"
 static char *wall;
-static int conf[8]; // clock/date/align/background/dim/blur/motion
+static int conf[10]; // indices 0..7 visual settings; 9 keyboard layout
 static int clamp(int x,int a,int b){return x<a?a:x>b?b:x;}
 void pulse_lock_config_open(void){
  cfg_load();
  conf[0]=cfg_lock_setting(0);conf[1]=cfg_lock_setting(1);conf[2]=cfg_lock_setting(2);conf[3]=!cfg_lock_setting(3);
  conf[4]=cfg_lock_setting(4);conf[5]=cfg_lock_setting(5);conf[6]=cfg_motion()&&cfg_lock_setting(6);conf[7]=conf[6]?cfg_lock_setting(7):0;
+ // Shared setting contract: [lockscreen] keyboard_layout=english|last.
+ // Read only this additional key; the other settings use cfg_lock_setting.
+ GKeyFile*config=g_key_file_new();char*path=g_build_filename(g_get_user_config_dir(),"sangui","config.ini",NULL);
+ g_key_file_load_from_file(config,path,G_KEY_FILE_NONE,NULL);char*layout=g_key_file_get_string(config,"lockscreen","keyboard_layout",NULL);
+ conf[9]=layout&&!strcmp(layout,"last");g_free(layout);g_free(path);g_key_file_unref(config);
  wall=cfg_wallpaper_path();
 }
 void pulse_lock_config_close(void){g_clear_pointer(&wall,g_free);wallpaper_clear();cfg_close();}
-int pulse_lock_setting(int i){return i>=0&&i<8?conf[i]:0;}
+int pulse_lock_setting(int i){return i>=0&&i<10?conf[i]:0;}
 uint32_t pulse_lock_color(int i){return i>=0&&i<10?cfg_color(i):0;}
 int pulse_lock_samples(uint32_t *p,uint64_t n){return cfg_auto_palette()?wallpaper_samples(wall,p,n):0;}
 void pulse_lock_set_palette(const uint32_t*p,uint64_t n){if(n==8)cfg_set_palette(p,8);}
@@ -61,6 +66,6 @@ void pulse_lock_text(uint64_t h,const uint8_t*t,uint64_t n,int x,int y,int w,int
 }
 void pulse_lock_field(uint64_t h,int x,int y,int w,int ht,uint32_t fill,uint32_t edge,uint32_t ink,int count){
  cairo_t*c=canvas(h)->cr;rounded(c,x+.5,y+.5,w-1,ht-1,10);rgb(c,fill);cairo_fill_preserve(c);rgb(c,edge);cairo_set_line_width(c,1);cairo_stroke(c);
- cairo_save(c);cairo_rectangle(c,x+12,y,w-52,ht);cairo_clip(c);rgb(c,ink);for(int i=0;i<count&&i<24;i++){cairo_arc(c,x+18+i*11,y+ht/2.,3.,0,2*M_PI);cairo_fill(c);}cairo_restore(c);
+ cairo_save(c);cairo_rectangle(c,x+12,y,fmax(0,w-90),ht);cairo_clip(c);rgb(c,ink);for(int i=0;i<count&&i<24;i++){cairo_arc(c,x+18+i*11,y+ht/2.,3.,0,2*M_PI);cairo_fill(c);}cairo_restore(c);
  rgb(c,ink);cairo_set_line_width(c,1.5);cairo_set_line_cap(c,CAIRO_LINE_CAP_ROUND);cairo_set_line_join(c,CAIRO_LINE_JOIN_ROUND);double xx=x+w-25,yy=y+ht/2.;cairo_move_to(c,xx-6,yy);cairo_line_to(c,xx+5,yy);cairo_move_to(c,xx+1,yy-4);cairo_line_to(c,xx+5,yy);cairo_line_to(c,xx+1,yy+4);cairo_stroke(c);
 }
