@@ -5,19 +5,26 @@ The widget model and rendering live in `src/system_widgets.blood` and
 `native/system_widgets.c` and `native/media_widget.c`. No new package, graphics
 backend, daemon, or player process is required.
 
-## Constructor integration contract
+## Using the widgets
+
+In Settings → Panel layout, scroll the widget library to the optional CPU,
+RAM, GPU, Disk, Net and Media tiles. Drag a tile to a panel zone or select
+it and press Add. Clicking resource, media or clock tiles opens a compact
+anchored native popup. Select Clock in the constructor to choose whether
+to show its date and which date format to use.
+
+## Constructor integration
 
 Use stable module IDs `cpu`, `memory`, `disk`, `network`, `gpu`, `media`
 and existing `clock`. Reserve 72 logical pixels for CPU/RAM/disk/GPU,
 116 for network, 132 for media, and 72 for clock. Defaults: resource and media
-tiles optional/off; clock date shown by default. Configuration is per clock
-instance: boolean `show_date` (default true); integer `date_format` (0 = 27 Dec,
+tiles optional/off; clock date shown by default. The current clock module stores its configuration in the `[clock]`
+section of config.ini (for migration to per-instance configuration): boolean `show_date` (default true); integer `date_format` (0 = 27 Dec,
 1 = 27.12, 2 = 12/27).
 
-Add both C files to the existing native package source list. The service
-`WidgetHost` is separate from `ShmHost` so its transport symbols can remain
-independent; add it to the main `provide` and `run` effect list when integrating
-live features.
+Both C files are linked by the existing native package. The service
+`WidgetHost` is separate from `ShmHost`, and the main loop provides both.
+Stable built-in IDs are 14–19; clock keeps ID 6.
 
 - Maintain one process-wide Blood `WidgetResources` initialized with
   `widget_resources_new()`. Union the actually visible metrics (including
@@ -63,13 +70,11 @@ live features.
   downloads music, starts a player, or preserves media history.
 
 The popups are intended for the existing native menu surface/placement and
-pointer focus lifecycle, not Start menu or a control center. Use unique popup
-mode IDs from the constructor integrator; no shared mode constant is reserved
-by this component. Place on the output using the existing popup fitting logic.
+pointer focus lifecycle, not Start menu or a control center. Popup mode IDs are calendar 74, resources 75 and media 76. Place on the output using the existing popup fitting logic.
 
 ## Verification
 
-A fixture-driven native preview can be exposed inside the existing `run`
+The fixture-driven native preview is exposed inside the existing `run`
 CLI dispatcher:
 
 ```blood
@@ -81,7 +86,10 @@ if args.len()==3&&args[0]=="--preview-system-widget" {
 `sangui --preview-system-widget 1 calendar.png` (calendar), 2 (resources),
 3 (media). Fixtures use December 2026, known values, and fictional media.
 The preview uses actual Blood/native Cairo drawing, not static mock images.
-The test-only CLI does not need `WidgetHost` to call this pure fixture renderer.
+The renderer uses inert fixtures; `sangui --preview-widget-bar bar.png` also
+shows the configured panel with static fixture metrics and media. Neither
+preview opens a player or samples the system. Run `python3 tests/widget_preview.py ./sangui`
+for an actual native preview regression.
 
 Run `blood check` and `blood test --engine vm`; on normal Linux dev hosts:
 

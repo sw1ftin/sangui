@@ -58,7 +58,9 @@ priv fn widget_draw_media_bar(h:u64,status:i32,title:str,x:i32,w:i32) needs {Shm
     widget_label(h,label,x+25,0,w-28,40,12,1,ShmHost.color(4))
 }
 priv fn widget_draw_clock(h:u64,dt:std.time.DateTime,show:bool,format:i32,x:i32,w:i32) needs {ShmHost} {
-    let label=clock_label(dt)
+    widget_draw_clock_label(h,clock_label(dt),dt,show,format,x,w)
+}
+priv fn widget_draw_clock_label(h:u64,label:str,dt:std.time.DateTime,show:bool,format:i32,x:i32,w:i32) needs {ShmHost} {
     let date=widget_date_label(dt,format,show)
     if date=="" {widget_center(h,label,x,0,w,40,14,1,ShmHost.color(4));return}
     widget_center(h,label,x,1,w,21,14,1,ShmHost.color(4))
@@ -172,10 +174,12 @@ priv fn widget_draw_media(h:u64,status:i32,title:str,artist:str)->i32 needs {Shm
     if ShmHost.present(h)<0 {return -1}
     1
 }
+priv fn widget_resource_fixture()->WidgetResources {WidgetResources{mask:31,stamp:1,total:20,idle:10,rx:0,tx:0,cpu:24,memory:52,disk:68,gpu:37,down:1872500,up:41020,network:true}}
 priv fn widget_preview(path:str,kind:i32)->u8 needs {ShmHost} {
     let h=ShmHost.preview(300,if kind==1 {WIDGET_CAL_H} else if kind==2 {WIDGET_DETAIL_H} else {WIDGET_MEDIA_H})
     if h==0 {return 2u8}
     defer ShmHost.close(h)
+    ShmHost.mode(h,if kind==1 {WIDGET_CAL_MODE} else if kind==2 {WIDGET_RESOURCE_MODE} else {WIDGET_MEDIA_MODE})
     let now=std.time.at_offset(std.time.Timestamp{ns:1798372800000000000},0)
     let ok=if kind==1 {widget_draw_calendar(h,WidgetMonth{year:2026,month:12},now)}
         else if kind==2 {widget_draw_resources(h,WidgetResources{mask:15,stamp:1,total:20,idle:10,rx:0,tx:0,cpu:24,memory:52,disk:68,gpu:-1,down:1872500,up:41020,network:true})}

@@ -14,7 +14,7 @@ static int modules[32], nm, language, labels, motion;
 static int undo_modules[32],undo_zones[32],undo_nm=-1;
 static char *theme,*icons,*background,*runner_manifest;
 static uint32_t colors[7],on_accent,focus_color,focus_override;static bool on_accent_valid,focus_override_valid;
-static const char*names[]={NULL,"workspaces","start","tasks","wm-layout","language","clock","settings","tray","spacer","screenshot","runner"};
+static const char*names[]={NULL,"workspaces","start","tasks","wm-layout","language","clock","settings","tray","spacer","screenshot","runner",[M_CPU]="cpu",[M_MEMORY]="memory",[M_GPU]="gpu",[M_DISK]="disk",[M_NETWORK]="network",[M_MEDIA]="media"};
 static const char*color_names[]={"background","panel","card","accent","text","muted","line"};
 static const uint32_t palettes[][7]={
  {0x181a24,0x11131b,0x242735,0xf48fa4,0xf5f2f7,0xb4b8cb,0x3c4052},
@@ -63,7 +63,7 @@ static void plugins_load(void){
    }g_key_file_unref(k);g_free(p);g_free(base);
  }g_dir_close(d);}g_free(pdir);
 }
-static int id_for(const char*n){if(!strcmp(n,"screenshot"))return 0;for(int i=1;i<=M_RUNNER;i++)if(!strcmp(n,names[i]))return i;for(int i=0;i<np;i++)if(!strcmp(n,plugins[i].id))return M_PLUGIN+i;return 0;}
+static int id_for(const char*n){if(!strcmp(n,"screenshot"))return 0;for(int i=1;i<=M_MEDIA;i++)if(names[i]&&!strcmp(n,names[i]))return i;for(int i=0;i<np;i++)if(!strcmp(n,plugins[i].id))return M_PLUGIN+i;return 0;}
 void cfg_load(void){
  if(!root){root=g_build_filename(g_get_user_config_dir(),"sangui",NULL);file=g_build_filename(root,"config.ini",NULL);theme_dir=g_build_filename(root,"themes",NULL);bg_dir=g_build_filename(root,"backgrounds",NULL);}
  if(key)g_key_file_unref(key);key=g_key_file_new();free_strings();
@@ -109,9 +109,13 @@ int cfg_save(void){
  g_key_file_set_integer(key,"panel","language",language);g_key_file_set_boolean(key,"panel","labels",labels);g_key_file_set_boolean(key,"appearance","motion",motion);g_key_file_set_string(key,"appearance","theme",theme);g_key_file_set_string(key,"appearance","icons",icons);g_key_file_set_string(key,"appearance","background",background);
  gsize len=0;char*data=g_key_file_to_data(key,&len,NULL);bool ok=g_file_set_contents(file,data,(gssize)len,NULL);g_free(data);return ok?0:-1;
 }
+int cfg_clock_date(void){return !g_key_file_has_key(key,"clock","show_date",NULL)||g_key_file_get_boolean(key,"clock","show_date",NULL);}
+int cfg_clock_date_format(void){int v=g_key_file_get_integer(key,"clock","date_format",NULL);return v>=0&&v<=2?v:0;}
+int cfg_set_clock_date(int show){if(show!=0&&show!=1)return -1;g_key_file_set_boolean(key,"clock","show_date",show);return cfg_save();}
+int cfg_set_clock_date_format(int format){if(format<0||format>2)return -1;g_key_file_set_integer(key,"clock","date_format",format);return cfg_save();}
 int cfg_nmodules(void){return nm;}
 int cfg_module(int i){return i>=0&&i<nm?modules[i]:0;}
-const char*cfg_module_name(int id){if(id>0&&id<=M_RUNNER&&id!=M_SCREENSHOT)return names[id];if(id>=M_PLUGIN&&id<M_PLUGIN+np)return plugins[id-M_PLUGIN].id;return "";}
+const char*cfg_module_name(int id){if(id>0&&id<=M_MEDIA&&names[id]&&id!=M_SCREENSHOT)return names[id];if(id>=M_PLUGIN&&id<M_PLUGIN+np)return plugins[id-M_PLUGIN].id;return "";}
 int cfg_toggle(int id){if(!*cfg_module_name(id))return -1;for(int i=0;i<nm;i++)if(modules[i]==id){memmove(modules+i,modules+i+1,(nm-i-1)*sizeof modules[0]);nm--;return cfg_save();}if(nm<32){modules[nm++]=id;return cfg_save();}return -1;}
 int cfg_move(int id,int delta){for(int i=0;i<nm;i++)if(modules[i]==id){int j=i+delta;if(j<0||j>=nm)return 0;int t=modules[i];modules[i]=modules[j];modules[j]=t;return cfg_save();}return -1;}
 static uint32_t mix(uint32_t a,uint32_t b,int pct){

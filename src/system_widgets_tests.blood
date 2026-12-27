@@ -37,3 +37,17 @@ test "calendar navigation and media controls have explicit hit regions" {
     assert widget_media_click(23,130,120)==0
     assert widget_media_click(31,130,85)==0
 }
+
+test "resource demand is derived only from visible modules and open popup" {
+    assert widget_metric_bit(14)==1
+    assert widget_metric_bit(15)==2
+    assert widget_metric_bit(16)==16
+    assert widget_metric_bit(17)==4
+    assert widget_metric_bit(18)==8
+    assert widget_metric_bit(19)==0
+    assert widget_demand_mask(3,0)==3
+    assert widget_demand_mask(0,75)==31
+    assert widget_demand_mask(0,74)==0
+    assert widget_media_demand(false,76)
+    assert !widget_media_demand(false,0)
+}

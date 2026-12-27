@@ -2,7 +2,7 @@
 #define SANGUI_CONFIG_H
 #include <glib.h>
 #include <stdint.h>
-enum { M_WORKSPACES=1,M_START,M_TASKS,M_WM_LAYOUT,M_LANGUAGE,M_CLOCK,M_SETTINGS,M_TRAY,M_SPACER,M_SCREENSHOT,M_RUNNER,M_PLUGIN=100 };
+enum { M_WORKSPACES=1,M_START,M_TASKS,M_WM_LAYOUT,M_LANGUAGE,M_CLOCK,M_SETTINGS,M_TRAY,M_SPACER,M_SCREENSHOT,M_RUNNER,M_CPU=14,M_MEMORY,M_GPU,M_DISK,M_NETWORK,M_MEDIA,M_PLUGIN=100 };
 enum { C_BG,C_PANEL,C_CARD,C_ACCENT,C_TEXT,C_MUTED,C_LINE,C_HOVER,C_SELECTED,C_ON_ACCENT,C_FOCUS };
 void cfg_load(void);
 void cfg_close(void);
@@ -56,6 +56,10 @@ int cfg_theme_export_enabled(void);
 void cfg_toggle_theme_export(void);
 int cfg_write_theme_export(const char*legacy,const char*lua);
 int cfg_gap(void);
+int cfg_clock_date(void);
+int cfg_clock_date_format(void);
+int cfg_set_clock_date(int show);
+int cfg_set_clock_date_format(int format);
 const char *cfg_module_name(int id);
 int cfg_toggle(int id);
 int cfg_move(int id,int delta);

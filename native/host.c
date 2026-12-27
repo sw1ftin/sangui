@@ -15,6 +15,7 @@
 #include "ipc.h"
 #include "control.h"
 #include "config.h"
+#include "media_widget.h"
 #include "settings_controls.h"
 #include "icons.h"
 #include "tray.h"
@@ -376,7 +377,7 @@ static int zone(struct host*s,int x,int y){
       if(id==M_WORKSPACES)j=dx/36;
       else if(id==M_TASKS&&taskbar_count()){int hit=task_hit_at(s,x);if(hit<0)return -1;j=hit;}
       else if(id==M_TRAY)j=dx/TRAY_SLOT;
-      if(id==M_SPACER||id==M_CLOCK)return -1;
+      if(id==M_SPACER)return -1;
       return 1000+i*128+j;
    }
  }
@@ -463,7 +464,7 @@ static int pointer_role(struct host*s){
  if(s->mode==1){if(z==90||z==91||z>=100&&z<116&&s->offset+z-100<s->folder_count+s->result_count)return POINTER_HAND;return POINTER_DEFAULT;}
  if(s->mode==2){int fy=runner_bottom(s)?s->height-60:0;return z>=200||in_rect(x,y,s->width-52,fy+18,36,24)?POINTER_HAND:POINTER_DEFAULT;}
  if(s->mode==0&&z>=1000){int i=(z-1000)/128;if(i>=s->module_count)return POINTER_DEFAULT;
-   int id=s->module_id[i];return id==M_START||id==M_RUNNER||id==M_TASKS||id==M_TRAY||id==M_WORKSPACES||id==M_SETTINGS||id>=M_PLUGIN?POINTER_HAND:POINTER_DEFAULT;}
+   int id=s->module_id[i];return id==M_START||id==M_RUNNER||id==M_TASKS||id==M_TRAY||id==M_WORKSPACES||id==M_SETTINGS||id==M_CLOCK||(id>=M_CPU&&id<=M_MEDIA)||id>=M_PLUGIN?POINTER_HAND:POINTER_DEFAULT;}
  if(s->mode==4||s->mode==5||s->mode==6||s->mode==8)return z>=0?POINTER_HAND:POINTER_DEFAULT;
  return POINTER_DEFAULT;
 }
@@ -525,6 +526,7 @@ static void pointer_button(void *d, struct wl_pointer *p, uint32_t serial, uint3
         s->click_x = s->px; s->click_y = s->py; s->click_button=button; s->pending |= CLICK;
     }
 }
+int32_t sangui_shm_designer_library_count(void);
 static void pointer_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t axis, wl_fixed_t value) {
  (void)p;(void)t;struct host*s=d;
  if(s->app_context)return;
@@ -532,7 +534,7 @@ static void pointer_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t axi
  if(s->mode==3&&s->settings_tab==0&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){
    int z=widget_zone_at(s,s->px,s->py),delta=value>0?3:-3;
    if(z>=0){int n=0;for(int i=0;i<cfg_nmodules();i++)if(cfg_zone(cfg_module(i))==z)n++;s->widget_scroll[z]=CLAMP(s->widget_scroll[z]+delta,0,MAX(0,((n+2)/3-2)*3));}
-   else if(s->py>=300&&s->py<418)s->widget_library_scroll=CLAMP(s->widget_library_scroll+(value>0?5:-5),0,MAX(0,((10+cfg_plugin_count()+4)/5-2)*5));
+   else if(s->py>=300&&s->py<418)s->widget_library_scroll=CLAMP(s->widget_library_scroll+(value>0?5:-5),0,MAX(0,((sangui_shm_designer_library_count()+4)/5-2)*5));
    s->pending|=REDRAW;return;
  }
  if(s->mode==3&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){
@@ -907,6 +909,11 @@ int32_t sangui_shm_width(uint64_t h) { return host(h)->width; }
 int32_t sangui_shm_height(uint64_t h) { return host(h)->height; }
 int32_t sangui_shm_click_x(uint64_t h) { return host(h)->click_x; }
 int32_t sangui_shm_click_y(uint64_t h) { return host(h)->click_y; }
+int32_t sangui_shm_widget_left_click(uint64_t h){return host(h)->click_button==0x110;}
+int32_t sangui_shm_clock_date(void){return cfg_clock_date();}
+int32_t sangui_shm_clock_date_format(void){return cfg_clock_date_format();}
+void sangui_shm_widget_clip(uint64_t h,int32_t x,int32_t w){struct host*s=host(h);cairo_save(s->cr);cairo_rectangle(s->cr,x,0,w,s->height);cairo_clip(s->cr);}
+void sangui_shm_widget_unclip(uint64_t h){cairo_restore(host(h)->cr);}
 int32_t sangui_shm_begin(uint64_t h) {
     struct host *s = host(h);
     if (!s->configured) return 0;
@@ -1428,7 +1435,7 @@ void sangui_shm_wait(uint64_t main_handle,uint64_t menu_handle,uint64_t settings
     fd=ctl_fd();if(fd>=0)fds[n++]=(struct pollfd){.fd=fd,.events=POLLIN};
     fd=window_preview_fd();if(fd>=0)fds[n++]=(struct pollfd){.fd=fd,.events=POLLIN};
     timeout=tray_timeout(timeout);
-    GMainContext*ctx=tray_active()?g_main_context_default():NULL;GPollFD glib[32];int gn=0,priority=0,gt=-1,base=n;
+    GMainContext*ctx=(tray_active()||sangui_shm_media_active())?g_main_context_default():NULL;GPollFD glib[32];int gn=0,priority=0,gt=-1,base=n;
     bool acquired=ctx&&g_main_context_acquire(ctx);
     if(acquired){
       bool ready=g_main_context_prepare(ctx,&priority);
@@ -1472,7 +1479,10 @@ static int mod_width(int id){
  case M_SPACER:return 16;
  case M_WM_LAYOUT:return 40;
  case M_LANGUAGE:return cfg_lang_mode()==0?language_width():44;
- case M_CLOCK:return 68;
+ case M_CLOCK:return cfg_clock_date()?72:58;
+ case M_CPU:case M_MEMORY:case M_GPU:case M_DISK:return 72;
+ case M_NETWORK:return 116;
+ case M_MEDIA:return 132;
  case M_SETTINGS:return 44;
  case M_TRAY:return tray_count()+tray_group_count(1)?(tray_count()+1)*TRAY_SLOT:0;
  default:return id>=M_PLUGIN?96:0;
@@ -1659,6 +1669,10 @@ int32_t sangui_shm_panel_click(uint64_t h){
    }
    if(s->click_button!=0x110)return 0;
    if(id==M_START)return 1;if(id==M_RUNNER)return 2;if(id==M_SETTINGS)return 3;
+   if(id==M_CLOCK||(id>=M_CPU&&id<=M_MEDIA)){
+     s->popup_x=s->module_x[i]+w/2;
+     return id==M_CLOCK?74:id==M_MEDIA?76:75;
+   }
    if(id==M_WORKSPACES&&dx>=4){int j=(dx-4)/36;if(j<ipc_count())ipc_focus(j);}
    
    if(id>=M_PLUGIN)spawn_command(cfg_plugin_command(id));
@@ -1678,7 +1692,7 @@ int32_t sangui_shm_popup_center(uint64_t h,int32_t mode){
  struct host*s=host(h);
  if(mode==1||mode==2)return s->width/2;
  if(mode==10&&s->hover_task_x>=0)return s->hover_task_x;
- if((mode==4||mode==8)&&s->popup_x>=0)return s->popup_x;
+ if((mode==4||mode==8||mode>=74&&mode<=76)&&s->popup_x>=0)return s->popup_x;
  int want=mode==1?M_START:mode==2?M_RUNNER:mode==3?M_SETTINGS:mode==4||mode==6?M_TRAY:0;
  if(mode==6)s->popup_x=-1;
  for(int i=0;i<s->module_count;i++)if(s->module_id[i]==want&&s->module_w[i]>0){
@@ -1690,10 +1704,12 @@ int32_t sangui_shm_popup_center(uint64_t h,int32_t mode){
 static int module_pos(int id){for(int i=0;i<cfg_nmodules();i++)if(cfg_module(i)==id)return i;return -1;}
 static const char*module_title(int id){
  const char*n[]={NULL,"Workspaces","Start","Open windows","Window layout","Keyboard language","Clock","Settings","System tray","Flexible space","Screenshot","Quick run"};
+ if(id>=M_CPU&&id<=M_MEDIA){const char *widgets[]={"CPU usage","Memory usage","GPU usage","Disk usage","Network speed","Media"};return widgets[id-M_CPU];}
  return id>=1&&id<=M_RUNNER?n[id]:cfg_module_name(id);
 }
 static const char*module_short(int id){
  const char*n[]={NULL,"Spaces","Start","Tasks","Layout","Language","Clock","Settings","Tray","Spacer","Shot","Quick run"};
+ if(id>=M_CPU&&id<=M_MEDIA){const char *widgets[]={"CPU","RAM","GPU","Disk","Net","Media"};return widgets[id-M_CPU];}
  return id>=1&&id<=M_RUNNER?n[id]:cfg_plugin_label(id);
 }
 static void widget_symbol(struct host*s,int id,int x,int y){
@@ -1706,13 +1722,15 @@ static void widget_symbol(struct host*s,int id,int x,int y){
  else if(id==M_TRAY){for(int i=0;i<3;i++)ui_fill(s->cr,x+i*7,y+6,5,5,2,fg);}
  else if(id==M_WM_LAYOUT){ui_fill(s->cr,x,y+2,8,14,1,a);ui_fill(s->cr,x+10,y+2,8,6,1,fg);ui_fill(s->cr,x+10,y+10,8,6,1,fg);}
  else if(id==M_CLOCK){ui_outline(s->cr,x+1,y+1,16,16,8,1.3,fg);ui_fill(s->cr,x+8,y+4,2,7,1,fg);ui_fill(s->cr,x+8,y+9,5,2,1,fg);}
+ else if(id==M_MEDIA){ui_fill(s->cr,x+5,y+2,2,14,1,a);ui_fill(s->cr,x+5,y+2,10,2,1,a);ui_fill(s->cr,x+13,y+2,2,10,1,a);ui_fill(s->cr,x+1,y+12,6,5,2,fg);ui_fill(s->cr,x+9,y+8,6,5,2,fg);}
+ else if(id>=M_CPU&&id<=M_NETWORK){ui_outline(s->cr,x+1,y+1,16,16,3,1.3,fg);for(int i=0;i<3;i++)ui_fill(s->cr,x+4+i*4,y+12-3*i,2,3+3*i,1,i==2?a:fg);}
  else if(id==M_LANGUAGE)ui_center(s->cr,"EN",x-1,y,20,18,11,1,fg);
  else ui_center(s->cr,id==M_SPACER?"···":"+ ",x-1,y,20,18,13,1,fg);
 }
 int32_t sangui_shm_designer_active(uint64_t h){return host(h)->settings_tab==0;}
 int32_t sangui_shm_designer_module_id(int32_t i){return cfg_module(i);}
-int32_t sangui_shm_designer_library_count(void){return 10+cfg_plugin_count();}
-int32_t sangui_shm_designer_library_id(int32_t i){const int ids[]={M_WORKSPACES,M_START,M_RUNNER,M_TASKS,M_WM_LAYOUT,M_LANGUAGE,M_CLOCK,M_TRAY,M_SPACER,M_SETTINGS};return i>=0&&i<10?ids[i]:i>=10&&i<10+cfg_plugin_count()?M_PLUGIN+i-10:0;}
+int32_t sangui_shm_designer_library_count(void){return 16+cfg_plugin_count();}
+int32_t sangui_shm_designer_library_id(int32_t i){const int ids[]={M_WORKSPACES,M_START,M_RUNNER,M_TASKS,M_WM_LAYOUT,M_LANGUAGE,M_CLOCK,M_TRAY,M_SPACER,M_SETTINGS,M_CPU,M_MEMORY,M_GPU,M_DISK,M_NETWORK,M_MEDIA};return i>=0&&i<16?ids[i]:i>=16&&i<16+cfg_plugin_count()?M_PLUGIN+i-16:0;}
 int32_t sangui_shm_designer_zone_scroll(uint64_t h,int32_t z){return host(h)->widget_scroll[z];}
 int32_t sangui_shm_designer_library_scroll(uint64_t h){return host(h)->widget_library_scroll;}
 void sangui_shm_designer_begin(uint64_t h){
@@ -1752,7 +1770,8 @@ void sangui_shm_designer_end(uint64_t h){
    ui_text(s->cr,"Zone",34,480,28,12,0,cfg_color(C_MUTED));
    ui_text(s->cr,"Min width",204,480,28,12,0,cfg_color(C_MUTED));
    ui_fill(s->cr,450,480,112,28,6,on?cfg_color(C_CARD):cfg_color(C_ACCENT));ui_center(s->cr,on?"Remove":"Add",450,480,112,28,12,1,on?cfg_color(C_TEXT):cfg_color(C_ON_ACCENT));
-   ui_text(s->cr,"Drag the widget to change its position or use Zone.",34,516,22,11,0,cfg_color(C_MUTED));
+   if(id==M_CLOCK){ui_text(s->cr,"Date",34,516,24,12,0,cfg_color(C_MUTED));ui_text(s->cr,"Format",204,516,24,12,0,cfg_color(C_MUTED));}
+   else ui_text(s->cr,"Drag the widget to change its position or use Zone.",34,516,22,11,0,cfg_color(C_MUTED));
  }else {ui_text(s->cr,"Select a widget to configure",34,455,30,15,1,cfg_color(C_TEXT));ui_text(s->cr,"Drag a zone heading to swap groups. Drop outside to cancel.",34,489,24,12,0,cfg_color(C_MUTED));}
  if(s->widget_dragged&&s->pressed_widget&&s->inside){int x=s->px-ox,y=s->py;ui_fill(s->cr,x-29,y-19,58,38,7,cfg_color(C_CARD));ui_outline(s->cr,x-29,y-19,58,38,7,1.4,cfg_color(C_ACCENT));widget_symbol(s,s->pressed_widget,x-9,y-15);ui_center(s->cr,module_short(s->pressed_widget),x-29,y+3,58,16,10,0,cfg_color(C_TEXT));}
  if(s->widget_dragged&&!s->pressed_widget&&s->widget_zone>=0&&s->inside){int x=s->px-ox,y=s->py;const char*names[]={"Left","Center","Right"};ui_fill(s->cr,x-38,y-15,76,30,7,cfg_color(C_CARD));ui_outline(s->cr,x-38,y-15,76,30,7,1.3,cfg_color(C_ACCENT));ui_center(s->cr,names[s->widget_zone],x-38,y-15,76,30,12,1,cfg_color(C_TEXT));}

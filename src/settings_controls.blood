@@ -16,6 +16,7 @@ priv fn setting_slots(tab:i32,ox:i32,delta:i32,widget:i32)->Vec<SettingSlot> {
     if tab==0&&widget>0 {
         a.push(slot(25,KIND_SELECT,0,ox+84,480,102,28))
         a.push(slot(26,KIND_NUMBER,0,ox+280,480,92,28))
+        if widget==6 {a.push(slot(40,KIND_TOGGLE,1,ox+84,516,92,24));a.push(slot(41,KIND_SELECT,1,ox+280,516,138,24))}
     } else if tab==1 {
         a.push(slot(27,KIND_SELECT,0,x,120,260,32))
     } else if tab==2 {
