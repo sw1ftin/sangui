@@ -132,6 +132,9 @@ struct host {
     char notice[192];
     unsigned pending;
     uint64_t editor_events[1024]; unsigned editor_head,editor_tail; bool editor_down;
+    // Only focused Start records abstract code symbols, never typed text.
+    uint64_t code_events[32]; unsigned code_head,code_tail;
+    bool code_down[256];
     bool configured, waiting, inside;
 };
 static unsigned config_revision;static cairo_surface_t*hover_image;static uint64_t hover_job_token,hover_result_token;static bool hover_result_tray,export_requested;static int export_status;
@@ -287,6 +290,12 @@ static void editor_event(struct host*s,unsigned kind){
  s->editor_events[s->editor_tail]=((uint64_t)kind<<32)|((uint64_t)(uint16_t)s->px<<16)|(uint16_t)s->py;
  s->editor_tail=next;s->pending|=REDRAW;
 }
+static void start_code_event(struct host*s,unsigned code,bool eligible){
+    unsigned next=(s->code_tail+1)%32;
+    if(next==s->code_head){s->code_head=s->code_tail=0;code=0;eligible=false;next=1;}
+    s->code_events[s->code_tail]=(millis()<<8)|(eligible?128:0)|code;
+    s->code_tail=next;s->pending|=REDRAW;
+}
 static bool input_click(struct host*s,int x,int y);
 static void pointer_enter(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *surface, wl_fixed_t x, wl_fixed_t y) {
     (void)p; (void)serial;
@@ -299,6 +308,7 @@ static void pointer_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t
     (void)p; (void)t;
     struct host *s = d;
     s->px = wl_fixed_to_int(x); s->py = wl_fixed_to_int(y);
+    if(s->mode==70){editor_event(s,27);return;}
     if(s->mode==7){if(s->editor_down)editor_event(s,2);return;}
     if(s->mode==3&&s->settings_tab==0&&(s->pressed_widget||s->widget_zone>=0)&&(abs(s->px-s->press_x)>6||abs(s->py-s->press_y)>6)){s->widget_dragged=true;s->pending|=REDRAW;}
     if(s->pressed_task[0]&&(abs(s->px-s->press_x)>8||abs(s->py-s->press_y)>8)){s->task_dragged=true;s->pending|=REDRAW;}
@@ -308,6 +318,8 @@ static void pointer_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t
 static void pointer_button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t t, uint32_t button, uint32_t state) {
     (void)p; (void)serial; (void)t;
     struct host *s = d;
+    if(s->mode==70){if(s->inside&&button==0x110&&state==WL_POINTER_BUTTON_STATE_PRESSED)editor_event(s,26);return;}
+    if(s->mode==1&&state==WL_POINTER_BUTTON_STATE_PRESSED)start_code_event(s,0,false);
     if(s->mode==7){if(button==0x110){if(s->editor_entry_active&&input_click(s,s->px,s->py))return;s->editor_down=state==WL_POINTER_BUTTON_STATE_PRESSED;editor_event(s,s->editor_down?1:3);}return;}
     if(button==0x110)s->pointer_pressed=state==WL_POINTER_BUTTON_STATE_PRESSED;
     if(!s->menu&&s->mode==0&&s->inside&&state==WL_POINTER_BUTTON_STATE_PRESSED){
@@ -396,14 +408,40 @@ static bool text_key(struct host*s,int field,xkb_keysym_t sym,uint32_t key,bool 
  if(len>0&&len<(int)sizeof utf&&g_utf8_validate(utf,len,NULL)&&!g_unichar_iscntrl(g_utf8_get_char(utf))){queue_edit(s,field,1,false,0,utf,len);return true;}
  return false;
 }
-static void key_enter(void*d,struct wl_keyboard*k,uint32_t serial,struct wl_surface*surf,struct wl_array*keys){(void)k;(void)serial;(void)surf;(void)keys;struct host*s=d;s->focused=true;caret_reset(s);}
-static void key_leave(void*d,struct wl_keyboard*k,uint32_t serial,struct wl_surface*surf){(void)k;(void)serial;(void)surf;struct host*s=d;s->focused=false;s->pending|=REDRAW;if(s->menu&&s->mode!=3)s->pending|=CLOSED;}
+static void key_enter(void*d,struct wl_keyboard*k,uint32_t serial,struct wl_surface*surf,struct wl_array*keys){(void)k;(void)serial;(void)surf;(void)keys;struct host*s=d;s->focused=true;if(s->mode==1||s->mode==70)memset(s->code_down,0,sizeof s->code_down);if(s->mode==1)start_code_event(s,0,false);caret_reset(s);}
+static void key_leave(void*d,struct wl_keyboard*k,uint32_t serial,struct wl_surface*surf){(void)k;(void)serial;(void)surf;struct host*s=d;s->focused=false;s->pending|=REDRAW;if(s->mode==70)editor_event(s,25);else if(s->menu&&s->mode!=3)s->pending|=CLOSED;}
 static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,uint32_t key,uint32_t state){
  (void)k;(void)serial;(void)time;struct host*s=d;
- if(!s->menu||!s->keys||state!=WL_KEYBOARD_KEY_STATE_PRESSED)return;
- xkb_keysym_t sym=xkb_state_key_get_one_sym(s->keys,key+8);s->keycode=0;s->notice[0]=0;
+ if(!s->menu||!s->keys)return;
+ xkb_keysym_t sym=xkb_state_key_get_one_sym(s->keys,key+8);
+ bool pressed=state==WL_KEYBOARD_KEY_STATE_PRESSED;
+ bool repeat=false;
+ if((s->mode==1||s->mode==70)&&key<256){repeat=pressed&&s->code_down[key];s->code_down[key]=pressed;}
+ if(s->mode==70){
+   if(!s->focused||repeat)return;
+   if(pressed&&sym==XKB_KEY_Escape){s->pending|=CLOSED;return;}
+   if(sym==XKB_KEY_Left)editor_event(s,pressed?20:21);
+   else if(sym==XKB_KEY_Right)editor_event(s,pressed?22:23);
+   else if(pressed&&(sym==XKB_KEY_space||sym==XKB_KEY_p||sym==XKB_KEY_P||sym==XKB_KEY_Cyrillic_ze||sym==XKB_KEY_Cyrillic_ZE))editor_event(s,24);
+   return;
+ }
+ if(!pressed)return;
+ s->keycode=0;s->notice[0]=0;
  bool ctrl=xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_CTRL,XKB_STATE_MODS_EFFECTIVE)>0;
  bool shift=xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_SHIFT,XKB_STATE_MODS_EFFECTIVE)>0;
+ if(s->mode==1&&!repeat&&s->focused){
+   bool plain=!ctrl&&!shift&&xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_ALT,XKB_STATE_MODS_EFFECTIVE)<=0&&xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_LOGO,XKB_STATE_MODS_EFFECTIVE)<=0;
+   unsigned code=0;
+   if(plain&&!s->app_context&&!s->folder[0]){
+     if(sym==XKB_KEY_Up)code=1;
+     else if(sym==XKB_KEY_Down)code=2;
+     else if(sym==XKB_KEY_Left)code=3;
+     else if(sym==XKB_KEY_Right)code=4;
+     else if(sym==XKB_KEY_b||sym==XKB_KEY_Cyrillic_i)code=5;
+     else if(sym==XKB_KEY_a||sym==XKB_KEY_Cyrillic_ef)code=6;
+   }
+   start_code_event(s,code,!s->query[0]&&!s->app_context&&!s->folder[0]);
+ }
  if(s->mode==7){
    if(sym==XKB_KEY_Escape){s->pending|=CLOSED;return;}
    if(sym==XKB_KEY_Return||sym==XKB_KEY_KP_Enter){editor_event(s,4);return;}
@@ -463,9 +501,9 @@ static void global(void *d, struct wl_registry *reg, uint32_t name, const char *
         if (s->shm) wl_shm_add_listener(s->shm, &shm_listener, s);
     } else if (!strcmp(iface, zwlr_layer_shell_v1_interface.name) && !s->layer_shell) {
         s->layer_shell = wl_registry_bind(reg, name, &zwlr_layer_shell_v1_interface, version<4?version:4);
-    } else if(!strcmp(iface,xdg_wm_base_interface.name)&&s->mode==3&&!s->wm){
+    } else if(!strcmp(iface,xdg_wm_base_interface.name)&&(s->mode==3||s->mode==70)&&!s->wm){
         s->wm=wl_registry_bind(reg,name,&xdg_wm_base_interface,version<3?version:3);if(s->wm)xdg_wm_base_add_listener(s->wm,&wm_listener,s);
-    } else if(!strcmp(iface,sangui_focus_manager_interface.name)&&s->menu&&s->mode!=3&&s->mode!=7&&s->mode!=10&&!s->focus_manager){
+    } else if(!strcmp(iface,sangui_focus_manager_interface.name)&&s->menu&&s->mode!=3&&s->mode!=7&&s->mode!=10&&s->mode!=70&&!s->focus_manager){
         s->focus_manager=wl_registry_bind(reg,name,&sangui_focus_manager_interface,1);
     } else if (!strcmp(iface, wl_seat_interface.name) && !s->seat) {
         s->seat = wl_registry_bind(reg, name, &wl_seat_interface, 1);
@@ -579,15 +617,16 @@ static uint64_t open_layer(int32_t height, int mode, struct host *parent, int le
     s->display = wl_display_connect(NULL);
     if (!s->display) { destroy(s); return 0; }
     s->registry = wl_display_get_registry(s->display);
-    if (!s->registry || wl_registry_add_listener(s->registry, &registry_listener, s) != 0 || wl_display_roundtrip(s->display) < 0 || !s->compositor || !s->shm || (mode==3?!s->wm:!s->layer_shell)) { destroy(s); return 0; }
+    if (!s->registry || wl_registry_add_listener(s->registry, &registry_listener, s) != 0 || wl_display_roundtrip(s->display) < 0 || !s->compositor || !s->shm || ((mode==3||mode==70)?!s->wm:!s->layer_shell)) { destroy(s); return 0; }
     s->surface = wl_compositor_create_surface(s->compositor);
     if (!s->surface) { destroy(s); return 0; }
     wl_surface_add_listener(s->surface, &surface_listener, s);
-    if(mode==3){
-      s->next_width=900;s->next_height=680;s->xdg=xdg_wm_base_get_xdg_surface(s->wm,s->surface);
+    if(mode==3||mode==70){
+      s->next_width=mode==70?480:900;s->next_height=mode==70?560:680;s->xdg=xdg_wm_base_get_xdg_surface(s->wm,s->surface);
       if(!s->xdg){destroy(s);return 0;}xdg_surface_add_listener(s->xdg,&xdg_listener,s);
       s->toplevel=xdg_surface_get_toplevel(s->xdg);if(!s->toplevel){destroy(s);return 0;}xdg_toplevel_add_listener(s->toplevel,&top_listener,s);
-      xdg_toplevel_set_title(s->toplevel,"Sangui Settings");xdg_toplevel_set_app_id(s->toplevel,"sangui.settings");xdg_toplevel_set_min_size(s->toplevel,600,600);
+      xdg_toplevel_set_title(s->toplevel,mode==70?"Pulse Breaker":"Sangui Settings");xdg_toplevel_set_app_id(s->toplevel,mode==70?"sangui.breaker":"sangui.settings");xdg_toplevel_set_min_size(s->toplevel,mode==70?480:600,mode==70?560:600);
+      if(mode==70)xdg_toplevel_set_max_size(s->toplevel,480,560);
       wl_surface_commit(s->surface);return (uint64_t)(uintptr_t)s;
     }
     struct wl_output *target=NULL;
@@ -694,8 +733,8 @@ static void prepare_material(struct host*s,int radius,int inset){
  cairo_new_path(s->cr);material_shape(s->cr,inset+.5,inset+.5,s->width-2*inset-1,s->height-2*inset-1,radius);s->material_path=cairo_copy_path(s->cr);cairo_new_path(s->cr);
 }
 void sangui_shm_fill(uint64_t h,uint32_t rgb){
-    struct host*s=host(h);cairo_t*cr=s->cr;s->opacity=cfg_surface_opacity(s->mode);
-    int radius=s->mode==0||s->mode==3||s->mode==7||s->mode==9?0:10;
+    struct host*s=host(h);cairo_t*cr=s->cr;s->opacity=s->mode==70?100:cfg_surface_opacity(s->mode);
+    int radius=s->mode==0||s->mode==3||s->mode==7||s->mode==9||s->mode==70?0:10;
     prepare_material(s,radius,0);
     cairo_save(cr);cairo_set_operator(cr,CAIRO_OPERATOR_SOURCE);cairo_set_source_rgba(cr,0,0,0,0);cairo_paint(cr);
     cairo_set_source_rgba(cr,(rgb>>16&255)/255.,(rgb>>8&255)/255.,(rgb&255)/255.,s->opacity/100.);
@@ -1807,4 +1846,16 @@ void sangui_shm_task_preview(uint64_t h){
 
 void sangui_shm_preview_hover_fixture(uint64_t h){
  struct host*s=host(h);if(taskbar_count()>0)snprintf(s->hover_task,sizeof s->hover_task,"%s",taskbar_key(0));
+}
+
+uint64_t sangui_shm_start_code_pop(uint64_t h){
+ struct host*s=host(h);if(s->mode!=1||s->code_head==s->code_tail)return 0;
+ uint64_t e=s->code_events[s->code_head];s->code_events[s->code_head]=0;s->code_head=(s->code_head+1)%32;return e;
+}
+int32_t sangui_shm_breaker_spawn(void){
+ GError*err=NULL;char*path=g_file_read_link("/proc/self/exe",&err);
+ if(!path){g_clear_error(&err);return -1;}
+ char*argv[]={path,"--pulse-breaker",NULL};
+ gboolean ok=g_spawn_async(NULL,argv,NULL,0,NULL,NULL,NULL,&err);
+ g_free(path);g_clear_error(&err);return ok?0:-1;
 }

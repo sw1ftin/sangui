@@ -1,6 +1,8 @@
 namespace sangui
 
 priv extern service ShmHost {
+    fn start_code_pop(h:u64)->u64 = "sangui_shm_start_code_pop"
+    fn breaker_spawn()->i32 = "sangui_shm_breaker_spawn"
     fn editor_button(h: u64, x: i32, y: i32, w: i32, height: i32, bg: u32) = "sangui_shm_editor_button"
     fn editor_load(p: [u8]) -> u64 = "sangui_shm_editor_load"
     fn editor_capture(mode: i32) -> u64 = "sangui_shm_editor_capture"
@@ -260,6 +262,8 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost }
     defer ShmHost.cfg_close()
     refresh_palette()
     let args = std.os.args()
+    if args.len()==1&&args[0]=="--pulse-breaker" {return run_breaker()}
+    if args.len()==3&&args[0]=="--preview-breaker" {return preview_breaker(args[2],args[1]=="playing")}
     if args.len()==4&&args[0]=="--preview-caret" {
         let p=ShmHost.preview_scaled(620,620,ShmHost.parse_int(std.bytes.of_str(args[1])))
         if p==0 {return 2u8}
@@ -490,6 +494,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost }
     let hover_started=false
     let tooltip_dirty=false
     let mode: i32 = 1
+    let code_state=empty_code()
     let menu_dirty = false
     let settings_dirty = false
     let clock = current_time()
@@ -517,6 +522,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost }
         let action = if (event & 4) != 0 { ShmHost.panel_click(h) } else { 0 }
         if (event & 2) != 0 && mode == 6 && menu != 0u64 { menu_dirty=true }
         let toggle = if (control >= 1 && control <= 3) || control == 6 { control } else { action }
+        if toggle!=0 {code_state=empty_code()}
         if toggle == 3 {
             if menu != 0 { ShmHost.close(menu); menu = 0u64 }
             if settings == 0 { settings = open_popup(h, 3); settings_dirty = true }
@@ -536,6 +542,20 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost }
             }
             if menu != 0 {
                 let me = ShmHost.poll(menu, 0)
+                let secret=false
+                if mode==1&&(me&1)==0 {
+                    let k=ShmHost.start_code_pop(menu)
+                    while k!=0 {
+                        code_state=code_step(code_state,(k&127).to_i32(),k>>8,(k&128)!=0)
+                        if code_state.pos==10 {secret=true;break}
+                        k=ShmHost.start_code_pop(menu)
+                    }
+                }
+                if secret {
+                    ShmHost.close(menu);menu=0u64;dirty=true;code_state=empty_code()
+                    let _spawn=ShmHost.breaker_spawn()
+                    continue
+                }
                 if mode==1||mode==2 {apply_text_input(menu);refresh_app_catalog(menu)}
                 let outcome: i32 = if (me & 1) != 0 { 1 }
                     else if mode == 3 { ShmHost.settings_event(menu, me) }
@@ -562,6 +582,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost }
                 }
             }
         }
+        if menu==0 {code_state=empty_code()}
         if settings != 0 {
             if settings_dirty { if draw_menu(settings, 3) < 0 { ShmHost.close(settings); settings = 0u64 }; settings_dirty = false }
             if settings != 0 {
