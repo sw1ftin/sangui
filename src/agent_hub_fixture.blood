@@ -1,0 +1,36 @@
+namespace sangui
+
+priv fn agent_fixture_wait(h:u64,move s:AgentState,target:i32,permission:bool)->AgentState needs {AcpPipe,ShmHost} {
+    let end=ShmHost.now_ms()+5000
+    while ShmHost.now_ms()<end {
+        s=agent_tick(h,move s,ShmHost.now_ms())
+        if s.phase==ACP_ERROR||s.phase==target&&(!permission||s.permission_id!="") {return s}
+        AcpPipe.wait(h,25)
+    }
+    agent_fail(move s,"Fixture timeout")
+}
+priv fn agent_fixture(python:str,path:str,cwd:str,mode:str)->u8 needs {AcpPipe,ShmHost,std.sys.Stdio} {
+    let argv="[${agent_quote(python)},${agent_quote(path)},${agent_quote(mode)}]"
+    let h=AcpPipe.open(std.bytes.of_str(argv),std.bytes.of_str(cwd))
+    if h==0 {return 2u8};defer AcpPipe.close(h)
+    let s=agent_initialize(h,ShmHost.now_ms())
+    s=agent_fixture_wait(h,move s,ACP_READY,false)
+    if mode=="eof"||mode=="malformed"||mode=="oversize"||mode=="version" {return if s.phase==ACP_ERROR {0u8} else {3u8}}
+    if s.phase!=ACP_READY {return 4u8}
+    if mode=="unsupported" {return if !s.can_load&&!s.can_list&&!s.can_resume {0u8} else {5u8}}
+    if !s.can_load||!s.can_list||!s.can_resume {return 6u8}
+    s=agent_list(h,move s,cwd,ShmHost.now_ms());s=agent_fixture_wait(h,move s,ACP_READY,false)
+    if s.sessions.len()!=1||s.sessions[0]!="fixture-id" {return 7u8}
+    s=agent_open_session(h,move s,cwd,"fixture-id",ShmHost.now_ms());s=agent_fixture_wait(h,move s,ACP_READY,false)
+    if s.session!="fixture-id" {return 8u8}
+    s=agent_submit(h,move s,"say \"hello\"\n$$HOME",ShmHost.now_ms());s=agent_fixture_wait(h,move s,ACP_PROMPT,true)
+    if s.reply!="Hi мир" {std.sys.Stdio.eprintln("fixture: phase=${s.phase} status=${s.status} reply=${agent_quote(s.reply)} permission=${s.permission_id}");return 91u8};if s.permission_allow!="\"once\"" {return 92u8};if s.permission_deny!="\"deny\"" {return 93u8};if s.permission_id!="\"r-1\"" {return 94u8}
+    if mode=="cancel" {s=agent_cancel(h,move s,ShmHost.now_ms())} else {s=agent_permission(h,move s,mode=="approve")}
+    s=agent_fixture_wait(h,move s,ACP_READY,false)
+    if s.phase!=ACP_READY||s.permission_id!="" {return 10u8}
+    if AcpPipe.bookmark_save(0,std.bytes.of_str(s.session))!=0 {return 11u8}
+    let b=Vec.filled<u8>(1025,0);let n=AcpPipe.bookmark_load(0,mut b.view_of_mut());if n!=10 {return 12u8}
+    if std.text.from_utf8_lossy(b.view_of()[0..n.to_u64()])!="fixture-id"||AcpPipe.bookmark_clear()!=0 {return 13u8}
+    if AcpPipe.bookmark_load(0,mut b.view_of_mut())>=0 {return 14u8}
+    0u8
+}

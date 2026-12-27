@@ -1,0 +1,219 @@
+namespace sangui
+
+priv const AGENT_HUB_MODE:i32=71
+priv const AH_W:i32=540
+priv const AH_H:i32=680
+priv struct AgentForm { preset:i32,cwd:str,argv:str,input:str,field:i32,show_list:bool,page:i32 }
+priv fn agent_form()->AgentForm {AgentForm{preset:0,cwd:"",argv:"",input:"",field:0,show_list:false,page:0}}
+priv fn ah_text(h:u64,t:str,x:i32,y:i32,size:i32,bold:i32,col:u32) needs {ShmHost} {ShmHost.text(h,std.bytes.of_str(t),x,y,22,size,bold,col)}
+priv fn ah_fit(h:u64,t:str,w:i32,size:i32)->str needs {ShmHost} {
+    if ShmHost.text_width(h,std.bytes.of_str(t),size,0)<=w {return t.clone()}
+    let i=t.floor_char_boundary(std.num.min(t.len(),512u64))
+    while i>0 {i=utf_prev(t,i);let part="${t[0..i]}…";if ShmHost.text_width(h,std.bytes.of_str(part),size,0)<=w {return part}}
+    ""
+}
+priv fn ah_button(h:u64,t:str,x:i32,y:i32,w:i32,enabled:bool,accent:bool) needs {ShmHost} {
+    ShmHost.editor_button(h,x,y,w,30,if enabled&&accent {ShmHost.color(3)} else {ShmHost.color(2)})
+    let tw=ShmHost.text_width(h,std.bytes.of_str(t),12,1)
+    ah_text(h,t,x+(w-tw)/2,y+4,12,1,if !enabled {ShmHost.color(5)} else if accent {ShmHost.color(0)} else {ShmHost.color(4)})
+    if enabled {ShmHost.cursor_region(h,x,y,w,30,CURSOR_HAND)}
+}
+priv fn ah_wrap(h:u64,t:str,width:i32)->Vec<str> needs {ShmHost} {
+    let lines:Vec<str>=[]
+    let pos=0u64
+    while pos<t.len()&&lines.len()<1024 {
+        let i=pos
+        while i<t.len() {
+            let next=utf_next(t,i)
+            if t.byte(i)==10||ShmHost.text_width(h,std.bytes.of_str(t[pos..next]),13,0)>width {break}
+            i=next
+        }
+        if i==pos&&t.byte(i)!=10 {i=utf_next(t,i)}
+        lines.push(t[pos..i].clone())
+        pos=if i<t.len()&&t.byte(i)==10 {i+1} else {i}
+    }
+    lines
+}
+priv fn ah_field(h:u64,text:str,label:str,y:i32,focus:bool) needs {ShmHost} {
+    ah_text(h,label,20,y,12,1,ShmHost.color(5))
+    ShmHost.editor_button(h,20,y+24,500,34,ShmHost.color(2))
+    if focus {ShmHost.rect(h,20,y+56,500,2,ShmHost.color(3))}
+    let value=if text=="" {"Type here…"} else {ah_fit(h,text,480,13)}
+    ah_text(h,value,30,y+30,13,0,if text=="" {ShmHost.color(5)} else {ShmHost.color(4)})
+    ShmHost.cursor_region(h,20,y+24,500,34,CURSOR_HAND)
+}
+priv fn ah_permission_visible(h:u64,s:AgentState)->bool needs {ShmHost} {
+    s.permission_allow!=""&&ah_wrap(h,s.permission_detail.clone(),476).len()<=8
+}
+priv fn draw_agent_hub(h:u64,s:AgentState,f:AgentForm)->i32 needs {ShmHost} {
+    let ready=ShmHost.begin(h)
+    if ready<=0 {return ready}
+    ShmHost.fill(h,ShmHost.color(0))
+    ShmHost.rect(h,20,20,4,34,ShmHost.color(3))
+    ah_text(h,"Agent Hub",34,19,23,1,ShmHost.color(4))
+    ah_text(h,"LOCAL  /  ACP v1",34,47,10,1,ShmHost.color(5))
+    ah_button(h,"Close",452,22,68,true,false)
+    ShmHost.rect(h,20,79,500,1,ShmHost.color(2))
+    let presets=agent_presets()
+    let p=presets[f.preset.to_u64()]
+    if s.phase==ACP_IDLE||s.phase==ACP_ERROR {
+        ah_text(h,"Choose installed agent",20,91,15,1,ShmHost.color(4))
+        let i=0i32
+        while i<8 {
+            let x=20+(i%2)*254;let y=124+(i/2)*38
+            ah_button(h,presets[i.to_u64()].name.clone(),x,y,246,true,i==f.preset)
+            i=i+1
+        }
+        ah_field(h,f.cwd.clone(),"Project directory · absolute path",289,f.field==0)
+        if f.preset==7 {ah_field(h,f.argv.clone(),"Executable and arguments · JSON array",357,f.field==1)}
+        else {
+            ah_text(h,"Command",20,365,12,1,ShmHost.color(5))
+            ah_text(h,"${p.executable} ${p.argument}",20,390,15,0,ShmHost.color(4))
+        }
+        ah_text(h,"Only launches when you click Connect.",20,433,13,0,ShmHost.color(4))
+        ah_text(h,"The selected agent runs with your local privileges.",20,455,13,0,ShmHost.color(5))
+        ah_text(h,"No download, login or blanket approval from Sangui.",20,477,13,0,ShmHost.color(5))
+        ah_button(h,"Connect",20,516,500,f.cwd.starts_with("/")&&(f.preset!=7||f.argv!=""),true)
+        ah_text(h,ah_fit(h,s.status.clone(),500,13),20,557,13,0,ShmHost.color(4))
+        if p.terminal!="" {
+            ah_text(h,"No ACP? Run ${p.terminal} in your own terminal.",20,591,13,0,ShmHost.color(5))
+        }
+    } else {
+        ah_text(h,p.name.clone(),20,92,16,1,ShmHost.color(4))
+        ah_text(h,ah_fit(h,f.cwd.clone(),300,12),20,116,12,0,ShmHost.color(5))
+        ah_button(h,"Disconnect",414,91,106,true,false)
+        let ready=s.phase==ACP_READY
+        ah_button(h,"New",20,150,86,ready,false)
+        ah_button(h,"List",112,150,86,ready&&s.can_list,false)
+        ah_button(h,"Open ID",204,150,102,ready&&(s.can_load||s.can_resume),false)
+        ah_button(h,"Cancel",412,150,108,s.phase==ACP_PROMPT,false)
+        ah_text(h,ah_fit(h,s.status.clone(),500,13),20,190,13,1,ShmHost.color(4))
+        ah_text(h,ah_fit(h,s.tool.clone(),500,12),20,213,12,0,ShmHost.color(5))
+        ShmHost.rect(h,20,239,500,1,ShmHost.color(2))
+        if s.permission_id!="" {
+            ah_text(h,"Permission requested",20,250,16,1,ShmHost.color(3))
+            ah_text(h,"The following is supplied by the agent, not verified.",20,279,12,0,ShmHost.color(5))
+            let lines=ah_wrap(h,s.permission_detail.clone(),476)
+            let i=0i32
+            while i<8&&i.to_u64()<lines.len() {ah_text(h,lines[i.to_u64()].clone(),32,307+i*21,13,0,ShmHost.color(4));i=i+1}
+            if !ah_permission_visible(h,s) {ah_text(h,"Incomplete or oversized details: approval disabled.",20,480,12,1,ShmHost.color(5))}
+            ah_button(h,"Deny",20,512,246,true,false)
+            ah_button(h,"Allow once",274,512,246,ah_permission_visible(h,s),true)
+        } else if f.show_list {
+            ah_text(h,"Existing sessions · first page",20,248,14,1,ShmHost.color(4))
+            let i=0i32
+            while i.to_u64()<s.sessions.len()&&i<12 {
+                ah_button(h,ah_fit(h,s.sessions[i.to_u64()].clone(),220,12),20+(i%2)*254,280+(i/2)*37,246,ready&&(s.can_load||s.can_resume),false);i=i+1
+            }
+            ah_button(h,"Back to conversation",20,512,500,true,false)
+        } else {
+            let lines=ah_wrap(h,s.reply.clone(),496)
+            let count=lines.len().to_i32()
+            let end=std.num.max(0,count-f.page*10)
+            let start=std.num.max(0,end-10)
+            let i=start
+            while i<end {ah_text(h,lines[i.to_u64()].clone(),22,248+(i-start)*24,13,0,ShmHost.color(4));i=i+1}
+            if count==0 {ah_text(h,"No reply yet",22,249,13,0,ShmHost.color(5))}
+            ah_button(h,"Older",20,500,90,start>0,false)
+            ah_button(h,"Newer",116,500,90,f.page>0,false)
+        }
+        if s.permission_id=="" {
+            ah_field(h,f.input.clone(),if f.show_list {"Session ID (or select above)"} else {"Prompt · Enter to send"},552,true)
+            ah_button(h,if f.show_list {"Open"} else {"Send"},414,610,106,ready&&f.input!=""&&(f.show_list||s.session!=""),true)
+            ah_button(h,"Save ID",20,610,92,ready&&s.session!=""&&f.preset<7&&(s.can_load||s.can_resume),false)
+            ah_button(h,"Saved ID",118,610,92,ready&&f.preset<7&&(s.can_load||s.can_resume),false)
+            ah_button(h,"Clear ID",216,610,92,true,false)
+            ah_text(h,"Only explicit Save ID stores a local resume bookmark.",20,650,11,0,ShmHost.color(5))
+        }
+    }
+    if ShmHost.present(h)<0 {return -1};1
+}
+priv fn ah_read_input(h:u64)->str needs {ShmHost} {
+    let b=Vec.filled<u8>(256,0);let n=ShmHost.edit_read(h,0,mut b.view_of_mut());if n<0 {return ""};std.text.from_utf8_lossy(b.view_of()[0..n.to_u64()])
+}
+priv fn ah_write_input(h:u64,t:str) needs {ShmHost} {ShmHost.edit_write(h,0,std.bytes.of_str(t),t.len().to_i32(),t.len().to_i32())}
+priv fn ah_inside(x:i32,y:i32,bx:i32,by:i32,w:i32,height:i32)->bool {x>=bx&&x<bx+w&&y>=by&&y<by+height}
+priv fn run_agent_hub_inner()->u8 needs {ShmHost,AcpPipe} {
+    let h=ShmHost.menu(AH_H,AGENT_HUB_MODE)
+    if h==0 {return 2u8};defer ShmHost.close(h)
+    let proc=0u64
+    let s=agent_state();let f=agent_form();let dirty=true
+    ShmHost.editor_text_active(h,1)
+    loop {
+        if dirty {if draw_agent_hub(h,s,f)<0 {break};dirty=false}
+        let event=ShmHost.poll(h,if proc==0 {-1} else {50})
+        if (event&1)!=0 {break}
+        if proc!=0 {
+            let old="${s.phase}/${s.status}/${s.reply.len()}/${s.tool}/${s.permission_id}/${s.sessions.len()}"
+            s=agent_tick(proc,move s,ShmHost.now_ms())
+            if s.phase==ACP_ERROR {AcpPipe.close(proc);proc=0;f.field=0;ah_write_input(h,f.cwd.clone())}
+            if old!="${s.phase}/${s.status}/${s.reply.len()}/${s.tool}/${s.permission_id}/${s.sessions.len()}" {dirty=true}
+        }
+        apply_text_input(h)
+        let text=ah_read_input(h)
+        if proc==0 {if f.field==0 {f.cwd=text} else {f.argv=text}} else {f.input=text}
+        if (event&2)!=0 {dirty=true}
+        let e=ShmHost.editor_input(h)
+        while e!=0 {
+            let kind=(e>>32).to_i32();let x=((e>>16)&65535).to_i16().to_i32();let y=(e&65535).to_i16().to_i32()
+            if kind==26||kind==4 {
+                let click=kind==26
+                let now=ShmHost.now_ms()
+                if click&&ah_inside(x,y,452,22,68,30) {if proc!=0 {AcpPipe.close(proc)};return 0u8}
+                if proc==0 {
+                    if click&&y>=124&&y<276&&x>=20&&x<520 {
+                        f.preset=((y-124)/38)*2+if x>=274 {1} else {0};f.preset=std.num.min(f.preset,7)
+                        f.field=0;ah_write_input(h,f.cwd.clone())
+                    } else if click&&ah_inside(x,y,20,313,500,34) {f.field=0;ah_write_input(h,f.cwd.clone())}
+                    else if click&&f.preset==7&&ah_inside(x,y,20,381,500,34) {f.field=1;ah_write_input(h,f.argv.clone())}
+                    else if click&&ah_inside(x,y,20,516,500,30)&&f.cwd.starts_with("/") {
+                        let presets=agent_presets();let p=presets[f.preset.to_u64()]
+                        let argv=if f.preset==7 {f.argv.clone()} else if p.argument=="" {"[${agent_quote(p.executable.clone())}]"} else {"[${agent_quote(p.executable.clone())},${agent_quote(p.argument.clone())}]"}
+                        proc=AcpPipe.open(std.bytes.of_str(argv),std.bytes.of_str(f.cwd))
+                        s=if proc==0 {agent_fail(agent_state(),"Could not launch: check installed command, argv and cwd")} else {agent_initialize(proc,now)}
+                        f.input="";f.show_list=false;f.page=0;ah_write_input(h,"")
+                    }
+                } else if click&&ah_inside(x,y,414,91,106,30) {
+                    AcpPipe.close(proc);proc=0;s=agent_state();f.field=0;ah_write_input(h,f.cwd.clone())
+                } else if s.permission_id!="" {
+                    if click&&ah_inside(x,y,20,512,246,30) {s=agent_permission(proc,move s,false)}
+                    else if click&&ah_inside(x,y,274,512,246,30)&&ah_permission_visible(h,s) {s=agent_permission(proc,move s,true)}
+                    else if click&&ah_inside(x,y,412,150,108,30) {s=agent_cancel(proc,move s,now)}
+                } else if click&&ah_inside(x,y,20,150,86,30) {s=agent_open_session(proc,move s,f.cwd.clone(),"",now);f.show_list=false;f.page=0}
+                else if click&&ah_inside(x,y,112,150,86,30)&&s.can_list {s=agent_list(proc,move s,f.cwd.clone(),now);f.show_list=true}
+                else if click&&ah_inside(x,y,204,150,102,30)&&(s.can_load||s.can_resume) {f.show_list=true}
+                else if click&&ah_inside(x,y,412,150,108,30) {s=agent_cancel(proc,move s,now)}
+                else if click&&f.show_list&&y>=280&&y<502&&x>=20&&x<520 {
+                    let i=((y-280)/37)*2+if x>=274 {1} else {0}
+                    if i.to_u64()<s.sessions.len()&&s.phase==ACP_READY {let sid=s.sessions[i.to_u64()].clone();s=agent_open_session(proc,move s,f.cwd.clone(),sid,now);f.show_list=false;f.page=0}
+                } else if click&&f.show_list&&ah_inside(x,y,20,512,500,30) {f.show_list=false}
+                else if click&&!f.show_list&&ah_inside(x,y,20,500,90,30) {let lines=ah_wrap(h,s.reply.clone(),496);if lines.len().to_i32()>(f.page+1)*10 {f.page=f.page+1}}
+                else if click&&!f.show_list&&ah_inside(x,y,116,500,90,30) {f.page=std.num.max(0,f.page-1)}
+                else if s.phase==ACP_READY&&((click&&ah_inside(x,y,414,610,106,30))||kind==4)&&f.input!="" {
+                    if f.show_list&&(s.can_load||s.can_resume) {s=agent_open_session(proc,move s,f.cwd.clone(),f.input.clone(),now);f.show_list=false}
+                    else {s=agent_submit(proc,move s,f.input.clone(),now)}
+                    f.input="";f.page=0;ah_write_input(h,"")
+                } else if click&&ah_inside(x,y,20,610,92,30)&&s.phase==ACP_READY&&s.session!=""&&f.preset<7&&(s.can_load||s.can_resume) {
+                    s.status=if AcpPipe.bookmark_save(f.preset,std.bytes.of_str(s.session))==0 {"Saved local resume ID"} else {"Could not save private bookmark"}
+                } else if click&&ah_inside(x,y,118,610,92,30)&&s.phase==ACP_READY&&f.preset<7&&(s.can_load||s.can_resume) {
+                    let b=Vec.filled<u8>(1025,0);let n=AcpPipe.bookmark_load(f.preset,mut b.view_of_mut())
+                    if n>0 {f.input=std.text.from_utf8_lossy(b.view_of()[0..n.to_u64()]);ah_write_input(h,f.input.clone());f.show_list=true} else {s.status="No local bookmark for this preset"}
+                } else if click&&ah_inside(x,y,216,610,92,30) {s.status=if AcpPipe.bookmark_clear()==0 {"Local bookmark cleared"} else {"No bookmark removed"}}
+                dirty=true
+            }
+            e=ShmHost.editor_input(h)
+        }
+    }
+    if proc!=0 {AcpPipe.close(proc)}
+    0u8
+}
+priv fn run_agent_hub()->u8 needs {ShmHost,AcpPipe} {run_agent_hub_inner()}
+priv fn preview_agent_hub(path:str,permission:bool)->u8 needs {ShmHost} {
+    let h=ShmHost.preview(AH_W,AH_H);if h==0 {return 2u8};defer ShmHost.close(h)
+    let s=agent_state();let f=agent_form();f.cwd="/home/demo/projects/atlas"
+    s.phase=ACP_PROMPT;s.status="Waiting for reply…";s.session="fixture-session";s.can_list=true;s.can_load=true
+    s.reply="I found a failing test in the sample project.\n\nThe parser accepts a trailing comma, but the expected grammar rejects it.\n\nI can run the focused fixture before changing code."
+    s.tool="Check parser tests · pending"
+    if permission {s.permission_id="42";s.permission_allow="\"once\"";s.permission_detail="Run focused fixture\n{\"command\":\"pytest tests/test_parser.py\",\"cwd\":\"/home/demo/projects/atlas\"}"}
+    if draw_agent_hub(h,s,f)!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8};0u8
+}

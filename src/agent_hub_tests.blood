@@ -1,0 +1,9 @@
+namespace sangui
+
+test "ACP JSON quotes literal prompt text and option IDs" {
+    assert agent_quote("a\n\"b") == "\"a\\n\\\"b\""
+    let encoded=agent_request(1,"initialize","{}")
+    assert encoded == "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}"
+    assert agent_choice("\"x\"","\"once\"") == "{\"jsonrpc\":\"2.0\",\"id\":\"x\",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"once\"}}}"
+    assert agent_unquote("\"a\\nb\"")=="a\nb"
+}

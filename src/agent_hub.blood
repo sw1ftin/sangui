@@ -1,0 +1,208 @@
+namespace sangui
+
+priv extern service AcpPipe {
+    fn open(argv:[u8],cwd:[u8])->u64 = "sangui_shm_acp_open"
+    fn close(h:u64) = "sangui_shm_acp_close"
+    fn send(h:u64,msg:[u8])->i32 = "sangui_shm_acp_send"
+    fn wait(h:u64,timeout:i32)->i32 = "sangui_shm_acp_wait"
+    fn next(h:u64)->i32 = "sangui_shm_acp_next"
+    fn bookmark_save(preset:i32,sid:[u8])->i32 = "sangui_shm_acp_bookmark_save"
+    fn bookmark_load(preset:i32,mut out:[u8])->i32 = "sangui_shm_acp_bookmark_load"
+    fn bookmark_clear()->i32 = "sangui_shm_acp_bookmark_clear"
+    fn get(h:u64,path:[u8],mut result:[u8])->i32 = "sangui_shm_acp_get"
+}
+priv const ACP_IDLE:i32=0
+priv const ACP_INIT:i32=1
+priv const ACP_READY:i32=2
+priv const ACP_SESSION:i32=3
+priv const ACP_PROMPT:i32=4
+priv const ACP_CANCEL:i32=5
+priv const ACP_LIST:i32=6
+priv const ACP_ERROR:i32=7
+
+priv struct AgentPreset { name:str, executable:str, argument:str, terminal:str }
+priv fn agent_presets()->Vec<AgentPreset> {
+    [AgentPreset{name:"OpenCode",executable:"opencode",argument:"acp",terminal:"opencode"},
+     AgentPreset{name:"Oh My Pi",executable:"omp",argument:"acp",terminal:"omp"},
+     AgentPreset{name:"Pi (adapter)",executable:"openma-pi-acp",argument:"",terminal:"pi"},
+     AgentPreset{name:"Codex (adapter)",executable:"codex-acp",argument:"",terminal:"codex"},
+     AgentPreset{name:"Claude (adapter)",executable:"claude-agent-acp",argument:"",terminal:"claude"},
+     AgentPreset{name:"Gemini CLI",executable:"gemini",argument:"--experimental-acp",terminal:"gemini"},
+     AgentPreset{name:"Copilot CLI",executable:"copilot",argument:"--acp",terminal:"copilot"},
+     AgentPreset{name:"Custom ACP",executable:"",argument:"",terminal:""}]
+}
+priv struct AgentState {
+    phase:i32, next_id:i32, pending_id:i32, session:str,
+    can_list:bool, can_load:bool, can_resume:bool,
+    status:str, reply:str, tool:str, permission_id:str, permission_allow:str,
+    permission_deny:str, permission_detail:str, deadline:u64,
+    sessions:Vec<str>
+}
+priv fn agent_state()->AgentState {
+    AgentState{phase:ACP_IDLE,next_id:1,pending_id:0,session:"",can_list:false,can_load:false,can_resume:false,status:"Not connected",reply:"",tool:"",permission_id:"",permission_allow:"",permission_deny:"",permission_detail:"",deadline:0,sessions:[]}
+}
+priv fn agent_quote(s:str)->str {std.json.encode(s)}
+priv fn agent_request(id:i32,method:str,params:str)->str {
+    "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":${agent_quote(method)},\"params\":${params}}"
+}
+priv fn agent_notification(method:str,params:str)->str {
+    "{\"jsonrpc\":\"2.0\",\"method\":${agent_quote(method)},\"params\":${params}}"
+}
+priv fn agent_response(id:str,result:str)->str {
+    "{\"jsonrpc\":\"2.0\",\"id\":${id},\"result\":${result}}"
+}
+priv fn agent_denial(id:str)->str {
+    agent_response(id,"{\"outcome\":{\"outcome\":\"cancelled\"}}")
+}
+priv fn agent_choice(id:str,option:str)->str {
+    agent_response(id,"{\"outcome\":{\"outcome\":\"selected\",\"optionId\":${option}}}")
+}
+priv fn agent_invalid(id:str)->str {
+    "{\"jsonrpc\":\"2.0\",\"id\":${id},\"error\":{\"code\":-32601,\"message\":\"Unsupported client method\"}}"
+}
+priv fn agent_session_params(cwd:str,session:str)->str {
+    if session=="" {"{\"cwd\":${agent_quote(cwd)},\"mcpServers\":[]}"}
+    else {"{\"cwd\":${agent_quote(cwd)},\"sessionId\":${agent_quote(session)},\"mcpServers\":[]}"}
+}
+priv fn agent_prompt_params(session:str,prompt:str)->str {
+    "{\"sessionId\":${agent_quote(session)},\"prompt\":[{\"type\":\"text\",\"text\":${agent_quote(prompt)}}]}"
+}
+priv fn agent_raw(h:u64,path:str)->str needs {AcpPipe} {
+    let buf=Vec.filled<u8>(16384,0)
+    let n=AcpPipe.get(h,std.bytes.of_str(path),mut buf.view_of_mut())
+    if n<0 {return ""}
+    std.text.from_utf8_lossy(buf.view_of()[0..n.to_u64()])
+}
+priv fn agent_unquote(raw:str)->str {
+    try {std.json.decode<str>(raw)?} catch { _ => "" }
+}
+priv fn agent_string(h:u64,path:str)->str needs {AcpPipe} {agent_unquote(agent_raw(h,path))}
+priv fn agent_send(h:u64,msg:str)->bool needs {AcpPipe} {AcpPipe.send(h,std.bytes.of_str(msg))==0}
+priv fn agent_fail(move s:AgentState,msg:str)->AgentState {
+    s.phase=ACP_ERROR;s.status=msg.clone();s.permission_id="";s.permission_detail="";s.permission_allow="";s.permission_deny="";s.deadline=0;s
+}
+priv fn agent_call(h:u64,move s:AgentState,method:str,params:str,phase:i32,now:u64)->AgentState needs {AcpPipe} {
+    if !agent_send(h,agent_request(s.next_id,method,params)) {return agent_fail(move s,"Could not send ACP message")}
+    s.pending_id=s.next_id;s.next_id=s.next_id+1;s.phase=phase;s.deadline=if phase==ACP_PROMPT {0u64} else {now+15000};s
+}
+priv fn agent_initialize(h:u64,now:u64)->AgentState needs {AcpPipe} {
+    let s=agent_state();s.status="Connecting to installed agent…"
+    agent_call(h,move s,"initialize","{\"protocolVersion\":1,\"clientCapabilities\":{},\"clientInfo\":{\"name\":\"sangui\",\"version\":\"0.1.0\"}}",ACP_INIT,now)
+}
+priv fn agent_open_session(h:u64,move s:AgentState,cwd:str,session:str,now:u64)->AgentState needs {AcpPipe} {
+    if s.phase!=ACP_READY {return s}
+    let method=if session=="" {"session/new"} else if s.can_load {"session/load"} else if s.can_resume {"session/resume"} else {""}
+    if method=="" {return s}
+    s.reply="";s.session=session.clone();s.status="Opening session…"
+    let params=agent_session_params(cwd,s.session.clone());agent_call(h,move s,method,params,ACP_SESSION,now)
+}
+priv fn agent_list(h:u64,move s:AgentState,cwd:str,now:u64)->AgentState needs {AcpPipe} {
+    if s.phase!=ACP_READY||!s.can_list {return s}
+    s.status="Listing sessions…";agent_call(h,move s,"session/list","{\"cwd\":${agent_quote(cwd)}}",ACP_LIST,now)
+}
+priv fn agent_submit(h:u64,move s:AgentState,prompt:str,now:u64)->AgentState needs {AcpPipe} {
+    if s.phase!=ACP_READY||s.session==""||prompt==""||prompt.len()>8192 {return s}
+    s.reply="";s.tool="";s.status="Waiting for reply…"
+    let params=agent_prompt_params(s.session.clone(),prompt);agent_call(h,move s,"session/prompt",params,ACP_PROMPT,now)
+}
+priv fn agent_permission(h:u64,move s:AgentState,allow:bool)->AgentState needs {AcpPipe} {
+    if s.permission_id=="" {return s}
+    let option=if allow {s.permission_allow.clone()} else {s.permission_deny.clone()}
+    if allow&&option=="" {return s}
+    let msg=if option=="" {agent_denial(s.permission_id.clone())} else {agent_choice(s.permission_id.clone(),option)}
+    if !agent_send(h,msg) {return agent_fail(move s,"Permission reply failed")}
+    s.permission_id="";s.permission_detail="";s.permission_allow="";s.permission_deny="";s
+}
+priv fn agent_cancel(h:u64,move s:AgentState,now:u64)->AgentState needs {AcpPipe} {
+    if s.phase!=ACP_PROMPT {return s}
+    s=agent_permission(h,move s,false)
+    if !agent_send(h,agent_notification("session/cancel","{\"sessionId\":${agent_quote(s.session.clone())}}")) {return agent_fail(move s,"Cancellation failed")}
+    s.phase=ACP_CANCEL;s.status="Cancelling…";s.deadline=now+5000;s
+}
+priv fn agent_append(a:str,b:str)->str {
+    let result="${a}${b}"
+    if result.len()>32768 {result[result.floor_char_boundary(result.len()-32768)..result.len()].clone()} else {result}
+}
+priv fn agent_receive(h:u64,move s:AgentState)->AgentState needs {AcpPipe} {
+    let method=agent_string(h,"method")
+    let id=agent_raw(h,"id")
+    if method!="" {
+        if method=="session/request_permission"&&id!=""&&id!="null" {
+            let same=agent_string(h,"params/sessionId")==s.session
+            if s.phase!=ACP_PROMPT||!same||s.permission_id!="" {
+                if !agent_send(h,agent_denial(id)) {return agent_fail(move s,"Permission reply failed")};return s
+            }
+            s.permission_id=id
+            let title=agent_string(h,"params/toolCall/title")
+            let detail=agent_raw(h,"params/toolCall/rawInput")
+            s.permission_detail=if detail!="" {"${title}\n${detail}"} else {title.clone()}
+            let i=0i32
+            while i<32 {
+                let kind=agent_string(h,"params/options/${i}/kind")
+                let option=agent_raw(h,"params/options/${i}/optionId")
+                if kind=="" {break}
+                if kind=="allow_once"&&agent_unquote(option)!=""&&s.permission_allow==""&&(detail.starts_with("{")||detail.starts_with("["))&&title!=""&&s.permission_detail.len()<=240 {s.permission_allow=option.clone()}
+                if kind=="reject_once"&&agent_unquote(option)!=""&&s.permission_deny=="" {s.permission_deny=option.clone()}
+                i=i+1
+            }
+            return s
+        }
+        if method=="session/update"&&id==""&&agent_string(h,"params/sessionId")==s.session {
+            let kind=agent_string(h,"params/update/sessionUpdate")
+            if kind=="agent_message_chunk"&&agent_string(h,"params/update/content/type")=="text" {
+                s.reply=agent_append(s.reply,agent_string(h,"params/update/content/text"))
+            }
+            if kind=="tool_call"||kind=="tool_call_update" {
+                let title=agent_string(h,"params/update/title")
+                let state=agent_string(h,"params/update/status")
+                s.tool=if title!="" {"${title} · ${state}"} else {"Tool · ${state}"}
+            }
+        } else if id!=""&&id!="null" {
+            if !agent_send(h,agent_invalid(id)) {return agent_fail(move s,"ACP request rejected")}
+        }
+        return s
+    }
+    if id!="${s.pending_id}"||s.pending_id==0 {return agent_fail(move s,"Unexpected ACP response")}
+    s.pending_id=0;s.deadline=0
+    if agent_raw(h,"error")!="" {if s.phase==ACP_INIT {return agent_fail(move s,"Agent initialization failed; check local configuration")};if s.phase==ACP_SESSION {s.session=""};s=agent_permission(h,move s,false);s.phase=ACP_READY;s.status="Agent rejected request (check local login/config)";return s}
+    if agent_raw(h,"result")=="" {return agent_fail(move s,"Missing ACP response result")}
+    if s.phase==ACP_INIT {
+        if agent_raw(h,"result/protocolVersion")!="1" {return agent_fail(move s,"Agent does not support ACP v1")}
+        s.can_load=agent_raw(h,"result/agentCapabilities/loadSession")=="true"
+        s.can_list=agent_raw(h,"result/agentCapabilities/sessionCapabilities/list").starts_with("{")
+        s.can_resume=agent_raw(h,"result/agentCapabilities/sessionCapabilities/resume").starts_with("{")
+        s.status="Connected · choose new or existing session"
+    } else if s.phase==ACP_SESSION {
+        let session=agent_string(h,"result/sessionId")
+        if session!="" {s.session=session}
+        if s.session=="" {return agent_fail(move s,"Agent did not return session id")}
+        s.status="Session ready"
+    } else if s.phase==ACP_LIST {
+        let sessions:Vec<str>=[]
+        let i=0i32
+        while i<12 {
+            let sid=agent_string(h,"result/sessions/${i}/sessionId")
+            if sid=="" {break}
+            sessions.push(sid);i=i+1
+        }
+        s.sessions=sessions;s.status="${i} sessions · first page only"
+    } else if s.phase==ACP_PROMPT||s.phase==ACP_CANCEL {
+        s.status=if s.phase==ACP_CANCEL {"Cancelled"} else {"Turn ended · ${agent_string(h,"result/stopReason")}"}
+        s=agent_permission(h,move s,false)
+    }
+    s.phase=ACP_READY;s
+}
+priv fn agent_tick(h:u64,move s:AgentState,now:u64)->AgentState needs {AcpPipe} {
+    if s.phase==ACP_ERROR||s.phase==ACP_IDLE {return s}
+    if s.deadline>0&&now>=s.deadline {return agent_fail(move s,"ACP request timed out; agent stopped")}
+    let i=0i32
+    while i<32 {
+        let next=AcpPipe.next(h)
+        if next==0 {return s}
+        if next<0 {return agent_fail(move s,if next== -2 {"Invalid ACP frame"} else {"Agent disconnected"})}
+        s=agent_receive(h,move s)
+        if s.phase==ACP_ERROR {return s}
+        i=i+1
+    }
+    s
+}
