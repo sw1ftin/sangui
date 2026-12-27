@@ -6,15 +6,6 @@ priv struct Mark { tool: i32, x: i32, y: i32, x2: i32, y2: i32, width: i32, colo
 priv fn make_mark(tool: i32, x: i32, y: i32, x2: i32, y2: i32, width: i32, color: u32, group: i32, label: i32) -> Mark {
     Mark { tool: tool, x: x, y: y, x2: x2, y2: y2, width: width, color: color, group: group, label: label }
 }
-priv fn image_area(h: u64, image: u64, toolbar: i32) -> Rect needs { ShmHost } {
-    let iw = ShmHost.editor_w(image)
-    let ih = ShmHost.editor_h(image)
-    let aw = std.num.max(1, ShmHost.width(h)-32)
-    let ah = std.num.max(1, ShmHost.height(h)-toolbar-24)
-    let w = std.num.max(1, std.num.min(aw, ah*iw/ih))
-    let t = std.num.max(1, w*ih/iw)
-    Rect { x: (ShmHost.width(h)-w)/2, y: toolbar+(ah-t)/2, w: w, h: t }
-}
 priv fn undo_index(marks: [Mark], at: u64) -> u64 {
     if at == 0 { return 0 }
     let i = at-1
@@ -43,29 +34,29 @@ priv fn editor_paint(h: u64, image: u64, r: Rect, marks: [Mark], labels: [str], 
     }
     ShmHost.editor_restore(h)
 }
-priv fn label(h: u64, t: str, x: i32, y: i32, wid: i32, bg: u32) needs { ShmHost } {
-    ShmHost.editor_button(h,x,y,wid,32,bg)
-    ShmHost.cursor_region(h,x,y,wid,32,CURSOR_HAND)
-    ShmHost.text(h,std.bytes.of_str(t),x+8,y,32,13,1,if bg==ShmHost.color(3) { ShmHost.color(0) } else { ShmHost.color(4) })
-}
 priv const EDITOR_COLORS: [u32; 5] = [0xff626e,0xffd166,0x68e3ad,0x66b8ff,0xffffff]
-priv fn controls(h: u64, tool: i32, color: i32, width: i32, status: str) needs { ShmHost } {
-    let names: [str; 5] = ["Pen","Rect","Arrow","Redact","Text"]
-    let i: i32 = 0
-    while i < 5 {
-        label(h,names[i.to_u64()].clone(),16+i*74,12,70,if tool==i+1 { ShmHost.color(3) } else { ShmHost.color(2) })
-        ShmHost.editor_button(h,16+i*34,54,30,30,EDITOR_COLORS[i.to_u64()])
-        ShmHost.cursor_region(h,16+i*34,54,30,30,CURSOR_HAND)
-        if color==i { ShmHost.rect(h,16+i*34,86,30,3,ShmHost.color(4)) }
+priv fn editor_tip(id:i32,width:i32,zoom:i32)->str {
+    let labels:[str;21]=["Pen","Rectangle","Arrow","Redact","Text","Pan","Undo","Redo","Save","Copy","Cancel",
+    "Red","Yellow","Green","Blue","White","Stroke width: ${width}px","Zoom out","Zoom in","Fit image","Actual size"]
+    if id<=0||id>21 {return "Zoom ${zoom}% · Pan tool or scroll to zoom · Esc cancels"}
+    labels[(id-1).to_u64()].clone()
+}
+priv fn controls(h:u64,t:EditorToolbar,tool:i32,color:i32,width:i32,zoom:i32,hover:i32,pressed:i32,can_undo:bool,can_redo:bool,status:str,text_active:bool) needs {ShmHost} {
+    ShmHost.editor_button(h,4,4,ShmHost.width(h)-8,t.height-8,ShmHost.color(1))
+    let i:i32=1
+    while i<=21 {
+        let r=editor_cell(t,i)
+        let enabled=!text_active&&(i!=7||can_undo)&&(i!=8||can_redo)
+        let selected=i==tool||(i>=12&&i<=16&&i-12==color)
+        let bg=if selected||pressed==i&&hover==i&&enabled {ShmHost.color(3)} else if hover==i&&enabled {ShmHost.color(6)} else {ShmHost.color(2)}
+        ShmHost.editor_button(h,r.x,r.y,r.w,r.h,bg)
+        if i>=12&&i<=16 {ShmHost.editor_button(h,r.x+6,r.y+6,20,20,EDITOR_COLORS[(i-12).to_u64()])}
+        else {ShmHost.editor_icon(h,i,r.x,r.y,if !enabled {ShmHost.color(6)} else if selected {ShmHost.color(0)} else {ShmHost.color(4)})}
+        if enabled {ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)}
         i=i+1
     }
-    label(h,"Undo",386,12,65,ShmHost.color(2))
-    label(h,"Redo",455,12,65,ShmHost.color(2))
-    label(h,"Save",524,12,65,ShmHost.color(3))
-    label(h,"Copy",593,12,65,ShmHost.color(2))
-    label(h,"Cancel",662,12,68,ShmHost.color(2))
-    label(h,"Width: ${width}",194,54,100,ShmHost.color(2))
-    ShmHost.text(h,std.bytes.of_str(status),310,54,34,13,0,ShmHost.color(4))
+    if text_active {ShmHost.editor_entry_at(h,12,t.height-32,ShmHost.width(h)-24)}
+    else {ShmHost.text(h,std.bytes.of_str(if hover>0 {editor_tip(hover,width,zoom)} else if status!="" {status} else {editor_tip(0,width,zoom)}),12,t.height-32,28,12,0,ShmHost.color(4))}
 }
 priv fn editor_output(image: u64, marks: [Mark], labels: [str], at: u64, path: str, copy: i32) -> i32 needs { ShmHost } {
     let w=ShmHost.editor_w(image)
@@ -134,96 +125,132 @@ priv fn run_editor(image:u64,pick_region:bool) -> u8 needs {ShmHost} {
     run_editor_session(h,image,1)
 }
 priv fn run_editor_session(h:u64,image:u64,initial_tool:i32) -> u8 needs { ShmHost } {
-    let marks: Vec<Mark> = []
-    let labels: Vec<str> = []
+    let marks:Vec<Mark>=[]
+    let labels:Vec<str>=[]
     let at=0u64
-    let group: i32 = 0
-    let tool: i32 = initial_tool
-    let color: i32 = 0
-    let width: i32 = 4
+    let group:i32=0
+    let tool:i32=initial_tool
+    let color:i32=0
+    let width:i32=4
+    let iw=ShmHost.editor_w(image)
+    let ih=ShmHost.editor_h(image)
+    let zoom:i32=100
+    let dx:i32=0
+    let dy:i32=0
+    let px:i32=0
+    let py:i32=0
     let active=false
+    let pan=false
     let text_active=false
-    let x0: i32 = 0
-    let y0: i32 = 0
-    let x1: i32 = 0
-    let y1: i32 = 0
-    let status="Draw on image • Esc cancels"
+    let x0:i32=0
+    let y0:i32=0
+    let x1:i32=0
+    let y1:i32=0
+    let pressed:i32=0
+    let hover:i32=0
+    let status=""
     let dirty=true
     loop {
         if dirty {
             let ready=ShmHost.begin(h)
-            if ready<0 { return 2u8 }
+            if ready<0 {return 2u8}
             if ready==1 {
                 ShmHost.fill(h,ShmHost.color(0))
-                let r=image_area(h,image,100)
+                let t=editor_toolbar(ShmHost.width(h))
+                let c=editor_canvas(ShmHost.width(h),ShmHost.height(h),t)
+                let r=editor_placement(c,iw,ih,zoom,dx,dy)
+                dx=r.x-c.x;dy=r.y-c.y
+                ShmHost.editor_clip(h,c.x,c.y,c.w,c.h)
                 editor_paint(h,image,r,marks.view_of(),labels.view_of(),at)
-                ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_CROSSHAIR)
-                if active && tool!=1 && tool!=5 {
-                    ShmHost.editor_transform(h,r.x,r.y,r.w,r.h,ShmHost.editor_w(image),ShmHost.editor_h(image))
+                let visible=shot_intersection(c,r)
+                ShmHost.cursor_region(h,visible.x,visible.y,visible.w,visible.h,if tool==6 {CURSOR_HAND} else {CURSOR_CROSSHAIR})
+                if active&&tool!=1&&tool!=5 {
+                    ShmHost.editor_transform(h,r.x,r.y,r.w,r.h,iw,ih)
                     paint_mark(h,make_mark(tool,x0,y0,x1,y1,width,EDITOR_COLORS[color.to_u64()],group,-1),"")
                     ShmHost.editor_restore(h)
                 }
-                controls(h,tool,color,width,if text_active { "" } else { status.clone() })
-                if text_active {ShmHost.editor_entry(h)}
-                if ShmHost.present(h)<0 { return 2u8 }
+                ShmHost.editor_restore(h)
+                controls(h,t,tool,color,width,zoom,hover,pressed,at>0,at<marks.len(),status.clone(),text_active)
+                if ShmHost.present(h)<0 {return 2u8}
             }
             dirty=false
         }
         let event=ShmHost.poll(h,-1)
         apply_text_input(h)
-        if (event&1)!=0 { return 0u8 }
-        if (event&2)!=0 { dirty=true }
-        let r=image_area(h,image,100)
+        if (event&1)!=0 {return 0u8}
+        if (event&2)!=0 {dirty=true}
+        let t=editor_toolbar(ShmHost.width(h))
+        let c=editor_canvas(ShmHost.width(h),ShmHost.height(h),t)
         let e=ShmHost.editor_input(h)
         while e!=0 {
             let kind=(e>>32).to_i32()
             let mx=((e>>16)&65535).to_i16().to_i32()
             let my=(e&65535).to_i16().to_i32()
-            let x=std.num.max(0,std.num.min(ShmHost.editor_w(image)-1,(mx-r.x)*ShmHost.editor_w(image)/r.w))
-            let y=std.num.max(0,std.num.min(ShmHost.editor_h(image)-1,(my-r.y)*ShmHost.editor_h(image)/r.h))
-            if kind==1 {
-                if hit(r,mx,my) && !text_active {
-                    if tool!=5 { marks.truncate(at) }
-                    group=group+1
-                    x0=x; y0=y; x1=x; y1=y
-                    active=tool!=5
-                    if tool==5 { text_active=true; ShmHost.editor_text_clear(h);ShmHost.editor_text_active(h,1) }
-                } else if my>=12 && my<44 && !text_active {
-                    if mx>=16&&mx<382 { tool=std.num.min(5,(mx-16)/74+1) }
-                    else if mx>=386&&mx<451 { at=undo_index(marks.view_of(),at) }
-                    else if mx>=455&&mx<520 { at=redo_index(marks.view_of(),at) }
-                    else if mx>=524&&mx<658 {
-                        let result=editor_output(image,marks.view_of(),labels.view_of(),at,"",if mx>=593 { 1 } else { 0 })
-                        status=if result==0 { "Exported successfully" } else { "Export failed; see terminal" }
-                    } else if mx>=662&&mx<730 { return 0u8 }
-                } else if my>=54&&my<84 && !text_active {
-                    if mx>=16&&mx<182 { color=std.num.min(4,(mx-16)/34) }
-                    else if mx>=194&&mx<294 { width=if width>=12 { 2 } else { width+2 } }
-                }
-            } else if (kind==2||kind==3) && active {
-                if tool==1 && at<100000 {
-                    marks.push(make_mark(1,x1,y1,x,y,width,EDITOR_COLORS[color.to_u64()],group,-1))
-                    at=marks.len()
-                }
-                x1=x; y1=y
-                if kind==3 {
-                    if tool!=1 && at<100000 {
-                        marks.push(make_mark(tool,x0,y0,x1,y1,width,EDITOR_COLORS[color.to_u64()],group,-1))
-                        at=marks.len()
+            let r=editor_placement(c,iw,ih,zoom,dx,dy)
+            let p=editor_pixel(r,shot_clamp(mx,c.x,c.x+c.w-1),shot_clamp(my,c.y,c.y+c.h-1),iw,ih)
+            let target=editor_toolbar_hit(t,mx,my)
+            let now=if kind==6 {0} else {target}
+            if hover!=now {hover=now;dirty=true}
+            if kind==1&&!text_active {
+                if target>0 {
+                    pressed=if (target==7&&at==0)||(target==8&&at==marks.len()) {0} else {target}
+                } else if hit(c,mx,my)&&(hit(r,mx,my)||tool==6) {
+                    if tool==6 {pan=true;px=mx;py=my}
+                    else {
+                        if tool!=5 {marks.truncate(at)}
+                        group=group+1;x0=p.x;y0=p.y;x1=p.x;y1=p.y
+                        active=tool!=5
+                        if tool==5 {text_active=true;ShmHost.editor_text_clear(h);ShmHost.editor_text_active(h,1)}
                     }
+                }
+                dirty=true
+            } else if (kind==2||kind==3)&&pan {
+                let next=editor_placement(c,iw,ih,zoom,dx+mx-px,dy+my-py)
+                dx=next.x-c.x;dy=next.y-c.y;px=mx;py=my
+                if kind==3 {pan=false}
+                dirty=true
+            } else if (kind==2||kind==3)&&active {
+                if tool==1&&at<100000 {
+                    marks.push(make_mark(1,x1,y1,p.x,p.y,width,EDITOR_COLORS[color.to_u64()],group,-1));at=marks.len()
+                }
+                x1=p.x;y1=p.y
+                if kind==3 {
+                    if tool!=1&&at<100000 {marks.push(make_mark(tool,x0,y0,x1,y1,width,EDITOR_COLORS[color.to_u64()],group,-1));at=marks.len()}
                     active=false
                 }
-            } else if kind==4 && text_active {
-                let t=editor_query(h)
-                if t!="" && at<100000 {
+                dirty=true
+            } else if kind==3&&pressed>0&&!text_active {
+                let action=editor_release(pressed,target)
+                pressed=0
+                if action>=1&&action<=6 {tool=action}
+                else if action==7 {at=undo_index(marks.view_of(),at)}
+                else if action==8 {at=redo_index(marks.view_of(),at)}
+                else if action==9||action==10 {
+                    let result=editor_output(image,marks.view_of(),labels.view_of(),at,"",if action==10 {1} else {0})
+                    status=if result==0 {"Exported successfully"} else {"Export failed; see terminal"}
+                } else if action==11 {return 0u8}
+                else if action>=12&&action<=16 {color=action-12}
+                else if action==17 {width=if width>=12 {2} else {width+2}}
+                else if action>=18&&action<=21 {
+                    let next_zoom=if action==18 {std.num.max(5,zoom*4/5)} else if action==19 {std.num.min(400,zoom*5/4+1)} else if action==20 {editor_fit(c,iw,ih)} else {100}
+                    let next=editor_zoom(c,r,iw,ih,next_zoom,c.x+c.w/2,c.y+c.h/2)
+                    zoom=next_zoom;dx=next.x-c.x;dy=next.y-c.y
+                }
+                dirty=true
+            } else if (kind==8||kind==9)&&!active&&!pan&&!text_active&&pressed==0&&hit(c,mx,my) {
+                let next_zoom=if kind==8 {std.num.min(400,zoom*5/4+1)} else {std.num.max(5,zoom*4/5)}
+                let next=editor_zoom(c,r,iw,ih,next_zoom,mx,my)
+                zoom=next_zoom;dx=next.x-c.x;dy=next.y-c.y;dirty=true
+            } else if kind==4&&text_active {
+                let value=editor_query(h)
+                if value!=""&&at<100000 {
                     marks.truncate(at)
                     let idx=labels.len().to_i32()
-                    labels.push(move t)
+                    labels.push(move value)
                     marks.push(make_mark(5,x0,y0,x0,y0,width,EDITOR_COLORS[color.to_u64()],group,idx));at=marks.len()
                 }
-                text_active=false;ShmHost.editor_text_active(h,0);ShmHost.editor_text_clear(h)
+                text_active=false;ShmHost.editor_text_active(h,0);ShmHost.editor_text_clear(h);dirty=true
             }
-            dirty=true
             e=ShmHost.editor_input(h)
         }
     }
@@ -244,8 +271,36 @@ priv fn editor_fixture(image: u64, path: str, preview: bool) -> u8 needs { ShmHo
     ShmHost.mode(h,7)
     if ShmHost.begin(h)!=1 { return 2u8 }
     ShmHost.fill(h,ShmHost.color(0))
-    editor_paint(h,image,image_area(h,image,100),marks.view_of(),labels.view_of(),marks.len())
-    controls(h,1,0,4,"Draw on image • Esc cancels")
+    let t=editor_toolbar(960)
+    let c=editor_canvas(960,720,t)
+    ShmHost.editor_clip(h,c.x,c.y,c.w,c.h)
+    editor_paint(h,image,editor_placement(c,ShmHost.editor_w(image),ShmHost.editor_h(image),100,0,0),marks.view_of(),labels.view_of(),marks.len())
+    ShmHost.editor_restore(h)
+    controls(h,t,1,0,4,100,0,0,true,false,"",false)
     if ShmHost.present(h)!=0 || ShmHost.save(h,std.bytes.of_str(path))!=0 { return 2u8 }
+    0u8
+}
+
+// Real renderer fixture: a 1:1 panned view and export share source-pixel marks.
+priv fn editor_viewport_fixture(image:u64,path:str,mode:i32)->u8 needs {ShmHost} {
+    let iw=ShmHost.editor_w(image)
+    let ih=ShmHost.editor_h(image)
+    let marks:Vec<Mark>=[make_mark(4,iw-240,200,iw-160,280,4,0,1,-1)]
+    let labels:Vec<str>=[]
+    if mode==0 {return editor_output(image,marks.view_of(),labels.view_of(),marks.len(),path,0).to_u8()}
+    let h=ShmHost.preview_scaled(1280,720,mode)
+    if h==0 {return 2u8}
+    defer ShmHost.close(h)
+    ShmHost.mode(h,7)
+    if ShmHost.begin(h)!=1 {return 2u8}
+    let t=editor_toolbar(1280)
+    let c=editor_canvas(1280,720,t)
+    let r=editor_placement(c,iw,ih,100,-iw,0)
+    ShmHost.fill(h,ShmHost.color(0))
+    ShmHost.editor_clip(h,c.x,c.y,c.w,c.h)
+    editor_paint(h,image,r,marks.view_of(),labels.view_of(),marks.len())
+    ShmHost.editor_restore(h)
+    controls(h,t,4,0,4,100,0,0,true,false,"",false)
+    if ShmHost.present(h)!=0||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
     0u8
 }
