@@ -1,0 +1,423 @@
+{
+  "schemaVersion": 1,
+  "defaultPack": "rail",
+  "renderMode": "alpha-mask",
+  "roles": [
+    "add",
+    "apps",
+    "arrow",
+    "back",
+    "battery",
+    "battery-charging",
+    "bluetooth",
+    "bookmark",
+    "brightness",
+    "caffeine",
+    "calendar",
+    "camera",
+    "check",
+    "chevron-down",
+    "chevron-left",
+    "chevron-right",
+    "chevron-up",
+    "clipboard",
+    "close",
+    "copy",
+    "folder",
+    "forward",
+    "grip",
+    "list",
+    "lock",
+    "logout",
+    "more",
+    "next",
+    "notifications",
+    "notifications-muted",
+    "pause",
+    "pen",
+    "pin",
+    "play",
+    "power",
+    "previous",
+    "profile",
+    "rectangle",
+    "redact",
+    "redo",
+    "remove",
+    "save",
+    "search",
+    "settings",
+    "text",
+    "trash",
+    "undo",
+    "unpin",
+    "volume",
+    "volume-muted",
+    "wifi",
+    "window"
+  ],
+  "commonDefaults": {
+    "add": "common:add",
+    "apps": "common:apps",
+    "arrow": "common:arrow",
+    "back": "common:back",
+    "battery": "common:battery",
+    "battery-charging": "common:battery-charging",
+    "bluetooth": "common:bluetooth",
+    "bookmark": "common:bookmark",
+    "brightness": "common:brightness",
+    "caffeine": "common:caffeine",
+    "calendar": "common:calendar",
+    "camera": "common:camera",
+    "check": "common:check",
+    "chevron-down": "common:chevron-down",
+    "chevron-left": "common:chevron-left",
+    "chevron-right": "common:chevron-right",
+    "chevron-up": "common:chevron-up",
+    "clipboard": "common:clipboard",
+    "close": "common:close",
+    "copy": "common:copy",
+    "folder": "common:folder",
+    "forward": "common:forward",
+    "grip": "common:grip",
+    "list": "common:list",
+    "lock": "common:lock",
+    "logout": "common:logout",
+    "more": "common:more",
+    "next": "common:next",
+    "notifications": "common:notifications",
+    "notifications-muted": "common:notifications-muted",
+    "pause": "common:pause",
+    "pen": "common:pen",
+    "pin": "common:pin",
+    "play": "common:play",
+    "power": "common:power",
+    "previous": "common:previous",
+    "profile": "common:profile",
+    "rectangle": "common:rectangle",
+    "redact": "common:redact",
+    "redo": "common:redo",
+    "remove": "common:remove",
+    "save": "common:save",
+    "search": "common:search",
+    "text": "common:text",
+    "trash": "common:trash",
+    "undo": "common:undo",
+    "unpin": "common:unpin",
+    "volume": "common:volume",
+    "volume-muted": "common:volume-muted",
+    "wifi": "common:wifi",
+    "window": "common:window"
+  },
+  "packs": [
+    {
+      "id": "rail",
+      "label": "Rail",
+      "defaults": {
+        "settings": "rail:settings"
+      }
+    },
+    {
+      "id": "tile",
+      "label": "Faceted tile",
+      "defaults": {
+        "settings": "tile:settings",
+        "lock": "tile:lock",
+        "search": "tile:search",
+        "folder": "tile:folder",
+        "notifications": "tile:notifications",
+        "power": "tile:power",
+        "close": "tile:close",
+        "pin": "tile:pin"
+      }
+    },
+    {
+      "id": "gear",
+      "label": "Gear",
+      "defaults": {
+        "settings": "gear:settings",
+        "lock": "gear:lock",
+        "search": "gear:search",
+        "folder": "gear:folder",
+        "notifications": "gear:notifications",
+        "power": "gear:power",
+        "close": "gear:close",
+        "pin": "gear:pin"
+      }
+    }
+  ],
+  "assets": {
+    "common:add": {
+      "role": "add",
+      "path": "common/add.svg"
+    },
+    "common:apps": {
+      "role": "apps",
+      "path": "common/apps.svg"
+    },
+    "common:arrow": {
+      "role": "arrow",
+      "path": "common/arrow.svg"
+    },
+    "common:back": {
+      "role": "back",
+      "path": "common/back.svg"
+    },
+    "common:battery": {
+      "role": "battery",
+      "path": "common/battery.svg"
+    },
+    "common:battery-charging": {
+      "role": "battery-charging",
+      "path": "common/battery-charging.svg"
+    },
+    "common:bluetooth": {
+      "role": "bluetooth",
+      "path": "common/bluetooth.svg"
+    },
+    "common:bookmark": {
+      "role": "bookmark",
+      "path": "common/bookmark.svg"
+    },
+    "common:brightness": {
+      "role": "brightness",
+      "path": "common/brightness.svg"
+    },
+    "common:caffeine": {
+      "role": "caffeine",
+      "path": "common/caffeine.svg"
+    },
+    "common:calendar": {
+      "role": "calendar",
+      "path": "common/calendar.svg"
+    },
+    "common:camera": {
+      "role": "camera",
+      "path": "common/camera.svg"
+    },
+    "common:check": {
+      "role": "check",
+      "path": "common/check.svg"
+    },
+    "common:chevron-down": {
+      "role": "chevron-down",
+      "path": "common/chevron-down.svg"
+    },
+    "common:chevron-left": {
+      "role": "chevron-left",
+      "path": "common/chevron-left.svg"
+    },
+    "common:chevron-right": {
+      "role": "chevron-right",
+      "path": "common/chevron-right.svg"
+    },
+    "common:chevron-up": {
+      "role": "chevron-up",
+      "path": "common/chevron-up.svg"
+    },
+    "common:clipboard": {
+      "role": "clipboard",
+      "path": "common/clipboard.svg"
+    },
+    "common:close": {
+      "role": "close",
+      "path": "common/close.svg"
+    },
+    "common:copy": {
+      "role": "copy",
+      "path": "common/copy.svg"
+    },
+    "common:folder": {
+      "role": "folder",
+      "path": "common/folder.svg"
+    },
+    "common:forward": {
+      "role": "forward",
+      "path": "common/forward.svg"
+    },
+    "common:grip": {
+      "role": "grip",
+      "path": "common/grip.svg"
+    },
+    "common:list": {
+      "role": "list",
+      "path": "common/list.svg"
+    },
+    "common:lock": {
+      "role": "lock",
+      "path": "common/lock.svg"
+    },
+    "common:logout": {
+      "role": "logout",
+      "path": "common/logout.svg"
+    },
+    "common:more": {
+      "role": "more",
+      "path": "common/more.svg"
+    },
+    "common:next": {
+      "role": "next",
+      "path": "common/next.svg"
+    },
+    "common:notifications": {
+      "role": "notifications",
+      "path": "common/notifications.svg"
+    },
+    "common:notifications-muted": {
+      "role": "notifications-muted",
+      "path": "common/notifications-muted.svg"
+    },
+    "common:pause": {
+      "role": "pause",
+      "path": "common/pause.svg"
+    },
+    "common:pen": {
+      "role": "pen",
+      "path": "common/pen.svg"
+    },
+    "common:pin": {
+      "role": "pin",
+      "path": "common/pin.svg"
+    },
+    "common:play": {
+      "role": "play",
+      "path": "common/play.svg"
+    },
+    "common:power": {
+      "role": "power",
+      "path": "common/power.svg"
+    },
+    "common:previous": {
+      "role": "previous",
+      "path": "common/previous.svg"
+    },
+    "common:profile": {
+      "role": "profile",
+      "path": "common/profile.svg"
+    },
+    "common:rectangle": {
+      "role": "rectangle",
+      "path": "common/rectangle.svg"
+    },
+    "common:redact": {
+      "role": "redact",
+      "path": "common/redact.svg"
+    },
+    "common:redo": {
+      "role": "redo",
+      "path": "common/redo.svg"
+    },
+    "common:remove": {
+      "role": "remove",
+      "path": "common/remove.svg"
+    },
+    "common:save": {
+      "role": "save",
+      "path": "common/save.svg"
+    },
+    "common:search": {
+      "role": "search",
+      "path": "common/search.svg"
+    },
+    "common:text": {
+      "role": "text",
+      "path": "common/text.svg"
+    },
+    "common:trash": {
+      "role": "trash",
+      "path": "common/trash.svg"
+    },
+    "common:undo": {
+      "role": "undo",
+      "path": "common/undo.svg"
+    },
+    "common:unpin": {
+      "role": "unpin",
+      "path": "common/unpin.svg"
+    },
+    "common:volume": {
+      "role": "volume",
+      "path": "common/volume.svg"
+    },
+    "common:volume-muted": {
+      "role": "volume-muted",
+      "path": "common/volume-muted.svg"
+    },
+    "common:wifi": {
+      "role": "wifi",
+      "path": "common/wifi.svg"
+    },
+    "common:window": {
+      "role": "window",
+      "path": "common/window.svg"
+    },
+    "gear:close": {
+      "role": "close",
+      "path": "variants/gear/close.svg"
+    },
+    "gear:folder": {
+      "role": "folder",
+      "path": "variants/gear/folder.svg"
+    },
+    "gear:lock": {
+      "role": "lock",
+      "path": "variants/gear/lock.svg"
+    },
+    "gear:notifications": {
+      "role": "notifications",
+      "path": "variants/gear/notifications.svg"
+    },
+    "gear:pin": {
+      "role": "pin",
+      "path": "variants/gear/pin.svg"
+    },
+    "gear:power": {
+      "role": "power",
+      "path": "variants/gear/power.svg"
+    },
+    "gear:search": {
+      "role": "search",
+      "path": "variants/gear/search.svg"
+    },
+    "gear:settings": {
+      "role": "settings",
+      "path": "variants/gear/settings.svg"
+    },
+    "rail:settings": {
+      "role": "settings",
+      "path": "variants/rail/settings.svg"
+    },
+    "tile:close": {
+      "role": "close",
+      "path": "variants/tile/close.svg"
+    },
+    "tile:folder": {
+      "role": "folder",
+      "path": "variants/tile/folder.svg"
+    },
+    "tile:lock": {
+      "role": "lock",
+      "path": "variants/tile/lock.svg"
+    },
+    "tile:notifications": {
+      "role": "notifications",
+      "path": "variants/tile/notifications.svg"
+    },
+    "tile:pin": {
+      "role": "pin",
+      "path": "variants/tile/pin.svg"
+    },
+    "tile:power": {
+      "role": "power",
+      "path": "variants/tile/power.svg"
+    },
+    "tile:search": {
+      "role": "search",
+      "path": "variants/tile/search.svg"
+    },
+    "tile:settings": {
+      "role": "settings",
+      "path": "variants/tile/settings.svg"
+    }
+  }
+}
