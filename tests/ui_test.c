@@ -113,7 +113,7 @@ int main(int argc,char**argv){
  cfg_set_theme(0);sangui_shm_close(controls);
  s->widget_zone=-1;s->inside=true;s->settings_tab=0;
  assert(sangui_shm_begin(h)==1);sangui_shm_fill(h,cfg_color(C_BG));sangui_shm_designer_begin(h);sangui_shm_designer_zone(h,1,208,140,184,124);
- sangui_shm_designer_module(h,M_START,1,212,164,55,42);
+ int start_instance=cfg_instance(module_pos(M_START));sangui_shm_designer_module(h,start_instance,1,212,164,55,42);
  sangui_shm_designer_module(h,M_SETTINGS,-1,472,362,109,52);sangui_shm_designer_end(h);assert(sangui_shm_present(h)==0);
  s->px=740;s->py=380;pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_PRESSED);assert(s->pressed_widget==M_SETTINGS);
  pointer_motion(s,NULL,0,wl_fixed_from_int(480),wl_fixed_from_int(185));assert(s->widget_dragged);
@@ -123,7 +123,7 @@ int main(int argc,char**argv){
  pointer_motion(s,NULL,0,wl_fixed_from_int(459),wl_fixed_from_int(148));assert(s->widget_dragged);
  pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_RELEASED);assert(sangui_shm_settings_event(h,CLICK)==1&&cfg_zone(M_WORKSPACES)==1);assert(cfg_panel_undo()==0&&cfg_zone(M_WORKSPACES)==0);
  pointer_motion(s,NULL,0,wl_fixed_from_int(500),wl_fixed_from_int(230));assert(!s->widget_dragged&&s->widget_zone==-1);
- s->px=480;s->py=185;pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_PRESSED);assert(s->pressed_widget==M_START);
+ s->px=480;s->py=185;pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_PRESSED);assert(s->pressed_widget==start_instance);
  pointer_motion(s,NULL,0,wl_fixed_from_int(920),wl_fixed_from_int(560));pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_RELEASED);assert(sangui_shm_settings_event(h,CLICK)==0&&module_pos(M_START)>=0&&cfg_zone(M_START)==1);
 
  s->next_width=900;s->next_height=680;top_configure(s,NULL,1000,700,NULL);assert(s->next_width==1000&&s->next_height==700);top_configure(s,NULL,0,0,NULL);assert(s->next_width==1000);

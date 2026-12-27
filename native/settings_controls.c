@@ -3,6 +3,7 @@
 
 int setting_value(int code,int widget){
  switch(code){
+ case SET_WIDGET_MIN:return cfg_instance_min_width(widget);case SET_WIDGET_GAP:return cfg_instance_gap(widget);case SET_WIDGET_ALIGN:return cfg_instance_align(widget);case SET_WIDGET_CLOCK:case SET_WIDGET_LANGUAGE:case SET_WIDGET_METRIC:case SET_WIDGET_MEDIA:return cfg_instance_option(widget);
  case SET_CLOCK_DATE:return cfg_clock_date();case SET_CLOCK_DATE_FORMAT:return cfg_clock_date_format();
  case SET_CLIPBOARD_ENABLED:return cfg_clipboard_enabled();
  case SET_NOTIFICATIONS:return cfg_notifications_enabled();
@@ -19,6 +20,7 @@ int setting_value(int code,int widget){
 int setting_options(int code){
  switch(code){
  case SET_BG:return cfg_bg_count();case SET_WALLPAPER:return cfg_wallpaper_count();
+ case SET_WIDGET_CLOCK:return 6;case SET_WIDGET_MEDIA:return 4;case SET_WIDGET_METRIC:return 2;case SET_WIDGET_LANGUAGE:case SET_WIDGET_ALIGN:return 3;
  case SET_DOCK:case SET_RUNNER:case SET_LOCK_ALIGN:case SET_WIDGET_ZONE:case SET_CLOCK_DATE_FORMAT:return 3;
  case SET_PRESET:case SET_LOCK_BACKGROUND:case SET_LOCK_KEYBOARD:case SET_COLOR_SOURCE:case SET_CAPTURE_BEHAVIOR:return 2;
  default:return 0;
@@ -28,6 +30,9 @@ char *setting_option_label(int code,int option){
  if(option<0||option>=setting_options(code))return g_strdup("");
  static const char*zones[]={"Left","Center","Right"},*positions[]={"Center","Bottom","Top"},*presets[]={"Soft","Opaque"},*align[]={"Center","Left","Right"},*lockbg[]={"Wallpaper","Solid"},*sources[]={"Theme","Wallpaper"},*capture[]={"Editor","Direct save"},*keyboard[]={"English if available","Last used"};
  switch(code){
+ case SET_WIDGET_ALIGN:return g_strdup(zones[option]);case SET_WIDGET_CLOCK:{const char *v[]={"HH:MM","HH:MM:SS","HH:MM + DD.MM","DD.MM.YYYY","HH:MM + DD Mon","HH:MM + MM/DD"};return g_strdup(v[option]);}
+ case SET_WIDGET_LANGUAGE:{const char*v[]={"Full name","EN / RU","Flag"};return g_strdup(v[option]);}
+ case SET_WIDGET_METRIC:return g_strdup(option?"Value only":"Label and value");case SET_WIDGET_MEDIA:{const char*v[]={"Title","Artist and title","Controls only","Status only"};return g_strdup(v[option]);}
  case SET_CLOCK_DATE_FORMAT:{const char *formats[]={"27 Dec","27.12","12/27"};return g_strdup(formats[option]);}
  case SET_BG:return cfg_bg_label(option);case SET_DOCK:case SET_WIDGET_ZONE:return g_strdup(zones[option]);case SET_RUNNER:return g_strdup(positions[option]);case SET_PRESET:return g_strdup(presets[option]);
  case SET_LOCK_ALIGN:return g_strdup(align[option]);case SET_LOCK_BACKGROUND:return g_strdup(lockbg[option]);case SET_COLOR_SOURCE:return g_strdup(sources[option]);case SET_CAPTURE_BEHAVIOR:return g_strdup(capture[option]);case SET_LOCK_KEYBOARD:return g_strdup(keyboard[option]);
@@ -49,7 +54,7 @@ int setting_write(int code,int widget,int value,int persist){
  case SET_DOCK:return cfg_set_dock_zone(value);case SET_RUNNER:return cfg_set_runner_position(value);
  case SET_PADDING:return cfg_set_padding(value);case SET_GAP:return cfg_set_gap(value);case SET_DELAY:return cfg_set_preview_delay(value);
  case SET_PRESET:return cfg_set_effect_preset(value);case SET_WALLPAPER:return cfg_set_wallpaper(value);
- case SET_WIDGET_ZONE:for(int i=0;i<cfg_nmodules();i++)if(cfg_module(i)==widget)return cfg_place_widget(widget,value,0);return cfg_set_zone(widget,value);case SET_WIDGET_WIDTH:return cfg_set_widget_width(widget,value);
+ case SET_WIDGET_ZONE:return cfg_set_zone(widget,value);case SET_WIDGET_WIDTH:return cfg_set_widget_width(widget,value);case SET_WIDGET_MIN:return cfg_set_instance_min_width(widget,value);case SET_WIDGET_GAP:return cfg_set_instance_gap(widget,value);case SET_WIDGET_ALIGN:return cfg_set_instance_align(widget,value);case SET_WIDGET_CLOCK:case SET_WIDGET_LANGUAGE:case SET_WIDGET_METRIC:case SET_WIDGET_MEDIA:return cfg_set_instance_option(widget,value);
  case SET_LOCK_KEYBOARD:return cfg_set_lock_setting(9,value);case SET_COLOR_SOURCE:return cfg_set_color_source(value);case SET_CAPTURE_CURSOR:return cfg_set_screenshot_option(0,value);case SET_CAPTURE_BEHAVIOR:return cfg_set_screenshot_option(1,value);case SET_CAPTURE_COPY:return cfg_set_screenshot_option(2,value);
  }return -1;
 }
@@ -62,5 +67,5 @@ int setting_step(int code,int value,int direction){
 }
 const char*setting_unit(int code){
  switch(code){case SET_DELAY:case SET_LOCK_DURATION:return "ms";case SET_LOCK_DIM:return "%";
- case SET_PADDING:case SET_GAP:case SET_LOCK_BLUR:case SET_WIDGET_WIDTH:return "px";default:return "";}
+ case SET_PADDING:case SET_GAP:case SET_LOCK_BLUR:case SET_WIDGET_WIDTH:case SET_WIDGET_MIN:case SET_WIDGET_GAP:return "px";default:return "";}
 }

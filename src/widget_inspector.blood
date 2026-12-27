@@ -25,11 +25,11 @@ priv fn widget_choice_label(kind:str,code:i32,value:i32)->str {
     if code==4&&value>=0&&value<=2 {let labels=["Left","Center","Right"];return labels[value.to_u64()].clone()}
     if code!=5||value<0||value>=widget_option_count(kind) {return ""}
     let i=value.to_u64()
-    if kind=="clock" {let labels=["HH:MM","HH:MM:SS","HH:MM DD.MM","DD.MM.YYYY"];return labels[i].clone()}
+    if kind=="clock" {let labels=["HH:MM","HH:MM:SS","HH:MM DD.MM","DD.MM.YYYY","HH:MM DD Mon","HH:MM MM/DD"];return labels[i].clone()}
     if kind=="language" {let labels=["Full name","EN / RU","Flag"];return labels[i].clone()}
     if kind=="media" {let labels=["Title","Artist and title","Controls only","Status only"];return labels[i].clone()}
     if kind=="resources" {let labels=["CPU","Memory","Disk","All"];return labels[i].clone()}
-    if kind=="cpu"||kind=="memory"||kind=="disk" {let labels=["Percent","Value"];return labels[i].clone()}
+    if kind=="cpu"||kind=="memory"||kind=="gpu"||kind=="disk"||kind=="network" {let labels=["Label and value","Value only"];return labels[i].clone()}
     "Default"
 }
 priv fn widget_change(mut p:WidgetPanel,id:i32,code:i32,value:i32)->bool {

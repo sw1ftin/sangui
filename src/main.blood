@@ -147,6 +147,11 @@ priv extern service ShmHost {
     fn panel_gap() -> i32 = "sangui_shm_panel_gap"
     fn module_kind(i: i32) -> i32 = "sangui_shm_module_kind"
     fn module_width(i: i32) -> i32 = "sangui_shm_module_width"
+    fn module_gap(i:i32)->i32 = "sangui_shm_module_gap"
+    fn module_option(i:i32)->i32 = "sangui_shm_module_option"
+    fn module_align(i:i32)->i32 = "sangui_shm_module_align"
+    fn module_natural(i:i32)->i32 = "sangui_shm_module_natural"
+    fn module_min_width(i:i32)->i32 = "sangui_shm_module_min_width"
     fn task_drag_info(h:u64,x:i32,w:i32,mut info:[i32],mut ids:[u64])->i32 = "sangui_shm_task_drag_info"
     fn task_drag_render(h:u64,positions:[i32],source:i32,target:i32,frames:i32) = "sangui_shm_task_drag_render"
     fn ipc_preview_drag() = "sangui_shm_ipc_preview_drag"
@@ -270,9 +275,9 @@ priv fn draw(h:u64,compositor:Compositor,clock:str)->i32 needs {ShmHost} {
 priv fn draw_panel(h:u64,compositor:Compositor,clock:str,mut drag:TaskDragMotion,now:u64)->i32 needs {ShmHost} {
     let demand=WidgetDemand{metrics:0,media:false}
     let date=std.time.at_offset(std.time.Timestamp{ns:1798372800000000000},0)
-    draw_panel_widgets(h,compositor,clock,date,widget_resources_new(),0,"",mut demand,mut drag,now,cc_empty())
+    draw_panel_widgets(h,compositor,clock,date,widget_resources_new(),0,"","",mut demand,mut drag,now,cc_empty())
 }
-priv fn draw_panel_widgets(h:u64,_compositor:Compositor,clock:str,date:std.time.DateTime,resources:WidgetResources,media:i32,media_title:str,mut demand:WidgetDemand,mut drag:TaskDragMotion,now:u64,controls:[i32;12])->i32 needs {ShmHost} {
+priv fn draw_panel_widgets(h:u64,_compositor:Compositor,clock:str,date:std.time.DateTime,resources:WidgetResources,media:i32,media_title:str,media_artist:str,mut demand:WidgetDemand,mut drag:TaskDragMotion,now:u64,controls:[i32;12])->i32 needs {ShmHost} {
     let ready = ShmHost.begin(h)
     if ready <= 0 { return ready }
     let w = ShmHost.width(h)
@@ -282,7 +287,7 @@ priv fn draw_panel_widgets(h:u64,_compositor:Compositor,clock:str,date:std.time.
     ShmHost.module_reset(h)
     let count = ShmHost.modules()
     let pad = std.num.min(ShmHost.panel_padding(), w / 2)
-    let gap = ShmHost.panel_gap()
+    let last=[0i32,0,0]
     let left: i32 = 0
     let center: i32 = 0
     let right: i32 = 0
@@ -291,11 +296,12 @@ priv fn draw_panel_widgets(h:u64,_compositor:Compositor,clock:str,date:std.time.
         let mw = ShmHost.module_width(i)
         let z = ShmHost.module_zone(i)
         if mw > 0 {
+            let gap=ShmHost.module_gap(i);last[z.to_u64()]=gap
             if z == 0 { left = left + mw + gap } else if z == 1 { center = center + mw + gap } else { right = right + mw + gap }
         }
         i = i + 1
     }
-    let zones = fit_zones(w - 2 * pad, std.num.max(0, left - gap), std.num.max(0, center - gap), std.num.max(0, right - gap))
+    let zones = fit_zones(w - 2 * pad, std.num.max(0, left - last[0]), std.num.max(0, center - last[1]), std.num.max(0, right - last[2]))
     let z: i32 = 0
     let tasks=false
     while z < 3 {
@@ -305,27 +311,38 @@ priv fn draw_panel_widgets(h:u64,_compositor:Compositor,clock:str,date:std.time.
         while i < count {
             if ShmHost.module_zone(i) == z {
                 let preferred = ShmHost.module_width(i)
-                let width = std.num.min(preferred, std.num.max(0, end - x))
-                if width > 0 {
-                    if ShmHost.module_kind(i)==3 {prepare_task_drag(h,mut drag,x,width,now);tasks=true}
-                    ShmHost.module_draw(h, i, x, width)
+                let slot_width = std.num.min(preferred, std.num.max(0, end - x))
+                if slot_width > 0&&slot_width>=ShmHost.module_min_width(i) {
+                    let width=std.num.min(slot_width,ShmHost.module_natural(i))
+                    let extra=slot_width-width
+                    let align=ShmHost.module_align(i)
+                    let draw_x=x+if align==2 {extra} else if align==1 {extra/2} else {0}
+                    if ShmHost.module_kind(i)==3 {prepare_task_drag(h,mut drag,draw_x,width,now);tasks=true}
+                    ShmHost.module_draw(h, i, draw_x, width)
                     let kind=ShmHost.module_kind(i)
                     let bit=widget_metric_bit(kind)
                     if kind==6||bit!=0||kind==19 {
-                        ShmHost.widget_clip(h,x,width)
-                        if kind==6 {widget_draw_clock_label(h,clock,date,ShmHost.clock_date()!=0,ShmHost.clock_date_format(),x,if width>=72 {width-36} else {width})}
+                        ShmHost.widget_clip(h,draw_x,width)
+                        if kind==6 {
+                            let option=ShmHost.module_option(i)
+                            let cw=if width>=72 {width-36} else {width}
+                            if option==1||option==3 {widget_draw_clock_label(h,widget_clock_text(date,option),date,false,0,draw_x,cw)}
+                            else {widget_draw_clock_label(h,clock,date,option!=0,if option==2 {1} else if option==5 {2} else {0},draw_x,cw)}
+                        }
                         else if bit!=0 {
                             if width>=24 {demand.metrics=demand.metrics|bit}
-                            widget_draw_metric(h,resources,bit,x,width)
+                            if ShmHost.module_option(i)==1 {widget_center(h,widget_metric_label(resources,bit),draw_x,0,width,40,12,1,ShmHost.color(4))} else {widget_draw_metric(h,resources,bit,draw_x,width)}
                         }
                         else {
                             if width>=24 {demand.media=true}
-                            widget_draw_media_bar(h,media,media_title,x,width)
+                            let option=ShmHost.module_option(i)
+                            if option==3 {widget_center(h,if (media&2)!=0 {"Playing"} else if (media&1)!=0 {"Paused"} else {"Media"},draw_x,0,width,40,12,1,ShmHost.color(4))}
+                            else {widget_draw_media_bar(h,media,if option==1&&media_artist!="" {"${media_artist} · ${media_title}"} else if option==2 {""} else {media_title.clone()},draw_x,width)}
                         }
                         ShmHost.widget_unclip(h)
                     }
-                    if kind==CC_MODULE {cc_draw_strip(h,controls,x,width,ShmHost.height(h))}
-                    x = x + width + gap
+                    if kind==CC_MODULE {cc_draw_strip(h,controls,draw_x,width,ShmHost.height(h))}
+                    x = x + slot_width + ShmHost.module_gap(i)
                 }
             }
             i = i + 1
@@ -439,7 +456,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         let drag=task_drag_new()
         let demand=WidgetDemand{metrics:0,media:false}
         let date=std.time.at_offset(std.time.Timestamp{ns:1798372800000000000},0)
-        if draw_panel_widgets(p,.Unknown,"09:41",date,widget_resource_fixture(),31,"Example track",mut demand,mut drag,0,cc_fixture())!=1||ShmHost.save(p,std.bytes.of_str(args[1]))!=0 {return 2u8}
+        if draw_panel_widgets(p,.Unknown,"09:41",date,widget_resource_fixture(),31,"Example track","Example artist",mut demand,mut drag,0,cc_fixture())!=1||ShmHost.save(p,std.bytes.of_str(args[1]))!=0 {return 2u8}
         return 0u8
     }
     if args.len()==2&&(args[0]=="--preview-clipboard"||args[0]=="--preview-clipboard-disabled") {
@@ -893,7 +910,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             }
         }
         if dirty {
-            let result = draw_panel_widgets(h,compositor,clock,date,resources,media_status,media_title,mut demand,mut drag,ShmHost.now_ms(),cc_state)
+            let result = draw_panel_widgets(h,compositor,clock,date,resources,media_status,media_title,media_artist,mut demand,mut drag,ShmHost.now_ms(),cc_state)
             if result < 0 {
                 std.sys.Stdio.eprintln("sangui: failed to render shared-memory buffer")
                 return 2u8

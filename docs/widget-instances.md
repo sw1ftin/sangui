@@ -69,3 +69,28 @@ pixel scaling once. `widget_demand` reports broad service bits, not individual
 subscriptions: clock 1, compositor 2, tray 4, media 8, resources 16,
 control center 32, notifications 64, clipboard 128, agents 256. The renderer's
 existing services can continue providing data if another window uses them.
+
+## Native integration
+
+The existing GKeyFile owner uses `native/widget_instance_config.inc` as a
+bounded native adapter to the Blood schema (the C event loop owns mutation and
+persistence, and Blood owns panel/UI drawing). The first migration interprets
+legacy `[widget-width]` as a minimum, matching the old renderer's `MAX(natural,
+legacy-width)` behavior. Old date choices become clock modes 4 (day/month name),
+2 (numeric day/month), or 5 (US month/day); hidden dates become mode 0. Modes 1
+(time with seconds) and 3 (date-only) are available per placement. The existing
+notification bell follows each clock and uses the existing notification service.
+
+Library type IDs and panel instance handles occupy disjoint numerical ranges.
+Dragging from the library allocates; dragging an existing tile moves exactly
+that placement. The inspector selects an instance and offers numeric controls
+and dropdowns for width, minimum, gap, alignment and the applicable type mode.
+Taskbar and tray are limited to one placement in this version because their
+native drag ownership and hit-target registry are single-panel interaction
+state; all other existing panel types can repeat, without creating additional
+service instances. Plugin manager/service lifetimes are not tied to placement.
+
+`tests/widget_instances_config.c`, `tests/widget_instances_ui.c`, and
+`tests/widget_instances_visual.py` cover migrated preferences, persisted undo,
+1×/2× native pointer add/move/cancel and independent clock rendering under
+narrow overflow. The fixture tests use isolated XDG configuration directories.

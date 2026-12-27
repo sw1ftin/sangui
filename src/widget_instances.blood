@@ -14,16 +14,16 @@ priv fn widget_copy_list(list:[WidgetInstance])->Vec<WidgetInstance> {
     out
 }
 priv fn widget_valid_kind(kind:str)->bool {
-    for v in ["workspaces","start","tasks","wm-layout","language","clock","settings","tray","spacer","screenshot","runner","volume","audio","network","wifi","battery","brightness","notifications","clipboard","media","resources","cpu","memory","disk","agent-hub","control-center","calendar"] {if kind==v {return true}}
+    for v in ["workspaces","start","tasks","wm-layout","language","clock","settings","tray","spacer","screenshot","runner","volume","audio","network","wifi","battery","brightness","notifications","clipboard","media","resources","cpu","memory","gpu","disk","agent-hub","control-center","calendar"] {if kind==v {return true}}
     if !kind.starts_with("plugin:")||kind.len()<8||kind.len()>70 {return false}
-    for i in 7..kind.len() {let c=kind.byte(i);if !(c>=97&&c<=122||c>=65&&c<=90||c>=48&&c<=57||c==45||c==95) {return false}}
+    for i in 7..kind.len() {let c=kind.byte(i);if !(c>=97&&c<=122||c>=65&&c<=90||c>=48&&c<=57||c==45||c==95||c==32) {return false}}
     true
 }
 priv fn widget_option_count(kind:str)->i32 {
-    if kind=="clock" {return 4}
+    if kind=="clock" {return 6}
     if kind=="language" {return 3}
     if kind=="media"||kind=="resources" {return 4}
-    if kind=="cpu"||kind=="memory"||kind=="disk" {return 2}
+    if kind=="cpu"||kind=="memory"||kind=="gpu"||kind=="disk"||kind=="network" {return 2}
     1
 }
 priv fn widget_properties(kind:str,width:i32,min_width:i32,gap:i32,align:i32,option:i32)->bool {
