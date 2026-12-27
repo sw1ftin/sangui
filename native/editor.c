@@ -26,3 +26,8 @@ void editor_shape(cairo_t*cr,int tool,int x,int y,int x2,int y2,int width,uint32
  else if(tool==5){ui_font(cr,width*4+10,1,0);cairo_move_to(cr,x,y);cairo_show_text(cr,text);}
  else {cairo_move_to(cr,x,y);cairo_line_to(cr,x2,y2);if(tool==3){double len=sqrt(dx*dx+dy*dy);if(len>1){double a=dx/len,b=dy/len,k=width*3+12;cairo_line_to(cr,x2-k*a+k*.5*b,y2-k*b-k*.5*a);cairo_move_to(cr,x2,y2);cairo_line_to(cr,x2-k*a-k*.5*b,y2-k*b+k*.5*a);}}cairo_stroke(cr);}
 }
+
+void editor_capture_view(cairo_t*cr,cairo_surface_t*src,int x,int y,int w,int h,int dw,int dh){
+ cairo_save(cr);cairo_rectangle(cr,0,0,dw,dh);cairo_clip(cr);cairo_scale(cr,(double)dw/w,(double)dh/h);
+ cairo_set_source_surface(cr,src,-x,-y);cairo_pattern_set_filter(cairo_get_source(cr),CAIRO_FILTER_NEAREST);cairo_paint(cr);cairo_restore(cr);
+}
