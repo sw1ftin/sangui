@@ -11,19 +11,26 @@ priv fn shot_pick_result(group:u64,i:i32,image:u64,desktop:Rect,r:Rect,action:i3
     if c.w<=0||c.h<=0 {return shot_pick_empty()}
     ShotPick { image:ShmHost.editor_crop(image,c.x,c.y,c.w,c.h),output:ShmHost.shot_output(group,i,4),action:action }
 }
-priv fn shot_controls(h:u64,toolbar:Rect) needs {ShmHost} {
+priv fn shot_controls(h:u64,toolbar:Rect,hover:i32,pressed:i32) needs {ShmHost} {
     if toolbar.w==0{return}
     ShmHost.editor_button(h,toolbar.x,toolbar.y,toolbar.w,toolbar.h,ShmHost.color(0))
-    let labels:[str;10]=["Pen","Rect","→","Hide","Text","–","Copy","Save","×","↔"]
+    let icons:[i32;10]=[1,2,3,4,5,7,10,9,11,6]
     let n=(toolbar.w-16)/SHOT_SLOT
     let i=0
     while i<SHOT_ACTIONS {
         let x=toolbar.x+8+(i%n)*SHOT_SLOT
         let y=toolbar.y+4+(i/n)*SHOT_SLOT
-        ShmHost.editor_button(h,x+1,y+1,30,30,ShmHost.color(2))
-        ShmHost.text(h,std.bytes.of_str(labels[i.to_u64()].clone()),x+1,y,32,11,1,ShmHost.color(4))
+        ShmHost.editor_button(h,x+1,y+1,30,30,if pressed==i+1&&hover==i+1 {ShmHost.color(3)} else if hover==i+1&&i!=5 {ShmHost.color(6)} else {ShmHost.color(2)})
+        ShmHost.editor_icon(h,icons[i.to_u64()],x,y,if i==5 {ShmHost.color(6)} else {ShmHost.color(4)})
         if i!=5 {ShmHost.cursor_region(h,x,y,32,32,CURSOR_HAND)}
         i=i+1
+    }
+    if hover>0&&hover<=10 {
+        let w=140
+        let x=shot_clamp(toolbar.x,0,std.num.max(0,ShmHost.width(h)-w))
+        let y=if toolbar.y>=30 {toolbar.y-28} else {std.num.min(ShmHost.height(h)-24,toolbar.y+toolbar.h+4)}
+        ShmHost.editor_button(h,x,y,w,24,ShmHost.color(0))
+        ShmHost.text(h,std.bytes.of_str(editor_tip(icons[(hover-1).to_u64()],4,100)),x+6,y,24,12,0,ShmHost.color(4))
     }
 }
 priv fn shot_select(image:u64,direct:bool)->ShotPick needs {ShmHost} {
@@ -49,6 +56,8 @@ priv fn shot_select(image:u64,direct:bool)->ShotPick needs {ShmHost} {
     let x0=0
     let y0=0
     let owner=0
+    let pressed:i32=0
+    let hover:i32=0
     let dirty=true
     loop {
         let redraw=dirty
@@ -69,7 +78,7 @@ priv fn shot_select(image:u64,direct:bool)->ShotPick needs {ShmHost} {
                     ShmHost.cursor_region(h,0,0,output.w,output.h,CURSOR_CROSSHAIR)
                     let r=shot_local(output,selected)
                     ShmHost.editor_selection(h,0,0,output.w,output.h,r.x,r.y,r.w,r.h)
-                    if !active&&selected.w>1&&selected.h>1&&i==owner&&!direct {shot_controls(h,shot_toolbar(output,selected))}
+                    if !active&&selected.w>1&&selected.h>1&&i==owner&&!direct {shot_controls(h,shot_toolbar(output,selected),hover,pressed)}
                     if ShmHost.present(h)<0 {return shot_pick_empty()}
                 }
             }
@@ -80,17 +89,22 @@ priv fn shot_select(image:u64,direct:bool)->ShotPick needs {ShmHost} {
                 let my=(e&65535).to_i16().to_i32()
                 let x=mx+output.x
                 let y=my+output.y
+                let target=if !direct&&!active&&selected.w>1&&selected.h>1&&i==owner&&kind!=6 {shot_toolbar_action(shot_toolbar(output,selected),mx,my)} else {0}
+                if target!=hover {hover=target;dirty=true}
                 if kind==1 {
-                    let action=if !direct&&!active&&selected.w>1&&selected.h>1&&i==owner {shot_toolbar_action(shot_toolbar(output,selected),mx,my)} else {0}
-                    if action==9 {return shot_pick_empty()}
-                    if (action>=1&&action<=5)||action==7||action==8 {return shot_pick_result(group,i,image,bounds,selected,action)}
-                    if action==0 {
+                    pressed=if target==6 {0} else {target}
+                    if target==0 {
                         owner=i;x0=x;y0=y;initial=selected;active=true
                         ex=if x>=selected.x-8&&x<=selected.x+8 {-1} else if x>=selected.x+selected.w-8&&x<=selected.x+selected.w+8 {1} else {0}
                         ey=if y>=selected.y-8&&y<=selected.y+8 {-1} else if y>=selected.y+selected.h-8&&y<=selected.y+selected.h+8 {1} else {0}
                         move_mode=selected.w>1&&selected.h>1&&x>=selected.x-8&&x<=selected.x+selected.w+8&&y>=selected.y-8&&y<=selected.y+selected.h+8
                         if !move_mode {selected=shot_drag(bounds,x0,y0,x,y)}
                     }
+                } else if kind==3&&pressed>0 {
+                    let action=editor_release(pressed,target)
+                    pressed=0
+                    if action==9 {return shot_pick_empty()}
+                    if (action>=1&&action<=5)||action==7||action==8 {return shot_pick_result(group,i,image,bounds,selected,action)}
                 } else if active&&(kind==2||kind==3) {
                     selected=if !move_mode {shot_drag(bounds,x0,y0,x,y)} else if ex==0&&ey==0 {shot_move(bounds,initial,x-x0,y-y0)} else {shot_resize(bounds,initial,ex,ey,x-x0,y-y0)}
                     if kind==3 {
@@ -104,7 +118,7 @@ priv fn shot_select(image:u64,direct:bool)->ShotPick needs {ShmHost} {
                         if direct&&selected.w>1&&selected.h>1 {return shot_pick_result(group,owner,image,bounds,selected,0)}
                     }
                 } else if kind==4&&!active&&selected.w>1&&selected.h>1 {return shot_pick_result(group,owner,image,bounds,selected,1)}
-                dirty=true
+                if kind==1||kind==2||kind==3||kind==4 {dirty=true}
                 e=ShmHost.editor_input(h)
             }
             i=i+1
@@ -130,7 +144,7 @@ priv fn shot_preview_fixture(image:u64,path:str,index:i32)->u8 needs {ShmHost} {
     let selected=Rect { x:-100,y:300,w:400,h:200 }
     let r=shot_local(o,selected)
     ShmHost.editor_selection(h,0,0,o.w,o.h,r.x,r.y,r.w,r.h)
-    shot_controls(h,shot_toolbar(o,selected))
+    shot_controls(h,shot_toolbar(o,selected),0,0)
     if ShmHost.present(h)!=0||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
     0u8
 }
