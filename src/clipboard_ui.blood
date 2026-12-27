@@ -7,21 +7,19 @@ pub extern service ClipboardHost {
  fn rect(h:u64,x:i32,y:i32,w:i32,ht:i32,role:i32) = "sangui_clip_rect"
  fn text(h:u64,t:[u8],x:i32,y:i32,w:i32,ht:i32,size:i32,role:i32,bold:i32) = "sangui_clip_text"
  fn search(h:u64,w:i32) = "sangui_clip_search"
- fn status(h:u64,w:i32) = "sangui_clip_status"
+ fn header(h:u64,w:i32) = "sangui_clip_header"
+ fn footer(h:u64,w:i32) = "sangui_clip_footer"
  fn row(h:u64,row:i32,y:i32,w:i32) = "sangui_clip_row"
  fn save(h:u64,path:[u8])->i32 = "sangui_clip_save"
  fn close(h:u64) = "sangui_clip_close"
 }
 pub fn clipboard_draw(h:u64,w:i32) needs {ClipboardHost} {
  ClipboardHost.rect(h,0,0,w,CLIP_HEIGHT,0)
- ClipboardHost.text(h,std.bytes.of_str("Clipboard"),14,10,w-100,25,20,2,1)
- ClipboardHost.text(h,std.bytes.of_str("Clear"),w-64,13,50,24,13,3,0)
- ClipboardHost.status(h,w)
+ ClipboardHost.header(h,w)
  ClipboardHost.search(h,w)
  let n=std.num.min(CLIP_ROWS,ClipboardHost.count(h))
  if n==0 {ClipboardHost.text(h,std.bytes.of_str("No items in history"),24,106,w-48,48,13,3,0)}
  let i:i32=0
  while i<n {ClipboardHost.row(h,i,100+i*54,w);i+=1}
- ClipboardHost.rect(h,12,378,w-24,1,5)
- ClipboardHost.text(h,std.bytes.of_str("Enter  Restore      Esc  Close"),14,382,w-28,16,11,3,0)
+ ClipboardHost.footer(h,w)
 }

@@ -14,7 +14,7 @@ void clip_enable(struct clip_history *h,bool enabled);
 void clip_clear(struct clip_history *h);
 void clip_expire(struct clip_history *h,uint64_t now);
 bool clip_add(struct clip_history *h,enum clip_kind kind,const void *data,size_t size,uint64_t now);
-bool clip_pin(struct clip_history *h,uint64_t id);
+bool clip_pin(struct clip_history *h,uint64_t id,uint64_t now);
 bool clip_delete(struct clip_history *h,uint64_t id);
 const struct clip_item *clip_get(const struct clip_history *h,uint64_t id);
 #endif

@@ -9,8 +9,10 @@ priv extern service ShmHost {
     fn clip_sync(h:u64) = "sangui_shm_clip_sync"
     fn clip_frame(h:u64)->u64 = "sangui_shm_clip_frame"
     fn clip_entry(h:u64) = "sangui_shm_clip_entry"
+    fn clip_fixture_sized(populated:i32,w:i32,scale:i32)->u64 = "sangui_shm_clip_fixture_sized"
     fn clip_fixture(populated:i32)->u64 = "sangui_shm_clip_fixture"
     fn clip_visible(h:u64)->i32 = "sangui_shm_clip_visible"
+    fn clip_click_action(h:u64)->i32 = "sangui_shm_clip_click_action"
     fn clip_key(h:u64)->i32 = "sangui_shm_clip_key"
     fn clip_count(h:u64)->i32 = "sangui_shm_clip_count"
     fn clip_selected(h:u64)->i32 = "sangui_shm_clip_selected"
@@ -394,7 +396,7 @@ priv fn draw_wallpaper(h:u64) -> i32 needs { ShmHost } {
 }
 priv fn clipboard_event(h:u64,event:i32)->i32 needs {ShmHost} {
     if (event&4)!=0 {
-        return ShmHost.clip_apply(h,clip_action(ShmHost.click_x(h),ShmHost.click_y(h),ShmHost.width(h),ShmHost.clip_visible(h)),1)
+        return ShmHost.clip_apply(h,ShmHost.clip_click_action(h),1)
     }
     if (event&8)!=0 {
         let key=ShmHost.clip_key(h)
@@ -422,6 +424,13 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         let date=std.time.at_offset(std.time.Timestamp{ns:1798372800000000000},0)
         if draw_panel_widgets(p,.Unknown,"09:41",date,widget_resource_fixture(),31,"Example track",mut demand,mut drag,0,cc_fixture())!=1||ShmHost.save(p,std.bytes.of_str(args[1]))!=0 {return 2u8}
         return 0u8
+    }
+    if args.len()==4&&args[0]=="--preview-clipboard-size" {
+        let w=ShmHost.parse_int(std.bytes.of_str(args[1]));let scale=ShmHost.parse_int(std.bytes.of_str(args[2]))
+        let c=ShmHost.clip_fixture_sized(1,w,scale)
+        if c==0{return 2u8};defer ClipboardHost.close(c)
+        clipboard_draw(c,w)
+        return if ClipboardHost.save(c,std.bytes.of_str(args[3]))==0 {0u8} else {2u8}
     }
     if args.len()==2&&(args[0]=="--preview-clipboard"||args[0]=="--preview-clipboard-disabled") {
         let c=ShmHost.clip_fixture(if args[0]=="--preview-clipboard" {1} else {0})

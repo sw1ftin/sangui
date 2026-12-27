@@ -29,6 +29,6 @@ void shell_clip_roles(uint32_t r[7]){
  r[3]=cfg_color(C_MUTED);r[4]=cfg_color(C_ACCENT);r[5]=cfg_color(C_LINE);r[6]=cfg_color(C_SELECTED);
 }
 
-bool shell_clip_click_valid(bool pressed,bool inside,uint64_t press_revision,uint64_t render_revision,uint64_t current_revision,int dx,int dy){
- return pressed&&inside&&press_revision==render_revision&&render_revision==current_revision&&dx>=-5&&dx<=5&&dy>=-5&&dy<=5;
+bool shell_clip_click_valid(bool pressed,bool inside,uint64_t press_revision,uint64_t render_revision,uint64_t current_revision,struct clip_target press,struct clip_target release){
+ return pressed&&inside&&press_revision==render_revision&&render_revision==current_revision&&press.action!=0&&press.action==release.action&&press.id==release.id;
 }

@@ -2,19 +2,6 @@ namespace sangui
 pub const CLIP_ROWS:i32 = 5
 pub const CLIP_WIDTH:i32 = 360
 pub const CLIP_HEIGHT:i32 = 404
-pub fn clip_action(x:i32,y:i32,w:i32,count:i32)->i32 {
- if x<12||x>=w-12||y<12{return 0}
- if y<48 {return if x>=w-74 {2} else {1}}
- if y>=52&&y<88 {return 3}
- if y<100{return 0}
- if (y-100)%54>=48{return 0}
- let row=(y-100)/54
- if row>=std.num.min(CLIP_ROWS,count){return 0}
- if x>=w-38{return 300+row}
- if x>=w-66{return 200+row}
- if x>=w-94{return 400+row}
- 100+row
-}
 pub fn clip_move(selected:i32,delta:i32,count:i32)->i32 {
  std.num.max(0,std.num.min(std.num.max(0,count-1),selected+delta))
 }

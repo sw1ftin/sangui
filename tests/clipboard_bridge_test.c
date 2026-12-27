@@ -6,11 +6,13 @@
 #include "../native/clipboard_bridge.h"
 #include <stdio.h>
 int main(void){
- assert(shell_clip_click_valid(true,true,6,6,6,0,2));
- assert(!shell_clip_click_valid(false,true,6,6,6,0,0));
- assert(!shell_clip_click_valid(true,true,6,7,7,0,0));
- assert(!shell_clip_click_valid(true,true,6,6,7,0,0));
- assert(!shell_clip_click_valid(true,true,6,6,6,0,6));
+ struct clip_target pin={200,17},delete={300,17},different={200,18};
+ assert(shell_clip_click_valid(true,true,6,6,6,pin,pin));
+ assert(!shell_clip_click_valid(false,true,6,6,6,pin,pin));
+ assert(!shell_clip_click_valid(true,true,6,7,7,pin,pin));
+ assert(!shell_clip_click_valid(true,true,6,6,7,pin,pin));
+ assert(!shell_clip_click_valid(true,true,6,6,6,pin,delete));
+ assert(!shell_clip_click_valid(true,true,6,6,6,pin,different));
  struct shell_clipboard state={0};
  assert(!shell_clip_sync(&state,NULL,NULL,false));assert(!state.history.enabled&&!state.adapter);
  assert(shell_clip_sync(&state,NULL,NULL,true));assert(state.history.enabled&&!state.adapter);

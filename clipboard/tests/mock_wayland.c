@@ -67,6 +67,8 @@ int main(void){
  assert(wl_display_roundtrip(d)>=0);assert(wl_display_roundtrip(d)>=0);
  for(int i=0;i<10&&!h.count;i++){clip_wayland_tick(w,now());usleep(1000);}
  assert(h.count==1&&h.items[0].size==12&&!memcmp(h.items[0].data,"fixture text",12));
+ assert(clip_pin(&h,h.items[0].id,now()));
+ assert(clip_wayland_deadline(w,now())==UINT64_MAX);
  assert(clip_wayland_restore(w,h.items[0].id,now()));
  assert(wl_display_roundtrip(d)>=0);assert(wl_display_roundtrip(d)>=0);
  clip_wayland_tick(w,now());assert(h.count==1);

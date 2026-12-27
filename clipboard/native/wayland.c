@@ -94,7 +94,7 @@ bool clip_wayland_restore(struct clip_wayland *w,uint64_t id,uint64_t now){
  unsigned char *b=malloc(p->size);if(!b)return false;memcpy(b,p->data,p->size);
  discard_source(w);w->source=ext_data_control_manager_v1_create_data_source(w->manager);
  if(!w->source){clip_wipe(b,p->size);free(b);return false;}
- w->owned=(struct transfer){.fd=-1,.data=b,.len=p->size,.kind=p->kind,.until=p->stamp+CLIP_TTL};
+ w->owned=(struct transfer){.fd=-1,.data=b,.len=p->size,.kind=p->kind,.until=now+CLIP_TTL};
  ext_data_control_source_v1_add_listener(w->source,&source_listener,w);
  if(p->kind==CLIP_PNG)ext_data_control_source_v1_offer(w->source,"image/png");
  else {ext_data_control_source_v1_offer(w->source,"text/plain;charset=utf-8");ext_data_control_source_v1_offer(w->source,"text/plain");ext_data_control_source_v1_offer(w->source,"UTF8_STRING");}
@@ -108,7 +108,7 @@ uint64_t clip_wayland_deadline(const struct clip_wayland *w,uint64_t now){
  if(!w)return UINT64_MAX;uint64_t d=UINT64_MAX;
  const struct transfer *ts[]={&w->rx,&w->tx,&w->owned};
  for(size_t i=0;i<3;i++)if(ts[i]->data&&ts[i]->until<d)d=ts[i]->until;
- for(size_t i=0;i<w->history->count;i++){uint64_t t=w->history->items[i].stamp+CLIP_TTL;if(t<d)d=t;}
+ for(size_t i=0;i<w->history->count;i++){if(w->history->items[i].pinned)continue;uint64_t t=w->history->items[i].stamp+CLIP_TTL;if(t<d)d=t;}
  return d<now?now:d;
 }
 /* Writing to a closed pipe must not terminate the shell. Preserve any pre-existing pending SIGPIPE. */
