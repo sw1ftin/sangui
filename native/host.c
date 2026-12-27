@@ -56,7 +56,8 @@ struct output {
     struct host *owner;
     struct wl_output *wl;
     uint32_t name;
-    int scale,mode_w,mode_h,transform,logical_w,logical_h;
+    int scale,mode_w,mode_h,transform,logical_w,logical_h,logical_x,logical_y;
+    bool logical_position_known;
     struct wl_proxy *xdg;
     bool entered;
 };
@@ -194,7 +195,7 @@ static const struct wl_message xdg_output_requests[]={{"destroy","",NULL}};
 static const struct wl_message xdg_output_events[]={{"logical_position","ii",NULL},{"logical_size","ii",NULL},{"done","",NULL},{"name","2s",NULL},{"description","2s",NULL}};
 static const struct wl_interface sangui_xdg_output_manager={"zxdg_output_manager_v1",2,2,output_manager_requests,0,NULL};
 static const struct wl_interface sangui_xdg_output={"zxdg_output_v1",2,1,xdg_output_requests,5,xdg_output_events};
-static void xdg_logical_position(void*d,struct wl_proxy*p,int32_t x,int32_t y){(void)d;(void)p;(void)x;(void)y;}
+static void xdg_logical_position(void*d,struct wl_proxy*p,int32_t x,int32_t y){(void)p;struct output*o=d;o->logical_x=x;o->logical_y=y;o->logical_position_known=true;}
 static void xdg_logical_size(void*d,struct wl_proxy*p,int32_t w,int32_t h){(void)p;struct output*o=d;if(w>0&&h>0){o->logical_w=w;o->logical_h=h;}}
 static void xdg_output_done(void*d,struct wl_proxy*p){(void)d;(void)p;}
 static void xdg_output_string(void*d,struct wl_proxy*p,const char*s){(void)d;(void)p;(void)s;}
@@ -602,7 +603,7 @@ static bool text_key(struct host*s,int field,xkb_keysym_t sym,uint32_t key,bool 
  return false;
 }
 static void key_enter(void*d,struct wl_keyboard*k,uint32_t serial,struct wl_surface*surf,struct wl_array*keys){(void)k;(void)serial;(void)surf;(void)keys;struct host*s=d;s->focused=true;if(s->mode==1||s->mode==70)memset(s->code_down,0,sizeof s->code_down);if(s->mode==1)start_code_event(s,0,false);caret_reset(s);}
-static void key_leave(void*d,struct wl_keyboard*k,uint32_t serial,struct wl_surface*surf){(void)k;(void)serial;(void)surf;struct host*s=d;s->focused=false;s->pending|=REDRAW;if(s->mode==3){s->setting_dropdown=s->setting_edit=0;slider_cancel(s);}if(s->mode==70)editor_event(s,25);else if(s->menu&&s->mode!=3&&s->mode!=71)s->pending|=CLOSED;}
+static void key_leave(void*d,struct wl_keyboard*k,uint32_t serial,struct wl_surface*surf){(void)k;(void)serial;(void)surf;struct host*s=d;s->focused=false;s->pending|=REDRAW;if(s->mode==3){s->setting_dropdown=s->setting_edit=0;slider_cancel(s);}if(s->mode==70)editor_event(s,25);else if(s->menu&&s->mode!=3&&s->mode!=7&&s->mode!=71)s->pending|=CLOSED;}
 static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,uint32_t key,uint32_t state){
  (void)k;(void)serial;(void)time;struct host*s=d;
  if(!s->menu||!s->keys)return;
@@ -715,7 +716,7 @@ static void global(void *d, struct wl_registry *reg, uint32_t name, const char *
         s->seat = wl_registry_bind(reg, name, &wl_seat_interface, 1);
         s->seat_name = name;
         if (s->seat) wl_seat_add_listener(s->seat, &seat_listener, s);
-    } else if (!strcmp(iface,sangui_xdg_output_manager.name)&&s->mode==0) {
+    } else if (!strcmp(iface,sangui_xdg_output_manager.name)&&(s->mode==0||s->mode==7)) {
         s->output_manager=wl_registry_bind(reg,name,&sangui_xdg_output_manager,MIN(2,version));
         for(int i=0;i<OUTPUT_COUNT;i++)output_attach(s,&s->outputs[i]);
     } else if (!strcmp(iface, wl_output_interface.name)) {
@@ -760,7 +761,7 @@ static void free_buffer(struct buffer *b) {
 static bool new_buffer(struct host *s, struct buffer *b, int w, int h) {
     bool alpha=s->mode!=7&&s->mode!=9;cairo_format_t format=alpha?CAIRO_FORMAT_ARGB32:CAIRO_FORMAT_RGB24;
     const int stride = cairo_format_stride_for_width(format, w);
-    if (stride <= 0 || h <= 0 || (uint64_t)stride * (uint64_t)h > 64u * 1024u * 1024u) return false;
+    if (stride <= 0 || h <= 0 || (uint64_t)stride * (uint64_t)h > (s->mode==7?256u:64u) * 1024u * 1024u) return false;
     const size_t bytes = (size_t)stride * (size_t)h;
     int fd = memfd_create("sangui-panel", MFD_CLOEXEC);
     if (fd < 0) return false;
@@ -818,7 +819,7 @@ static void destroy(struct host *s) {
     if (s->display) wl_display_disconnect(s->display);
     free(s);
 }
-static uint64_t open_layer(int32_t height, int mode, struct host *parent, int left, int width) {
+static uint64_t open_layer_target(int32_t height, int mode, struct host *parent, int left, int width, uint32_t output_id) {
     bool menu=mode!=0&&mode!=9;
     if (height <= 0 || height > 1024) return 0;
     struct host *s = calloc(1, sizeof(*s));
@@ -844,6 +845,12 @@ static uint64_t open_layer(int32_t height, int mode, struct host *parent, int le
       wl_surface_commit(s->surface);return (uint64_t)(uintptr_t)s;
     }
     struct wl_output *target=NULL;
+    if(output_id){
+      for(int i=0;i<OUTPUT_COUNT;i++)if(s->outputs[i].wl&&s->outputs[i].name==output_id){target=s->outputs[i].wl;s->outputs[i].entered=true;break;}
+      if(!target){destroy(s);return 0;}
+      if(wl_display_roundtrip(s->display)<0){destroy(s);return 0;}
+      recompute_scale(s);
+    }
     if(parent)for(int i=0;i<OUTPUT_COUNT&&!target;i++)if(parent->outputs[i].entered)
         for(int j=0;j<OUTPUT_COUNT;j++)if(s->outputs[j].wl&&s->outputs[j].name==parent->outputs[i].name){target=s->outputs[j].wl;break;}
     s->layer = zwlr_layer_shell_v1_get_layer_surface(s->layer_shell, s->surface, target, mode==9?ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND:mode==7?ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY:ZWLR_LAYER_SHELL_V1_LAYER_TOP, mode==9?"sangui-wallpaper":"sangui");
@@ -871,6 +878,62 @@ static uint64_t open_layer(int32_t height, int mode, struct host *parent, int le
     wl_surface_commit(s->surface); /* initial commit must have no buffer */
     return (uint64_t)(uintptr_t)s;
 }
+static uint64_t open_layer(int32_t height,int mode,struct host*parent,int left,int width){
+ return open_layer_target(height,mode,parent,left,width,0);
+}
+/* Private screenshot child only. A probe does not create a surface. Each
+ * overlay has its own existing host and Wayland connection, and is polled
+ * together below; the daemon/panel event loop is not involved. */
+struct shot_group {struct host *probe,*views[OUTPUT_COUNT];int slots[OUTPUT_COUNT],count;};
+uint64_t sangui_shm_shot_group(void){
+ struct shot_group*g=calloc(1,sizeof *g);struct host*p=calloc(1,sizeof *p);
+ if(!g||!p){free(g);free(p);return 0;}g->probe=p;p->mode=7;p->scale=1;
+ p->display=wl_display_connect(NULL);if(!p->display)goto fail;
+ p->registry=wl_display_get_registry(p->display);
+ if(!p->registry||wl_registry_add_listener(p->registry,&registry_listener,p)!=0||
+    wl_display_roundtrip(p->display)<0||wl_display_roundtrip(p->display)<0||wl_display_roundtrip(p->display)<0)goto fail;
+ for(int i=0;i<OUTPUT_COUNT;i++)if(p->outputs[i].wl){
+   struct output*o=&p->outputs[i];
+   if(!o->logical_position_known||o->logical_w<=0||o->logical_h<=0||o->logical_w>16384||o->logical_h>16384)goto fail;
+   g->slots[g->count++]=i;
+ }
+ if(!g->count)goto fail;
+ for(int i=0;i<g->count;i++){
+   struct output*o=&p->outputs[g->slots[i]];
+   g->views[i]=host(open_layer_target(1,7,NULL,0,0,o->name));if(!g->views[i])goto fail;
+ }
+ return (uintptr_t)g;
+fail:
+ for(int i=0;i<g->count;i++)if(g->views[i])destroy(g->views[i]);
+ destroy(p);free(g);return 0;
+}
+void sangui_shm_shot_close(uint64_t group){
+ struct shot_group*g=(void*)(uintptr_t)group;
+ if(!g)return;for(int i=0;i<g->count;i++)destroy(g->views[i]);destroy(g->probe);free(g);
+}
+int32_t sangui_shm_shot_count(uint64_t group){return ((struct shot_group*)(uintptr_t)group)->count;}
+uint64_t sangui_shm_shot_handle(uint64_t group,int32_t i){
+ struct shot_group*g=(void*)(uintptr_t)group;return i>=0&&i<g->count?(uintptr_t)g->views[i]:0;
+}
+int32_t sangui_shm_shot_output(uint64_t group,int32_t i,int32_t field){
+ struct shot_group*g=(void*)(uintptr_t)group;if(i<0||i>=g->count)return 0;
+ struct output*o=&g->probe->outputs[g->slots[i]];
+ switch(field){case 0:return o->logical_x;case 1:return o->logical_y;case 2:return o->logical_w;case 3:return o->logical_h;case 4:return (int32_t)o->name;default:return 0;}
+}
+int32_t sangui_shm_shot_wait(uint64_t group){
+ struct shot_group*g=(void*)(uintptr_t)group;struct pollfd fds[OUTPUT_COUNT+1];
+ for(int i=0;i<g->count;i++){
+   struct host*s=g->views[i];fds[i]=(struct pollfd){.fd=wl_display_get_fd(s->display),.events=POLLIN};
+   if(wl_display_flush(s->display)<0){if(errno!=EAGAIN)return -1;fds[i].events|=POLLOUT;}
+ }
+ fds[g->count]=(struct pollfd){.fd=wl_display_get_fd(g->probe->display),.events=POLLIN};
+ int rc;do{rc=poll(fds,g->count+1,-1);}while(rc<0&&errno==EINTR);
+ if(rc<0)return -1;
+ for(int i=0;i<g->count;i++)if(fds[i].revents&(POLLERR|POLLHUP|POLLNVAL))return -1;
+ if(fds[g->count].revents)return -1; /* topology may have changed; never crop stale geometry */
+ return 0;
+}
+uint64_t sangui_shm_shot_target(int32_t id){return open_layer_target(1,7,NULL,0,0,(uint32_t)id);}
 uint64_t sangui_shm_open(int32_t height){return open_layer(height,0,NULL,0,0);}
 uint64_t sangui_shm_menu(int32_t height,int32_t mode){return open_layer(height,mode,NULL,0,0);}
 uint64_t sangui_shm_menu_at(uint64_t parent,int32_t height,int32_t mode,int32_t left,int32_t width){return open_layer(height,mode,host(parent),left,width);}
@@ -2213,14 +2276,21 @@ uint64_t sangui_shm_editor_crop(uint64_t image,int32_t x,int32_t y,int32_t w,int
 }
 void sangui_shm_editor_selection(uint64_t h,int32_t ix,int32_t iy,int32_t iw,int32_t ih,int32_t x,int32_t y,int32_t w,int32_t height){
  cairo_t*cr=host(h)->cr;cairo_save(cr);cairo_rectangle(cr,ix,iy,iw,ih);cairo_clip(cr);cairo_set_fill_rule(cr,CAIRO_FILL_RULE_EVEN_ODD);
- cairo_rectangle(cr,ix,iy,iw,ih);cairo_rectangle(cr,x,y,w,height);cairo_set_source_rgba(cr,0,0,0,.48);cairo_fill(cr);
- cairo_set_source_rgb(cr,1,1,1);cairo_set_line_width(cr,1.5);cairo_rectangle(cr,x+.75,y+.75,w-1.5,height-1.5);cairo_stroke(cr);cairo_restore(cr);
+ cairo_rectangle(cr,ix,iy,iw,ih);if(w>0&&height>0)cairo_rectangle(cr,x,y,w,height);cairo_set_source_rgba(cr,0,0,0,.48);cairo_fill(cr);
+ if(w>1&&height>1){cairo_set_source_rgb(cr,1,1,1);cairo_set_line_width(cr,1.5);cairo_rectangle(cr,x+.75,y+.75,w-1.5,height-1.5);cairo_stroke(cr);}cairo_restore(cr);
 }
 void sangui_shm_editor_free(uint64_t image){cairo_surface_destroy((cairo_surface_t*)(uintptr_t)image);}
 int32_t sangui_shm_editor_w(uint64_t image){return cairo_image_surface_get_width((cairo_surface_t*)(uintptr_t)image);}
 int32_t sangui_shm_editor_h(uint64_t image){return cairo_image_surface_get_height((cairo_surface_t*)(uintptr_t)image);}
 void sangui_shm_editor_image(uint64_t h,uint64_t image,int32_t x,int32_t y,int32_t w,int32_t t){
  editor_image(host(h)->cr,(cairo_surface_t*)(uintptr_t)image,x,y,w,t);
+}
+void sangui_shm_shot_view(uint64_t h,uint64_t image,int32_t x,int32_t y,int32_t w,int32_t t){
+ struct host*s=host(h);if(w<=0||t<=0||s->width<=0||s->height<=0)return;
+ cairo_t*cr=s->cr;cairo_save(cr);cairo_rectangle(cr,0,0,s->width,s->height);cairo_clip(cr);
+ cairo_scale(cr,(double)s->width/w,(double)s->height/t);
+ cairo_set_source_surface(cr,(cairo_surface_t*)(uintptr_t)image,-x,-y);
+ cairo_pattern_set_filter(cairo_get_source(cr),CAIRO_FILTER_NEAREST);cairo_paint(cr);cairo_restore(cr);
 }
 void sangui_shm_editor_transform(uint64_t h,int32_t x,int32_t y,int32_t w,int32_t t,int32_t iw,int32_t ih){
  cairo_t*cr=host(h)->cr;cairo_save(cr);cairo_rectangle(cr,x,y,w,t);cairo_clip(cr);cairo_translate(cr,x,y);cairo_scale(cr,(double)w/iw,(double)t/ih);
