@@ -1,0 +1,136 @@
+namespace sangui
+
+@derive(Copy)
+priv struct ShotPick { image:u64, output:i32, action:i32 }
+priv fn shot_pick_empty()->ShotPick {ShotPick { image:0u64,output:0,action:0 }}
+priv fn shot_rect(group:u64,i:i32)->Rect needs {ShmHost} {
+    Rect { x:ShmHost.shot_output(group,i,0),y:ShmHost.shot_output(group,i,1),w:ShmHost.shot_output(group,i,2),h:ShmHost.shot_output(group,i,3) }
+}
+priv fn shot_pick_result(group:u64,i:i32,image:u64,desktop:Rect,r:Rect,action:i32)->ShotPick needs {ShmHost} {
+    let c=shot_pixels(desktop,r,ShmHost.editor_w(image),ShmHost.editor_h(image))
+    if c.w<=0||c.h<=0 {return shot_pick_empty()}
+    ShotPick { image:ShmHost.editor_crop(image,c.x,c.y,c.w,c.h),output:ShmHost.shot_output(group,i,4),action:action }
+}
+priv fn shot_controls(h:u64,toolbar:Rect) needs {ShmHost} {
+    if toolbar.w==0{return}
+    ShmHost.editor_button(h,toolbar.x,toolbar.y,toolbar.w,toolbar.h,ShmHost.color(0))
+    let labels:[str;10]=["Pen","Rect","→","Hide","Text","–","Copy","Save","×","↔"]
+    let n=(toolbar.w-16)/SHOT_SLOT
+    let i=0
+    while i<SHOT_ACTIONS {
+        let x=toolbar.x+8+(i%n)*SHOT_SLOT
+        let y=toolbar.y+4+(i/n)*SHOT_SLOT
+        ShmHost.editor_button(h,x+1,y+1,30,30,ShmHost.color(2))
+        ShmHost.text(h,std.bytes.of_str(labels[i.to_u64()].clone()),x+1,y,32,11,1,ShmHost.color(4))
+        if i!=5 {ShmHost.cursor_region(h,x,y,32,32,CURSOR_HAND)}
+        i=i+1
+    }
+}
+priv fn shot_select(image:u64,direct:bool)->ShotPick needs {ShmHost} {
+    let group=ShmHost.shot_group()
+    if group==0 {return shot_pick_empty()}
+    defer ShmHost.shot_close(group)
+    let count=ShmHost.shot_count(group)
+    let bounds=shot_rect(group,0)
+    let i=1
+    while i<count {bounds=shot_union(bounds,shot_rect(group,i));i=i+1}
+    let iw=ShmHost.editor_w(image)
+    let ih=ShmHost.editor_h(image)
+    // Grim produces a uniform-scale composite of the logical bounding box.
+    // Reject a changed topology or malformed image rather than guessing.
+    let diff=iw.to_i64()*bounds.h.to_i64()-ih.to_i64()*bounds.w.to_i64()
+    if diff>bounds.w.to_i64()+bounds.h.to_i64()||diff< -bounds.w.to_i64()-bounds.h.to_i64(){return shot_pick_empty()}
+    let selected=Rect { x:0,y:0,w:0,h:0 }
+    let initial=selected
+    let active=false
+    let move_mode=false
+    let ex:i32=0
+    let ey:i32=0
+    let x0=0
+    let y0=0
+    let owner=0
+    let dirty=true
+    loop {
+        let redraw=dirty
+        dirty=false
+        let i=0
+        while i<count {
+            let h=ShmHost.shot_handle(group,i)
+            let output=shot_rect(group,i)
+            let event=ShmHost.poll(h,0)
+            if (event&1)!=0 {return shot_pick_empty()}
+            if redraw||(event&2)!=0 {
+                let ready=ShmHost.begin(h)
+                if ready<0 {return shot_pick_empty()}
+                if ready==1 {
+                    if ShmHost.width(h)!=output.w||ShmHost.height(h)!=output.h {return shot_pick_empty()}
+                    let p=shot_pixels(bounds,output,ShmHost.editor_w(image),ShmHost.editor_h(image))
+                    ShmHost.shot_view(h,image,p.x,p.y,p.w,p.h)
+                    ShmHost.cursor_region(h,0,0,output.w,output.h,CURSOR_CROSSHAIR)
+                    let r=shot_local(output,selected)
+                    ShmHost.editor_selection(h,0,0,output.w,output.h,r.x,r.y,r.w,r.h)
+                    if !active&&selected.w>1&&selected.h>1&&i==owner&&!direct {shot_controls(h,shot_toolbar(output,selected))}
+                    if ShmHost.present(h)<0 {return shot_pick_empty()}
+                }
+            }
+            let e=ShmHost.editor_input(h)
+            while e!=0 {
+                let kind=(e>>32).to_i32()
+                let mx=((e>>16)&65535).to_i16().to_i32()
+                let my=(e&65535).to_i16().to_i32()
+                let x=mx+output.x
+                let y=my+output.y
+                if kind==1 {
+                    let action=if !direct&&!active&&selected.w>1&&selected.h>1&&i==owner {shot_toolbar_action(shot_toolbar(output,selected),mx,my)} else {0}
+                    if action==9 {return shot_pick_empty()}
+                    if (action>=1&&action<=5)||action==7||action==8 {return shot_pick_result(group,i,image,bounds,selected,action)}
+                    if action==0 {
+                        owner=i;x0=x;y0=y;initial=selected;active=true
+                        ex=if x>=selected.x-8&&x<=selected.x+8 {-1} else if x>=selected.x+selected.w-8&&x<=selected.x+selected.w+8 {1} else {0}
+                        ey=if y>=selected.y-8&&y<=selected.y+8 {-1} else if y>=selected.y+selected.h-8&&y<=selected.y+selected.h+8 {1} else {0}
+                        move_mode=selected.w>1&&selected.h>1&&x>=selected.x-8&&x<=selected.x+selected.w+8&&y>=selected.y-8&&y<=selected.y+selected.h+8
+                        if !move_mode {selected=shot_drag(bounds,x0,y0,x,y)}
+                    }
+                } else if active&&(kind==2||kind==3) {
+                    selected=if !move_mode {shot_drag(bounds,x0,y0,x,y)} else if ex==0&&ey==0 {shot_move(bounds,initial,x-x0,y-y0)} else {shot_resize(bounds,initial,ex,ey,x-x0,y-y0)}
+                    if kind==3 {
+                        active=false
+                        let j=0
+                        while j<count {
+                            let q=shot_rect(group,j)
+                            if hit(q,x,y) {owner=j}
+                            j=j+1
+                        }
+                        if direct&&selected.w>1&&selected.h>1 {return shot_pick_result(group,owner,image,bounds,selected,0)}
+                    }
+                } else if kind==4&&!active&&selected.w>1&&selected.h>1 {return shot_pick_result(group,owner,image,bounds,selected,1)}
+                dirty=true
+                e=ShmHost.editor_input(h)
+            }
+            i=i+1
+        }
+        if !dirty&&ShmHost.shot_wait(group)<0 {return shot_pick_empty()}
+    }
+}
+
+// Real renderer exercised with a synthetic frozen 2× desktop, not Wayland.
+priv fn shot_preview_fixture(image:u64,path:str,index:i32)->u8 needs {ShmHost} {
+    let a=Rect { x:-1920,y:0,w:1920,h:1080 }
+    let b=Rect { x:0,y:0,w:1280,h:720 }
+    let desktop=shot_union(a,b)
+    let o=if index==0 {a} else {b}
+    let scale=if index==0 {1} else {2}
+    let h=ShmHost.preview_scaled(o.w,o.h,scale)
+    if h==0 {return 2u8}
+    defer ShmHost.close(h)
+    ShmHost.mode(h,7)
+    if ShmHost.begin(h)!=1 {return 2u8}
+    let p=shot_pixels(desktop,o,ShmHost.editor_w(image),ShmHost.editor_h(image))
+    ShmHost.shot_view(h,image,p.x,p.y,p.w,p.h)
+    let selected=Rect { x:-100,y:300,w:400,h:200 }
+    let r=shot_local(o,selected)
+    ShmHost.editor_selection(h,0,0,o.w,o.h,r.x,r.y,r.w,r.h)
+    shot_controls(h,shot_toolbar(o,selected))
+    if ShmHost.present(h)!=0||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
+    0u8
+}
