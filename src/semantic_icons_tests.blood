@@ -1,0 +1,51 @@
+namespace sangui
+
+test "icon preset preserves per-role override and reset inherits current default" {
+    let p=semantic_icon_config()
+    assert semantic_icon_resolve(p,"settings")=="rail:settings"
+    assert semantic_icon_set_override(mut p,"settings","gear:settings")
+    assert semantic_icon_set_pack(mut p,"tile")
+    assert semantic_icon_resolve(p,"settings")=="gear:settings"
+    assert semantic_icon_resolve(p,"lock")=="tile:lock"
+    assert semantic_icon_reset(mut p,"settings")
+    assert semantic_icon_resolve(p,"settings")=="tile:settings"
+}
+
+test "invalid icons cannot shadow known role defaults" {
+    let p=semantic_icon_config()
+    assert !semantic_icon_set_pack(mut p,"../../gear")
+    assert !semantic_icon_set_override(mut p,"lock","gear:settings")
+    assert !semantic_icon_set_override(mut p,"lock","../../foo.svg")
+    assert !semantic_icon_set_override(mut p,"fake","common:fake")
+    assert semantic_icon_resolve(p,"lock")=="common:lock"
+    assert semantic_icon_resolve(p,"fake")==""
+}
+
+test "every semantic role has independent custom import and persistence" {
+    let p=semantic_icon_config()
+    let roles=semantic_icon_roles()
+    assert roles.len()==52
+    for role in roles {assert semantic_icon_set_override(mut p,role,"local:${role}")}
+    assert p.overrides.len()==52
+    let q=semantic_icon_decode(semantic_icon_encode(p))
+    for role in roles {assert semantic_icon_resolve(q,role)=="local:${role}"}
+    semantic_icon_reset_all(mut q)
+    assert q.overrides.len()==0
+    assert semantic_icon_resolve(q,"settings")=="rail:settings"
+}
+
+test "icon config ignores malformed overrides and preserves valid choices" {
+    let p=semantic_icon_decode("SANGUI-ICONS\t1\tbad\nlock\tgear:settings\nsearch\tgear:search\n../bad\tlocal:../bad\n")
+    assert p.pack=="rail"
+    assert semantic_icon_resolve(p,"lock")=="common:lock"
+    assert semantic_icon_resolve(p,"search")=="gear:search"
+}
+
+test "missing local slots inherit selected preset without erasing override" {
+    let p=semantic_icon_config()
+    assert semantic_icon_set_pack(mut p,"tile")
+    assert semantic_icon_set_override(mut p,"settings","local:settings")
+    assert semantic_icon_resolve_available(p,"settings",false)=="tile:settings"
+    assert semantic_icon_resolve_available(p,"settings",true)=="local:settings"
+    assert semantic_icon_override(p,"settings")=="local:settings"
+}

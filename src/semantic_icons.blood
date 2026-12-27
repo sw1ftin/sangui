@@ -1,0 +1,90 @@
+namespace sangui
+
+// Semantic UI icons are independent of application/XDG icon overrides.
+// Local IDs are managed slots; the native importer validates and copies PNGs
+// before the host sets one. Never put a user path in this model.
+pub struct SemanticIconOverride {role:str,asset:str}
+pub struct SemanticIconConfig {pack:str,overrides:Vec<SemanticIconOverride>}
+priv fn semantic_icon_roles()->Vec<str> {
+    ["add","apps","arrow","back","battery","battery-charging","bluetooth","bookmark","brightness","caffeine","calendar","camera","check","chevron-down","chevron-left","chevron-right","chevron-up","clipboard","close","copy","folder","forward","grip","list","lock","logout","more","next","notifications","notifications-muted","pause","pen","pin","play","power","previous","profile","rectangle","redact","redo","remove","save","search","settings","text","trash","undo","unpin","volume","volume-muted","wifi","window"]
+}
+priv fn semantic_icon_valid_role(role:str)->bool {
+    for r in semantic_icon_roles() {if r==role {return true}}
+    false
+}
+priv fn semantic_icon_valid_pack(pack:str)->bool {pack=="rail"||pack=="tile"||pack=="gear"}
+priv fn semantic_icon_variant(role:str)->bool {role=="settings"||role=="close"||role=="folder"||role=="lock"||role=="notifications"||role=="pin"||role=="power"||role=="search"}
+priv fn semantic_icon_choices(role:str)->Vec<str> {
+    let choices:Vec<str>=[]
+    if !semantic_icon_valid_role(role) {return choices}
+    if role=="settings" {choices.push("rail:settings")} else {choices.push("common:${role}")}
+    if semantic_icon_variant(role) {choices.push("tile:${role}");choices.push("gear:${role}")}
+    choices
+}
+priv fn semantic_icon_valid_asset(role:str,asset:str)->bool {
+    if !semantic_icon_valid_role(role) {return false}
+    if asset=="local:${role}" {return true}
+    for choice in semantic_icon_choices(role) {if asset==choice {return true}}
+    false
+}
+priv fn semantic_icon_config()->SemanticIconConfig {SemanticIconConfig{pack:"rail",overrides:[]}}
+priv fn semantic_icon_set_pack(mut p:SemanticIconConfig,pack:str)->bool {
+    if !semantic_icon_valid_pack(pack) {return false}
+    p.pack=pack.clone();true
+}
+priv fn semantic_icon_override(p:SemanticIconConfig,role:str)->str {
+    for o in p.overrides {if o.role==role&&semantic_icon_valid_asset(role,o.asset) {return o.asset.clone()}}
+    ""
+}
+priv fn semantic_icon_set_override(mut p:SemanticIconConfig,role:str,asset:str)->bool {
+    if !semantic_icon_valid_asset(role,asset) {return false}
+    for i in 0..p.overrides.len() {if p.overrides[i].role==role {p.overrides[i].asset=asset.clone();return true}}
+    if p.overrides.len()>=52 {return false}
+    p.overrides.push(SemanticIconOverride{role:role.clone(),asset:asset.clone()});true
+}
+priv fn semantic_icon_reset(mut p:SemanticIconConfig,role:str)->bool {
+    if !semantic_icon_valid_role(role) {return false}
+    for i in 0..p.overrides.len() {if p.overrides[i].role==role {try {let _=p.overrides.remove(i)?;return true} catch {std.NotFound {}=>return false}}}
+    true
+}
+priv fn semantic_icon_reset_all(mut p:SemanticIconConfig) {p.overrides=[]}
+priv fn semantic_icon_default(pack:str,role:str)->str {
+    if !semantic_icon_valid_role(role) {return ""}
+    if (pack=="tile"||pack=="gear")&&semantic_icon_variant(role) {return "${pack}:${role}"}
+    if role=="settings" {return "rail:settings"}
+    "common:${role}"
+}
+priv fn semantic_icon_resolve(p:SemanticIconConfig,role:str)->str {
+    let explicit=semantic_icon_override(p,role)
+    if explicit!="" {return explicit}
+    semantic_icon_default(p.pack,role)
+}
+// When a managed PNG is missing/corrupt, retain the explicit selection in
+// config but inherit the active preset's registered default for rendering.
+priv fn semantic_icon_resolve_available(p:SemanticIconConfig,role:str,local_available:bool)->str {
+    let chosen=semantic_icon_resolve(p,role)
+    if chosen.starts_with("local:")&&!local_available {return semantic_icon_default(p.pack,role)}
+    chosen
+}
+priv fn semantic_icon_encode(p:SemanticIconConfig)->str {
+    let result="SANGUI-ICONS\t1\t${p.pack}\n"
+    for r in semantic_icon_roles() {
+        let chosen=semantic_icon_override(p,r)
+        if chosen!="" {result.push("${r}\t${chosen}\n")}
+    }
+    result
+}
+priv fn semantic_icon_decode(text:str)->SemanticIconConfig {
+    let p=semantic_icon_config()
+    if text.len()>8192 {return p}
+    let rows=std.text.split(text,"\n")
+    if rows.len()==0 {return p}
+    let header=std.text.split(rows[0],"\t")
+    if header.len()!=3||header[0]!="SANGUI-ICONS"||header[1]!="1" {return p}
+    let _=semantic_icon_set_pack(mut p,header[2])
+    for i in 1..rows.len() {
+        let f=std.text.split(rows[i],"\t")
+        if f.len()==2 {let _=semantic_icon_set_override(mut p,f[0],f[1])}
+    }
+    p
+}
