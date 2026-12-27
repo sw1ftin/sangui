@@ -1,0 +1,15 @@
+# File chooser provider
+
+Sangui uses the desktop's configured **XDG Desktop Portal FileChooser** by default. This is not a request to open the default file manager and never spawns a shell or file opener. The adapter issues `OpenFile` or `SaveFile` asynchronously on the session D-Bus. Folder-only requests set `directory=true`; image, video, PNG, avatar, plugin and icon requests supply typed filters. SaveFile requests supply the starting folder and basename when available. An empty parent identifier is valid for an unexported layer-shell surface; a host with an exported Wayland handle may pass it instead.
+
+## Host API
+
+`native/file_chooser.h` exposes `file_chooser_begin(kind,current,title,parent)`, `file_chooser_state`, `file_chooser_path`, `file_chooser_cancel`, `file_chooser_free` and `file_chooser_pending`. Each surface holds its own opaque chooser and destination identity. Create it only from an explicit Browse or Save As action. Poll its state from the host event loop. Selected paths live until `free`; apply them through the consumer's existing validator, never directly through a shell. Cancellation, invalid values and unavailable portals leave the previous path unchanged. Cancel before closing a surface or changing a form's destination (e.g. output, profile, semantic role). The response cannot be routed to a different form. Ensure `file_chooser_pending` includes GLib's default main context in host `poll`; `file_chooser_dispatch` provides bounded nonblocking integration and changes its revision only when a request starts or completes. It does not poll the filesystem.
+
+The portal result accepts **one local file URI** only. Remote schemes/hosts, invalid percent escapes, embedded controls, oversized/non-UTF-8 paths, wrong file types and unavailable paths are rejected. The adapter never decodes an image or executes/opens the selected file. Existing regular readable files are accepted through `stat`; the avatar, local semantic icon, Agent Hub, wallpaper, Places and shortcut consumers retain their own stricter validation, bounds and symlink policies. SaveFile validation checks the writable directory and rejects a direct target symlink or special file, but does not reserve, truncate or create a file. The consumer must securely validate again, confirm overwrite when applicable, and write only after explicit user action.
+
+A portal denial/error is explicit. User cancellation must not pop a second chooser. Native fallback may be selected in the provider setting or offered explicitly after the portal is unavailable, rather than silently replacing the configured desktop backend.
+
+## Tests
+
+Compile both tests with the existing `gio-2.0` dependency. `tests/file_chooser_test.c` validates local URI conversion, typed options and SaveFile non-mutation. `tests/file_chooser_portal_test.c` uses a **private synthetic D-Bus** and tests fast Response-before-method-reply, cancel/late response, directory and SaveFile, remote URI rejection and an unavailable service. It requires AF_UNIX sockets and a local `dbus-daemon`; a restricted headless sandbox may block it. No actual user files, portal or desktop are touched by these fixtures.
