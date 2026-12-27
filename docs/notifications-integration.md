@@ -33,3 +33,82 @@ env -u DBUS_SESSION_BUS_ADDRESS dbus-run-session -- /tmp/sangui-notification-ses
 ```
 
 The peer test uses only an anonymous connected socketpair and synthetic GDBus messages/notifications. The session test creates its own disposable bus and verifies no name takeover, protocol methods, directed signals and release. A sandbox that disallows AF_UNIX bind cannot run the latter; never run it against a real user session as a workaround. Runtime Wayland placement, actual login/lock state observation and event loop integration must be smoke-tested on a real compositor after the coordinator integrates the module.
+
+## Pulse toast stack integration
+
+The polished toast path uses its own `NoticeStack` initialized with
+`notice_stack_state()`, alongside the existing protocol/history state. Keep the
+single-toast legacy entry point only for backwards compatibility. Use the
+352 logical pixel width (`NOTICE_STACK_WIDTH`) and
+`notice_stack_height(stack)`, a maximum of three visible 140-pixel cards
+separated by 8 pixels. Anchor the layer surface top-right on the selected
+output, with 12 logical pixels margin beyond the panel's exclusive zone; allow
+the output and top/right offsets to be configured and constrain to the output
+work area. Do not steal keyboard focus or create an exclusive zone. A compact
+rounded outline separates cards, with app and title hierarchy, bounded wrapped
+body and explicit action buttons. No untrusted icon, URL or file is opened.
+
+The motion model is independent of the compositor:
+
+- Before each redraw, call
+  `notice_stack_sync(mut stack,mut state,now,reduced_motion)`. It reconciles
+  active IDs and existing ghost snapshots, including removal and reflow. Lock
+  or DND immediately deletes all visual snapshots. Also clear the visual state
+  when disabled, service loss or the center opens, and resume any paused timeout
+  via `notice_hover(mut state,0,now)`.
+- Fold `notice_stack_wait(stack,now,other_wait)` into the normal event-loop
+  deadline after `notice_wait`; during a transition it requests at most one
+  frame every 16 ms, and after the final frame it adds no wake. Reconcile and
+  draw that final frame even when the last deadline returns zero; when the
+  height reaches zero close the surface. Keep it open for the exit animation
+  even if `notice_toast(state)` is zero. Respect the compositor frame callback
+  or SHM buffer readiness when available. `notice_stack_draw` uses real native
+  primitives; the current fallback clears onto the theme background. The host
+  should provide a transparent native clear instead of the opaque fallback,
+  and set the input region to visible card bounds, excluding ghost/gap
+  geometry. Never route keyboard from other applications.
+- On pointer entry/motion with no active press, obtain
+  `notice_stack_hit(stack,x,y)` and pass it to
+  `notice_hover(mut state,id,now)`. This pauses the actual lifetime of that
+  toast, restoring the remaining time on departure. On leave pass zero, except
+  during an implicit button/gesture grab. Always clear hover on closed surfaces.
+- On actual left press hit the rendered card and call
+  `notice_stack_press(mut stack,mut state,id,x,now)`; store the drawn revision
+  and press coordinates. Forward motion with `notice_stack_drag(mut stack,x)`
+  while pressed, and on release call `notice_stack_release(mut stack,mut state,x,now)`.
+  A displacement of 92+ pixels, or a 40+ pixel flick with average velocity
+  ≥500px/sec, dismisses in either direction and retains a short visual ghost.
+  Otherwise it snaps back; only a genuinely stationary click (both coordinate
+  deltas ≤5 logical pixels) may subsequently invoke
+  `notice_stack_click(mut stack,mut state,id,x,y,drawn_revision,false)`.
+  Never invoke actions on a swipe, cancelled gesture, different ID/revision,
+  leave, or stale frame. Right release or ellipsis opens the inline controls
+  with `notice_stack_click(...,true)` for the right release. Escape calls
+  `notice_stack_escape` only from explicitly focused notification UI, otherwise
+  expose an opt-in compositor shortcut instead of grabbing the keyboard.
+- Reduced motion sets all stack appearance, reflow and snap/exit transitions
+  immediately. Actual pointer movement remains direct.
+- An app's mute is a grouping preference, not an authorization identity.
+  The wire bridge derives a SHA-256 grouping key from a validated, bounded
+  desktop-entry hint (case-folded) or sanitized case-folded app label when
+  absent. The notification sender remains the sole authority for replacements
+  and addressed signals. A muted app keeps ordinary unread RAM history and
+  receives no new toast; unmute never replays old toasts. Center cards offer
+  mute/unmute even on inactive history. DND remains all-app suppression.
+  `notice_load_mutes(mut state)` reads at most 128 opaque keys only during
+  explicit daemon startup; `notice_save_mutes(state)` atomically writes
+  `$XDG_CONFIG_HOME/sangui/notification-mutes` only on user-initiated rule
+  changes. Never persist notification text, sender, summary or body. Report
+  persistence failures accurately, don't claim a rule was saved to disk.
+  The center and stack clicks change the model only; the host saves if the
+  muted vector changed. A locked session cannot perform changes.
+
+A preview invocation
+`sangui --preview-notification-toast FILE` renders a synthetic stack via the
+same new stack draw function. Test persistent mute storage only in a fixture's
+disposable XDG config directory:
+
+```
+cc -std=c17 -Wall -Wextra -Werror $(pkg-config --cflags gio-2.0) -I native tests/notifications_mutes_test.c native/notifications_bus.c $(pkg-config --libs gio-2.0) -o /tmp/sangui-notification-mutes-test
+/tmp/sangui-notification-mutes-test
+```

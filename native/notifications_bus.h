@@ -6,7 +6,7 @@
 #define NOTICE_WIRE_ACTIONS 4
 /* No image data, file paths or URLs are retained or opened. */
 typedef struct {
-    char sender[256],app[128],summary[512],body[2048];
+    char sender[256],app[128],app_key[65],summary[512],body[2048];
     char keys[NOTICE_WIRE_ACTIONS][128],labels[NOTICE_WIRE_ACTIONS][128];
     uint32_t replace;
     int32_t timeout,urgency,action_count;
@@ -23,4 +23,6 @@ uint32_t sangui_shm_notice_replace(void);
 int32_t sangui_shm_notice_number(int32_t field);
 void sangui_shm_notice_finish(uint32_t id,int32_t accepted);
 void sangui_shm_notice_signal(uint32_t id,int32_t reason,const uint8_t *sender,uint64_t sender_len,const uint8_t *key,uint64_t key_len);
+int32_t sangui_shm_notice_mutes_read(uint8_t *out,uint64_t cap);
+int32_t sangui_shm_notice_mutes_write(const uint8_t *text,uint64_t len);
 #endif

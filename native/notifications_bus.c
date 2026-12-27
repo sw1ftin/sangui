@@ -1,5 +1,11 @@
+#define _POSIX_C_SOURCE 200809L
 #include "notifications_bus.h"
 #include <string.h>
+#include <glib/gstdio.h>
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <errno.h>
 #define SERVICE "org.freedesktop.Notifications"
 #define OBJ "/org/freedesktop/Notifications"
 #define DBUS "org.freedesktop.DBus"
@@ -33,6 +39,15 @@ bool notice_wire_decode(GVariant *payload,const char *sender,NoticeWire *out){
     (void)icon; /* Treat arbitrary image data and image paths as unsupported, not as file/URL input. */
     clean(app,out->app,sizeof out->app);clean(summary,out->summary,sizeof out->summary);clean(body,out->body,sizeof out->body);
     if(!*out->app)g_strlcpy(out->app,"Application",sizeof out->app);
+    /* A desktop-entry hint is a grouping label, never authentication or a file path. */
+    const char *entry=NULL;
+    if(g_variant_lookup(hints,"desktop-entry","&s",&entry)&&entry&&*entry&&strlen(entry)<=127&&strspn(entry,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-")==strlen(entry)){
+        char *fold=g_ascii_strdown(entry,-1),*tag=g_strconcat("desktop:",fold,NULL),*key=g_compute_checksum_for_string(G_CHECKSUM_SHA256,tag,-1);
+        g_strlcpy(out->app_key,key,sizeof out->app_key);g_free(fold);g_free(tag);g_free(key);
+    }else{
+        char *fold=g_utf8_casefold(out->app,-1),*tag=g_strconcat("app:",fold,NULL),*key=g_compute_checksum_for_string(G_CHECKSUM_SHA256,tag,-1);
+        g_strlcpy(out->app_key,key,sizeof out->app_key);g_free(fold);g_free(tag);g_free(key);
+    }
     if(!*out->summary)g_strlcpy(out->summary,"Notification",sizeof out->summary);
     if(out->timeout<0)out->timeout=-1;
     guint8 urgency=1;if(g_variant_lookup(hints,"urgency","y",&urgency)&&urgency<=2)out->urgency=urgency;else out->urgency=1;
@@ -104,7 +119,7 @@ int32_t sangui_shm_notice_status(void){if(owned&&g_dbus_connection_is_closed(bus
 int32_t sangui_shm_notice_next(void){return sangui_shm_notice_status()==1&&count?pending[front].kind:0;}
 int32_t sangui_shm_notice_field(int32_t field,uint8_t *out,uint64_t cap){
     if(!count||!out||!cap)return 0;const NoticeWire *w=&pending[front].data;const char *s="";
-    switch(field){case 0:s=w->sender;break;case 1:s=w->app;break;case 2:s=w->summary;break;case 3:s=w->body;break;default:
+    switch(field){case 0:s=w->sender;break;case 1:s=w->app;break;case 2:s=w->summary;break;case 3:s=w->body;break;case 12:s=w->app_key;break;default:
         if(field>=4&&field<4+2*w->action_count){int i=(field-4)/2;s=field%2?w->labels[i]:w->keys[i];}break;}
     size_t n=strlen(s);if(n>cap){n=(size_t)cap;while(n&&((unsigned char)s[n]&0xc0)==0x80)n--;}
     memcpy(out,s,n);return (int32_t)n;
@@ -129,4 +144,37 @@ void sangui_shm_notice_signal(uint32_t id,int32_t reason,const uint8_t *sender,u
         if(strlen(action)!=key_len||!g_utf8_validate(action,-1,NULL)||!valid_key(action))return;
         g_dbus_connection_emit_signal(bus,dest,OBJ,SERVICE,"ActionInvoked",g_variant_new("(us)",id,action),NULL);
     }
+}
+
+
+// Only opaque per-app identity keys, never message text, are stored.
+#define MUTE_BYTES (128u*65u)
+static bool mute_data_valid(const uint8_t *text,size_t len){
+    if(len>MUTE_BYTES||len%65!=0||(!text&&len))return false;
+    for(size_t i=0;i<len;i++){
+        uint8_t c=text[i];
+        if(i%65==64){if(c!='\n')return false;}
+        else if(!((c>='0'&&c<='9')||(c>='a'&&c<='f')))return false;
+    }
+    return true;
+}
+static char *mute_path(void){return g_build_filename(g_get_user_config_dir(),"sangui","notification-mutes",NULL);}
+int32_t sangui_shm_notice_mutes_read(uint8_t *out,uint64_t cap){
+    if(!out||cap<MUTE_BYTES)return -1;
+    char *path=mute_path();int fd=g_open(path,O_RDONLY|O_NOFOLLOW|O_NONBLOCK,0);g_free(path);
+    if(fd<0)return errno==ENOENT?0:-1;
+    struct stat st;if(fstat(fd,&st)!=0||!S_ISREG(st.st_mode)||st.st_size>MUTE_BYTES){close(fd);return -1;}
+    size_t len=0;uint8_t extra;
+    while(len<MUTE_BYTES){
+        ssize_t n=read(fd,out+len,MUTE_BYTES-len);
+        if(n<0){if(errno==EINTR)continue;close(fd);return -1;}if(n==0)break;len+=(size_t)n;
+    }
+    ssize_t tail=0;if(len==MUTE_BYTES){do{tail=read(fd,&extra,1);}while(tail<0&&errno==EINTR);}
+    close(fd);return tail==0&&mute_data_valid(out,len)?(int32_t)len:-1;
+}
+int32_t sangui_shm_notice_mutes_write(const uint8_t *text,uint64_t len){
+    if(len>MUTE_BYTES||!mute_data_valid(text,(size_t)len))return -1;
+    char *path=mute_path(),*dir=g_path_get_dirname(path);
+    gboolean ok=g_mkdir_with_parents(dir,0700)==0&&g_file_set_contents_full(path,len?(const char*)text:"",(gssize)len,G_FILE_SET_CONTENTS_CONSISTENT|G_FILE_SET_CONTENTS_DURABLE,0600,NULL);
+    g_free(dir);g_free(path);return ok?0:-1;
 }

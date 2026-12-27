@@ -1,0 +1,155 @@
+namespace sangui
+
+priv const NOTICE_STACK_WIDTH:i32=352
+priv const NOTICE_STACK_CARD:i32=140
+priv const NOTICE_STACK_STEP:i32=148
+priv const NOTICE_STACK_LIMIT:i32=3
+priv const NOTICE_MOTION_MS:u64=160
+priv struct NoticeVisual {item:Notice,x:i32,y:i32,from_x:i32,from_y:i32,to_x:i32,to_y:i32,start:u64,until:u64,leaving:bool}
+priv struct NoticeStack {cards:Vec<NoticeVisual>,revision:u64,pressed:u32,press_x:i32,press_ms:u64,press_rev:u64,menu:u32,reduced:bool}
+priv fn notice_stack_state()->NoticeStack {NoticeStack{cards:[],revision:0,pressed:0,press_x:0,press_ms:0,press_rev:0,menu:0,reduced:false}}
+priv fn notice_copy(n:Notice)->Notice {
+    let actions:Vec<NoticeAction>=[]
+    for a in n.actions {actions.push(NoticeAction{key:a.key.clone(),label:a.label.clone()})}
+    Notice{id:n.id,sender:n.sender.clone(),app:n.app.clone(),app_key:n.app_key.clone(),summary:n.summary.clone(),body:n.body.clone(),actions:actions,urgency:n.urgency,resident:n.resident,transient:n.transient,active:n.active,unread:n.unread,toast:n.toast,deadline:n.deadline}
+}
+priv fn notice_anim_value(a:i32,b:i32,start:u64,until:u64,now:u64)->i32 {
+    if now>=until||until<=start {return b}
+    if now<=start {return a}
+    let rem=((until-now)*1000/(until-start)).to_i32()
+    let progress=1000-rem*rem/1000
+    a+(b-a)*progress/1000
+}
+priv fn notice_visual_target(mut v:NoticeVisual,x:i32,y:i32,now:u64,reduced:bool) {
+    if v.to_x==x&&v.to_y==y&&!reduced {return}
+    v.from_x=v.x;v.from_y=v.y;v.to_x=x;v.to_y=y;v.start=now
+    v.until=if reduced {now} else {now+NOTICE_MOTION_MS}
+    if reduced {v.x=x;v.y=y}
+}
+priv fn notice_stack_find(stack:NoticeStack,id:u32)->i32 {
+    let i=0u64
+    while i<stack.cards.len() {if stack.cards[i].item.id==id {return i.to_i32()};i=i+1}
+    -1
+}
+priv fn notice_stack_slot(s:NoticeState,id:u32)->i32 {
+    if s.locked||s.dnd {return -1}
+    let rank=0i32
+    let i=s.items.len()
+    while i>0&&rank<NOTICE_STACK_LIMIT {
+        i=i-1
+        if s.items[i].active&&s.items[i].toast {
+            if s.items[i].id==id {return rank}
+            rank=rank+1
+        }
+    }
+    -1
+}
+priv fn notice_stack_remove(mut stack:NoticeStack,i:u64) {
+    try {let _=stack.cards.remove(i)?} catch {std.NotFound {}=>{}}
+}
+priv fn notice_stack_sync(mut stack:NoticeStack,mut s:NoticeState,now:u64,reduced:bool) {
+    stack.reduced=reduced
+    if s.locked||s.dnd {
+        stack.cards.clear();stack.pressed=0;stack.menu=0
+        notice_hover(mut s,0,now);stack.revision=s.revision
+        return
+    }
+    if notice_stack_slot(s,s.hover_id)<0 {notice_hover(mut s,0,now)}
+    if stack.pressed!=0&&(stack.press_rev!=s.revision||notice_stack_slot(s,stack.pressed)<0) {stack.pressed=0}
+    if notice_stack_slot(s,stack.menu)<0 {stack.menu=0}
+    let i=stack.cards.len()
+    while i>0 {
+        i=i-1
+        if stack.cards[i].item.id!=stack.pressed {
+            stack.cards[i].x=notice_anim_value(stack.cards[i].from_x,stack.cards[i].to_x,stack.cards[i].start,stack.cards[i].until,now)
+            stack.cards[i].y=notice_anim_value(stack.cards[i].from_y,stack.cards[i].to_y,stack.cards[i].start,stack.cards[i].until,now)
+        }
+        let id=stack.cards[i].item.id
+        let slot=notice_stack_slot(s,id)
+        if slot<0 {
+            if !stack.cards[i].leaving {
+                stack.cards[i].leaving=true
+                notice_visual_target(mut stack.cards[i],if stack.cards[i].x<0 {-NOTICE_STACK_WIDTH} else {NOTICE_STACK_WIDTH},stack.cards[i].y,now,reduced)
+            }
+            if reduced||now>=stack.cards[i].until {notice_stack_remove(mut stack,i)}
+        } else {
+            if stack.revision!=s.revision {
+                let item=notice_find(s,id)
+                if item>=0 {stack.cards[i].item=notice_copy(s.items[item.to_u64()])}
+            }
+            stack.cards[i].leaving=false
+            if id!=stack.pressed {notice_visual_target(mut stack.cards[i],0,slot*NOTICE_STACK_STEP,now,reduced)}
+        }
+    }
+    for n in s.items {
+        let slot=notice_stack_slot(s,n.id)
+        if slot>=0&&notice_stack_find(stack,n.id)<0 {
+            // At most three active cards plus three short-lived ghosts.
+            if stack.cards.len()>=6 {let j=0u64;while j<stack.cards.len()&&!stack.cards[j].leaving {j=j+1};if j<stack.cards.len() {notice_stack_remove(mut stack,j)}}
+            let x=if reduced {0} else {NOTICE_STACK_WIDTH}
+            let y=slot*NOTICE_STACK_STEP
+            stack.cards.push(NoticeVisual{item:notice_copy(n),x:x,y:y,from_x:x,from_y:y,to_x:0,to_y:y,start:now,until:if reduced {now} else {now+NOTICE_MOTION_MS},leaving:false})
+        }
+    }
+    stack.revision=s.revision
+}
+priv fn notice_stack_wait(stack:NoticeStack,now:u64,max_ms:i32)->i32 {
+    let ms=max_ms
+    for v in stack.cards {
+        if v.item.id!=stack.pressed&&v.until>now {
+            let frame=std.num.min(16u64,v.until-now).to_i32()
+            if ms<0||frame<ms {ms=frame}
+        }
+    }
+    ms
+}
+priv fn notice_swipe(dx:i32,age:u64)->bool {
+    let distance=if dx<0 {-dx} else {dx}
+    distance>=92||(distance>=40&&age<=distance.to_u64()*2)
+}
+priv fn notice_stack_press(mut stack:NoticeStack,mut s:NoticeState,id:u32,x:i32,now:u64) {
+    let i=notice_stack_find(stack,id)
+    if s.locked||s.dnd||i<0||stack.cards[i.to_u64()].leaving||stack.revision!=s.revision {return}
+    stack.pressed=id;stack.press_x=x;stack.press_ms=now;stack.press_rev=s.revision
+    notice_hover(mut s,id,now)
+}
+priv fn notice_stack_drag(mut stack:NoticeStack,x:i32) {
+    let i=notice_stack_find(stack,stack.pressed)
+    if i<0 {return}
+    stack.cards[i.to_u64()].x=std.num.max(-NOTICE_STACK_WIDTH,std.num.min(NOTICE_STACK_WIDTH,x-stack.press_x))
+}
+priv fn notice_stack_release(mut stack:NoticeStack,mut s:NoticeState,x:i32,now:u64)->bool {
+    let id=stack.pressed
+    let i=notice_stack_find(stack,id)
+    stack.pressed=0
+    if i<0 {return false}
+    let idx=i.to_u64()
+    let dx=std.num.max(-NOTICE_STACK_WIDTH,std.num.min(NOTICE_STACK_WIDTH,x-stack.press_x))
+    let age=if now>=stack.press_ms {now-stack.press_ms} else {0u64}
+    let commit=stack.press_rev==s.revision&&!s.locked&&!s.dnd&&notice_swipe(dx,age)
+    stack.cards[idx].x=dx
+    if commit {
+        stack.cards[idx].leaving=true
+        notice_visual_target(mut stack.cards[idx],if dx<0 {-NOTICE_STACK_WIDTH} else {NOTICE_STACK_WIDTH},stack.cards[idx].y,now,stack.reduced)
+        notice_dismiss(mut s,id)
+    } else {
+        // Force a new transition from the drag position, not the previous target.
+        stack.cards[idx].to_x=dx
+        notice_visual_target(mut stack.cards[idx],0,stack.cards[idx].y,now,stack.reduced)
+    }
+    commit
+}
+priv fn notice_stack_hit(stack:NoticeStack,x:i32,y:i32)->u32 {
+    let i=stack.cards.len()
+    while i>0 {
+        i=i-1
+        let v=stack.cards[i]
+        if !v.leaving&&hit(Rect{x:v.x+4,y:v.y+4,w:NOTICE_STACK_WIDTH-8,h:NOTICE_STACK_CARD-8},x,y) {return v.item.id}
+    }
+    0
+}
+priv fn notice_stack_height(stack:NoticeStack)->i32 {
+    let height=0i32
+    for v in stack.cards {height=std.num.max(height,std.num.max(v.y,v.to_y)+NOTICE_STACK_CARD)}
+    std.num.min(NOTICE_STACK_LIMIT*NOTICE_STACK_STEP,height)
+}

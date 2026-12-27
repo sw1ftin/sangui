@@ -140,3 +140,88 @@ test "stale toast frame cannot invoke a replacement's action" {
     notice_toast_click(mut s,id,400,40,90,s.revision)
     assert s.events.len()==2&&s.events[0].reason==0
 }
+
+test "hover suspends expiration and restores remaining time" {
+    let s=notice_test_unlocked()
+    let id=notice_add(mut s,notice_fixture(":1.10",0,"Paused",1000),100u64)
+    notice_hover(mut s,id,600u64)
+    notice_tick(mut s,3000u64)
+    assert s.events.len()==0&&notice_wait(s,3000u64,-1)==-1
+    notice_hover(mut s,0,3200u64)
+    assert notice_wait(s,3200u64,-1)==500
+    notice_tick(mut s,3700u64)
+    assert s.events.len()==1
+}
+
+test "mute only suppresses matching app and retains unread history" {
+    let s=notice_test_unlocked()
+    let a=notice_fixture(":1.10",0,"First",0)
+    a.app_key="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    let id=notice_add(mut s,a,100u64)
+    assert notice_mute(mut s,id,true)
+    assert notice_toast(s)==0&&notice_unread(s)==1
+    let b=notice_fixture(":1.11",0,"Second",0)
+    b.app_key="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    let _=notice_add(mut s,b,200u64)
+    assert notice_toast(s)==0&&notice_unread(s)==2
+    let c=notice_fixture(":1.12",0,"Other",0)
+    c.app_key="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    let cid=notice_add(mut s,c,300u64)
+    assert notice_toast(s)==cid
+    assert notice_mute(mut s,id,false)
+    assert notice_toast(s)==cid
+}
+
+test "toast stack enters and reflows only while moving" {
+    let s=notice_test_unlocked()
+    let a=notice_add(mut s,notice_fixture(":1.10",0,"A",0),100u64)
+    let stack=notice_stack_state()
+    notice_stack_sync(mut stack,mut s,100u64,false)
+    assert stack.cards.len()==1&&stack.cards[0].x>0
+    assert notice_stack_wait(stack,100u64,-1)==16
+    notice_stack_sync(mut stack,mut s,260u64,false)
+    assert stack.cards[0].x==0&&notice_stack_wait(stack,260u64,-1)==-1
+    let b=notice_add(mut s,notice_fixture(":1.11",0,"B",0),300u64)
+    notice_stack_sync(mut stack,mut s,300u64,false)
+    notice_stack_sync(mut stack,mut s,460u64,false)
+    assert stack.cards.len()==2&&stack.cards[0].item.id==a
+    assert stack.cards[0].y==NOTICE_STACK_STEP&&stack.cards[1].item.id==b&&stack.cards[1].y==0
+    notice_dismiss(mut s,b)
+    notice_stack_sync(mut stack,mut s,500u64,false)
+    assert stack.cards[1].leaving
+    notice_stack_sync(mut stack,mut s,660u64,false)
+    assert stack.cards.len()==1&&stack.cards[0].y==0
+}
+
+test "swipe commits only past threshold or deliberate fast flick and short drag snaps back" {
+    assert notice_swipe(20,100)==false
+    assert notice_swipe(-100,400)
+    assert notice_swipe(48,55)
+    assert !notice_swipe(5,1)
+    let s=notice_test_unlocked()
+    let id=notice_add(mut s,notice_fixture(":1.10",0,"A",0),0u64)
+    let stack=notice_stack_state()
+    notice_stack_sync(mut stack,mut s,0u64,false)
+    notice_stack_sync(mut stack,mut s,160u64,false)
+    notice_stack_press(mut stack,mut s,id,120,200u64)
+    notice_stack_drag(mut stack,140)
+    assert stack.cards[0].x==20
+    assert !notice_stack_release(mut stack,mut s,140,600u64)
+    notice_stack_sync(mut stack,mut s,760u64,false)
+    assert stack.cards[0].x==0&&s.items.len()==1
+    notice_stack_press(mut stack,mut s,id,120,800u64)
+    notice_stack_drag(mut stack,10)
+    assert notice_stack_release(mut stack,mut s,10,1200u64)
+    assert s.items.len()==0&&stack.cards[0].leaving
+}
+
+test "reduced motion is immediate and unknown lock clears even exiting ghosts" {
+    let s=notice_test_unlocked()
+    let _=notice_add(mut s,notice_fixture(":1.10",0,"Private",0),0u64)
+    let stack=notice_stack_state()
+    notice_stack_sync(mut stack,mut s,0u64,true)
+    assert stack.cards[0].x==0&&notice_stack_wait(stack,0u64,-1)==-1
+    notice_lock(mut s,true)
+    notice_stack_sync(mut stack,mut s,1u64,false)
+    assert stack.cards.len()==0
+}

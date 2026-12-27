@@ -1,0 +1,112 @@
+namespace sangui
+
+// No image loading: a notification's application and body are untrusted strings.
+priv fn notice_round(h:u64,r:Rect,c:u32) needs {ShmHost} {
+    ShmHost.rect(h,r.x+6,r.y,r.w-12,r.h,c)
+    ShmHost.rect(h,r.x,r.y+6,r.w,r.h-12,c)
+    ShmHost.rect(h,r.x+3,r.y+1,r.w-6,r.h-2,c)
+    ShmHost.rect(h,r.x+1,r.y+3,r.w-2,r.h-6,c)
+}
+priv fn notice_stack_action(x:i32,y:i32,i:i32)->Rect {
+    Rect{x:x+14+(i%2)*166,y:y+87+(i/2)*24,w:158,h:21}
+}
+priv fn notice_stack_more(x:i32,y:i32)->Rect {Rect{x:x+278,y:y+10,w:28,h:26}}
+priv fn notice_stack_close(x:i32,y:i32)->Rect {Rect{x:x+310,y:y+10,w:28,h:26}}
+priv fn notice_stack_text(h:u64,body:str,x:i32,y:i32,w:i32,lines:i32,color:u32) needs {ShmHost} {
+    let at=0u64
+    let row=0i32
+    while at<body.len()&&row<lines {
+        let remain=body[at..body.len()].clone()
+        if row==lines-1 {notice_text(h,remain,x,y+row*16,w,16,12,0,color);break}
+        let end=remain.floor_char_boundary(std.num.min(remain.len(),200u64))
+        while end>0&&ShmHost.text_width(h,std.bytes.of_str(remain[0..end].clone()),12,0)>w {end=utf_prev(remain,end)}
+        if end==0 {break}
+        if end<remain.len() {
+            let word=end
+            while word>0&&remain.byte(word-1)!=32 {word=utf_prev(remain,word)}
+            if word>0&&word>end/2 {end=word}
+        }
+        notice_text(h,remain[0..end].clone(),x,y+row*16,w,16,12,0,color)
+        at=at+end
+        while at<body.len()&&body.byte(at)==32 {at=at+1}
+        row=row+1
+    }
+}
+priv fn notice_stack_button(h:u64,r:Rect,t:str,selected:bool,interactive:bool) needs {ShmHost} {
+    notice_round(h,r,ShmHost.color(if selected {3} else {1}))
+    let label=notice_fit(h,t,r.w-12,11,1)
+    let tw=ShmHost.text_width(h,std.bytes.of_str(label),11,1)
+    ShmHost.text(h,std.bytes.of_str(label),r.x+(r.w-tw)/2,r.y,r.h,11,1,ShmHost.color(if selected {9} else {4}))
+    if interactive {ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)}
+}
+priv fn notice_stack_card(h:u64,v:NoticeVisual,menu:bool,muted_app:bool) needs {ShmHost} {
+    let x=v.x;let y=v.y
+    let fg=ShmHost.color(4);let muted=ShmHost.color(5);let accent=ShmHost.color(3)
+    let interactive=!v.leaving
+    notice_round(h,Rect{x:x+4,y:y+4,w:344,h:132},ShmHost.color(6))
+    notice_round(h,Rect{x:x+5,y:y+5,w:342,h:130},ShmHost.color(2))
+    ShmHost.rect(h,x+15,y+16,3,14,if v.item.urgency==2 {accent} else {muted})
+    notice_text(h,v.item.app,x+26,y+10,244,26,12,1,if v.item.urgency==2 {accent} else {muted})
+    let more=notice_stack_more(x,y)
+    let close=notice_stack_close(x,y)
+    if interactive {
+        ShmHost.cursor_region(h,more.x,more.y,more.w,more.h,CURSOR_HAND)
+        ShmHost.cursor_region(h,close.x,close.y,close.w,close.h,CURSOR_HAND)
+    }
+    let j=0i32
+    while j<3 {ShmHost.rect(h,more.x+7+j*5,more.y+12,3,3,muted);j=j+1}
+    notice_text(h,"×",close.x+8,close.y,20,close.h,21,0,muted)
+    if menu&&interactive {
+        notice_stack_button(h,Rect{x:x+14,y:y+42,w:324,h:26},if muted_app {"Unmute application"} else {"Mute application"},false,true)
+        notice_stack_button(h,Rect{x:x+14,y:y+72,w:324,h:24},"Do not disturb",false,true)
+        notice_stack_button(h,Rect{x:x+14,y:y+100,w:324,h:25},"Dismiss",false,true)
+        return
+    }
+    notice_text(h,v.item.summary,x+14,y+35,324,20,15,1,fg)
+    if v.item.body!="" {notice_stack_text(h,v.item.body,x+14,y+55,324,if v.item.actions.len()>0 {2} else {4},fg)}
+    let i=0u64
+    while i<v.item.actions.len()&&i<NOTICE_ACTION_LIMIT {
+        notice_stack_button(h,notice_stack_action(x,y,i.to_i32()),v.item.actions[i].label,v.item.actions[i].key=="default",interactive)
+        i=i+1
+    }
+}
+priv fn notice_stack_draw(h:u64,s:NoticeState,stack:NoticeStack)->i32 needs {ShmHost} {
+    let ready=ShmHost.begin(h)
+    if ready<=0 {return ready}
+    // Integrator can replace the opaque fallback with a transparent clear here.
+    ShmHost.fill(h,ShmHost.color(0))
+    if !s.locked&&!s.dnd {
+        for v in stack.cards {if v.leaving {notice_stack_card(h,v,false,false)}}
+        for v in stack.cards {if !v.leaving {notice_stack_card(h,v,stack.menu==v.item.id,notice_muted(s,v.item.app_key))}}
+    }
+    if ShmHost.present(h)<0 {-1} else {1}
+}
+priv fn notice_stack_click(mut stack:NoticeStack,mut s:NoticeState,id:u32,x:i32,y:i32,revision:u64,right:bool) {
+    if s.locked||s.dnd||s.revision!=revision||stack.revision!=revision {return}
+    let i=notice_stack_find(stack,id)
+    if i<0||stack.cards[i.to_u64()].leaving {return}
+    let vx=stack.cards[i.to_u64()].x;let vy=stack.cards[i.to_u64()].y
+    if right||hit(notice_stack_more(vx,vy),x,y) {stack.menu=if stack.menu==id {0} else {id};return}
+    if hit(notice_stack_close(vx,vy),x,y) {notice_dismiss(mut s,id);stack.menu=0;return}
+    if stack.menu==id {
+        if hit(Rect{x:vx+14,y:vy+42,w:324,h:26},x,y) {
+            let key=stack.cards[i.to_u64()].item.app_key.clone()
+            let _=notice_mute(mut s,id,!notice_muted(s,key))
+        } else if hit(Rect{x:vx+14,y:vy+72,w:324,h:24},x,y) {notice_dnd(mut s,true)}
+        else if hit(Rect{x:vx+14,y:vy+100,w:324,h:25},x,y) {notice_dismiss(mut s,id)}
+        stack.menu=0
+        return
+    }
+    let a=0i32
+    while a<stack.cards[i.to_u64()].item.actions.len().to_i32() {
+        if hit(notice_stack_action(vx,vy,a),x,y) {let _=notice_action(mut s,id,a.to_u64());return}
+        a=a+1
+    }
+    if hit(Rect{x:vx+14,y:vy+35,w:324,h:50},x,y) {notice_card_click(mut s,id,6)}
+}
+priv fn notice_stack_escape(mut stack:NoticeStack,mut s:NoticeState) {
+    if s.locked||s.dnd {return}
+    if stack.menu!=0 {stack.menu=0;return}
+    if s.hover_id!=0 {notice_dismiss(mut s,s.hover_id)}
+    else {let id=notice_toast(s);if id!=0 {notice_dismiss(mut s,id)}}
+}

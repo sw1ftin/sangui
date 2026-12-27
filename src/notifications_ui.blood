@@ -16,6 +16,7 @@ priv fn notice_action_rect(w:i32,y:i32,i:i32)->Rect {
 priv fn notice_dismiss_rect(w:i32,y:i32)->Rect {Rect{x:w-43,y:y+4,w:30,h:26}}
 priv fn notice_card_hit(w:i32,y:i32,x:i32,py:i32)->i32 {
     if hit(notice_dismiss_rect(w,y),x,py) {return 1}
+    if hit(Rect{x:w-112,y:y+4,w:64,h:26},x,py) {return 7}
     let i=0i32
     while i<4 {if hit(notice_action_rect(w,y,i),x,py) {return 2+i};i=i+1}
     if hit(Rect{x:14,y:y+29,w:w-28,h:50},x,py) {return 6}
@@ -80,7 +81,7 @@ priv fn notice_panel_button(h:u64,s:NoticeState,x:i32,y:i32) needs {ShmHost} {
     if notice_unread(s)>0 {ShmHost.rect(h,x+23,y+7,6,6,ShmHost.color(3))}
     ShmHost.cursor_region(h,x,y,36,36,CURSOR_HAND)
 }
-priv fn notice_card(h:u64,n:Notice,w:i32,y:i32) needs {ShmHost} {
+priv fn notice_card(h:u64,n:Notice,w:i32,y:i32,muted_app:bool) needs {ShmHost} {
     let fg=ShmHost.color(4)
     let muted=ShmHost.color(5)
     let accent=ShmHost.color(3)
@@ -88,7 +89,8 @@ priv fn notice_card(h:u64,n:Notice,w:i32,y:i32) needs {ShmHost} {
     if n.urgency==2||n.unread {ShmHost.rect(h,12,y,2,136,accent)}
     notice_bell(h,20,y+8,if n.urgency==2 {accent} else {muted})
     let app=if n.active {n.app.clone()} else {"${n.app}  /  History"}
-    notice_text(h,app,45,y+3,w-94,26,12,1,if n.urgency==2 {accent} else {muted})
+    notice_text(h,app,45,y+3,w-160,26,12,1,if n.urgency==2 {accent} else {muted})
+    if notice_key_valid(n.app_key) {notice_button(h,Rect{x:w-112,y:y+4,w:64,h:26},if muted_app {"Unmute"} else {"Mute"},muted_app)}
     let close=notice_dismiss_rect(w,y)
     notice_text(h,"×",close.x+8,close.y,close.w-8,close.h,20,0,muted)
     ShmHost.cursor_region(h,close.x,close.y,close.w,close.h,CURSOR_HAND)
@@ -122,7 +124,7 @@ priv fn notice_center_draw(h:u64,s:NoticeState,page:i32)->i32 needs {ShmHost} {
         let row=0i32
         while row<NOTICE_ROWS {
             let index=notice_card_index(s,page,row)
-            if index>=0 {notice_card(h,s.items[index.to_u64()],w,68+row*NOTICE_ROW_HEIGHT)}
+            if index>=0 {notice_card(h,s.items[index.to_u64()],w,68+row*NOTICE_ROW_HEIGHT,notice_muted(s,s.items[index.to_u64()].app_key))}
             row=row+1
         }
         let p=notice_page(s.items.len(),page)
@@ -137,6 +139,7 @@ priv fn notice_card_click(mut s:NoticeState,id:u32,target:i32) {
     let idx=notice_find(s,id)
     if idx<0||s.locked {return}
     if target==1 {notice_dismiss(mut s,id)}
+    else if target==7 {let _=notice_mute(mut s,id,!notice_muted(s,s.items[idx.to_u64()].app_key))}
     else if target>=2&&target<=5 {let _=notice_action(mut s,id,(target-2).to_u64())}
     else if target==6 {
         let i=0u64
@@ -164,7 +167,7 @@ priv fn notice_toast_draw(h:u64,s:NoticeState,id:u32)->i32 needs {ShmHost} {
     if ready<=0 {return ready}
     ShmHost.fill(h,ShmHost.color(0))
     let i=notice_find(s,id)
-    if !s.locked&&!s.dnd&&i>=0&&notice_toast(s)==id {notice_card(h,s.items[i.to_u64()],ShmHost.width(h),3)}
+    if !s.locked&&!s.dnd&&i>=0&&notice_toast(s)==id {notice_card(h,s.items[i.to_u64()],ShmHost.width(h),3,false)}
     if ShmHost.present(h)<0 {-1} else {1}
 }
 priv fn notice_toast_click(mut s:NoticeState,id:u32,w:i32,x:i32,y:i32,revision:u64) {
@@ -175,21 +178,23 @@ priv fn notice_preview(path:str,toast:bool)->u8 needs {ShmHost} {
     let s=notice_state()
     notice_lock(mut s,false)
     let a=notice_fixture(":1.10",0,"Build completed",-1)
-    a.app="Developer tools";a.body="Sangui compiled successfully. All tests passed."
+    a.app="Developer tools";a.app_key="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";a.body="Sangui compiled successfully. All tests passed."
     let _=notice_add(mut s,a,100u64)
     notice_tick(mut s,5100u64)
     let b=notice_fixture(":1.11",0,"Update available",0)
-    b.app="System";b.body="A package update is ready to install."
+    b.app="System";b.app_key="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";b.body="A package update is ready to install."
     b.actions.push(NoticeAction{key:"default",label:"Review"});b.actions.push(NoticeAction{key:"later",label:"Remind later"})
     let _=notice_add(mut s,b,5300u64)
     let c=notice_fixture(":1.12",0,"Download finished",0)
-    c.app="Files";c.body="Project archive is ready in Downloads."
+    c.app="Files";c.app_key="cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";c.body="Project archive is ready in Downloads."
     c.actions.push(NoticeAction{key:"default",label:"Open"});c.actions.push(NoticeAction{key:"folder",label:"Show folder"})
-    let id=notice_add(mut s,c,5400u64)
-    let h=ShmHost.preview(NOTICE_WIDTH,if toast {NOTICE_TOAST_HEIGHT} else {NOTICE_CENTER_HEIGHT})
+    let _=notice_add(mut s,c,5400u64)
+    let stack=notice_stack_state()
+    notice_stack_sync(mut stack,mut s,5600u64,true)
+    let h=ShmHost.preview(if toast {NOTICE_STACK_WIDTH} else {NOTICE_WIDTH},if toast {notice_stack_height(stack)} else {NOTICE_CENTER_HEIGHT})
     if h==0 {return 2u8}
     defer ShmHost.close(h)
-    let result=if toast {notice_toast_draw(h,s,id)} else {notice_center_draw(h,s,0)}
+    let result=if toast {notice_stack_draw(h,s,stack)} else {notice_center_draw(h,s,0)}
     if result!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
     0u8
 }

@@ -4,6 +4,8 @@ namespace sangui
 // IDs stay in Blood; GTK, a second event loop and callback threads are not needed.
 priv extern service NoticeBus {
     fn enable(on:i32)->i32 = "sangui_shm_notice_enable"
+    fn mutes_read(mut out:[u8])->i32 = "sangui_shm_notice_mutes_read"
+    fn mutes_write(text:[u8])->i32 = "sangui_shm_notice_mutes_write"
     fn status()->i32 = "sangui_shm_notice_status"
     fn next()->i32 = "sangui_shm_notice_next"
     fn field(field:i32,mut out:[u8])->i32 = "sangui_shm_notice_field"
@@ -22,7 +24,7 @@ priv fn notice_wire_request()->NoticeRequest needs {NoticeBus} {
     let i=0i32
     let n=std.num.max(0,std.num.min(NOTICE_ACTION_LIMIT.to_i32(),NoticeBus.number(4)))
     while i<n {actions.push(NoticeAction{key:notice_wire_text(4+2*i),label:notice_wire_text(5+2*i)});i=i+1}
-    NoticeRequest{sender:notice_wire_text(0),replace:NoticeBus.replace(),app:notice_wire_text(1),summary:notice_wire_text(2),body:notice_wire_text(3),actions:actions,
+    NoticeRequest{sender:notice_wire_text(0),replace:NoticeBus.replace(),app:notice_wire_text(1),app_key:notice_wire_text(12),summary:notice_wire_text(2),body:notice_wire_text(3),actions:actions,
         urgency:NoticeBus.number(0),timeout:NoticeBus.number(1),resident:NoticeBus.number(2)!=0,transient:NoticeBus.number(3)!=0}
 }
 priv fn notice_flush(mut s:NoticeState) needs {NoticeBus} {
@@ -49,4 +51,24 @@ priv fn notice_shutdown(mut s:NoticeState) needs {NoticeBus} {
     s.items.clear()
     s.revision=s.revision+1
     let _=NoticeBus.enable(0)
+}
+
+
+priv fn notice_load_mutes(mut s:NoticeState)->bool needs {NoticeBus} {
+    let buf=Vec.filled<u8>(8320,0)
+    let n=NoticeBus.mutes_read(mut buf.view_of_mut())
+    if n<0||n>8320||n%65!=0 {return false}
+    s.muted.clear()
+    let i=0u64
+    while i<n.to_u64() {
+        let key=std.text.from_utf8_lossy(buf.view_of()[i..i+64])
+        if !notice_mute_key(mut s,key,true) {return false}
+        i=i+65
+    }
+    true
+}
+priv fn notice_save_mutes(s:NoticeState)->bool needs {NoticeBus} {
+    let text=""
+    for key in s.muted {text="${text}${key}\n"}
+    NoticeBus.mutes_write(std.bytes.of_str(text))==0
 }

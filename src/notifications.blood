@@ -3,13 +3,13 @@ namespace sangui
 priv const NOTICE_LIMIT:u64=32
 priv const NOTICE_ACTION_LIMIT:u64=4
 priv struct NoticeAction {key:str,label:str}
-priv struct NoticeRequest {sender:str,replace:u32,app:str,summary:str,body:str,actions:Vec<NoticeAction>,urgency:i32,timeout:i32,resident:bool,transient:bool}
-priv struct Notice {id:u32,sender:str,app:str,summary:str,body:str,actions:Vec<NoticeAction>,urgency:i32,resident:bool,transient:bool,active:bool,unread:bool,toast:bool,deadline:u64}
+priv struct NoticeRequest {sender:str,replace:u32,app:str,app_key:str,summary:str,body:str,actions:Vec<NoticeAction>,urgency:i32,timeout:i32,resident:bool,transient:bool}
+priv struct Notice {id:u32,sender:str,app:str,app_key:str,summary:str,body:str,actions:Vec<NoticeAction>,urgency:i32,resident:bool,transient:bool,active:bool,unread:bool,toast:bool,deadline:u64}
 priv struct NoticeEvent {id:u32,sender:str,reason:i32,key:str}
-priv struct NoticeState {items:Vec<Notice>,events:Vec<NoticeEvent>,next:u32,dnd:bool,locked:bool,revision:u64}
-priv fn notice_state()->NoticeState {NoticeState{items:[],events:[],next:1,dnd:false,locked:true,revision:0}}
+priv struct NoticeState {items:Vec<Notice>,events:Vec<NoticeEvent>,next:u32,dnd:bool,locked:bool,revision:u64,muted:Vec<str>,hover_id:u32,hover_since:u64}
+priv fn notice_state()->NoticeState {NoticeState{items:[],events:[],next:1,dnd:false,locked:true,revision:0,muted:[],hover_id:0,hover_since:0}}
 priv fn notice_fixture(sender:str,replace:u32,summary:str,timeout:i32)->NoticeRequest {
-    NoticeRequest{sender:sender.clone(),replace:replace,app:"Sangui",summary:summary.clone(),body:"",actions:[],urgency:1,timeout:timeout,resident:false,transient:false}
+    NoticeRequest{sender:sender.clone(),replace:replace,app:"Sangui",app_key:"",summary:summary.clone(),body:"",actions:[],urgency:1,timeout:timeout,resident:false,transient:false}
 }
 priv fn notice_find(s:NoticeState,id:u32)->i32 {
     let i=0u64
@@ -35,6 +35,7 @@ priv fn notice_remove_at(mut s:NoticeState,i:u64)->bool {
 }
 priv fn notice_close_at(mut s:NoticeState,i:u64,reason:i32) {
     if !s.items[i].active {return}
+    if s.hover_id==s.items[i].id {s.hover_id=0;s.hover_since=0}
     s.events.push(NoticeEvent{id:s.items[i].id,sender:s.items[i].sender.clone(),reason:reason,key:""})
     s.items[i].active=false
     s.items[i].toast=false
@@ -59,6 +60,7 @@ priv fn notice_add(mut s:NoticeState,move request:NoticeRequest,now:u64)->u32 {
         let i=found.to_u64()
         if s.items[i].active&&s.items[i].sender==request.sender {
             id=request.replace
+            if s.hover_id==id {s.hover_id=0;s.hover_since=0}
             if !notice_remove_at(mut s,i) {return 0}
         }
     }
@@ -78,18 +80,18 @@ priv fn notice_add(mut s:NoticeState,move request:NoticeRequest,now:u64)->u32 {
     while i<request.actions.len()&&i<NOTICE_ACTION_LIMIT {
         actions.push(NoticeAction{key:request.actions[i].key.clone(),label:request.actions[i].label.clone()});i=i+1
     }
-    s.items.push(Notice{id:id,sender:request.sender.clone(),app:request.app.clone(),summary:request.summary.clone(),body:request.body.clone(),actions:actions,
-        urgency:request.urgency,resident:request.resident,transient:request.transient,active:true,unread:true,toast:!s.dnd&&!s.locked,deadline:notice_deadline(now,request.timeout,request.urgency)})
+    s.items.push(Notice{id:id,sender:request.sender.clone(),app:request.app.clone(),app_key:request.app_key.clone(),summary:request.summary.clone(),body:request.body.clone(),actions:actions,
+        urgency:request.urgency,resident:request.resident,transient:request.transient,active:true,unread:true,toast:!s.dnd&&!s.locked&&!notice_muted(s,request.app_key),deadline:notice_deadline(now,request.timeout,request.urgency)})
     s.revision=s.revision+1
     id
 }
 priv fn notice_tick(mut s:NoticeState,now:u64) {
     let i=s.items.len()
-    while i>0 {i=i-1;if s.items[i].active&&s.items[i].deadline!=0&&s.items[i].deadline<=now {notice_close_at(mut s,i,1)}}
+    while i>0 {i=i-1;if s.items[i].active&&s.items[i].id!=s.hover_id&&s.items[i].deadline!=0&&s.items[i].deadline<=now {notice_close_at(mut s,i,1)}}
 }
 priv fn notice_wait(s:NoticeState,now:u64,max_ms:i32)->i32 {
     let ms=max_ms
-    for n in s.items {if n.active&&n.deadline!=0 {let delta=if n.deadline<=now {0u64} else {n.deadline-now};if ms<0||delta<ms.to_u64() {ms=std.num.min(delta,2147483647u64).to_i32()}}}
+    for n in s.items {if n.active&&n.id!=s.hover_id&&n.deadline!=0 {let delta=if n.deadline<=now {0u64} else {n.deadline-now};if ms<0||delta<ms.to_u64() {ms=std.num.min(delta,2147483647u64).to_i32()}}}
     ms
 }
 priv fn notice_toast(s:NoticeState)->u32 {
@@ -134,4 +136,56 @@ priv fn notice_action(mut s:NoticeState,id:u32,action:u64)->bool {
     s.revision=s.revision+1
     if !s.items[i].resident {notice_close_at(mut s,i,2)}
     true
+}
+
+
+priv fn notice_key_valid(key:str)->bool {
+    if key.len()!=64 {return false}
+    let i=0u64
+    while i<key.len() {
+        let c=key.byte(i)
+        if !(c>=48&&c<=57)&&!(c>=97&&c<=102) {return false}
+        i=i+1
+    }
+    true
+}
+priv fn notice_muted(s:NoticeState,key:str)->bool {
+    if key=="" {return false}
+    for existing in s.muted {if existing==key {return true}}
+    false
+}
+priv fn notice_mute_key(mut s:NoticeState,key:str,on:bool)->bool {
+    if !notice_key_valid(key) {return false}
+    let i=0u64
+    while i<s.muted.len()&&s.muted[i]!=key {i=i+1}
+    if on {
+        if i==s.muted.len() {
+            if s.muted.len()>=128 {return false}
+            s.muted.push(key.clone())
+        }
+        for item in mut s.items {if item.app_key==key {item.toast=false}}
+    } else if i<s.muted.len() {
+        try {let _=s.muted.remove(i)?} catch {std.NotFound {}=>return false}
+    }
+    s.revision=s.revision+1
+    true
+}
+priv fn notice_mute(mut s:NoticeState,id:u32,on:bool)->bool {
+    if s.locked {return false}
+    let i=notice_find(s,id)
+    if i<0 {return false}
+    let key=s.items[i.to_u64()].app_key.clone()
+    notice_mute_key(mut s,key,on)
+}
+priv fn notice_hover(mut s:NoticeState,id:u32,now:u64) {
+    if s.hover_id==id {return}
+    let old=notice_find(s,s.hover_id)
+    if old>=0&&s.items[old.to_u64()].active&&s.items[old.to_u64()].deadline!=0&&now>=s.hover_since {
+        s.items[old.to_u64()].deadline=s.items[old.to_u64()].deadline+(now-s.hover_since)
+    }
+    s.hover_id=0;s.hover_since=0
+    let i=notice_find(s,id)
+    if i>=0&&!s.locked&&!s.dnd&&s.items[i.to_u64()].active&&s.items[i.to_u64()].toast {
+        if s.items[i.to_u64()].deadline==0||s.items[i.to_u64()].deadline>now {s.hover_id=id;s.hover_since=now}
+    }
 }
