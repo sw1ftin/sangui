@@ -1,0 +1,27 @@
+namespace pulselock
+
+priv struct LockLayout {x:i32,w:i32,clock_y:i32,clock_h:i32,clock_size:i32,date_y:i32,date_h:i32,field_y:i32,status_y:i32,field_h:i32}
+priv fn lock_layout(w:i32,h:i32,align:i32,clock:bool,date:bool) -> LockLayout {
+    let pad = std.num.min(64,std.num.max(12,w/20))
+    let width=std.num.max(1,std.num.min(320,w-pad*2))
+    let x=if align==1 {pad} else if align==2 {w-pad-width} else {(w-width)/2}
+    let size=std.num.max(24,std.num.min(72,std.num.min(w/4,h/5)))
+    let ch=if clock {size+8} else {0}
+    let dh=if date {24} else {0}
+    let gap=if clock||date {std.num.min(32,std.num.max(8,h/12))} else {0}
+    let field_h=std.num.min(48,std.num.max(22,h/5))
+    let status_h=20
+    let total=ch+dh+gap+field_h+12+status_h
+    let top=std.num.max(0,(h-total)/2)
+    let field=top+ch+dh+gap
+    LockLayout{x:x,w:width,clock_y:top,clock_h:ch,clock_size:size,date_y:top+ch,date_h:dh,field_y:field,status_y:field+field_h+12,field_h:field_h}
+}
+priv fn can_unlock(locked:bool,pam_ok:bool,pending:bool)->bool {locked&&pam_ok&&pending}
+priv fn transition_ms(motion:bool)->i32 {if motion {140} else {0}}
+priv fn shake_offset(elapsed:i32,duration:i32)->i32 {
+    if duration<=0||elapsed<0||elapsed>=duration{return 0}
+    let quarter=std.num.max(1,duration/4)
+    let half=duration/2
+    let third=3*duration/4
+    if elapsed<=quarter {4*elapsed/quarter} else if elapsed<=half {4*(half-elapsed)/std.num.max(1,half-quarter)} else if elapsed<=third {-4*(elapsed-half)/std.num.max(1,third-half)} else {-4*(duration-elapsed)/std.num.max(1,duration-third)}
+}

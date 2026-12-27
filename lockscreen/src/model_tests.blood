@@ -1,0 +1,45 @@
+namespace pulselock
+
+test "centered compact field on desktop" {
+    let r = lock_layout(1920,1080,0,true,true)
+    assert r.x == 800
+    assert r.w == 320
+    assert r.field_y >= r.clock_y + r.clock_h + 24
+    assert r.field_y + 48 < 1080
+}
+test "alignment and narrow outputs preserve padding" {
+    let left = lock_layout(1920,1080,1,true,true)
+    let right = lock_layout(1920,1080,2,true,true)
+    assert left.x == 64
+    assert right.x == 1536
+    let tiny = lock_layout(240,320,0,true,true)
+    assert tiny.x >= 12
+    assert tiny.x + tiny.w <= 228
+    assert tiny.status_y + 20 <= 320
+}
+test "hidden clock and date collapse their layout" {
+    let r = lock_layout(1920,1080,0,false,false)
+    assert r.clock_h == 0
+    assert r.date_h == 0
+    assert r.field_y >= 480 && r.field_y <= 520
+}
+test "only a confirmed lock and current successful auth may unlock" {
+    assert !can_unlock(false,true,true)
+    assert !can_unlock(true,false,true)
+    assert !can_unlock(true,true,false)
+    assert can_unlock(true,true,true)
+}
+test "reduced motion is immediate" {
+    assert transition_ms(false)==0
+    assert transition_ms(true)==140
+}
+
+test "error feedback has bounded displacement and a stable endpoint" {
+    assert shake_offset(0,140)==0
+    assert shake_offset(35,140)==4
+    assert shake_offset(70,140)==0
+    assert shake_offset(105,140)==-4
+    assert shake_offset(140,140)==0
+    assert shake_offset(400,140)==0
+    assert shake_offset(35,0)==0
+}

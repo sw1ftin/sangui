@@ -1,0 +1,8 @@
+#ifndef PULSE_LOCK_PAINT_H
+#define PULSE_LOCK_PAINT_H
+#include <cairo/cairo.h>
+#include <stdint.h>
+typedef struct {cairo_surface_t *image; cairo_t *cr; int w,h,s;} Canvas;
+uint64_t pulse_lock_preview(int,int,int);
+void pulse_lock_close(uint64_t);
+#endif

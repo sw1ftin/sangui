@@ -1,0 +1,82 @@
+namespace pulselock
+
+priv fn rgb_channels(r:i32,g:i32,b:i32) -> u32 {
+    (std.num.max(0,std.num.min(255,r)).to_u32()<<16)|(std.num.max(0,std.num.min(255,g)).to_u32()<<8)|std.num.max(0,std.num.min(255,b)).to_u32()
+}
+priv fn red(c:u32) -> i32 { ((c>>16)&255).to_i32() }
+priv fn green(c:u32) -> i32 { ((c>>8)&255).to_i32() }
+priv fn blue(c:u32) -> i32 { (c&255).to_i32() }
+priv fn palette_mix(a:u32,b:u32,p:i32) -> u32 {
+    rgb_channels((red(a)*(100-p)+red(b)*p)/100,(green(a)*(100-p)+green(b)*p)/100,(blue(a)*(100-p)+blue(b)*p)/100)
+}
+priv fn linear_channel(v:i32) -> f64 {
+    let c=v.to_f64()/255.0
+    if c<=0.04045 { c/12.92 } else { std.f64.pow((c+0.055)/1.055,2.4) }
+}
+priv fn luminance(c:u32) -> f64 {
+    0.2126*linear_channel(red(c))+0.7152*linear_channel(green(c))+0.0722*linear_channel(blue(c))
+}
+priv fn contrast(a:u32,b:u32) -> f64 {
+    let x=luminance(a)
+    let y=luminance(b)
+    if x>=y { (x+0.05)/(y+0.05) } else { (y+0.05)/(x+0.05) }
+}
+priv fn accessible_color(candidate:u32,bg:u32,card:u32,light:bool) -> u32 {
+    let target: u32=if light { 0x000000 } else { 0xffffff }
+    let p:i32=0
+    while p<100 {
+        let c=palette_mix(candidate,target,p)
+        if contrast(c,bg)>=4.5&&contrast(c,card)>=4.5 { return c }
+        p=p+5
+    }
+    target
+}
+priv fn derive_palette(pixels:[u32]) -> [u32;7] {
+    if pixels.len()==0 { return [0x181a24,0x11131b,0x242735,0xf48fa4,0xf5f2f7,0xb4b8cb,0x3c4052] }
+    let bins=Vec.filled<i64>(12,0)
+    let reds=Vec.filled<i64>(12,0)
+    let greens=Vec.filled<i64>(12,0)
+    let blues=Vec.filled<i64>(12,0)
+    let rs=0i64
+    let gs=0i64
+    let bs=0i64
+    for px in pixels {
+        let r=red(px)
+        let g=green(px)
+        let b=blue(px)
+        rs=rs+r.to_i64();gs=gs+g.to_i64();bs=bs+b.to_i64()
+        let hi=std.num.max(r,std.num.max(g,b))
+        let lo=std.num.min(r,std.num.min(g,b))
+        let diff=hi-lo
+        if diff>=32&&hi>=48 {
+            let hue=if hi==r { (600+(g-b)*100/diff)%600 } else if hi==g { 200+(b-r)*100/diff } else { 400+(r-g)*100/diff }
+            let slot=((hue+25)/50%12).to_u64()
+            let weight=(diff*diff*(hi+20)/255).to_i64()
+            bins[slot]=bins[slot]+weight
+            reds[slot]=reds[slot]+r.to_i64()*weight
+            greens[slot]=greens[slot]+g.to_i64()*weight
+            blues[slot]=blues[slot]+b.to_i64()*weight
+        }
+    }
+    let best=0u64
+    let i=1u64
+    while i<12 { if bins[i]>bins[best] { best=i };i=i+1 }
+    let n=pixels.len().to_i64()
+    let mean=rgb_channels((rs/n).to_i32(),(gs/n).to_i32(),(bs/n).to_i32())
+    let hue: u32=if bins[best]>0 { rgb_channels((reds[best]/bins[best]).to_i32(),(greens[best]/bins[best]).to_i32(),(blues[best]/bins[best]).to_i32()) } else { 0xe36159 }
+    let light=luminance(mean)>0.42
+    let bg=palette_mix(if light {0xf6f5f2} else {0x151820},mean,if light {7} else {12})
+    let panel=palette_mix(bg,0x000000,if light {4} else {10})
+    let card=palette_mix(bg,if light {0x000000} else {0xffffff},if light {8} else {7})
+    let hi=std.num.max(red(hue),std.num.max(green(hue),blue(hue)))
+    let lo=std.num.min(red(hue),std.num.min(green(hue),blue(hue)))
+    let spread=std.num.max(1,hi-lo)
+    let low=if light {40} else {72}
+    let span=if light {145} else {156}
+    let vivid=rgb_channels(low+(red(hue)-lo)*span/spread,low+(green(hue)-lo)*span/spread,low+(blue(hue)-lo)*span/spread)
+    let accent=accessible_color(vivid,bg,card,light)
+    let text=accessible_color(if light {0x29232b} else {0xf5f2f7},bg,card,light)
+    let muted=accessible_color(if light {0x645b65} else {0xb4b8cb},bg,card,light)
+    let line=palette_mix(bg,text,19)
+    [bg,panel,card,accent,text,muted,line]
+}

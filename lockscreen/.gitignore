@@ -1,0 +1,5 @@
+/.deps/
+/.previews/
+/sangui-lock
+/.blood/
+__pycache__/

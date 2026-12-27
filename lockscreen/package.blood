@@ -1,0 +1,15 @@
+Package {
+    name: "sangui-lock"
+    version: "0.1.0"
+    entry: "pulselock.main"
+    toolchain: "0.0.25"
+    caps: [.Env, .Clock, .Stdio]
+    ffi: .Some { value: Ffi {
+        symbols: ["pulse_lock_*"]
+        linux: Link {
+            c_sources: ["native/paint.c", "native/shared.c", "native/live.c", "native/auth.c", "native/secret.c", "native/ext-session-lock-v1-protocol.c"]
+            c_flags: ["-std=c17", "-I/usr/include/glib-2.0", "-I/usr/lib/glib-2.0/include", "-I/usr/include/gio-unix-2.0", "-I/usr/include/gdk-pixbuf-2.0"]
+            libs: ["cairo", "gio-2.0", "glib-2.0", "gobject-2.0", "gdk_pixbuf-2.0", "wayland-client", "xkbcommon", "pam", "m"]
+        }
+    } }
+}
