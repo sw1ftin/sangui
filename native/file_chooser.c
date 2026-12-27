@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "file_chooser.h"
+#include "file_picker.h"
 #include <errno.h>
 #include <stdint.h>
 #include <string.h>
@@ -100,6 +101,7 @@ struct FileChooser {
     char *current,*title,*parent,*token,*expected,*actual,*path;
     GDBusConnection *bus;GCancellable *connect_cancellable;
     guint response_signal,owner_signal;
+    NativePicker *picker;
 };
 static unsigned waiting,callbacks;
 static uint64_t revision;
@@ -107,7 +109,7 @@ static FileChooser *chooser_ref(FileChooser *c){c->refs++;return c;}
 static void chooser_unref(gpointer data){
     FileChooser *c=data;if(--c->refs)return;
     g_clear_object(&c->bus);g_clear_object(&c->connect_cancellable);
-    g_free(c->current);g_free(c->title);g_free(c->parent);g_free(c->token);g_free(c->expected);g_free(c->actual);g_free(c->path);g_free(c);
+    picker_free(c->picker);g_free(c->current);g_free(c->title);g_free(c->parent);g_free(c->token);g_free(c->expected);g_free(c->actual);g_free(c->path);g_free(c);
 }
 static void unsubscribe(FileChooser *c){
     if(c->response_signal){g_dbus_connection_signal_unsubscribe(c->bus,c->response_signal);c->response_signal=0;}
@@ -115,7 +117,7 @@ static void unsubscribe(FileChooser *c){
 }
 static void finish(FileChooser *c,int state){
     if(c->state!=FILE_CHOOSE_PENDING)return;
-    c->state=state;waiting--;revision++;unsubscribe(c);
+    c->state=state;if(!c->picker)waiting--;revision++;unsubscribe(c);
 }
 static void close_request(FileChooser *c,const char *path){
     if(c->bus&&path)g_dbus_connection_call(c->bus,PORTAL,path,REQUEST_IFACE,"Close",NULL,NULL,G_DBUS_CALL_FLAGS_NO_AUTO_START,1000,NULL,NULL,NULL);
@@ -191,6 +193,7 @@ int file_chooser_state(const FileChooser *c){return c?c->state:FILE_CHOOSE_IDLE;
 const char *file_chooser_path(const FileChooser *c){return c&&c->state==FILE_CHOOSE_SELECTED?c->path:NULL;}
 void file_chooser_cancel(FileChooser *c){
     if(!c||c->state!=FILE_CHOOSE_PENDING)return;
+    if(c->picker){finish(c,FILE_CHOOSE_CANCELLED);return;}
     g_cancellable_cancel(c->connect_cancellable);close_request(c,c->actual?c->actual:c->expected);finish(c,FILE_CHOOSE_CANCELLED);
 }
 void file_chooser_free(FileChooser *c){if(c){file_chooser_cancel(c);chooser_unref(c);}}
@@ -200,3 +203,26 @@ int file_chooser_dispatch(void){
     for(int i=0;i<16&&g_main_context_pending(NULL);i++)g_main_context_iteration(NULL,FALSE);
     return before!=revision;
 }
+
+FileChooser *file_chooser_begin_native(int kind,const char *current,const char *title,const char *parent){
+    (void)parent;
+    if(!valid_kind(kind)||!bounded_text(title,128)||!*title)return NULL;
+    FileChooser *c=g_new0(FileChooser,1);c->refs=1;c->kind=kind;c->state=FILE_CHOOSE_PENDING;
+    c->picker=picker_new(kind,lexical_path(current)?current:"",title);
+    if(!c->picker){g_free(c);return NULL;}
+    return c;
+}
+int file_chooser_is_native(const FileChooser *c){return c&&c->picker;}
+void file_chooser_native_draw(FileChooser *c,cairo_t *cr,int x,int y,int w,int h,const uint32_t colors[8]){
+    if(c&&c->picker&&c->state==FILE_CHOOSE_PENDING)picker_draw(c->picker,cr,x,y,w,h,colors);
+}
+static int native_result(FileChooser *c,int action){
+    if(action==2){const char *path=picker_result(c->picker);if(path&&file_chooser_path_valid(c->kind,path)){c->path=g_strdup(path);finish(c,FILE_CHOOSE_SELECTED);}else finish(c,FILE_CHOOSE_ERROR);}
+    if(action==3)finish(c,FILE_CHOOSE_CANCELLED);
+    return action!=0;
+}
+int file_chooser_native_click(FileChooser *c,int x,int y){return c&&c->picker&&c->state==FILE_CHOOSE_PENDING?native_result(c,picker_click(c->picker,x,y)):0;}
+int file_chooser_native_hit(const FileChooser *c,int x,int y){return c&&c->picker&&c->state==FILE_CHOOSE_PENDING?picker_hit(c->picker,x,y):0;}
+int file_chooser_native_input(FileChooser *c,int action,const char *text){return c&&c->picker&&c->state==FILE_CHOOSE_PENDING?native_result(c,picker_input(c->picker,action,text)):0;}
+const char *file_chooser_native_text(const FileChooser *c){return c&&c->picker?picker_text(c->picker):"";}
+int file_chooser_native_text_focus(const FileChooser *c){return c&&c->picker&&picker_text_focus(c->picker);}
