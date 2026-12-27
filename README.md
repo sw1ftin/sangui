@@ -18,6 +18,7 @@ Sangui is a customizable Wayland shell built around Blood, shared-memory buffers
 - **Settings** — visual panel constructor, rearrangeable modules, themes, icon themes, transparency and local declarative plugins
 - **Wallpaper** — bundled Pulse presets, optional wallpaper management, automatic color palette and Hyprland theme export
 - **Screenshots** — frozen region or screen capture, annotation editor, explicit export to file or clipboard
+- **Clipboard history** — opt-in, local RAM only, searchable text and PNG items; explicit restore
 - **Lock screen** — separate, opt-in experimental `ext-session-lock-v1` client with PAM (see [requirements](#optional-lock-screen))
 
 ## Installation
@@ -81,11 +82,12 @@ These are optional, manual bindings. Sangui does not write compositor configurat
 | `sangui runner` | Search apps or type `>` followed by a command |
 | `sangui settings` | Customize the shell |
 | `sangui tray` | Show hidden tray icons |
+| `sangui clipboard` | Open or close clipboard history |
 | `sangui screenshot edit region` | Capture and annotate a region |
 | `sangui theme export` | Generate Hyprland theme files |
 | `sangui reload` / `sangui stop` | Reload config / stop the daemon |
 
-Settings persist in `$XDG_CONFIG_HOME/sangui/config.ini` (usually `~/.config/sangui/config.ini`). User themes, wallpapers and plugins live in sibling directories. See the [configuration guide](docs/guide.md#configuration) for examples. Wallpaper management is off by default.
+Settings persist in `$XDG_CONFIG_HOME/sangui/config.ini` (usually `~/.config/sangui/config.ini`). User themes, wallpapers and plugins live in sibling directories. See the [configuration guide](docs/guide.md#configuration) for examples. Wallpaper management is off by default. Clipboard history is also off by default; enable it explicitly in Settings → Appearance → Clipboard history. See [clipboard privacy and setup](clipboard/README.md).
 
 ### Optional lock screen
 
