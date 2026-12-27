@@ -1,0 +1,126 @@
+namespace sangui
+
+// Focused Start-only sequence, using monotonic input timestamps.
+priv const BREAKER_CODE: [i32;10] = [1,1,2,2,3,4,3,4,5,6]
+@derive(Copy)
+priv struct CodeState {pos:i32, last:u64}
+priv fn empty_code()->CodeState {CodeState{pos:0,last:0}}
+priv fn code_step(s:CodeState,key:i32,now:u64,eligible:bool)->CodeState {
+    let pos=if now<s.last||now-s.last>1800 {0} else {s.pos}
+    if key==0 {return empty_code()}
+    if pos>=10 {return empty_code()}
+    if (pos>0||eligible)&&key==BREAKER_CODE[pos.to_u64()] {return CodeState{pos:pos+1,last:now}}
+    // Up Up Up retains the overlapping Up Up prefix.
+    if key==1&&pos==2 {return CodeState{pos:2,last:now}}
+    if key==1&&eligible {return CodeState{pos:1,last:now}}
+    empty_code()
+}
+
+priv const BREAKER_WIDTH:i32=480
+priv const BREAKER_HEIGHT:i32=560
+priv const FIELD_W:i32=432
+priv const FIELD_H:i32=414
+priv const PAD_Y:i32=382
+priv const PAD_W:i32=86
+priv const BALL_R:i32=4
+priv const BRICK_ROWS:i32=5
+priv const BRICK_COLS:i32=8
+priv const BRICK_MASK:u64=1099511627775
+// Integer pixel/256 positions and velocity per 8 ms step, including collisions.
+@derive(Copy)
+priv struct Breaker {
+    x:i32,y:i32,vx:i32,vy:i32,pad:i32,bricks:u64,
+    score:i32,round:i32,lives:i32,phase:i32,ticks:u64
+}
+// Phase 0 = ready, 1 = playing, 2 = paused, 3 = game over.
+priv fn breaker_new()->Breaker {
+    Breaker{x:216*256,y:(PAD_Y-BALL_R-1)*256,vx:430,vy:-710,pad:216*256,bricks:BRICK_MASK,score:0,round:1,lives:3,phase:0,ticks:0}
+}
+priv fn breaker_park(s:Breaker)->Breaker {
+    let n=s
+    n.x=n.pad
+    n.y=(PAD_Y-BALL_R-1)*256
+    n.vx=430+std.num.min(n.round-1,12)*20
+    n.vy=-(710+std.num.min(n.round-1,12)*42)
+    n.phase=0
+    n
+}
+priv fn breaker_toggle(s:Breaker)->Breaker {
+    let n=s
+    if n.phase==3 {return breaker_new()}
+    n.phase=if n.phase==1 {2} else {1}
+    n
+}
+priv fn breaker_pause(s:Breaker)->Breaker {
+    let n=s
+    if n.phase==1 {n.phase=2}
+    n
+}
+priv fn breaker_move(s:Breaker,target:i32)->Breaker {
+    let n=s
+    if n.phase==3 {return n}
+    n.pad=std.num.max(PAD_W*128,std.num.min((FIELD_W-PAD_W/2)*256,target))
+    if n.phase==0 {n.x=n.pad}
+    n
+}
+priv fn brick_rect(i:i32)->Rect {
+    Rect{x:8+(i%BRICK_COLS)*52,y:20+(i/BRICK_COLS)*25,w:48,h:19}
+}
+priv fn breaker_alive(s:Breaker,i:i32)->bool {(s.bricks&(1u64<<i.to_u64()))!=0}
+priv fn breaker_step(s:Breaker,dir:i32)->Breaker {
+    let n=s
+    if dir!=0&&(n.phase==0||n.phase==1) {n=breaker_move(n,n.pad+dir*950)}
+    if n.phase!=1 {return n}
+    n.ticks=n.ticks+1
+    let ox=n.x
+    let oy=n.y
+    let r=BALL_R*256
+    n.x=n.x+n.vx
+    n.y=n.y+n.vy
+    if n.x<r {n.x=r;n.vx=std.num.max(1,-n.vx)}
+    if n.x>(FIELD_W-BALL_R)*256 {n.x=(FIELD_W-BALL_R)*256;n.vx=std.num.min(-1,-n.vx)}
+    if n.y<r {n.y=r;n.vy=std.num.max(1,-n.vy)}
+    if n.vy>0&&oy+r<=PAD_Y*256&&n.y+r>=PAD_Y*256&&n.x+r>=n.pad-PAD_W*128&&n.x-r<=n.pad+PAD_W*128 {
+        n.y=PAD_Y*256-r
+        let offset=n.x-n.pad
+        n.vx=offset/16
+        if n.vx>=0&&n.vx<210 {n.vx=210}
+        if n.vx<0&&n.vx> -210 {n.vx= -210}
+        n.vy=-(710+std.num.min(n.round-1,12)*42)
+    }
+    let i=0i32
+    while i<BRICK_ROWS*BRICK_COLS {
+        if breaker_alive(n,i) {
+            let b=brick_rect(i)
+            let l=b.x*256-r
+            let t=b.y*256-r
+            let rr=(b.x+b.w)*256+r
+            let bb=(b.y+b.h)*256+r
+            if n.x>=l&&n.x<=rr&&n.y>=t&&n.y<=bb {
+                n.bricks=n.bricks&~(1u64<<i.to_u64())
+                n.score=n.score+(BRICK_ROWS-i/BRICK_COLS)*10
+                if oy<t {n.y=t;n.vy= -std.num.max(1, if n.vy<0 {-n.vy} else {n.vy})}
+                else if oy>bb {n.y=bb;n.vy=std.num.max(1,if n.vy<0 {-n.vy} else {n.vy})}
+                else if ox<l {n.x=l;n.vx= -std.num.max(1,if n.vx<0 {-n.vx} else {n.vx})}
+                else if ox>rr {n.x=rr;n.vx=std.num.max(1,if n.vx<0 {-n.vx} else {n.vx})}
+                else {n.y=oy;n.vy= -n.vy}
+                break
+            }
+        }
+        i=i+1
+    }
+    if n.bricks==0 {
+        n.round=n.round+1
+        n.bricks=BRICK_MASK
+        return breaker_park(n)
+    }
+    if n.y-r>FIELD_H*256 {
+        n.lives=n.lives-1
+        n=breaker_park(n)
+        if n.lives==0 {n.phase=3}
+    }
+    n
+}
+priv fn breaker_wait(s:Breaker,left:bool,right:bool)->i32 {
+    if s.phase==1||s.phase==0&&(left||right) {8} else {-1}
+}

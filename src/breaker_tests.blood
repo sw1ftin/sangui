@@ -1,0 +1,79 @@
+namespace sangui
+
+test "Konami activation is exact, focus-scoped, expires and resets" {
+    let s=empty_code()
+    let i=0u64
+    while i<10 {
+        s=code_step(s,BREAKER_CODE[i],i*100,true)
+        assert s.pos==(i+1).to_i32()
+        i=i+1
+    }
+    assert code_step(s,1,1000,true).pos==0
+    s=code_step(empty_code(),1,1,false)
+    assert s.pos==0
+    s=code_step(empty_code(),1,1,true)
+    assert code_step(s,1,1900,true).pos==1
+    assert code_step(s,0,20,true).pos==0
+    s=code_step(s,1,20,true)
+    assert code_step(s,1,30,true).pos==2
+    assert code_step(s,3,30,true).pos==0
+}
+
+test "Breaker starts idle, parks ball, moves and pauses without time advancement" {
+    let s=breaker_new()
+    assert breaker_wait(s,false,false)== -1
+    assert breaker_step(s,0).ticks==0
+    s=breaker_move(s, -500)
+    assert s.pad==PAD_W*128
+    assert s.x==s.pad
+    s=breaker_toggle(s)
+    assert breaker_wait(s,false,false)==8
+    s=breaker_step(s,1)
+    assert s.ticks==1
+    s=breaker_pause(s)
+    assert breaker_wait(s,false,false)== -1
+    assert breaker_step(s,0).ticks==1
+}
+
+test "Breaker deterministic wall and paddle collisions, points and round advance" {
+    let s=breaker_toggle(breaker_new())
+    s.x=BALL_R*256;s.vx= -600
+    s=breaker_step(s,0)
+    assert s.x==BALL_R*256
+    assert s.vx==600
+    s.x=s.pad;s.y=(PAD_Y-BALL_R-1)*256;s.vy=500
+    s=breaker_step(s,0)
+    assert s.vy<0
+    assert s.y==(PAD_Y-BALL_R)*256
+    let b=brick_rect(0)
+    s.x=(b.x+10)*256;s.y=(b.y+b.h+BALL_R+1)*256;s.vy= -600
+    s=breaker_step(s,0)
+    assert !breaker_alive(s,0)
+    assert s.score==50
+    assert s.vy>0
+    s.bricks=1
+    s.x=(b.x+10)*256;s.y=(b.y+b.h+BALL_R+1)*256;s.vy= -600
+    s=breaker_step(s,0)
+    assert s.round==2
+    assert s.bricks==BRICK_MASK
+    assert s.score==100
+    assert s.phase==0
+}
+
+test "Breaker misses exhaust three lives and restart clears all progress" {
+    let s=breaker_toggle(breaker_new())
+    let i=0i32
+    while i<3 {
+        s.phase=1;s.y=(FIELD_H+BALL_R)*256;s.vy=100
+        s=breaker_step(s,0)
+        assert s.lives==2-i
+        i=i+1
+    }
+    assert s.phase==3
+    assert breaker_wait(s,false,false)== -1
+    s=breaker_toggle(s)
+    assert s.lives==3
+    assert s.score==0
+    assert s.ticks==0
+    assert s.round==1
+}
