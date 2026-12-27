@@ -180,3 +180,15 @@ test "focus border is restrained but distinct in dark and light palettes" {
     let l=focus_role(0xf5f1eb,0xe6ded4,0xbab0ba,0x29232b,0xa64157)
     assert l!=0xa64157&&contrast(l,0xf5f1eb)>=3.0&&contrast(l,0xe6ded4)>=3.0
 }
+
+test "atomic native paste replaces selected Agent Hub path and advances caret" {
+    let path="/home/demo/Проект с пробелами"
+    let r=edit_text("/old/project",12,0,1,path,false,0)
+    assert r.text==path
+    assert r.cursor==path.len()&&r.anchor==path.len()
+}
+test "oversized native paste leaves existing selection untouched" {
+    let large=std.text.repeat("x",255)
+    let r=edit_text("abc",1,1,1,large,false,0)
+    assert r.text=="abc"&&r.cursor==1&&r.anchor==1
+}

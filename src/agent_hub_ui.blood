@@ -164,6 +164,7 @@ priv fn run_agent_hub_inner()->u8 needs {ShmHost,AcpPipe} {
             if s.phase==ACP_ERROR {AcpPipe.close(proc);proc=0;f.field=0;ah_write_input(h,f.cwd.clone())}
             if old!=s.revision {dirty=true}
         }
+        if s.permission_id!="" {ShmHost.editor_text_active(h,0)}
         apply_text_input(h)
         let text=ah_read_input(h)
         if proc==0 {if f.field==0 {f.cwd=text} else {f.argv=text}} else {f.input=text}

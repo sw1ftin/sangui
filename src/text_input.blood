@@ -68,7 +68,7 @@ priv fn edit_text(value:str,cursor:u64,anchor:u64,action:i32,insert:str,extend:b
 }
 
 priv fn apply_text_input(h:u64) needs {ShmHost} {
-    let data=Vec.filled<u8>(16,0)
+    let data=Vec.filled<u8>(256,0)
     let value=Vec.filled<u8>(256,0)
     loop {
         let code=ShmHost.edit_pop(h,mut data.view_of_mut())

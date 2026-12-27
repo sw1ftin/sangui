@@ -18,6 +18,7 @@
 #include "media_widget.h"
 #include "settings_controls.h"
 #include "clipboard_bridge.h"
+#include "paste_transport.h"
 #include "icons.h"
 #include "tray.h"
 #include "screenshot.h"
@@ -120,6 +121,10 @@ struct host {
     bool focused,caret_on,editor_entry_active,entry_focus,preview_caret_explicit;
     uint64_t caret_deadline;
     unsigned cursor[2],anchor[2];
+    struct paste_transport *paste;
+    uint32_t paste_global,paste_version;
+    int paste_field;
+    bool applying_edit;
     struct edit_packet {uint64_t code;uint8_t text[16];} edit_queue[64];
     unsigned edit_head,edit_tail;
     int input_field,input_x,input_y,input_w,input_h,input_size,input_shift,input_start;
@@ -175,6 +180,19 @@ static bool clipboard_sync(struct host*s){
  return changed;
 }
 void sangui_shm_clip_sync(uint64_t h){clipboard_sync(host(h));}
+static bool paste_mode(int mode){return mode==1||mode==2||mode==3||mode==7||mode==71||mode==72;}
+static int focused_paste_field(struct host*s){
+ return s->pending&CLOSED?-1:paste_focused_field(s->mode,s->focused,s->menu,s->app_context,s->entry_focus,s->setting_edit!=0,s->editor_entry_active);
+}
+static void paste_cancel(struct host*s){paste_transport_cancel(s->paste);s->paste_field=-1;}
+static void paste_close(struct host*s){paste_transport_close(s->paste);s->paste=NULL;s->paste_field=-1;}
+static void paste_attach(struct host*s){if(!s->paste&&s->menu&&paste_mode(s->mode)&&s->paste_global&&s->seat)s->paste=paste_transport_open(s->registry,s->seat,s->paste_global,s->paste_version);}
+static void paste_step(struct host*s){
+ if(!s->paste)return;
+ int field=focused_paste_field(s);
+ if(field<0||field!=s->paste_field){paste_cancel(s);return;}
+ if(paste_transport_tick(s->paste,millis(),true))s->pending|=REDRAW;
+}
 static void transition(struct host*s){if(s->display&&s->mode!=2&&cfg_motion()){s->animation_start=millis();s->animating=true;}}
 static double motion_progress(struct host*s){if(!s->animating)return 1;double t=(millis()-s->animation_start)/140.0;if(t>=1)return 1;double v=1-t;return 1-v*v*v;}
 static uint32_t blend(uint32_t a,uint32_t b,double t){uint32_t c=0;for(int j=0;j<24;j+=8)c|=((uint32_t)((a>>j&255)*(1-t)+(b>>j&255)*t))<<j;return c;}
@@ -513,6 +531,7 @@ static void pointer_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t
 static void pointer_button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t t, uint32_t button, uint32_t state) {
     (void)p; (void)serial; (void)t;
     struct host *s = d;
+    if(state==WL_POINTER_BUTTON_STATE_PRESSED)paste_cancel(s);
     if(s->mode==70){if(s->inside&&button==0x110&&state==WL_POINTER_BUTTON_STATE_PRESSED)editor_event(s,26);return;}
     if(s->mode==71){if(s->inside&&button==0x110&&state==WL_POINTER_BUTTON_STATE_PRESSED){
       if(s->toplevel&&s->seat&&s->py<60&&s->px<440){xdg_toplevel_move(s->toplevel,s->seat,serial);return;}
@@ -606,6 +625,7 @@ static void caret_tick(struct host*s){
 }
 static char* input_value(struct host*s,int field){return field?s->edit_value:s->query;}
 static void queue_edit(struct host*s,int field,int action,bool extend,int point,const char*utf,int len){
+ paste_cancel(s);
  unsigned next=(s->edit_tail+1)%64;if(next==s->edit_head)return;
  struct edit_packet*e=&s->edit_queue[s->edit_tail];e->code=(uint64_t)action|((uint64_t)field<<8)|((uint64_t)extend<<9)|((uint64_t)len<<16)|((uint64_t)point<<24);
  if(len>0)memcpy(e->text,utf,len);s->edit_tail=next;s->pending|=REDRAW;
@@ -627,7 +647,7 @@ static bool text_key(struct host*s,int field,xkb_keysym_t sym,uint32_t key,bool 
  return false;
 }
 static void key_enter(void*d,struct wl_keyboard*k,uint32_t serial,struct wl_surface*surf,struct wl_array*keys){(void)k;(void)serial;(void)surf;(void)keys;struct host*s=d;s->focused=true;if(s->mode==1||s->mode==70)memset(s->code_down,0,sizeof s->code_down);if(s->mode==1)start_code_event(s,0,false);caret_reset(s);}
-static void key_leave(void*d,struct wl_keyboard*k,uint32_t serial,struct wl_surface*surf){(void)k;(void)serial;(void)surf;struct host*s=d;s->focused=false;s->pending|=REDRAW;if(s->mode==3){s->setting_dropdown=s->setting_edit=0;slider_cancel(s);}if(s->mode==70)editor_event(s,25);else if(s->menu&&s->mode!=3&&s->mode!=71)s->pending|=CLOSED;}
+static void key_leave(void*d,struct wl_keyboard*k,uint32_t serial,struct wl_surface*surf){(void)k;(void)serial;(void)surf;struct host*s=d;s->focused=false;paste_transport_focus_lost(s->paste);s->paste_field=-1;s->pending|=REDRAW;if(s->mode==3){s->setting_dropdown=s->setting_edit=0;slider_cancel(s);}if(s->mode==70)editor_event(s,25);else if(s->menu&&s->mode!=3&&s->mode!=71)s->pending|=CLOSED;}
 static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,uint32_t key,uint32_t state){
  (void)k;(void)serial;(void)time;struct host*s=d;
  if(!s->menu||!s->keys)return;
@@ -647,6 +667,14 @@ static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,
  s->keycode=0;s->notice[0]=0;
  bool ctrl=xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_CTRL,XKB_STATE_MODS_EFFECTIVE)>0;
  bool shift=xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_SHIFT,XKB_STATE_MODS_EFFECTIVE)>0;
+ bool paste_key=ctrl&&(sym==XKB_KEY_v||sym==XKB_KEY_V||sym==XKB_KEY_Cyrillic_em||sym==XKB_KEY_Cyrillic_EM)&&
+   xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_ALT,XKB_STATE_MODS_EFFECTIVE)<=0&&xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_LOGO,XKB_STATE_MODS_EFFECTIVE)<=0;
+ if(paste_key){
+   int field=focused_paste_field(s);paste_cancel(s);
+   if(field>=0&&paste_transport_request(s->paste,millis()))s->paste_field=field;
+   return;
+ }
+ paste_cancel(s);
  if(s->mode==1&&!repeat&&s->focused){
    bool plain=!ctrl&&!shift&&xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_ALT,XKB_STATE_MODS_EFFECTIVE)<=0&&xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_LOGO,XKB_STATE_MODS_EFFECTIVE)<=0;
    unsigned code=0;
@@ -717,7 +745,7 @@ static void seat_caps(void *d, struct wl_seat *seat, uint32_t caps) {
     struct host *s = d;
     if(s->mode==9||s->mode==10)return;
     if(s->menu && (caps&WL_SEAT_CAPABILITY_KEYBOARD) && !s->keyboard){s->keyboard=wl_seat_get_keyboard(seat);if(s->keyboard)wl_keyboard_add_listener(s->keyboard,&keyboard_listener,s);}
-    if(!(caps&WL_SEAT_CAPABILITY_KEYBOARD) && s->keyboard){wl_keyboard_destroy(s->keyboard);s->keyboard=NULL;}
+    if(!(caps&WL_SEAT_CAPABILITY_KEYBOARD) && s->keyboard){s->focused=false;paste_transport_focus_lost(s->paste);s->paste_field=-1;wl_keyboard_destroy(s->keyboard);s->keyboard=NULL;}
     if ((caps & WL_SEAT_CAPABILITY_POINTER) && !s->pointer) {
         s->pointer = wl_seat_get_pointer(seat);
         if (s->pointer) wl_pointer_add_listener(s->pointer, &pointer_listener, s);
@@ -745,6 +773,8 @@ static void global(void *d, struct wl_registry *reg, uint32_t name, const char *
         pointer_cursor_bind(&s->pointer_cursor,reg,name,version);
     } else if (!strcmp(iface,"ext_data_control_manager_v1") && s->mode==0 && version>=1) {
         s->clipboard.global=name;
+    } else if(!strcmp(iface,wl_data_device_manager_interface.name)&&s->menu&&paste_mode(s->mode)){
+        s->paste_global=name;s->paste_version=version;
     } else if (!strcmp(iface, wl_seat_interface.name) && !s->seat) {
         s->seat = wl_registry_bind(reg, name, &wl_seat_interface, 1);
         s->seat_name = name;
@@ -770,8 +800,10 @@ static void global_remove(void *d, struct wl_registry *reg, uint32_t name) {
         memset(&s->outputs[i], 0, sizeof(s->outputs[i]));
         recompute_scale(s);
     }
+    if(s->paste_global==name){s->paste_global=0;s->paste_version=0;paste_close(s);}
     if(s->mode==0&&s->clipboard.global==name){s->clipboard.global=0;shell_clip_detach(&s->clipboard);s->pending|=REDRAW;}
     if (s->seat && s->seat_name == name) {
+        paste_close(s);s->focused=false;
         if(s->mode==0){shell_clip_detach(&s->clipboard);s->pending|=REDRAW;}
         if(s->keyboard) {wl_keyboard_destroy(s->keyboard);s->keyboard=NULL;}
         if (s->pointer){pointer_cursor_detach(&s->pointer_cursor);wl_pointer_destroy(s->pointer);}
@@ -822,6 +854,8 @@ static bool new_buffer(struct host *s, struct buffer *b, int w, int h) {
 }
 static void destroy(struct host *s) {
     if (!s) return;
+    paste_close(s);clip_wipe(s->edit_queue,sizeof s->edit_queue);
+    if(paste_mode(s->mode)){clip_wipe(s->query,sizeof s->query);clip_wipe(s->edit_value,sizeof s->edit_value);clip_wipe(s->input_cache,sizeof s->input_cache);}
     if(s->mode==1)background_clear();
     if(s->clip_panel){clip_panel_close(s->clip_panel);s->clip_panel=NULL;}
     if(s->mode==0)shell_clip_detach(&s->clipboard);
@@ -872,6 +906,7 @@ static uint64_t open_layer(int32_t height, int mode, struct host *parent, int le
     s->registry = wl_display_get_registry(s->display);
     if (!s->registry || wl_registry_add_listener(s->registry, &registry_listener, s) != 0 || wl_display_roundtrip(s->display) < 0 || !s->compositor || !s->shm || ((mode==3||mode==70||mode==71)?!s->wm:!s->layer_shell)) { destroy(s); return 0; }
     if(mode==0)clipboard_sync(s);
+    paste_attach(s);
     s->surface = wl_compositor_create_surface(s->compositor);
     if (!s->surface) { destroy(s); return 0; }
     wl_surface_add_listener(s->surface, &surface_listener, s);
@@ -928,6 +963,7 @@ static int32_t host_poll(uint64_t h,uint64_t acp,int32_t timeout) {
     struct host *s = host(h);
     if(s->mode==0)clipboard_sync(s);
     if (wl_display_dispatch_pending(s->display) < 0) return CLOSED;
+    paste_attach(s);paste_step(s);
     if(s->mode==0)clipboard_sync(s);
     caret_tick(s);
     if(s->mode==0){
@@ -936,8 +972,9 @@ static int32_t host_poll(uint64_t h,uint64_t acp,int32_t timeout) {
       if(changed)s->pending|=REDRAW;
     }
     if (!s->pending) {
-        struct pollfd fds[3] = {{ .fd = wl_display_get_fd(s->display), .events = POLLIN }};
+        struct pollfd fds[4] = {{ .fd = wl_display_get_fd(s->display), .events = POLLIN }};
         struct pollfd*fd=&fds[0];int nf=1;if(acp)nf+=acp_poll_prepare(acp,&fds[1],&timeout);
+        nf+=(int)paste_transport_poll(s->paste,&fds[nf],&timeout,millis());
         if (wl_display_flush(s->display) < 0) {
             if (errno != EAGAIN) return CLOSED;
             fd->events |= POLLOUT;
@@ -950,6 +987,7 @@ static int32_t host_poll(uint64_t h,uint64_t acp,int32_t timeout) {
             if ((fd->revents & POLLOUT) && wl_display_flush(s->display) < 0 && errno != EAGAIN) return CLOSED;
         }
     }
+    paste_step(s);
     if(s->mode==0)clipboard_sync(s);
     caret_tick(s);
     unsigned pending = s->pending;
@@ -1476,19 +1514,26 @@ void sangui_shm_title(uint64_t h,int32_t x,int32_t y,int32_t width,int32_t heigh
     label(h,ipc_title(),x,y,height,13,0,0xcac0ce);cairo_restore(s->cr);
 }
 void sangui_shm_query(uint64_t h,const uint8_t*q,uint64_t n){
-    struct host*s=host(h);if(n<sizeof s->query&&g_utf8_validate((const char*)q,(gssize)n,NULL)){memcpy(s->query,q,n);s->query[n]=0;s->cursor[0]=s->anchor[0]=n;}
+    struct host*s=host(h);paste_cancel(s);if(n<sizeof s->query&&g_utf8_validate((const char*)q,(gssize)n,NULL)){memcpy(s->query,q,n);s->query[n]=0;s->cursor[0]=s->anchor[0]=n;}
 }
 
 uint64_t sangui_shm_edit_pop(uint64_t h,uint8_t*out,uint64_t cap){
- struct host*s=host(h);if(s->edit_head==s->edit_tail||cap<16)return 0;
- struct edit_packet*e=&s->edit_queue[s->edit_head];uint64_t code=e->code;int len=code>>16&255;if(len)memcpy(out,e->text,len);if(s->mode==72)clip_wipe(e,sizeof *e);s->edit_head=(s->edit_head+1)%64;return code;
+ struct host*s=host(h);s->applying_edit=false;if(cap<16)return 0;
+ if(s->edit_head!=s->edit_tail){
+   struct edit_packet*e=&s->edit_queue[s->edit_head];uint64_t code=e->code;int len=code>>16&255;
+   if(len)memcpy(out,e->text,len);clip_wipe(e,sizeof *e);s->edit_head=(s->edit_head+1)%64;s->applying_edit=true;return code;
+ }
+ int field=focused_paste_field(s);
+ if(field<0||field!=s->paste_field){paste_cancel(s);return 0;}
+ int len=paste_transport_take(s->paste,out,cap);if(len<=0)return 0;
+ s->paste_field=-1;s->applying_edit=true;return 1u|((uint64_t)field<<8)|((uint64_t)len<<16);
 }
 int32_t sangui_shm_edit_read(uint64_t h,int32_t field,uint8_t*out,uint64_t cap){
  if(field<0||field>1)return 0;char*t=input_value(host(h),field);size_t n=strlen(t);if(n>cap)return 0;memcpy(out,t,n);return n;
 }
 uint64_t sangui_shm_edit_state(uint64_t h,int32_t field){struct host*s=host(h);return field>=0&&field<2?s->cursor[field]|((uint64_t)s->anchor[field]<<8):0;}
 void sangui_shm_edit_write(uint64_t h,int32_t field,const uint8_t*t,uint64_t n,int32_t cursor,int32_t anchor){
- struct host*s=host(h);if(field<0||field>1||n>=256||cursor<0||anchor<0||cursor>(int)n||anchor>(int)n||(n&&(!t||!g_utf8_validate((const char*)t,n,NULL))))return;
+ struct host*s=host(h);if(!s->applying_edit)paste_cancel(s);s->applying_edit=false;if(field<0||field>1||n>=256||cursor<0||anchor<0||cursor>(int)n||anchor>(int)n||(n&&(!t||!g_utf8_validate((const char*)t,n,NULL))))return;
  char*value=input_value(s,field);bool changed=strlen(value)!=n||(n&&memcmp(value,t,n));
  if(changed){if(s->mode==72){clip_wipe(value,256);s->clip_click_valid=false;s->clip_pressed=false;}if(n)memcpy(value,t,n);value[n]=0;if(!field){s->selected=0;s->filter_valid=false;if(s->mode==72&&s->clip_panel)clip_panel_query(s->clip_panel,value,n);}}
  s->cursor[field]=cursor;s->anchor[field]=anchor;caret_reset(s);
@@ -1497,15 +1542,17 @@ void sangui_shm_preview_caret_queue(uint64_t h){struct host*s=host(h);queue_edit
 void sangui_shm_preview_caret_phase(uint64_t h,int32_t on){struct host*s=host(h);s->focused=true;s->preview_caret_explicit=true;s->caret_on=on!=0;}
 void sangui_shm_wait(uint64_t main_handle,uint64_t menu_handle,uint64_t settings_handle,uint64_t wallpaper_handle,uint64_t tooltip_handle,int32_t timeout){
     struct host*a=host(main_handle),*b=host(menu_handle);
-    struct host*hosts[]={a,b,host(settings_handle),host(wallpaper_handle),host(tooltip_handle)};struct pollfd fds[48];int n=0;
+    struct host*hosts[]={a,b,host(settings_handle),host(wallpaper_handle),host(tooltip_handle)};struct pollfd fds[64];int n=0;
     clipboard_sync(a);
     for(int i=0;i<5;i++){
       struct host*s=hosts[i];if(!s)continue;
       if(wl_display_dispatch_pending(s->display)<0){s->pending|=CLOSED;return;}
+      paste_attach(s);paste_step(s);
       if(s->pending)return;
       timeout=caret_timeout(s,timeout);
       short events=POLLIN;if(wl_display_flush(s->display)<0){if(errno!=EAGAIN){s->pending|=CLOSED;return;}events|=POLLOUT;}
       fds[n++]=(struct pollfd){.fd=wl_display_get_fd(s->display),.events=events};
+      n+=(int)paste_transport_poll(s->paste,&fds[n],&timeout,millis());
     }
     if(a&&a->clipboard.adapter){
       n+=(int)clip_wayland_fds(a->clipboard.adapter,fds+n);
@@ -1567,7 +1614,7 @@ int32_t sangui_shm_ctl_open(void){return ctl_open();}
 void sangui_shm_ctl_close(void){ctl_close();}
 int32_t sangui_shm_ctl_next(void){return ctl_next();}
 int32_t sangui_shm_ctl_send(const uint8_t*c,uint64_t n){char b[32];if(n>=sizeof b||memchr(c,0,n))return -1;memcpy(b,c,n);b[n]=0;return ctl_send(b);}
-void sangui_shm_mode(uint64_t h,int32_t mode){struct host*s=host(h);s->mode=mode;s->entry_focus=mode==1||mode==2;if(mode==2){s->runner_position=cfg_runner_position();s->runner_visual=60;}s->pressed_widget=0;s->widget_dragged=false;s->widget_zone=-1;}
+void sangui_shm_mode(uint64_t h,int32_t mode){struct host*s=host(h);paste_cancel(s);s->mode=mode;s->entry_focus=mode==1||mode==2;if(mode==2){s->runner_position=cfg_runner_position();s->runner_visual=60;}s->pressed_widget=0;s->widget_dragged=false;s->widget_zone=-1;}
 
 void sangui_shm_cfg_open(void){cfg_load();}
 void sangui_shm_cfg_close(void){window_preview_shutdown();if(hover_image)cairo_surface_destroy(hover_image);hover_image=NULL;taskbar_clear();wallpaper_clear();icons_clear();cfg_close();}
@@ -2345,7 +2392,7 @@ void sangui_shm_editor_shape(uint64_t h,int32_t tool,int32_t x,int32_t y,int32_t
 uint64_t sangui_shm_editor_input(uint64_t h){struct host*s=host(h);if(s->editor_head==s->editor_tail)return 0;uint64_t e=s->editor_events[s->editor_head];s->editor_head=(s->editor_head+1)%1024;return e;}
 int32_t sangui_shm_editor_text_byte(uint64_t h,int32_t i){return i>=0&&i<256?(unsigned char)host(h)->query[i]:0;}
 void sangui_shm_editor_text_clear(uint64_t h){struct host*s=host(h);memset(s->query,0,sizeof s->query);s->cursor[0]=s->anchor[0]=0;s->input_shift=0;}
-void sangui_shm_editor_text_active(uint64_t h,int32_t active){struct host*s=host(h);bool on=active!=0;if(s->editor_entry_active==on)return;s->editor_entry_active=on;if(on)caret_reset(s);else s->pending|=REDRAW;}
+void sangui_shm_editor_text_active(uint64_t h,int32_t active){struct host*s=host(h);bool on=active!=0;if(s->editor_entry_active==on)return;paste_cancel(s);s->editor_entry_active=on;if(on)caret_reset(s);else s->pending|=REDRAW;}
 void sangui_shm_editor_entry(uint64_t h){struct host*s=host(h);int w=s->width-326;if(w<=0)return;ui_fill(s->cr,310,54,w,34,6,cfg_color(C_CARD));draw_input(s,0,0,318,54,w-16,34,13,false,"Text · Enter to place",true);}
 int32_t sangui_shm_editor_export(uint64_t h,int32_t copy){struct host*s=host(h);for(int i=0;i<BUFFER_COUNT;i++)if(s->buffers[i].image){char*dir=cfg_screenshot_directory();int rc=screenshot_export(s->buffers[i].image,copy!=0,dir);g_free(dir);return rc;}return 2;}
 
