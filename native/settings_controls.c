@@ -3,6 +3,8 @@
 #include "settings_policy_abi.h"
 
 int setting_value(int code,int widget){
+ if(code>=SET_DESKTOP_ENABLED&&code<=SET_DESKTOP_ALL)return cfg_desktop_flag(code-SET_DESKTOP_ENABLED);
+ if(code==SET_DESKTOP_EDIT)return cfg_desktop_edit();
  if(code>=SET_MOTION_STYLE_BASE&&code<SET_MOTION_STYLE_BASE+MOTION_COUNT)return cfg_animation_style(code-SET_MOTION_STYLE_BASE);
  if(code>=SET_MOTION_MS_BASE&&code<SET_MOTION_MS_BASE+MOTION_COUNT)return cfg_animation_ms(code-SET_MOTION_MS_BASE);
  switch(code){
@@ -48,6 +50,8 @@ char *setting_option_label(int code,int option){
  }
 }
 int setting_write(int code,int widget,int value,int persist){
+ if(code>=SET_DESKTOP_ENABLED&&code<=SET_DESKTOP_ALL)return cfg_desktop_set_flag(code-SET_DESKTOP_ENABLED,value);
+ if(code==SET_DESKTOP_EDIT)return cfg_desktop_set_edit(value);
  if(code>=SET_MOTION_STYLE_BASE&&code<SET_MOTION_STYLE_BASE+MOTION_COUNT)return cfg_set_animation_style(code-SET_MOTION_STYLE_BASE,value);
  if(code>=SET_MOTION_MS_BASE&&code<SET_MOTION_MS_BASE+MOTION_COUNT)return cfg_set_animation_ms(code-SET_MOTION_MS_BASE,value);
  if(code>=SET_OPACITY_PANEL&&code<=SET_OPACITY_TRAY)return cfg_set_surface_opacity(code-SET_OPACITY_PANEL,value,persist);

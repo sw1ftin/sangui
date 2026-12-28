@@ -76,6 +76,15 @@ int cfg_panel_primary_index(void);
 int cfg_panel_set_primary(int index);
 int cfg_panel_all_outputs(void);
 int cfg_panel_set_all_outputs(int enabled);
+/* Opt-in desktop widgets. Editing is per-session only. */
+int cfg_desktop_flag(int field);
+int cfg_desktop_set_flag(int field,int value);
+int cfg_desktop_edit(void);
+int cfg_desktop_set_edit(int value);
+uint64_t cfg_desktop_revision(void);
+char *cfg_desktop_output(void);
+int cfg_desktop_position(const char *output,int kind,int *x,int *y);
+int cfg_desktop_set_position(const char *output,int kind,int x,int y);
 int cfg_video_output_count(void);
 const char *cfg_video_output_name(int i);
 const char *cfg_video_selected(void);

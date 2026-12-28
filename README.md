@@ -166,3 +166,33 @@ Run `blood check`, `blood test`, `blood lint` and `python3 tests/preview.py ./sa
 ## License
 
 Original Sangui code and assets: [WTFPL v2](LICENSE). Third-party and generated protocol files remain under their respective licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+
+### Desktop widgets
+
+Desktop widgets are **off by default**. Open Settings → Panel & Displays → Displays to enable the clock, local media controls and CPU/memory history. Enable Edit widget layout, drag a card and release to snap it to the output's logical 12-pixel grid; disable editing afterwards. Clock and resource cards are pointer-transparent normally, and media intercepts only enabled buttons. Each small widget uses the Wayland bottom layer, reserves no panel space, and never asks for keyboard focus.
+
+The optional manual configuration in `~/.config/sangui/config.ini`:
+
+```ini
+[desktop-widgets]
+enabled=true
+clock=true
+media=true
+resources=true
+all-outputs=false
+# Empty output follows the configured primary panel display.
+output=DP-1
+# If an explicitly chosen display disappears, widgets stay dormant by default.
+fallback=false
+
+[desktop-widget:DP-1]
+clock-x=24
+clock-y=24
+media-x=24
+media-y=144
+resources-x=24
+resources-y=312
+```
+
+Per-display positions persist on a completed drop. On smaller outputs positions are clamped; cards that cannot fit stay dormant. No weather or network provider runs implicitly. CPU/memory sampling and MPRIS share the panel's existing demand-driven services, and disabled desktop widgets add no timers or surfaces.

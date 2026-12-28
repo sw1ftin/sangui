@@ -94,7 +94,11 @@ priv fn hp_body(h:u64,page:i32,s:HostPageState) needs {HostPagePaint} {
     } else if page==11 {
         hp_fill(h,20,128,560,48,8,2);hp_text(h,"Primary display",36,128,48,14,1,4)
         hp_fill(h,20,184,560,48,8,2);hp_text(h,"Panel on all displays",36,184,48,14,1,4)
-        hp_fit(h,if s.display_unavailable {"Saved display unavailable; using an available output."} else {"Each display keeps its own workspace and task view."},20,250,560,30,12,0,5)
+        hp_fit(h,if s.display_unavailable {"Saved display unavailable; using an available output."} else {"Each display keeps its own workspace and task view."},20,242,560,26,12,0,5)
+        hp_text(h,"Desktop widgets",24,269,28,16,1,4)
+        let titles=["Enable desktop widgets","Clock","Media controls","CPU and memory graphs","On all displays","Edit widget layout"]
+        for j in 0..titles.len() {let i=j.to_i32();hp_fill(h,20,300+i*40,560,36,8,2);hp_text(h,titles[j],36,300+i*40,36,13,1,4)}
+        hp_fit(h,"Edit: drag a card to move it. Positions are saved per display.",20,542,560,18,11,0,5)
     } else if page==2 {
         let titles=["Menu background","Panel labels","Animations","App dock alignment","Quick run position","Panel padding","Widget gap","Window preview delay","Clipboard history","Notification daemon"]
         for j in 0..titles.len() {

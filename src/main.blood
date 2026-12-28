@@ -42,6 +42,8 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     let wall_rev=ShmHost.wallpaper_revision()
     let wall_dirty=wallpaper!=0
     let video=video_slots()
+    let desktop=desktop_runtime()
+    desktop_sync(mut desktop,probe,true)
     let menu = 0u64
     let settings = 0u64
     let tooltip=0u64
@@ -89,10 +91,11 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         let duration=if ShmHost.animation_enabled(9)!=0 {ShmHost.animation_ms(9).to_u64()} else {0u64}
         if palette_step(mut palette,current_palette_target(),ShmHost.now_ms(),duration) {
             ShmHost.palette_present(palette.current)
-            dirty=true;menu_dirty=true;settings_dirty=true;tooltip_dirty=true;osd_dirty=true
+            dirty=true;menu_dirty=true;settings_dirty=true;tooltip_dirty=true;osd_dirty=true;desktop_mark(mut desktop,7)
             notifications.center_dirty=true;notifications.toast_dirty=true
         }
-        if plan_dirty {plan=panel_plan_live(probe);plan_dirty=false}
+        if plan_dirty {plan=panel_plan_live(probe);desktop_sync(mut desktop,probe,true);plan_dirty=false}
+        else {desktop_sync(mut desktop,probe,false)}
         if panel_removing(panels,plan,0) {
             if menu!=0&&panel_removing(panels,plan,menu_parent) {ShmHost.close(menu);menu=0u64;menu_parent=0u64}
             if tooltip!=0 {ShmHost.close(tooltip);tooltip=0u64}
@@ -139,17 +142,20 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             demand=panel_paint(mut panels,dirty,compositor,clock,date,resources,media_status,media_title,media_artist,ShmHost.now_ms(),cc_state)
             dirty=false
         }
+        desktop_paint(mut desktop,date,resources,media_status,media_title,media_artist)
+        let desktop_demand=desktop_widget_demand(desktop.visible)
         ShmHost.hover_reap()
         let now_ms=ShmHost.now_ms()
         let widget_mode=if menu!=0 {mode} else {0}
-        let mask=widget_demand_mask(demand.metrics,widget_mode)
+        let mask=widget_demand_mask(demand.metrics|desktop_demand.metrics,widget_mode)
         if mask!=sampled_mask||mask!=0&&now_ms>=resources.stamp+1000 {
             sampled_mask=mask
             resources=widget_resource_step(resources,mask,now_ms)
+            if desktop_demand.metrics!=0 {desktop_resources_step(mut desktop,resources)}
             if demand.metrics!=0 {dirty=true}
             if widget_mode==WIDGET_RESOURCE_MODE {menu_dirty=true}
         }
-        let media_needed=widget_media_demand(demand.media,widget_mode)
+        let media_needed=widget_media_demand(demand.media||desktop_demand.media,widget_mode)
         if media_needed!=media_enabled {
             media_enabled=media_needed
             WidgetHost.media_enable(if media_needed {1} else {0})
@@ -161,9 +167,10 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             media_title=widget_media_text(0)
             media_artist=widget_media_text(1)
             if demand.media {dirty=true}
+            if desktop_demand.media {desktop_mark(mut desktop,2)}
             if widget_mode==WIDGET_MEDIA_MODE {menu_dirty=true}
         }
-        let timeout=if dirty||panel_has_dirty(panels)||panel_removing(panels,plan,0)||(menu!=0&&menu_dirty)||(settings!=0&&settings_dirty)||(wallpaper!=0&&wall_dirty)||(tooltip!=0&&tooltip_dirty) { 0 }
+        let timeout=if dirty||desktop_has_dirty(desktop)||panel_has_dirty(panels)||panel_removing(panels,plan,0)||(menu!=0&&menu_dirty)||(settings!=0&&settings_dirty)||(wallpaper!=0&&wall_dirty)||(tooltip!=0&&tooltip_dirty) { 0 }
             else if group.phase==1||group.phase==3 {if group.deadline<=now_ms {0} else {std.num.min(1000u64,group.deadline-now_ms).to_i32()}}
             else { hover_wait_ms(hover_token,hover_started,hover_deadline,now_ms) }
         let video_timeout=video_health_wait(video.view_of(),now_ms)
@@ -174,6 +181,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         }
         ShmHost.wait(probe,menu,settings,wallpaper,tooltip,notice_runtime_wait(notifications,now_ms,palette_wait(palette,timeout)))
         notice_runtime_poll(mut notifications,ShmHost.now_ms())
+        desktop_poll(mut desktop,media_status)
         if osd_surface!=0 {
             let oe=ShmHost.poll(osd_surface,0)
             if (oe&1)!=0 {ShmHost.cc_osd_track(0);ShmHost.close(osd_surface);osd_surface=0u64;osd=cc_osd_new();osd_dirty=false}
@@ -508,10 +516,11 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         let today=widget_current_date()
         let now=clock_label(today)
         if now!=clock||today.date!=date.date {
-            date=today;clock=move now;dirty=true
+            date=today;clock=move now;dirty=true;desktop_mark(mut desktop,1)
             if menu!=0&&mode==WIDGET_CAL_MODE {menu_dirty=true}
         }
     }
+    desktop_close(mut desktop)
     video_slots_close(mut video)
     if menu != 0 { ShmHost.close(menu) }
     if settings != 0 { ShmHost.close(settings) }

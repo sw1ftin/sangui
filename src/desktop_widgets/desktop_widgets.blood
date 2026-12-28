@@ -47,13 +47,37 @@ priv struct DesktopHistory {stamp:u64,count:u64,cpu:[i32;32],memory:[i32;32]}
 priv fn desktop_history()->DesktopHistory {DesktopHistory{stamp:0,count:0,cpu:[-1;32],memory:[-1;32]}}
 priv fn desktop_valid_percent(value:i32)->i32 {if value>=0&&value<=100 {value} else {-1}}
 priv fn desktop_history_push(s:DesktopHistory,stamp:u64,cpu:i32,memory:i32)->DesktopHistory {
-    let s=s.clone()
-    if s.count>0&&stamp<=s.stamp {return s}
-    if s.count==DESKTOP_HISTORY {
+    let next=s
+    if next.count>0&&stamp<=next.stamp {return next}
+    if next.count==DESKTOP_HISTORY {
         let i=1u64
-        while i<DESKTOP_HISTORY {s.cpu[i-1]=s.cpu[i];s.memory[i-1]=s.memory[i];i=i+1}
-        s.count=s.count-1
+        while i<DESKTOP_HISTORY {next.cpu[i-1]=next.cpu[i];next.memory[i-1]=next.memory[i];i=i+1}
+        next.count=next.count-1
     }
-    s.cpu[s.count]=desktop_valid_percent(cpu);s.memory[s.count]=desktop_valid_percent(memory);s.count=s.count+1;s.stamp=stamp
-    s
+    next.cpu[next.count]=desktop_valid_percent(cpu);next.memory[next.count]=desktop_valid_percent(memory);next.count=next.count+1;next.stamp=stamp
+    next
+}
+
+@derive(Copy)
+priv struct DesktopInteraction {pressed:bool,x:i32,y:i32,action:i32}
+@derive(Copy)
+priv struct DesktopInput {state:DesktopInteraction,rect:Rect,moved:bool,action:i32}
+priv fn desktop_interaction()->DesktopInteraction {DesktopInteraction{pressed:false,x:0,y:0,action:0}}
+priv fn desktop_input_step(s:DesktopInteraction,editing:bool,kind:i32,status:i32,event:i32,x:i32,y:i32,r:Rect,ow:i32,oh:i32)->DesktopInput {
+    let result=DesktopInput{state:s,rect:r,moved:false,action:0}
+    if event==6 {result.state=desktop_interaction();return result}
+    if event==1 {
+        let local=hit(Rect{x:0,y:0,w:r.w,h:r.h},x,y)
+        let action=if !editing&&kind==DESKTOP_MEDIA&&local {widget_media_click(status,x,y)} else {0}
+        result.state=DesktopInteraction{pressed:local&&(editing||action!=0),x:x,y:y,action:action}
+        return result
+    }
+    if event!=3||!s.pressed {return result}
+    result.state=desktop_interaction()
+    let dx=x.to_i64()-s.x.to_i64();let dy=y.to_i64()-s.y.to_i64();let moved=dx < -6||dx>6||dy < -6||dy>6
+    if editing&&s.action==0&&moved {
+        let rect=desktop_drop(r,ow,oh,s.x,s.y,x,y)
+        if rect.w>0&&rect!=r {result.rect=rect;result.moved=true}
+    }else if !editing&&kind==DESKTOP_MEDIA&&!moved&&s.action!=0&&s.action==widget_media_click(status,x,y) {result.action=s.action}
+    result
 }
