@@ -1,0 +1,53 @@
+namespace sangui
+priv fn launcher_scheme(raw:i32)->MotionScheme {match raw {0=>.Expressive,1=>.Standard,2=>.Reduced,_=>.Off}}
+priv fn launcher_spec(scheme:MotionScheme,speed:MotionSpeed,channel:MotionChannel,duration:i32,limit:f64)->SpringSpec {
+    let ms=std.num.max(60, std.num.min(300,duration)).to_u64()
+    let s=spring_spec(scheme,speed,channel,ms,limit)
+    if scheme==.Expressive||scheme==.Standard {
+        s.omega=s.omega*(if channel==.Spatial {0.68}else{1.5});s.deadline_us=ms*1000
+    }
+    s
+}
+priv fn launcher_channel_scheme(raw:i32,style:i32)->MotionScheme {if style==0 {.Off} else {launcher_scheme(raw)}}
+priv fn launcher_unpacked(values:[f64],times:[u64],i:u64,spec:SpringSpec)->SpringState {
+    let a=i*8;let b=5+i*3
+    SpringState{value:values[a],velocity:values[a+1],target:values[a+2],origin:values[a+3],initial_velocity:values[a+4],
+        lower:values[a+5],upper:values[a+6],epsilon:values[a+7],started:times[b],last_us:times[b+1],spec:spec,active:times[b+2]!=0}
+}
+priv fn launcher_pack(s:SpringState,mut values:[f64],mut times:[u64],i:u64) {
+    let a=i*8;let b=5+i*3
+    values[a]=s.value;values[a+1]=s.velocity;values[a+2]=s.target;values[a+3]=s.origin;values[a+4]=s.initial_velocity
+    values[a+5]=s.lower;values[a+6]=s.upper;values[a+7]=s.epsilon
+    times[b]=s.started;times[b+1]=s.last_us;times[b+2]=if s.active {1} else {0}
+}
+@c_fn("sangui_shm_launcher_native_frame")
+priv fn launcher_native_frame(mode:i32,style:i32,raw:i32,duration:i32,closing:i32,preview:i32,now:u64,mut values:[f64],mut times:[u64],mut out:[f64])->i32 {
+    if values.len()!=16||times.len()!=11||out.len()!=2||mode<1||mode>2{return 0}
+    let scheme=launcher_channel_scheme(raw,style)
+    let slide=mode==1&&style==1&&scheme!=.Reduced&&scheme!=.Off
+    let fade=!slide&&scheme!=.Off&&(mode==2||style==2)
+    let spatial=launcher_spec(scheme,.Default,.Spatial,duration,1.0)
+    let effect=launcher_spec(scheme,.Fast,.Effects,duration,0.0)
+    let start=if preview!=0 {0u64} else {now}
+    let offset=spring_state(if slide {10.0}else{0.0},start)
+    let alpha=spring_state(if fade {0.35}else{1.0},start)
+    if times[0]!=0 {
+        let previous=launcher_channel_scheme(times[1].to_i32(),times[3].to_i32())
+        offset=launcher_unpacked(values,times,0,launcher_spec(previous,.Default,.Spatial,times[2].to_i32(),1.0))
+        alpha=launcher_unpacked(values,times,1,launcher_spec(previous,.Fast,.Effects,times[2].to_i32(),0.0))
+    } else {
+        let _=spring_retarget(mut offset,0.0,start,spatial)
+        let _=spring_retarget(mut alpha,1.0,start,effect)
+    }
+    let _=spring_retarget(mut offset,if closing!=0&&slide {10.0}else{0.0},now,spatial)
+    let _=spring_retarget(mut alpha,if closing!=0 {0.0}else{1.0},now,effect)
+    launcher_pack(offset,mut values,mut times,0);launcher_pack(alpha,mut values,mut times,1)
+    times[0]=1;times[1]=raw.to_u64();times[2]=duration.to_u64();times[3]=style.to_u64();times[4]=closing.to_u64()
+    out[0]=offset.value;out[1]=std.f64.max(0.0,std.f64.min(1.0,alpha.value))
+    if spring_active(offset)||spring_active(alpha){1}else{0}
+}
+priv fn launcher_runner_step(mut s:SpringState,target:i32,limit:i32,scheme:i32,duration:i32,now:u64)->i32 {
+    let bound=std.num.max(60,limit);let goal=std.num.max(60,std.num.min(bound,target))
+    let _=spring_retarget(mut s,goal.to_f64(),now,launcher_spec(launcher_scheme(scheme),.Default,.Spatial,duration,2.0))
+    std.num.max(60,std.num.min(bound,(s.value+0.5).to_i32()))
+}

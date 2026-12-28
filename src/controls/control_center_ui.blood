@@ -145,8 +145,14 @@ priv fn cc_draw_strip(h:u64,s:[i32;12],x:i32,w:i32,height:i32) needs {ShmHost} {
     }
 }
 priv fn cc_open_control(h:u64,kind:i32)->u64 needs {ShmHost} {
+    if kind==CC_AUDIO&&ShmHost.cc_mixer_enabled()!=0 {
+        let l=mixer_layout(0,ShmHost.cc_mixer_layout(),0,ShmHost.width(h),ShmHost.group_output_height(h)-BAR_HEIGHT)
+        if l.w<=0||l.h<=0 {return 0u64}
+        let p=fit_popup(ShmHost.width(h),l.w,ShmHost.popup_center(h,CC_POPUP))
+        return ShmHost.menu_at(h,l.h,CC_POPUP,p.x,p.width)
+    }
     let p=fit_popup(ShmHost.width(h),CC_WIDTH,ShmHost.popup_center(h,CC_POPUP))
-    ShmHost.menu_at(h,if kind==CC_AUDIO&&ShmHost.cc_mixer_enabled()!=0 {MIXER_HEIGHT} else if (kind==CC_WIFI||kind==CC_BLUETOOTH)&&ShmHost.cc_connections_enabled()!=0 {CONN_HEIGHT} else {cc_height(kind)},CC_POPUP,p.x,p.width)
+    ShmHost.menu_at(h,if (kind==CC_WIFI||kind==CC_BLUETOOTH)&&ShmHost.cc_connections_enabled()!=0 {CONN_HEIGHT} else {cc_height(kind)},CC_POPUP,p.x,p.width)
 }
 priv fn cc_open_osd(h:u64)->u64 needs {ShmHost} {
     let p=fit_popup(ShmHost.width(h),CC_WIDTH,ShmHost.width(h)/2)

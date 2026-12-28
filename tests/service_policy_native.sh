@@ -48,6 +48,7 @@ for name in bus mutes privacy; do run "notice-$name" "tests/notifications_${name
 run notice-peer tests/notifications_peer_test.c $gio
 run tray tests/tray_test.c native/config.c native/icons.c $img
 run desktop-config tests/desktop_widgets_config_test.c native/config.c $img
+run mixer-settings tests/mixer_settings_test.c native/config.c native/settings_controls.c native/icons.c $img
 run idle-settings tests/idle_settings_test.c native/config.c native/settings_controls.c native/icons.c $img
 run app-icons tests/app_icon_theme_test.c native/config.c native/icons.c native/settings_controls.c $img
 "$work/app-icons" --no-mime
@@ -96,5 +97,6 @@ if [ "${WORKSPACE:-}" = "$root" ]; then
         python3 tests/mock_desktop_widgets.py "$daemon"
         python3 tests/clock_format_native.py "$daemon"
         python3 tests/mock_clock_seconds.py "$daemon"
+        sh tests/motion_native.sh
     fi
 fi
