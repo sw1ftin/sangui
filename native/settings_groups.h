@@ -146,6 +146,7 @@ static const struct sg_item sg_items[]={
  {SG_LAUNCHER,7,"Local files","runner scoped file search"},
  {SG_LAUNCHER,8,"File search folder","runner local directory scope"},
  {SG_SERVICES,5,"Connection picker","wifi wireless bluetooth scan networks paired battery device"},
+ {SG_DISPLAYS,2,"Desktop widgets","clock media resource graphs drag edit layout desktop widgets"},
  {SG_CLOCK,0,"Clock instance","panel clock defaults widgets"},
  {SG_CLOCK,1,"Clock date format","date day month year iso custom calendar"},
  {SG_CLOCK,2,"Clock time format","12-hour 24-hour AM PM"},

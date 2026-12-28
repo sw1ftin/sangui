@@ -4,6 +4,8 @@
 
 static const char*runner_setting(int code){switch(code){case SET_RUNNER_CALC:return "calculator";case SET_RUNNER_UNITS:return "units";case SET_RUNNER_EMOJI:return "emoji";case SET_RUNNER_WINDOWS:return "windows";case SET_RUNNER_FILES:return "files";default:return NULL;}}
 int setting_value(int code,int widget){
+ if(code>=SET_DESKTOP_ENABLED&&code<=SET_DESKTOP_ALL)return cfg_desktop_flag(code-SET_DESKTOP_ENABLED);
+ if(code==SET_DESKTOP_EDIT)return cfg_desktop_edit();
  const char*provider=runner_setting(code);if(provider)return cfg_runner_provider_enabled(provider);
  if(code>=SET_IDLE_ENABLED&&code<=SET_IDLE_BATTERY_SUSPEND)return cfg_idle_setting(code-SET_IDLE_ENABLED);
  if(code>=SET_MOTION_STYLE_BASE&&code<SET_MOTION_STYLE_BASE+MOTION_COUNT)return cfg_animation_style(code-SET_MOTION_STYLE_BASE);
@@ -58,6 +60,8 @@ char *setting_option_label(int code,int option){
  }
 }
 int setting_write(int code,int widget,int value,int persist){
+ if(code>=SET_DESKTOP_ENABLED&&code<=SET_DESKTOP_ALL)return cfg_desktop_set_flag(code-SET_DESKTOP_ENABLED,value);
+ if(code==SET_DESKTOP_EDIT)return cfg_desktop_set_edit(value);
  const char*provider=runner_setting(code);if(provider)return value<0||value>1?-1:cfg_set_runner_provider_enabled(provider,value);
  if(code>=SET_IDLE_ENABLED&&code<=SET_IDLE_BATTERY_SUSPEND)return cfg_set_idle_setting(code-SET_IDLE_ENABLED,value);
  if(code>=SET_MOTION_STYLE_BASE&&code<SET_MOTION_STYLE_BASE+MOTION_COUNT)return cfg_set_animation_style(code-SET_MOTION_STYLE_BASE,value);

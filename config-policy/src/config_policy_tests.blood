@@ -70,7 +70,7 @@ test "native widget mutation owns live edits and single-instance restrictions" {
     let before=widget_encode(p)
     assert widget_live_change(mut p,0,2,0,2,"tray",0)== -1&&widget_encode(p)==before
     assert widget_live_change(mut p,1,1,2,2,"",0)== -1&&widget_encode(p)==before
-    assert widget_live_change(mut p,3,1,4,6,"",0)== -1&&widget_encode(p)==before
+    assert widget_live_change(mut p,3,1,4,12,"",0)== -1&&widget_encode(p)==before
     assert widget_live_change(mut p,3,1,4,5,"",0)==0&&widget_encode(p)==before
     assert widget_live_change(mut p,3,1,4,1,"",0)==1&&p.items[0].option==1
     assert widget_live_change(mut p,6,0,0,0,"",0)==1&&p.items[0].option==5&&!p.has_undo

@@ -53,7 +53,7 @@ labels, numeric ranges and logical rectangles. Each control is a numeric entry
 or a choice picker, not global click cycling. The host can page rows inside a
 compact scrolling inspector; `widget_choice_label` enumerates dropdown choices.
 
-Clock choices: HH:MM, HH:MM:SS, HH:MM DD.MM, DD.MM.YYYY (`widget_clock_text`).
+Clock choices preserve the six legacy modes and add four-digit/two-digit year, ISO, localized dates and a custom date. See [Clock and calendar](clock.md) for per-instance format, seconds and locale settings.
 Language: full name, EN/RU two-letter, flag. Media: title, artist and title,
 controls only, status only. Resources: CPU, memory, disk, all; individual metrics:
 percentage or value. Other types expose common properties only; plugin authors

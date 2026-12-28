@@ -50,7 +50,7 @@ priv fn settings_search_records()->Vec<SettingsSearchRecord> needs {ShmHost} {
     let buf=Vec.filled<u8>(1024,0)
     let i=0i32
     let count=ShmHost.settings_search_record_count()
-    while i<count&&i<96 {
+    while i<count&&i<512 {
         let n=ShmHost.settings_search_record(i,mut buf.view_of_mut())
         if n>0&&n<=1024 {
             let at=0u64

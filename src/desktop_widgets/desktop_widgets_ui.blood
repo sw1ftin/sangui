@@ -1,0 +1,104 @@
+namespace sangui
+
+priv fn desktop_graph(h:u64,values:[i32;32],count:u64,y:i32,col:u32) needs {ShmHost} {
+    ShmHost.home_round(h,14,y,272,42,6,2,0)
+    // Right-align real observations; unavailable samples leave gaps.
+    for i in 0..count {
+        let v=values[i]
+        if v>=0 {
+            let bar=std.num.max(1,38*v/100)
+            let x=18+(32-count+i).to_i32()*8
+            ShmHost.rect(h,x,y+40-bar,5,bar,col)
+        }
+    }
+}
+priv fn desktop_draw(h:u64,kind:i32,editing:bool,held:bool,date:std.time.DateTime,history:DesktopHistory,resources:WidgetResources,status:i32,title:str,artist:str)->i32 needs {ShmHost} {
+    ShmHost.desktop_input(h,if editing {1} else {0},if !editing&&kind==DESKTOP_MEDIA {status&28} else {0})
+    let ready=ShmHost.begin(h)
+    if ready<=0 {return ready}
+    ShmHost.fill(h,ShmHost.color(1))
+    let fg=ShmHost.color(4);let muted=ShmHost.color(5);let accent=ShmHost.color(3)
+    if kind==DESKTOP_CLOCK {
+        widget_label(h,clock_label(date),18,9,204,62,46,1,fg)
+        widget_label(h,widget_date_label(date,0,true),20,72,200,24,16,0,muted)
+    } else if kind==DESKTOP_MEDIA {
+        widget_label(h,if (status&1)!=0 {if (status&2)!=0 {"Playing"} else {"Paused"}} else {"Media"},16,12,268,18,11,1,muted)
+        widget_label(h,if title!="" {title} else {"No active player"},16,31,268,26,19,1,fg)
+        widget_label(h,artist,16,60,268,20,12,0,muted)
+        ShmHost.rect(h,16,92,268,1,ShmHost.color(6))
+        for i in 0..3i32 {
+            let x=58+i*68
+            let active=!editing&&(status&(4<<i))!=0
+            if active {widget_hover_button(h,Rect{x:x,y:100,w:48,h:42},true)}
+            widget_media_glyph(h,x+19,114,if i==0 {-1} else if i==2 {2} else if (status&2)!=0 {0} else {1},if active {fg} else {muted})
+        }
+    } else if kind==DESKTOP_RESOURCES {
+        widget_label(h,"System resources",16,8,268,24,16,1,fg)
+        widget_label(h,"CPU",16,34,110,18,12,1,fg)
+        widget_label(h,widget_percent_label(resources.cpu),222,34,64,18,12,1,accent)
+        desktop_graph(h,history.cpu,history.count,54,accent)
+        widget_label(h,"Memory",16,105,110,18,12,1,fg)
+        widget_label(h,widget_percent_label(resources.memory),222,105,64,18,12,1,muted)
+        desktop_graph(h,history.memory,history.count,125,muted)
+    }
+    if editing {
+        ShmHost.paint_outline(h,1,1,ShmHost.width(h)-2,ShmHost.height(h)-2,10,if held {25} else {15},accent)
+        ShmHost.cursor_region(h,0,0,ShmHost.width(h),ShmHost.height(h),if held {CURSOR_GRABBING} else {CURSOR_GRAB})
+        // Familiar six-dot handle identifies the full rounded card as a drag target.
+        for row in 0..3i32 {
+            for col in 0..2i32 {
+                ShmHost.paint_round(h,ShmHost.width(h)-17+col*6,7+row*6,3,3,3,accent)
+            }
+        }
+    }
+    if ShmHost.present(h)<0 {return -1}
+    1
+}
+priv fn desktop_preview(path:str,kind:i32)->u8 needs {ShmHost} {desktop_preview_state(path,kind,1,1)}
+priv fn desktop_preview_state(path:str,kind:i32,scale:i32,state:i32)->u8 needs {ShmHost} {
+    let r=desktop_size(kind)
+    if r.w==0||(scale!=1&&scale!=2)||state<0||state>3 {return 2u8}
+    let h=ShmHost.preview_scaled(r.w,r.h,scale)
+    if h==0 {return 2u8}
+    defer ShmHost.close(h)
+    ShmHost.mode(h,DESKTOP_CLOCK)
+    let date=std.time.at_offset(std.time.Timestamp{ns:1798372800000000000},0)
+    let history=desktop_history()
+    if state!=0 {for i in 0..32i32 {history=desktop_history_push(history,(i+1).to_u64()*1000,18+(i*19)%50,48+(i*3)%15)}}
+    let result=desktop_draw(h,kind,state>=2,state==3,date,history,if state==0 {widget_resources_new()} else {widget_resource_fixture()},if state==0 {0} else {31},if state==0 {""} else {"Example track"},if state==0 {""} else {"Local player fixture"})
+    if result!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
+    0u8
+}
+priv fn desktop_protocol_fixture()->u8 needs {ShmHost} {
+    let r=Rect{x:24,y:36,w:240,h:108}
+    let h=ShmHost.desktop_open_fixture(r.x,r.y,r.w,r.h)
+    if h==0 {return 2u8}
+    defer ShmHost.close(h)
+    let date=std.time.at_offset(std.time.Timestamp{ns:1798372800000000000},0)
+    let editing=false;let state=desktop_interaction();let start=ShmHost.now_ms()
+    let idle_until=0u64;let dirty=true
+    loop {
+        let now=ShmHost.now_ms()
+        if now-start>6000 {return 3u8}
+        if !editing&&idle_until!=0&&now>=idle_until {editing=true;dirty=true}
+        if dirty {
+            let result=desktop_draw(h,DESKTOP_CLOCK,editing,state.pressed,date,desktop_history(),widget_resources_new(),0,"","")
+            if result<0 {return 4u8}
+            if result==1 {dirty=false;if idle_until==0 {idle_until=ShmHost.now_ms()+180}}
+        }
+        let wait=if !editing&&idle_until>now {std.num.min(180u64,idle_until-now).to_i32()} else {32}
+        let event=ShmHost.poll(h,wait)
+        if (event&1)!=0 {return 5u8}
+        if (event&2)!=0 {dirty=true}
+        let e=ShmHost.editor_input(h)
+        while e!=0 {
+            let step=desktop_input_step(state,editing,DESKTOP_CLOCK,0,(e>>32).to_i32(),((e>>16)&65535).to_i16().to_i32(),(e&65535).to_i16().to_i32(),r,1920,1080)
+            state=step.state
+            if step.moved {
+                if ShmHost.desktop_move(h,step.rect.x,step.rect.y)==0||ShmHost.desktop_fixture_sync(h)==0 {return 6u8}
+                return 0u8
+            }
+            e=ShmHost.editor_input(h)
+        }
+    }
+}

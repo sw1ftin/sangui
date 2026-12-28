@@ -1,0 +1,22 @@
+namespace sangui
+
+test "desktop widget editing only moves on a completed local drag" {
+    let r=desktop_place(160,1920,1080,24,24)
+    let press=desktop_input_step(desktop_interaction(),true,160,0,1,16,20,r,1920,1080)
+    assert press.state.pressed&&!press.moved
+    let release=desktop_input_step(press.state,true,160,0,3,118,92,r,1920,1080)
+    assert release.moved&&release.rect.x==132&&release.rect.y==96&&!release.state.pressed
+    let cancel=desktop_input_step(press.state,true,160,0,6,118,92,r,1920,1080)
+    assert !cancel.state.pressed&&!cancel.moved
+    let normal=desktop_input_step(desktop_interaction(),false,160,0,1,16,20,r,1920,1080)
+    assert !normal.state.pressed
+}
+test "desktop widget media clicks require matching enabled press and release" {
+    let r=desktop_place(161,1920,1080,24,24)
+    let p=desktop_input_step(desktop_interaction(),false,161,31,1,130,120,r,1920,1080)
+    assert p.state.pressed&&p.action==0
+    let ok=desktop_input_step(p.state,false,161,31,3,132,121,r,1920,1080)
+    assert ok.action==2&&!ok.moved
+    assert desktop_input_step(p.state,false,161,23,3,130,120,r,1920,1080).action==0
+    assert desktop_input_step(p.state,false,161,31,3,200,120,r,1920,1080).action==0
+}

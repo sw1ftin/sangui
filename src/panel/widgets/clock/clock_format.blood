@@ -68,14 +68,14 @@ priv fn clock_custom_date(d:std.time.DateTime,names:ClockNames,pattern:str)->Opt
         if c<32||c==127 {return .None}
         if c!=37 {i=i+1;continue}
         if i+1>=pattern.len() {return .None}
-        let value=match pattern.byte(i+1) {
-            100=>widget_pad(day),101=>"${day}",109=>widget_pad(month),
-            121=>widget_pad(d.date.year%100),89=>clock_year4(d.date.year),
-            98=>names.short_month.clone(),66=>names.full_month.clone(),
-            97=>names.short_weekday.clone(),65=>names.full_weekday.clone(),
-            120=>names.local_date.clone(),37=>"%",_=>return .None
+        out="${out}${pattern[start..i]}"
+        out=match pattern.byte(i+1) {
+            100=>"${out}${widget_pad(day)}",101=>"${out}${day}",109=>"${out}${widget_pad(month)}",
+            121=>"${out}${widget_pad(d.date.year%100)}",89=>"${out}${clock_year4(d.date.year)}",
+            98=>"${out}${names.short_month}",66=>"${out}${names.full_month}",
+            97=>"${out}${names.short_weekday}",65=>"${out}${names.full_weekday}",
+            120=>"${out}${names.local_date}",37=>"${out}%",_=>return .None
         }
-        out="${out}${pattern[start..i]}${value}"
         if out.len()>192 {return .None}
         i=i+2;start=i
     }
