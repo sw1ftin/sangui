@@ -1,0 +1,33 @@
+#include "../native/audio_mixer.h"
+#include <assert.h>
+#include <glib.h>
+#include <stdio.h>
+#include <string.h>
+static void ready(void){
+ gint64 end=g_get_monotonic_time()+8000000;
+ while(sangui_shm_mixer_status()==1&&g_get_monotonic_time()<end){while(g_main_context_iteration(NULL,FALSE)){}g_usleep(1000);}
+ assert(sangui_shm_mixer_status()==2);
+}
+int main(void){
+ int32_t row[4];uint8_t label[128];
+ assert(sangui_shm_mixer_status()==0&&sangui_shm_mixer_count(0)==0);
+ assert(sangui_shm_mixer_action(0,0,0,37,0)<0);
+ sangui_shm_mixer_enable(1);ready();
+ assert(sangui_shm_mixer_count(0)==2&&sangui_shm_mixer_count(1)==2&&sangui_shm_mixer_count(2)==1);
+ assert(sangui_shm_mixer_row(0,0,row,4)==1&&row[0]==42&&row[1]==58&&row[2]==0);
+ assert(sangui_shm_mixer_row(1,0,row,4)==1&&row[0]==9&&row[3]==1);
+ int n=sangui_shm_mixer_label(0,0,label,sizeof label);assert(n==7&&!memcmp(label,"Browser",7));
+ uint32_t rev=sangui_shm_mixer_revision();
+ assert(sangui_shm_mixer_action(0,0,0,101,rev)<0);
+ assert(sangui_shm_mixer_action(0,0,0,37,rev-1)<0);
+ assert(sangui_shm_mixer_action(0,0,0,37,rev)==0);ready();
+ assert(sangui_shm_mixer_row(0,0,row,4)==1&&row[1]==37);
+ assert(sangui_shm_mixer_action(0,0,1,1,sangui_shm_mixer_revision())==0);ready();
+ assert(sangui_shm_mixer_row(0,0,row,4)==1&&row[2]==1);
+ assert(sangui_shm_mixer_action(1,1,2,1,sangui_shm_mixer_revision())==0);ready();
+ assert(sangui_shm_mixer_row(1,1,row,4)==1&&row[3]==1);
+ sangui_shm_mixer_enable(0);
+ assert(sangui_shm_mixer_status()==0&&sangui_shm_mixer_count(0)==0);
+ assert(sangui_shm_mixer_action(1,0,2,1,sangui_shm_mixer_revision())<0);
+ puts("Audio mixer: observed streams/devices; explicit volume/mute/default and stale snapshot rejected");
+}
