@@ -21,6 +21,8 @@ run() {
     "$work/$name"
 }
 run system-widgets tests/system_widgets_test.c native/system_widgets.c
+"$CC" $flags tests/app_theme_writer_test.c native/app_theme_writer.c -o "$work/app-theme-writer"
+"$work/app-theme-writer"
 run idle-engine tests/idle_engine_test.c native/idle_engine.c
 "$CC" $flags tests/idle_notifier_test.c native/idle_engine.c native/ext-idle-notify-v1-protocol.c $(pkg-config --cflags --libs gio-unix-2.0 wayland-client) "$lib" $libs -o "$work/idle-notifier"
 python3 tests/mock_idle_notifier.py "$work/idle-notifier"
@@ -81,6 +83,7 @@ if [ "${WORKSPACE:-}" = "$root" ]; then
     esac
     if [ -n "$daemon" ]; then
         sh tests/blood_cli_fixtures.sh "$daemon"
+        python3 tests/app_theme_export.py "$daemon"
         SANGUI_TEST_SOCKET=1 python3 tests/local_runner.py "$daemon"
         python3 tests/mock_palette_wallpaper.py "$daemon"
     fi

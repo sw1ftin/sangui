@@ -35,7 +35,8 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     defer ShmHost.tray_close()
     let _ipc = ShmHost.ipc_open()
     defer ShmHost.ipc_close()
-    let _theme_export=export_hyprland(false)
+    let app_theme_state=app_theme_export_state()
+    let _theme_export=export_target_themes(mut app_theme_state)
     let palette=palette_transition(current_palette_target())
     ShmHost.palette_present(palette.current)
     let wallpaper=if ShmHost.wallpaper_managed()!=0 { ShmHost.wallpaper_open() } else { 0u64 }
@@ -205,7 +206,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         let input=panel_poll(mut panels)
         ShmHost.panel_context(probe)
         if control==7&&ShmHost.layout_refresh()!=0 {dirty=true}
-        if control==4 {ShmHost.cfg_reload();ShmHost.clip_sync(probe);notice_runtime_relocate(mut notifications);refresh_palette();let _export=export_hyprland(false);dirty=true;menu_dirty=true;settings_dirty=true;plan_dirty=true;retry_panels=true}
+        if control==4 {ShmHost.cfg_reload();ShmHost.clip_sync(probe);notice_runtime_relocate(mut notifications);refresh_palette();let _export=export_target_themes(mut app_theme_state);dirty=true;menu_dirty=true;settings_dirty=true;plan_dirty=true;retry_panels=true}
         // A popup retains its originating monitor, while IPC commands are scoped to the clicked panel.
         let control_toggle=(control>=1&&control<=3)||control==6||control==72
         let origin=if control_toggle {primary} else {input.clicked}
@@ -382,7 +383,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                         let p=fit_popup(ShmHost.width(h),ShmHost.tray_menu_width(),ShmHost.popup_center(h,4))
                         ShmHost.resize_popup(menu,p.width,ShmHost.tray_menu_height(),p.x)
                     }
-                    if mode == 3 && outcome == 1 {refresh_palette();let _export=export_hyprland(false)}
+                    if mode == 3 && outcome == 1 {refresh_palette();let _export=export_target_themes(mut app_theme_state)}
                     if (mode == 3 && outcome == 1) || outcome == 3 { dirty = true; menu_dirty = true }
                     if (me & 2) != 0 || (me & 4) != 0 { menu_dirty = true }
                 }
@@ -399,7 +400,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                     settings_search_prepare(settings)
                     let result = ShmHost.settings_event(settings, se)
                     ShmHost.clip_sync(probe)
-                    if result == 1 { plan_dirty=true;retry_panels=true;refresh_palette(); let _export=export_hyprland(false); dirty = true; settings_dirty = true; menu_dirty=true }
+                    if result == 1 { plan_dirty=true;retry_panels=true;refresh_palette(); let _export=export_target_themes(mut app_theme_state); dirty = true; settings_dirty = true; menu_dirty=true }
                     else if result==4 {plan_dirty=true;dirty=true;settings_dirty=true;menu_dirty=true}
                     else if result == 2 && primary!=0 {
                         if !panel_contains(panels,h) {h=primary}
@@ -433,7 +434,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         }
         let video_result=video_live_tick(mut video,probe,settings,ShmHost.wallpaper_managed()!=0,wall_rev,ShmHost.now_ms())
         if (video_result&1)!=0 {settings_dirty=true}
-        if (video_result&2)!=0 {refresh_palette();let _export=export_hyprland(false);dirty=true;settings_dirty=true;menu_dirty=true}
+        if (video_result&2)!=0 {refresh_palette();let _export=export_target_themes(mut app_theme_state);dirty=true;settings_dirty=true;menu_dirty=true}
         if menu==0&&input.hovered!=0&&input.hovered!=h {
             if tooltip!=0 {ShmHost.close(tooltip);tooltip=0u64}
             group_preview_cancel(mut group);ShmHost.group_stop();group_surface=false;group_visible=false
