@@ -89,7 +89,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         let duration=if ShmHost.animation_enabled(9)!=0 {ShmHost.animation_ms(9).to_u64()} else {0u64}
         if palette_step(mut palette,current_palette_target(),ShmHost.now_ms(),duration) {
             ShmHost.palette_present(palette.current)
-            dirty=true;menu_dirty=true;settings_dirty=true;tooltip_dirty=true;wall_dirty=true;osd_dirty=true
+            dirty=true;menu_dirty=true;settings_dirty=true;tooltip_dirty=true;osd_dirty=true
             notifications.center_dirty=true;notifications.toast_dirty=true
         }
         if plan_dirty {plan=panel_plan_live(probe);plan_dirty=false}
