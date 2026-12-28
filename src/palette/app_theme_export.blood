@@ -1,0 +1,30 @@
+namespace sangui
+
+priv struct AppThemeExportState {revision:u32,mask:i32}
+priv fn app_theme_export_state()->AppThemeExportState {AppThemeExportState{revision:0,mask:0}}
+priv fn app_theme_auto_plan(mut state:AppThemeExportState,revision:u32,enabled:i32)->i32 {
+    let mask=enabled&15
+    let write=if revision!=state.revision {mask} else {mask&(~state.mask)}
+    state.revision=revision;state.mask=mask
+    write
+}
+
+priv fn app_theme_export(mask:i32)->i32 needs {ShmHost} {
+    let palette=current_palette_target()
+    let status=0
+    for i in 0..4 {
+        let format=i.to_i32()
+        if (mask&(1i32<<format))!=0 {
+            let text=app_theme_format(format,palette)
+            if ShmHost.app_theme_write(format,std.bytes.of_str(text))!=0 {status=-1}
+        }
+    }
+    status
+}
+
+priv fn export_target_themes(mut state:AppThemeExportState)->i32 needs {ShmHost,std.sys.Stdio} {
+    let result=export_hyprland(false)
+    let mask=app_theme_auto_plan(mut state,ShmHost.app_theme_revision(),ShmHost.app_theme_mask())
+    if mask!=0&&app_theme_export(mask)!=0 {std.sys.Stdio.eprintln("sangui: could not safely export one or more application palettes")}
+    result
+}

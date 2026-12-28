@@ -20,7 +20,12 @@ static int root_open(const char*root){
   const char*end=strchr(p,'/');size_t n=end?(size_t)(end-p):strlen(p);
   if(!n||n>NAME_MAX||(n==1&&p[0]=='.')||(n==2&&p[0]=='.'&&p[1]=='.'))goto fail;
   memcpy(name,p,n);name[n]=0;
-  int next=openat(dir,name,O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);if(next<0)goto fail;
+  int next=openat(dir,name,O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+  if(next<0&&errno==ENOENT&&!end&&!strcmp(name,"sangui")){
+   if(mkdirat(dir,name,0700)!=0&&errno!=EEXIST)goto fail;
+   next=openat(dir,name,O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+  }
+  if(next<0)goto fail;
   close(dir);dir=next;
   if(!end){if(strcmp(name,"sangui")||!owned_directory(dir))goto fail;return dir;}
   p=end+1;

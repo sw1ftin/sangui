@@ -59,3 +59,15 @@ test "only fixed application export formats exist" {
     assert app_theme_mask("all")==15&&app_theme_mask("gtk")==1&&app_theme_mask("qt")==2&&app_theme_mask("kitty")==4&&app_theme_mask("wezterm")==8
     assert app_theme_mask("../kitty")==0&&app_theme_mask("unknown")==0&&app_theme_mask("")==0
 }
+
+test "auto exports only enabled target revisions and newly enabled formats" {
+    let state=app_theme_export_state()
+    assert app_theme_auto_plan(mut state,1,0)==0
+    assert app_theme_auto_plan(mut state,1,5)==5
+    for _i in 0..15 {assert app_theme_auto_plan(mut state,1,5)==0}
+    assert app_theme_auto_plan(mut state,2,5)==5
+    assert app_theme_auto_plan(mut state,2,1)==0
+    assert app_theme_auto_plan(mut state,2,3)==2
+    assert app_theme_auto_plan(mut state,3,0)==0
+    assert app_theme_auto_plan(mut state,3,8)==8
+}
