@@ -123,3 +123,15 @@ Manual config edits remain supported: reload with `sangui reload` after changing
 Provider manifests and arbitrary commands are not exposed as generic Settings controls. This avoids changing or activating unreviewed executables when adjusting appearance.
 
 Wallpaper → Advanced allows `theme_export.active_border` as `#RRGGBB`; leave blank to follow the active theme. This affects the generated Hyprland border only.
+
+### Sound mixer layout
+
+Settings → Tools & Services → System services → Mixer layout selects the vertical mixing desk (default) or horizontal channel rack. Manual INI edits remain supported:
+
+```ini
+[controls]
+mixer=true
+mixer_layout=desk
+```
+
+Use `mixer_layout=rack` for horizontal channels. Invalid values use the default without rewriting the file. Both views use the same observed audio backend, and unavailable devices are never synthesized.

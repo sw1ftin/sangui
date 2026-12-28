@@ -17,6 +17,8 @@ test "settings controls have logical bounds and menu flips before clipping" {
 test "theme color animation control fits Style and exposes style and 0–300 ms duration" {
     let controls=setting_slots(12,0,0,0)
     assert controls.len()==22
+    assert controls[1].code==180&&controls[1].kind==KIND_SELECT&&controls[1].row==1
+    assert setting_fixed_options(180)==4
     assert controls[20].code==139&&controls[20].kind==KIND_SELECT&&controls[20].rect.y==547
     assert controls[21].code==149&&controls[21].kind==KIND_NUMBER&&controls[21].rect.y+controls[21].rect.h<586
     assert setting_policy_step(149,10,-1)==0&&setting_policy_step(149,0,-1)==0&&setting_policy_step(149,300,1)==300

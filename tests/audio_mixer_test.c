@@ -18,6 +18,10 @@ int main(void){
  assert(sangui_shm_mixer_row(0,0,row,4)==1&&row[0]==42&&row[1]==58&&row[2]==0);
  assert(sangui_shm_mixer_row(1,0,row,4)==1&&row[0]==9&&row[3]==1);
  int n=sangui_shm_mixer_label(0,0,label,sizeof label);assert(n==7&&!memcmp(label,"Browser",7));
+ n=sangui_shm_mixer_icon(0,0,label,sizeof label);assert(n==8&&!memcmp(label,"chromium",8));
+ assert(sangui_shm_mixer_icon(0,1,label,sizeof label)==0);
+ assert(sangui_shm_mixer_icon(1,0,label,sizeof label)==0);
+ assert(sangui_shm_mixer_icon(0,0,label,3)<0);
  const char*delay=g_getenv("MIXER_DELAY"),*captured=g_getenv("MIXER_CAPTURED"),*state=g_getenv("MIXER_STATE");
  assert(delay&&captured&&state&&g_file_set_contents(delay,"1",1,NULL));
  sangui_shm_mixer_refresh();gint64 deadline=g_get_monotonic_time()+3000000;

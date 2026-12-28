@@ -1,0 +1,76 @@
+namespace sangui
+
+priv struct MixerMotion {
+    width:SpringState,height:SpringState,master:SpringState,fader:SpringState,press:SpringState,
+    initial:bool,master_seen:bool,fader_id:i32,fader_identity:i32,fader_index:i32,press_index:i32
+}
+priv fn mixer_motion_new()->MixerMotion {
+    MixerMotion{width:spring_state(0.0,0),height:spring_state(0.0,0),master:spring_state(0.0,0),
+        fader:spring_state(0.0,0),press:spring_state(1.0,0),initial:false,master_seen:false,fader_id:-1,fader_identity:0,fader_index:-1,press_index:-1}
+}
+priv fn mixer_scheme(raw:i32,enabled:bool)->MotionScheme {if enabled {launcher_scheme(raw)} else {.Off}}
+priv fn mixer_shape_spec()->SpringSpec needs {ShmHost} {spring_spec(mixer_scheme(ShmHost.animation_scheme(),ShmHost.animation_enabled(4)!=0),.Default,.Spatial,ShmHost.animation_ms(4).to_u64(),2.0)}
+priv fn mixer_motion_active(a:MixerMotion)->bool {spring_active(a.width)||spring_active(a.height)||spring_active(a.master)||spring_active(a.fader)||spring_active(a.press)}
+priv fn mixer_prepare(h:u64,parent:u64,s:[i32;12],mut ui:MixerUi,mut a:MixerMotion)->bool needs {ShmHost,CcHost} {
+    let now=ShmHost.now_ms()*1000
+    let l=mixer_layout(ui.tab,ShmHost.cc_mixer_layout(),CcHost.mixer_count(ui.tab),ShmHost.width(parent),ShmHost.group_output_height(parent)-BAR_HEIGHT)
+    let w=ShmHost.width(h);let height=ShmHost.height(h)
+    if l.w<=0||l.h<=0 {ui.layout=l;ui.ready=false;ShmHost.cc_render_token(h,0);return false}
+    if w<=0||height<=0 {ui.ready=false;ShmHost.cc_render_token(h,0);return true}
+    let shape=mixer_shape_spec()
+    if !a.initial {
+        a.width=spring_state(w.to_f64(),now);a.height=spring_state(height.to_f64(),now);a.initial=true
+    }
+    let changed=l!=ui.layout
+    if changed {ui.layout=l;ui.epoch=ui.epoch+1;ui.ready=false;ShmHost.cc_render_token(h,0)}
+    let _=spring_retarget(mut a.width,l.w.to_f64(),now,shape)
+    let _=spring_retarget(mut a.height,l.h.to_f64(),now,shape)
+    let _=spring_step(mut a.width,now);let _=spring_step(mut a.height,now)
+    let wi=std.num.max(220,std.num.min(std.num.min(402,ShmHost.width(parent)-24),(a.width.value+0.5).to_i32()))
+    let hi=std.num.max(176,std.num.min(std.num.min(600,ShmHost.group_output_height(parent)-BAR_HEIGHT-24),(a.height.value+0.5).to_i32()))
+    // Clamp overshoot to the measured work area; actual configure remains authoritative.
+    let p=fit_popup(ShmHost.width(parent),wi,ShmHost.popup_center(parent,CC_POPUP))
+    if wi!=w||hi!=height {ShmHost.cc_render_token(h,0);ui.ready=false;ShmHost.resize_popup(h,p.width,hi,p.x)}
+    let ready=mixer_geometry_ready(l,w,height)&&!spring_active(a.width)&&!spring_active(a.height)
+    if !ready {ui.ready=false;ShmHost.cc_render_token(h,0)}
+    let n=s[CC_AUDIO.to_u64()]
+    if n<0 {a.master_seen=false}
+    else if !a.master_seen {a.master=spring_state(n.to_f64(),now);a.master_seen=true}
+    else {let _=spring_retarget(mut a.master,n.to_f64(),now,shape);let _=spring_step(mut a.master,now)}
+    if ui.tab!=0||ui.focus<0 {a.fader_id=-1;a.fader_index=-1;a.fader=spring_state(0.0,now)}
+    else {
+        let row:[i32;5]=[0;5]
+        if CcHost.mixer_row(0,ui.focus,mut row)!=0&&row[1]>=0 {
+            if a.fader_id!=row[0]||a.fader_identity!=row[4]||a.fader_index!=ui.focus {a.fader_id=row[0];a.fader_identity=row[4];a.fader_index=ui.focus;a.fader=spring_state(row[1].to_f64(),now)}
+            else {let _=spring_retarget(mut a.fader,row[1].to_f64(),now,shape);let _=spring_step(mut a.fader,now)}
+        } else {a.fader_id=-1;a.fader_index=-1;a.fader=spring_state(0.0,now)}
+    }
+    let xy:[i32;2]=[0;2];let pressed=-1i32
+    if ui.ready&&ShmHost.cc_press_state(h,mut xy)!=0 {
+        if mixer_inside(mixer_master_rect(l),xy[0],xy[1])&&n>=0 {pressed=-2}
+        else {
+            let hit=mixer_hit_layout(ui.tab,l,ui.page,CcHost.mixer_count(ui.tab),xy[0],xy[1])
+            if hit.op==0 {pressed=hit.row}
+        }
+    }
+    if !ui.ready {a.press=spring_state(1.0,now);a.press_index=-1}
+    else {
+        if pressed!=-1&&pressed!=a.press_index {a.press=spring_state(1.0,now);a.press_index=pressed}
+        let press_spec=spring_spec(mixer_scheme(ShmHost.animation_scheme(),ShmHost.animation_enabled(4)!=0),.Fast,.Spatial,0,0.01)
+        let _=spring_retarget(mut a.press,if pressed==-1 {1.0} else {0.96},now,press_spec)
+        let _=spring_step(mut a.press,now)
+        if pressed==-1&&!spring_active(a.press) {a.press_index=-1}
+    }
+    ShmHost.cc_motion_frames(h,if mixer_motion_active(a) {1} else {0})
+    true
+}
+
+priv fn mixer_motion_settings_fixture(expected:i32)->u8 needs {ShmHost} {
+    let h=ShmHost.preview(324,344);if h==0 {return 2u8};defer ShmHost.close(h)
+    let spec=mixer_shape_spec();let desired=launcher_scheme(expected)
+    if spec.scheme!=desired {return 2u8}
+    let a=spring_state(20.0,0);let _=spring_retarget(mut a,80.0,0,spec)
+    if expected==0||expected==1 {if !spring_active(a)||a.value!=20.0 {return 2u8}}
+    else if spring_active(a)||a.value!=80.0 {return 2u8}
+    0u8
+}

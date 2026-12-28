@@ -58,7 +58,7 @@ static const struct sg_item sg_items[]={
  {SG_THEMES,0,"Color source","theme wallpaper palette adaptive"},
  {SG_THEMES,-1,"Themes","color dark light theme"},
  {SG_STYLE,0,"Menu background","start image backdrop"},
- {SG_STYLE,1,"Animations","motion reduced motion accessibility"},
+ {SG_STYLE,1,"Animations","motion scheme expressive standard reduced off accessibility"},
  {SG_STYLE,2,"Start animation","start opening slide fade"},
  {SG_STYLE,4,"Quick Run opening animation","runner opening fade"},
  {SG_STYLE,6,"Quick Run results animation","expand collapse"},
@@ -146,6 +146,7 @@ static const struct sg_item sg_items[]={
  {SG_LAUNCHER,8,"File search folder","runner local directory scope"},
  {SG_SERVICES,5,"Connection picker","wifi wireless bluetooth scan networks paired battery device"},
  {SG_DISPLAYS,2,"Desktop widgets","clock media resource graphs drag edit layout desktop widgets"},
+ {SG_SERVICES,6,"Mixer layout","sound mixing desk vertical faders horizontal channel rack"},
 };
 static inline int settings_search_page(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].page:-1;}
 static inline int settings_search_row(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].row:-1;}
