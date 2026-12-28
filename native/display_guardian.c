@@ -7,6 +7,7 @@
 #include <time.h>
 
 static int64_t now_ms(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return -1;return (int64_t)t.tv_sec*1000+t.tv_nsec/1000000;}
+static bool on_time(int64_t deadline){int64_t now=now_ms();return now>=0&&now<deadline;}
 static bool valid_text(const char*s,size_t n){return memchr(s,0,n)!=NULL;}
 static bool mode_key(DisplayMode a,DisplayMode b){return a.width==b.width&&a.height==b.height&&a.mhz==b.mhz;}
 static int find_head(const DisplaySnapshot*s,const char*name){for(int i=0;i<s->count;i++)if(!strcmp(s->heads[i].name,name))return i;return -1;}
@@ -94,13 +95,13 @@ static int restore(int fd,uint64_t token,const DisplaySnapshot*original,const Di
     timeout. No unbounded retries or blind replay of stale topology. */
  int64_t deadline=now+3000;
  DisplaySnapshot actual,after;
- if(b->read(b->context,&actual,deadline))return finish(fd,token,DISPLAY_GUARD_UNKNOWN);
+ if(b->read(b->context,&actual,deadline)||!on_time(deadline))return finish(fd,token,DISPLAY_GUARD_UNKNOWN);
  if(display_guard_same(original,&actual))return finish(fd,token,changed?DISPLAY_GUARD_RESTORED:DISPLAY_GUARD_UNCHANGED);
- if(!same_topology(original,&actual)||b->test(b->context,original,deadline)||b->read(b->context,&after,deadline)||!display_guard_same(&actual,&after))return finish(fd,token,DISPLAY_GUARD_UNKNOWN);
+ if(!same_topology(original,&actual)||b->test(b->context,original,deadline)||!on_time(deadline)||b->read(b->context,&after,deadline)||!on_time(deadline)||!display_guard_same(&actual,&after))return finish(fd,token,DISPLAY_GUARD_UNKNOWN);
  now=now_ms();if(now<0||now>=deadline)return finish(fd,token,DISPLAY_GUARD_UNKNOWN);
  int applied=b->apply(b->context,original,deadline);
  (void)applied; /* Wire acknowledgement alone is not proof of restoration. */
- if(b->read(b->context,&after,deadline)||!display_guard_same(original,&after))return finish(fd,token,DISPLAY_GUARD_UNKNOWN);
+ if(!on_time(deadline)||b->read(b->context,&after,deadline)||!on_time(deadline)||!display_guard_same(original,&after))return finish(fd,token,DISPLAY_GUARD_UNKNOWN);
  return finish(fd,token,DISPLAY_GUARD_RESTORED);
 }
 int display_guardian_run(int fd,const DisplaySnapshot*original,const DisplayEdit*edit,const DisplayGuardBackend*b,uint64_t token,int timeout_ms){
@@ -110,20 +111,20 @@ int display_guardian_run(int fd,const DisplaySnapshot*original,const DisplayEdit
  if(display_guard_plan(original,edit,&desired))return finish(fd,token,DISPLAY_GUARD_REJECTED);
  int64_t now=now_ms();if(now<0)return finish(fd,token,DISPLAY_GUARD_REJECTED);
  int64_t preflight=now+3000;
- if(b->read(b->context,&observed,preflight)||!display_guard_same(original,&observed)||!awaiting_parent(fd))return finish(fd,token,DISPLAY_GUARD_REJECTED);
+ if(b->read(b->context,&observed,preflight)||!on_time(preflight)||!display_guard_same(original,&observed)||!awaiting_parent(fd))return finish(fd,token,DISPLAY_GUARD_REJECTED);
  if(display_guard_same(original,&desired))return finish(fd,token,DISPLAY_GUARD_UNCHANGED);
- if(b->test(b->context,&desired,preflight)||b->read(b->context,&observed,preflight)||!display_guard_same(original,&observed)||!awaiting_parent(fd))return finish(fd,token,DISPLAY_GUARD_REJECTED);
+ if(b->test(b->context,&desired,preflight)||!on_time(preflight)||b->read(b->context,&observed,preflight)||!on_time(preflight)||!display_guard_same(original,&observed)||!awaiting_parent(fd))return finish(fd,token,DISPLAY_GUARD_REJECTED);
  now=now_ms();if(now<0||now>=preflight)return finish(fd,token,DISPLAY_GUARD_REJECTED);
  int64_t deadline=now+timeout_ms;
  /* The deadline is set before any mutation request. The independent
     guardian retains immutable original state even after UI death. */
  int applied=b->apply(b->context,&desired,deadline);
- bool read_ok=b->read(b->context,&observed,deadline)==0;
+ bool read_ok=on_time(deadline)&&b->read(b->context,&observed,deadline)==0&&on_time(deadline);
  bool changed=read_ok&&!display_guard_same(original,&observed);
  if(applied||!read_ok||!display_guard_same(&desired,&observed)||now_ms()>=deadline)return restore(fd,token,original,b,changed);
  if(!send_event(fd,token,DISPLAY_GUARD_READY,deadline))return restore(fd,token,original,b,true);
  if(await_decision(fd,token,deadline)==DISPLAY_GUARD_KEEP){
-    if(now_ms()<deadline&&!b->read(b->context,&observed,deadline)&&display_guard_same(&desired,&observed)&&now_ms()<deadline)return finish(fd,token,DISPLAY_GUARD_KEEP);
+    if(on_time(deadline)&&!b->read(b->context,&observed,deadline)&&display_guard_same(&desired,&observed)&&on_time(deadline))return finish(fd,token,DISPLAY_GUARD_KEEP);
  }
  return restore(fd,token,original,b,true);
 }
