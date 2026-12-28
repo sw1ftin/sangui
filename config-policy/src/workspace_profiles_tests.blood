@@ -1,0 +1,75 @@
+namespace sangui_config
+
+priv fn wp_fixture(dnd:bool)->WorkspaceAppearance {
+    WorkspaceAppearance{panel:"SANGUI-WIDGETS\t1\t2\t1\nI\t1\tclock\t2\t32\t12\t3\t0\t5\nU\t1\tclock\t0\t32\t12\t3\t0\t1\n",padding:4,gap:2,wallpaper:"Pulse Angular",dnd:dnd}
+}
+
+test "workspace profiles only contain bounded validated presentation state" {
+    let v=wp_fixture(false)
+    assert workspace_snapshot(v) is .Some(_)
+    if workspace_snapshot(v) is .Some(s) {assert !s.panel.contains("U\t")&&s.panel.contains("\tclock\t2\t")}
+    v.wallpaper="https://example.invalid/x.png"
+    assert workspace_snapshot(v) is .None
+    v.wallpaper="/tmp/a wall.png"
+    assert workspace_snapshot(v) is .Some(_)
+    v.padding=25
+    assert workspace_snapshot(v) is .None
+    v.padding=4;v.panel="SANGUI-WIDGETS\t1\t2\t0\nI\t1\tplugin:example\t2\t0\t0\t0\t0\t0\n"
+    assert workspace_snapshot(v) is .None
+}
+
+test "workspace create clone edit rename delete are explicit and preserve stable selection" {
+    let state=workspace_profiles()
+    let a=workspace_create(mut state,"Work",wp_fixture(false))
+    assert a==1&&state.active==0
+    assert workspace_create(mut state,"work",wp_fixture(false))==0
+    let b=workspace_clone(mut state,a,"Игры")
+    assert b==2&&workspace_rename(mut state,b,"Gaming")
+    assert !workspace_rename(mut state,b,"Work")&&!workspace_rename(mut state,b,"")
+    assert workspace_edit(mut state,b,wp_fixture(true))
+    assert workspace_delete(mut state,a)&&state.items.len()==1&&state.items[0].id==b
+    assert workspace_create(mut state,"Laptop",wp_fixture(false))==3
+}
+
+test "workspace switch prepares independently and persists the previous current presentation" {
+    let p=workspace_profiles()
+    let a=workspace_create(mut p,"Work",wp_fixture(false))
+    let b=workspace_create(mut p,"Gaming",wp_fixture(true))
+    let first=workspace_prepare(p,a,wp_fixture(false))
+    assert p.active==0&&first is .Some(_)
+    if first is .Some(s) {
+        assert s.state.active==a&&!s.apply.dnd
+        let live=wp_fixture(false);live.padding=8
+        let second=workspace_prepare(s.state,b,live)
+        assert s.state.active==a&&second is .Some(_)
+        if second is .Some(t) {
+            assert t.apply.dnd&&t.state.active==b
+            assert t.state.items[0].value.padding==8
+            assert !workspace_delete(mut t.state,b)
+        }
+    }
+    assert workspace_prepare(p,999,wp_fixture(false)) is .None
+}
+
+test "workspace profile format is bounded canonical and rejects malformed or unknown fields" {
+    let s=workspace_profiles()
+    assert workspace_create(mut s,"Яша \"Work\"",wp_fixture(false))==1
+    let encoded=workspace_encode(s)
+    let decoded=workspace_decode(encoded)
+    assert decoded is .Some(_)
+    if decoded is .Some(d) {assert workspace_encode(d)==encoded}
+    assert workspace_decode("SANGUI-WORKSPACES\t9\t1\t0\n") is .None
+    assert workspace_decode("SANGUI-WORKSPACES\t1\t1\t7\n") is .None
+    assert workspace_decode("${encoded}service\tclipboard\ttrue\n") is .None
+}
+
+test "workspace preset construction is explicit safe and distinct" {
+    let a=workspace_preset(0);let b=workspace_preset(1);let c=workspace_preset(2)
+    assert a is .Some(_) && b is .Some(_) && c is .Some(_)
+    if a is .Some(x)&& b is .Some(y)&&c is .Some(z) {
+        assert !x.dnd&&y.dnd&&!z.dnd
+        assert x.panel.contains("\tmedia\t")&&!y.panel.contains("\tmedia\t")&&z.panel.contains("\tnetwork\t")
+        assert !x.panel.contains("plugin:")&&!y.panel.contains("clipboard")&&!z.panel.contains("agent-hub")
+    }
+    assert workspace_preset(9) is .None
+}
