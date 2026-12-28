@@ -61,5 +61,6 @@ test "Physical Displays is a dedicated fixed action" {
     let output=setting_slots(34,180,0,0)
     assert output.len()==1&&output[0].code==310&&output[0].kind==KIND_ACTION
     assert host_page_painted(34)
+    assert host_single_page_label(34)==""&&host_single_page_label(10)=="Local profile"
     assert host_settings_body(34,false,128)==0&&host_settings_total(34,false,0,0)==1
 }

@@ -48,6 +48,7 @@ priv fn host_notice_label(enabled:bool,status:i32)->str {
     else if status == 1 {"Active · history stays in RAM"}
     else {"Unavailable · toggle off/on to retry"}
 }
+priv fn host_single_page_label(page:i32)->str {if page==10 {"Local profile"}else{""}}
 priv fn host_page_painted(page:i32)->bool {page==2||page==3||page==4||page==6||page==8||page==9||page==11||page==12||page==13||page==14||page==15||page==17||page==20||page==21||page==22||page==23||page==27||page==34}
 @derive(Copy)
 priv struct HostPageState {
@@ -267,7 +268,7 @@ priv fn host_paint_nav_abi(h:u64,a:[i32],pages:[i32],hits:[i32]) needs {HostPage
     else {hp_fit(h,"Search settings",sr.x+30,sr.y,sr.w-38,sr.h,13,0,5)}
     if !s.hidden {
         let n=pages.len().to_i32()
-        if n==1 {hp_text(h,"Local profile",ox+20,72,30,13,1,5)}
+        if n==1&&host_single_page_label(s.page)!="" {hp_text(h,host_single_page_label(s.page),ox+20,72,30,13,1,5)}
         if n>1 {
             let step=560/n
             for i in 0..n {
