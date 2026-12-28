@@ -42,6 +42,13 @@ with tempfile.TemporaryDirectory() as d:
     assert fallback==render(["--preview-mixer-layout","0","1","20","320","280","1"],"mixer-small-rack-1x.png",(296,238))
     render(["--preview-mixer-layout","0","1","20","320","280","2"],"mixer-small-rack.png",(592,476))
     render(["--mixer-geometry-fixture"],"mixer-geometry.png",(324,264))
+    # Default inner mixer motion is expressive even though opening effects are off.
+    subprocess.run([exe, "--mixer-motion-settings-fixture", "0"], env=env, check=True, timeout=10)
+    for i, scheme in enumerate(("expressive", "standard", "reduced", "off", "expressive")):
+        config = root / f"motion-{i}" / "sangui"
+        config.mkdir(parents=True)
+        (config / "config.ini").write_text(f"[animations]\nscheme={scheme}\n" + ("hover-style=none\n" if i == 4 else ""))
+        subprocess.run([exe, "--mixer-motion-settings-fixture", str(3 if i == 4 else i)], env={**env, "XDG_CONFIG_HOME":str(config.parent)}, check=True, timeout=10)
     connections = [render(["--preview-connections",str(i)],f"connections-{i}.png",(300,360)) for i in range(2)]
     assert len(set(connections))==2
     assert not (root/"sangui"/"config.ini").exists(), "fixture saved a real configuration"

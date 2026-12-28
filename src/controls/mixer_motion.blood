@@ -9,6 +9,7 @@ priv fn mixer_motion_new()->MixerMotion {
         fader:spring_state(0.0,0),press:spring_state(1.0,0),initial:false,master_seen:false,fader_id:-1,fader_identity:0,fader_index:-1,press_index:-1}
 }
 priv fn mixer_scheme(raw:i32,enabled:bool)->MotionScheme {if enabled {launcher_scheme(raw)} else {.Off}}
+priv fn mixer_shape_spec()->SpringSpec needs {ShmHost} {spring_spec(mixer_scheme(ShmHost.animation_scheme(),ShmHost.animation_enabled(4)!=0),.Default,.Spatial,ShmHost.animation_ms(4).to_u64(),2.0)}
 priv fn mixer_motion_active(a:MixerMotion)->bool {spring_active(a.width)||spring_active(a.height)||spring_active(a.master)||spring_active(a.fader)||spring_active(a.press)}
 priv fn mixer_prepare(h:u64,parent:u64,s:[i32;12],mut ui:MixerUi,mut a:MixerMotion)->bool needs {ShmHost,CcHost} {
     let now=ShmHost.now_ms()*1000
@@ -16,7 +17,7 @@ priv fn mixer_prepare(h:u64,parent:u64,s:[i32;12],mut ui:MixerUi,mut a:MixerMoti
     let w=ShmHost.width(h);let height=ShmHost.height(h)
     if l.w<=0||l.h<=0 {ui.layout=l;ui.ready=false;ShmHost.cc_render_token(h,0);return false}
     if w<=0||height<=0 {ui.ready=false;ShmHost.cc_render_token(h,0);return true}
-    let shape=spring_spec(mixer_scheme(ShmHost.animation_scheme(),ShmHost.animation_enabled(3)!=0),.Default,.Spatial,ShmHost.animation_ms(3).to_u64(),2.0)
+    let shape=mixer_shape_spec()
     if !a.initial {
         a.width=spring_state(w.to_f64(),now);a.height=spring_state(height.to_f64(),now);a.initial=true
     }
@@ -62,4 +63,14 @@ priv fn mixer_prepare(h:u64,parent:u64,s:[i32;12],mut ui:MixerUi,mut a:MixerMoti
     }
     ShmHost.cc_motion_frames(h,if mixer_motion_active(a) {1} else {0})
     true
+}
+
+priv fn mixer_motion_settings_fixture(expected:i32)->u8 needs {ShmHost} {
+    let h=ShmHost.preview(324,344);if h==0 {return 2u8};defer ShmHost.close(h)
+    let spec=mixer_shape_spec();let desired=launcher_scheme(expected)
+    if spec.scheme!=desired {return 2u8}
+    let a=spring_state(20.0,0);let _=spring_retarget(mut a,80.0,0,spec)
+    if expected==0||expected==1 {if !spring_active(a)||a.value!=20.0 {return 2u8}}
+    else if spring_active(a)||a.value!=80.0 {return 2u8}
+    0u8
 }
