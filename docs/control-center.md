@@ -19,10 +19,10 @@ its compact, separate popup; click it again or press Escape to close.
 Clipped icons do not accept actions. An unavailable device or backend
 is indicated in grey, with an explicit unavailable state in its popup.
 The controls never request credentials or change device settings until
-a valid left-button press/release on the relevant control.
+a valid left-button press/release or explicit keyboard action on the relevant control.
 
 The battery shows the observed charge and state plus advertised profiles.
-Audio has a volume slider and mute/unmute; brightness is bounded to
+Audio has a master volume slider and mute/unmute, plus compact Apps, Output and Input tabs. Apps list observed playback streams with independent volume and mute. Device tabs select the default playback/recording device (existing streams may stay routed by their audio server). Tab switches tabs, Up/Down focuses rows, Left/Right adjusts app volume, Enter toggles mute or selects a device. Mouse volume changes commit once at release. The mixer is enabled by default when Controls is present; disable it in Settings → Tools & Services → System services → Audio mixer, or set `[controls] mixer=false`. Brightness is bounded to
 1–100%. Wi-Fi and Bluetooth toggle only their radio/adapter property.
 Caffeine is a session-only inhibitor, not a persisted setting.
 If caffeine is on, removing the strip does not silently cancel the
@@ -72,7 +72,7 @@ Process exit closes the descriptor even if graceful shutdown is skipped.
 Audio queries the current default sink with wpctl. It accepts 0–100%
 volume and mute; amplified levels above 100% are represented at the 100%
 end of this bounded control. One pactl subscribe child is active only with
-audio demand; sink/server events coalesce for 100ms. The adapter does not
+audio demand; sink/source/server events coalesce for 100ms. The advanced mixer uses optional pactl JSON support (PulseAudio or PipeWire Pulse server); rows are bounded to 48 per tab. Explicit refresh and observed audio events refresh only an open mixer; bounded subprocess operations run off the UI thread, canceled on close. Every edit checks the rendered revision and re-reads the exact target identity before dispatch. Unsupported or disconnected backends show unavailable rather than synthetic devices. No recording is initiated, and no shell is used. The basic master slider remains the wpctl control. The adapter does not
 claim device-level PipeWire recording status. Brightness reads the first
 usable kernel backlight's current/max sysfs properties and uses explicit
 brightnessctl arguments (1–100%, never intentionally sets a black screen).
@@ -104,6 +104,9 @@ blood build --release -o ./sangui
 ./sangui --preview-control-strip strip.png
 ./sangui --preview-control-center 0 battery.png
 ./sangui --preview-control-center 5 audio.png
+./sangui --preview-audio-mixer 0 apps.png
+./sangui --preview-audio-mixer 1 outputs.png
+./sangui --preview-audio-mixer 2 inputs.png
 ./sangui --preview-control-osd osd.png
 python3 tests/control_center_integration.py ./sangui
 sh tests/blood_config_fixture.sh

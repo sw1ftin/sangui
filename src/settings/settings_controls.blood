@@ -85,13 +85,22 @@ priv fn setting_slots(tab:i32,ox:i32,delta:i32,widget:i32)->Vec<SettingSlot> {
         a.push(slot(5,KIND_SELECT,0,x,136,260,32))
         a.push(slot(74,KIND_SELECT,2,x,192,260,32))
         a.push(slot(73,KIND_TOGGLE,1,x,268,260,32))
+        for i in 0..5i32 {a.push(slot(100+i,KIND_TOGGLE,3+i,x,316+i*40,260,32))}
+        a.push(slot(105,KIND_TEXT,8,x,516,260,32))
     } else if tab==15 {
         a.push(slot(42,KIND_TOGGLE,0,x,136,260,32))
         a.push(slot(78,KIND_SELECT,1,x,192,260,32))
         a.push(slot(33,KIND_TOGGLE,2,x,276,260,32))
         a.push(slot(34,KIND_TOGGLE,3,x,344,260,32))
+        a.push(slot(110,KIND_TOGGLE,4,x,452,260,32))
     } else if tab==20 {
         a.push(slot(80,KIND_SELECT,0,x,136,260,32))
+    } else if tab==22 {
+        a.push(slot(90,KIND_TOGGLE,0,x,136,260,32))
+        for i in 0..3i32 {
+            a.push(slot(91+i,KIND_NUMBER,1+i,ox+418,246+i*42,146,30))
+            a.push(slot(94+i,KIND_NUMBER,4+i,ox+418,420+i*42,146,30))
+        }
     } else if tab==21 {
         a.push(slot(81,KIND_SELECT,0,x,136,260,32))
         a.push(slot(82,KIND_SELECT,1,x,192,260,32))

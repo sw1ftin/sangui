@@ -1,5 +1,73 @@
 #include "../native/ipc.c"
 #include <assert.h>
+static void check_overview_fullscreen_event(void){
+ ipc_overview_fixture();
+ int events[2];assert(socketpair(AF_UNIX,SOCK_STREAM,0,events)==0);eventfd=events[0];
+ assert(fcntl(eventfd,F_SETFL,fcntl(eventfd,F_GETFL)|O_NONBLOCK)==0);
+ /* No live Hyprland endpoint: refresh deliberately fails. The event alone
+    must invalidate every previous capture and drag epoch. */
+ hyprpath[0]=0;
+ unsigned old=ipc_view_revision();assert(ipc_overview_supported()&&ipc_overview_task_visible(0));
+ assert(write(events[1],"fullscreen>>1\n",14)==14);
+ assert(ipc_events()&&ipc_view_revision()!=old);
+ assert(!ipc_overview_capture_valid(0,old));
+ close(events[1]);ipc_close();
+}
+static void check_overview_capture(void){
+ struct json_object*c=json_tokener_parse("[{\"address\":\"0x1\",\"mapped\":true,\"monitor\":1,\"workspace\":{\"id\":7}},{\"address\":\"0x2\",\"mapped\":true,\"hidden\":true,\"monitor\":1,\"workspace\":{\"id\":7}}]");
+ struct json_object*m=json_tokener_parse("[{\"id\":1,\"activeWorkspace\":{\"id\":7},\"specialWorkspace\":{\"id\":0}},{\"id\":2,\"activeWorkspace\":{\"id\":8},\"specialWorkspace\":{\"id\":0}}]");
+ assert(overview_fresh_visible(c,m,"0x1",7));
+ assert(!overview_fresh_visible(c,m,"0x2",7));
+ assert(!overview_fresh_visible(c,m,"0x1",8));
+ assert(!overview_fresh_visible(c,NULL,"0x1",7));
+ assert(!overview_fresh_visible(NULL,m,"0x1",7));
+ struct json_object*peer=json_object_array_get_idx(c,1);
+ json_object_object_add(peer,"hidden",json_object_new_boolean(false));
+ json_object_object_add(peer,"fullscreen",json_object_new_int(2));
+ assert(!overview_fresh_visible(c,m,"0x1",7));
+ json_object_object_add(peer,"fullscreen",json_object_new_int(0));
+ assert(overview_fresh_visible(c,m,"0x1",7));
+ json_object_object_add(field(json_object_array_get_idx(m,0),"specialWorkspace"),"id",json_object_new_int(-99));
+ assert(!overview_fresh_visible(c,m,"0x1",7));
+ json_object_put(c);json_object_put(m);
+}
+#include <sys/wait.h>
+static void check_overview_move_wire(bool legacy){
+ ipc_overview_fixture();
+ char dir[]="/tmp/sangui-ipc-XXXXXX";assert(mkdtemp(dir));
+ snprintf(hyprpath,sizeof hyprpath,"%s/ipc",dir);
+ int listenfd=socket(AF_UNIX,SOCK_STREAM,0);
+ if(listenfd<0&&(errno==EPERM||errno==EACCES)&&!getenv("CI")){
+   fprintf(stderr,"SKIP: UNIX listening sockets disabled by local sandbox\n");rmdir(dir);ipc_close();return;
+ }
+ assert(listenfd>=0);
+ struct sockaddr_un a={.sun_family=AF_UNIX};strcpy(a.sun_path,hyprpath);
+ assert(bind(listenfd,(struct sockaddr*)&a,sizeof a)==0&&listen(listenfd,4)==0);
+ int events[2];assert(socketpair(AF_UNIX,SOCK_STREAM,0,events)==0);eventfd=events[0];
+ assert(fcntl(eventfd,F_SETFL,fcntl(eventfd,F_GETFL)|O_NONBLOCK)==0);
+ pid_t pid=fork();assert(pid>=0);
+ if(pid==0){
+   alarm(5);close(events[0]);close(events[1]);
+   const char*q[]={"j/clients","j/workspaces","/dispatch hl.dsp.window.move({ window = \"address:0x1\", workspace = \"2\", follow = false })","/dispatch movetoworkspacesilent 2,address:0x1"};
+   const char*r[]={"[{\"address\":\"0x1\",\"mapped\":true,\"workspace\":{\"id\":1}}]","[{\"id\":1},{\"id\":2}]",legacy?"unknown dispatcher":"ok","ok"};
+   for(int j=0;j<(legacy?4:3);j++){
+     int fd=accept(listenfd,NULL,NULL);assert(fd>=0);
+     char data[256]={0};size_t n=0;ssize_t sz=0;
+     while(n<sizeof data-1&&(sz=read(fd,data+n,sizeof data-1-n))>0)n+=(size_t)sz;
+     assert(!strcmp(data,q[j]));
+     assert(write(fd,r[j],strlen(r[j]))==(ssize_t)strlen(r[j]));
+     close(fd);
+   }
+   close(listenfd);_exit(0);
+ }
+ close(listenfd);
+ unsigned revision=ipc_view_revision();
+ assert(ipc_overview_move("0x1",1,2,revision+1)==-1); // No IPC for stale drag.
+ assert(ipc_overview_move("0x1",1,2,revision)==0);
+ close(events[1]);
+ int status;assert(waitpid(pid,&status,0)==pid&&WIFEXITED(status)&&WEXITSTATUS(status)==0);
+ ipc_close();unlink(hyprpath);rmdir(dir);
+}
 static void check_niri_focus(void){
  const char*replies[]={"{\"Ok\":\"Handled\"}","{\"Err\":\"workspace not found\"}",
   "{\"Ok\":\"Workspaces\"}","{\"Ok\":null}","{\"Ok\":\"Handled\\u0000extra\"}","{\"Ok\":\"Handled\",\"Err\":\"failed\"}","[]","null","not json",""};
@@ -54,7 +122,20 @@ static void check_niri_output_state(void){
  ipc_close();kind=0;
 }
 int main(void){
+ {
+  int pair[2];assert(socketpair(AF_UNIX,SOCK_STREAM,0,pair)==0);
+  kind=2;strcpy(hyprpath,"/tmp/fixture-not-a-compositor");eventfd=pair[0];
+  assert(ipc_idle_supported());
+  assert(send(pair[1],"event",5,0)==5);assert(ipc_idle_supported());
+  assert(shutdown(pair[1],SHUT_WR)==0);assert(!ipc_idle_supported());
+  close(pair[1]);assert(!ipc_idle_supported());ipc_close();
+  assert(!ipc_idle_supported());kind=0;
+ }
  check_niri_focus();
+ check_overview_capture();
+ check_overview_fullscreen_event();
+ check_overview_move_wire(false);
+ check_overview_move_wire(true);
  niri_event("{\"WorkspacesChanged\":{\"workspaces\":[{\"id\":42,\"idx\":1,\"is_focused\":true},{\"id\":43,\"idx\":2,\"is_focused\":false}]}}");
  assert(ipc_count()==2 && ipc_active(0) && !strcmp(ipc_label(1),"2"));
  niri_event("{\"WorkspaceActivated\":{\"id\":43,\"focused\":true}}");
@@ -104,5 +185,17 @@ int main(void){
   ipc_close();
  }
  check_niri_output_state();
+ ipc_overview_fixture();
+ assert(ipc_overview_count()==5&&ipc_task_count()==6);
+ assert(!strcmp(ipc_overview_focused_monitor(),"eDP-1"));
+ assert(!strcmp(ipc_overview_monitor(3),"DP-2"));
+ assert(ipc_overview_active(0)&&ipc_overview_active(3)&&!ipc_overview_active(1));
+ assert(ipc_overview_task_visible(0)&&!ipc_overview_task_visible(2)&&ipc_overview_task_visible(3));
+ unsigned rev=ipc_view_revision();
+ assert(overview_move_valid("0x1",1,2,rev));
+ assert(!overview_move_valid("0x1",2,3,rev)&&!overview_move_valid("0x1",1,1,rev));
+ assert(!overview_move_valid("0x1",1,99,rev)&&!overview_move_valid("0x1",1,2,rev+1));
+ assert(!overview_move_valid("0x7",1,2,rev)&&ipc_overview_move("0x1",1,2,rev)==-1);
+ ipc_close();
  puts("PASS: Niri events and Hyprland workspace/task snapshot parser");
 }

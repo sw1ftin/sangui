@@ -1,0 +1,21 @@
+namespace sangui
+
+test "idle manager defaults off and unknown power cannot arm a timer" {
+    assert idle_timeout(false,0,0,300,180)==0
+    assert idle_timeout(true,-1,0,300,180)==0
+    assert idle_timeout(true,0,0,300,180)==300
+    assert idle_timeout(true,1,0,300,180)==180
+    assert idle_timeout(true,1,2,0,0)==0
+}
+
+test "idle decisions require local active session, known policy and no inhibitors" {
+    assert idle_action(false,true,true,false,false,7,0)==0
+    assert idle_action(true,false,true,false,false,7,0)==0
+    assert idle_action(true,true,false,false,false,7,0)==0
+    assert idle_action(true,true,true,true,false,7,0)==0
+    assert idle_action(true,true,true,false,false,7,0)==1
+    assert idle_action(true,true,true,false,false,6,1)==0
+    assert idle_action(true,true,true,false,true,7,1)==2
+    assert idle_action(true,true,true,false,true,7,3)==3
+    assert idle_action(true,true,true,false,true,7,7)==0
+}
