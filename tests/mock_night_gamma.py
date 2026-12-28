@@ -7,15 +7,18 @@ import struct
 import subprocess
 import sys
 import time
+import tempfile
 from pathlib import Path
 from mock_wayland import Server, read_string, words
 
 
 class GammaServer(Server):
-    def __init__(self, conn):
+    def __init__(self, conn, host=False):
         super().__init__(conn)
         self.globals = [(5, "wl_output", 1), (6, "wl_output", 1),
                         (7, "zwlr_gamma_control_manager_v1", 1)]
+        if host:
+            self.globals += [(1, "wl_compositor", 4), (2, "wl_shm", 1), (3, "zwlr_layer_shell_v1", 1)]
         self.output_ids = {}
         self.control_ids = {}
         self.created = []
@@ -28,7 +31,6 @@ class GammaServer(Server):
             name, = struct.unpack_from("=I", payload)
             iface, after = read_string(payload, 4)
             version, new = struct.unpack_from("=II", payload, after)
-            assert version == 1
             assert (name, iface, version) in self.globals
             self.objects[new] = iface
             if iface == "wl_output":
@@ -73,14 +75,16 @@ class GammaServer(Server):
 
 
 
-if __name__ == "__main__":
+def run(runtime):
     a, b = socket.socketpair()
     with a, b:
-        env = dict(os.environ, WAYLAND_SOCKET=str(b.fileno()))
+        env = dict(os.environ, WAYLAND_SOCKET=str(b.fileno()), XDG_CONFIG_HOME=runtime, XDG_RUNTIME_DIR=runtime)
+        env.pop("DBUS_SESSION_BUS_ADDRESS", None)
+        env.pop("DBUS_SYSTEM_BUS_ADDRESS", None)
         p = subprocess.Popen([str(Path(sys.argv[1]).resolve())], env=env,
                              pass_fds=(b.fileno(),), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         b.close()
-        server = GammaServer(a)
+        server = GammaServer(a, "--host" in sys.argv[2:])
         try:
             while True:
                 try:
@@ -103,3 +107,7 @@ if __name__ == "__main__":
                 p.kill()
                 p.wait()
             server.close()
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(prefix="sangui-night-") as runtime:
+        run(runtime)

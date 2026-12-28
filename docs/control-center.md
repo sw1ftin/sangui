@@ -121,3 +121,33 @@ that the tile and OSD are optional and persist correctly. Live
 compositor and actual device changes are not claimed. All additions use
 the repository license and existing linked GLib/GIO libraries; optional
 system executables are not bundled.
+
+## Night Light
+
+Settings → Network & Devices → Night Light offers **Off** (default), **Manual**,
+or a local-time **Schedule**, including overnight ranges. Temperatures from
+3000–6500 K use an approximate warm display correction; 6500 K is neutral and
+releases gamma controls. Equal start and end times disable the schedule.
+
+The compositor must advertise `zwlr_gamma_control_manager_v1`. Sangui uses
+one control per supported output on its existing output-probe connection,
+does not displace other gamma controllers, and releases controls when disabled
+or on exit. Unsupported or refused outputs are reported instead of pretending
+that the color changed. An active schedule rechecks local time on minute
+boundaries, including changes to the system clock. It does not poll while off
+or in manual mode.
+
+The same preferences can be edited in the INI file and reloaded:
+
+```ini
+[night-light]
+mode=off
+temperature=4200
+start=22:00
+end=07:00
+```
+
+The nominal temperature is not a calibrated measurement of a specific monitor.
+The Blood model uses a Planckian-locus chromaticity approximation (Kang et al.,
+2002), normalized to its 6500 K white point before conversion to bounded
+per-channel ramps.
