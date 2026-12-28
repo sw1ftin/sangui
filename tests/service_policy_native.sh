@@ -100,3 +100,6 @@ if [ "${WORKSPACE:-}" = "$root" ]; then
         sh tests/motion_native.sh
     fi
 fi
+
+# Verify opaque lock surfaces, output identity/focus and hotplug with fixture-only authentication.
+python3 lockscreen/tests/multi_output_protocol.py "$(command -v blood)"
