@@ -1,0 +1,26 @@
+namespace sangui
+
+priv fn idle_timeout(enabled:bool,power:i32,action:i32,ac:i32,battery:i32)->i32 {
+    if !enabled||power<0||power>1||action<0||action>2 {return 0}
+    let seconds=if power==0 {ac} else {battery}
+    if seconds>0&&seconds<=86400 {seconds} else {0}
+}
+@c_fn("sangui_shm_idle_timeout")
+priv fn idle_timeout_abi(enabled:i32,power:i32,action:i32,ac:i32,battery:i32)->i32 {
+    idle_timeout(enabled!=0,power,action,ac,battery)
+}
+
+// Selection is pure. A backend must revalidate real session, inhibitor and
+// lock evidence before every dispatch; no action is inferred from timers alone.
+priv fn idle_action(enabled:bool,ready:bool,active:bool,blocked:bool,confirmed:bool,idled:i32,fired:i32)->i32 {
+    if !enabled||!ready||!active||blocked {return 0}
+    let due=idled&(~fired)&7
+    if !confirmed {return if (due&1)!=0 {1} else {0}}
+    if (due&2)!=0 {return 2}
+    if (due&4)!=0 {return 3}
+    0
+}
+@c_fn("sangui_shm_idle_action")
+priv fn idle_action_abi(enabled:i32,ready:i32,active:i32,blocked:i32,confirmed:i32,idled:i32,fired:i32)->i32 {
+    idle_action(enabled!=0,ready!=0,active!=0,blocked!=0,confirmed!=0,idled,fired)
+}

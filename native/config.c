@@ -474,6 +474,19 @@ int cfg_gap(void){return bounded_option("gap",2,12);}
 
 static const char*lock_names[]={"clock","date","alignment","background","dim","blur","motion","duration","start-action","keyboard_layout","idle_hide","idle_delay_ms"};
 static bool lock_integer(int i){return i==4||i==5||i==7||i==11;}
+static const char*idle_names[]={"enabled","ac_lock","ac_display","ac_suspend","battery_lock","battery_display","battery_suspend"};
+int cfg_idle_setting(int i){
+ if(!key||i<0||i>6)return 0;const char*n=idle_names[i];
+ if(!g_key_file_has_key(key,"idle",n,NULL))return sangui_shm_cfg_idle_read(i,0,0);
+ GError*err=NULL;int v=i?g_key_file_get_integer(key,"idle",n,&err):g_key_file_get_boolean(key,"idle",n,&err);
+ int result=sangui_shm_cfg_idle_read(i,err?2:1,v);g_clear_error(&err);return result;
+}
+int cfg_set_idle_setting(int i,int value){
+ int v=sangui_shm_cfg_idle_write(i,value);if(!key||v<0)return -1;
+ const char*n=idle_names[i];char*old=g_key_file_get_value(key,"idle",n,NULL);
+ if(i)g_key_file_set_integer(key,"idle",n,v);else g_key_file_set_boolean(key,"idle",n,v);
+ int rc=cfg_save();if(rc){if(old)g_key_file_set_value(key,"idle",n,old);else g_key_file_remove_key(key,"idle",n,NULL);}g_free(old);return rc;
+}
 int cfg_lock_setting(int i){
  if(i<0||i>11)return 0;const char*n=lock_names[i];
  if(i==2||i==3||i==9){char*v=g_key_file_get_string(key,"lockscreen",n,NULL);int result=sangui_shm_cfg_lock_text(i,(const uint8_t*)v,v?strlen(v):0);g_free(v);return result;}

@@ -3,6 +3,7 @@
 #include "settings_policy_abi.h"
 
 int setting_value(int code,int widget){
+ if(code>=SET_IDLE_ENABLED&&code<=SET_IDLE_BATTERY_SUSPEND)return cfg_idle_setting(code-SET_IDLE_ENABLED);
  if(code>=SET_MOTION_STYLE_BASE&&code<SET_MOTION_STYLE_BASE+MOTION_COUNT)return cfg_animation_style(code-SET_MOTION_STYLE_BASE);
  if(code>=SET_MOTION_MS_BASE&&code<SET_MOTION_MS_BASE+MOTION_COUNT)return cfg_animation_ms(code-SET_MOTION_MS_BASE);
  switch(code){
@@ -48,6 +49,7 @@ char *setting_option_label(int code,int option){
  }
 }
 int setting_write(int code,int widget,int value,int persist){
+ if(code>=SET_IDLE_ENABLED&&code<=SET_IDLE_BATTERY_SUSPEND)return cfg_set_idle_setting(code-SET_IDLE_ENABLED,value);
  if(code>=SET_MOTION_STYLE_BASE&&code<SET_MOTION_STYLE_BASE+MOTION_COUNT)return cfg_set_animation_style(code-SET_MOTION_STYLE_BASE,value);
  if(code>=SET_MOTION_MS_BASE&&code<SET_MOTION_MS_BASE+MOTION_COUNT)return cfg_set_animation_ms(code-SET_MOTION_MS_BASE,value);
  if(code>=SET_OPACITY_PANEL&&code<=SET_OPACITY_TRAY)return cfg_set_surface_opacity(code-SET_OPACITY_PANEL,value,persist);
@@ -75,6 +77,6 @@ int setting_write(int code,int widget,int value,int persist){
 }
 int setting_step(int code,int value,int direction){return sangui_shm_settings_policy_step(code,value,direction);}
 const char*setting_unit(int code){
- static const char*units[]={"","ms","%","px"};int n=sangui_shm_settings_policy_unit(code);
- return n>=0&&n<4?units[n]:"";
+ static const char*units[]={"","ms","%","px","s"};int n=sangui_shm_settings_policy_unit(code);
+ return n>=0&&n<5?units[n]:"";
 }

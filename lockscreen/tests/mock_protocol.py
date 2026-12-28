@@ -90,9 +90,19 @@ def fixture(root,blood):
     (package/'package.blood').write_text((P/'package.blood').read_text().replace('"native/auth.c"','"tests/mock_auth.c"').replace(', "pam"',''))
     exe=package/'test-lock';subprocess.run([blood,'build','--release','-o',exe],cwd=package,check=True);return exe
 
-def run(exe,root,denied=False,motion=False,check=False,worker_loss=False):
+def run(exe,root,denied=False,motion=False,check=False,worker_loss=False,observer=False):
     a,b=socket.socketpair();env=dict(os.environ,WAYLAND_SOCKET=str(b.fileno()),XDG_CONFIG_HOME=str(root),XDG_RUNTIME_DIR=str(root));env.pop('WAYLAND_DISPLAY',None)
-    proc=subprocess.Popen([exe,'--check' if check else '--lock'],env=env,pass_fds=(b.fileno(),),stdout=subprocess.PIPE,stderr=subprocess.PIPE);b.close();s=Session(a)
+    argv=[exe,'--check' if check else '--lock'];fds=[b.fileno()]
+    o,p=None,None
+    if observer:
+        o,p=socket.socketpair(socket.AF_UNIX,socket.SOCK_SEQPACKET);o.setblocking(False)
+        argv=[exe,'--lock-observer',str(p.fileno())];fds.append(p.fileno())
+    proc=subprocess.Popen(argv,env=env,pass_fds=tuple(fds),stdout=subprocess.PIPE,stderr=subprocess.PIPE);b.close();s=Session(a)
+    if p:p.close()
+    def no_signal():
+        if o:
+            try:raise AssertionError(("unexpected lock observation or EOF",o.recv(1)))
+            except BlockingIOError:pass
     try:
         if check:
             s.until(lambda:s.syncs>=3)
@@ -104,10 +114,11 @@ def run(exe,root,denied=False,motion=False,check=False,worker_loss=False):
             before=s.syncs;s.send(s.lock,1);s.until(lambda:s.finished and s.syncs>before)
             out,err=proc.communicate(timeout=5);assert proc.returncode!=0 and s.unlocks==0,(out,err)
             return
-        s.until(lambda:len(s.frames)>=1);surface=s.frames[0][0];s.focus(surface)
+        s.until(lambda:len(s.frames)>=1);no_signal();surface=s.frames[0][0];s.focus(surface)
         # Valid fixture password entered before compositor confirms secure cover: ignored.
         s.key([20,18,31,20,28]);s.send(s.lock,0);s.locked=True
         count=len(s.frames);s.until(lambda:len(s.frames)>count);assert s.unlocks==0
+        if o:assert o.recv(1)==b"L"
         if worker_loss:
             count=len(s.frames);s.key([32,18,30,32,28]);s.until(lambda:len(s.frames)>=count+2)
             assert proc.poll() is None and s.unlocks==0
@@ -118,20 +129,23 @@ def run(exe,root,denied=False,motion=False,check=False,worker_loss=False):
         s.hotplug();s.until(lambda:len({f[0] for f in s.frames})==2);assert s.requested_frames==0
         # Wrong password must render feedback without an unlock request.
         count=len(s.frames);s.key([17,28]);s.until(lambda:len(s.frames)>=count+3);assert s.unlocks==0
+        no_signal()
         if motion:s.until(lambda:s.requested_frames>0)
         else:assert s.requested_frames==0
         # Hotplugged output is removed; primary remains focused and usable.
         before=s.syncs;s.send(s.registry_id,1,words(6));s.key([20,18,31,20,28]);s.until(lambda:s.unlocks==1 and s.syncs>before)
         # A roundtrip sync from the actual client must follow unlock.
         out,err=proc.communicate(timeout=5);assert proc.returncode==0,(out,err)
+        if o:assert o.recv(1)==b"U"
         print('protocol: compositor-confirmed lock, 2x hotplug, pre-lock input ignored, rejection held lock, authenticated unlock + sync; motion',motion)
     finally:
         if proc.poll() is None:proc.kill();proc.wait()
         s.close();a.close()
+        if o:o.close()
 
 if __name__=='__main__':
     blood=pathlib.Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory() as d:
         root=pathlib.Path(d);(root/'sangui').mkdir();(root/'sangui/config.ini').write_text('[lockscreen]\nbackground=solid\nmotion=false\nidle_hide=false\n')
-        exe=fixture(root,blood);run(exe,root,check=True);run(exe,root,True);run(exe,root);run(exe,root,worker_loss=True)
+        exe=fixture(root,blood);run(exe,root,check=True);run(exe,root,True);run(exe,root);run(exe,root,observer=True);run(exe,root,worker_loss=True)
         (root/'sangui/config.ini').write_text('[lockscreen]\nbackground=solid\nmotion=true\nidle_hide=false\n');run(exe,root,motion=True)

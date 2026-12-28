@@ -21,6 +21,9 @@ run() {
     "$work/$name"
 }
 run system-widgets tests/system_widgets_test.c native/system_widgets.c
+run idle-engine tests/idle_engine_test.c native/idle_engine.c
+"$CC" $flags tests/idle_notifier_test.c native/idle_engine.c native/ext-idle-notify-v1-protocol.c $(pkg-config --cflags --libs gio-unix-2.0 wayland-client) "$lib" $libs -o "$work/idle-notifier"
+python3 tests/mock_idle_notifier.py "$work/idle-notifier"
 run ipc tests/ipc_test.c $json
 run output-view tests/output_view_test.c native/taskbar.c native/config.c native/icons.c $img $json
 run media tests/media_widget_test.c native/media_widget.c $gio
@@ -30,6 +33,7 @@ python3 tests/control_center_process.py "$work/cc-process"
 for name in bus mutes privacy; do run "notice-$name" "tests/notifications_${name}_test.c" native/notifications_bus.c $gio; done
 run notice-peer tests/notifications_peer_test.c $gio
 run tray tests/tray_test.c native/config.c native/icons.c $img
+run idle-settings tests/idle_settings_test.c native/config.c native/settings_controls.c native/icons.c $img
 run app-icons tests/app_icon_theme_test.c native/config.c native/icons.c native/settings_controls.c $img
 "$work/app-icons" --no-mime
 run notice-output -ffunction-sections -fdata-sections -Wl,--gc-sections -Wno-unused-function tests/notice_output_test.c $img $json $clip

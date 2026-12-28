@@ -308,6 +308,12 @@ static bool hypr_dispatch(const char*q){
  int fd=dial(hyprpath);if(fd<0)return false;ssize_t n=send(fd,q,strlen(q),MSG_NOSIGNAL);shutdown(fd,SHUT_WR);
  char b[128];ssize_t got=read(fd,b,sizeof b);close(fd);return n>0&&got>=2&&!memcmp(b,"ok",2);
 }
+int ipc_idle_supported(void){return kind==2&&hyprpath[0]!=0;}
+int ipc_idle_dpms(int on){
+ if(!ipc_idle_supported())return -1;
+ if(hypr_dispatch(on?"/dispatch hl.dsp.dpms({ action = \"enable\" })":"/dispatch hl.dsp.dpms({ action = \"disable\" })"))return 0;
+ return hypr_dispatch(on?"/dispatch dpms on":"/dispatch dpms off")?0:-1;
+}
 static bool niri_action_handled(struct json_object*r){
     struct json_object*ok=field(r,"Ok");
     return json_object_is_type(r,json_type_object)&&json_object_object_length(r)==1&&

@@ -47,6 +47,8 @@ enum {RUNNER_CENTER,RUNNER_BOTTOM,RUNNER_TOP};
 int cfg_runner_position(void);
 int cfg_runner_bottom(void);
 int cfg_lock_setting(int i);
+int cfg_idle_setting(int i);
+int cfg_set_idle_setting(int i,int value);
 void cfg_lock_cycle(int i);
 int cfg_set_lock_setting(int i,int value);
 void cfg_lock_set_action(int on);
