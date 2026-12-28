@@ -585,7 +585,7 @@ static int bounded_option(const char*keyname,int def,int max){if(!g_key_file_has
 int cfg_padding(void){return bounded_option("padding",4,24);}
 int cfg_gap(void){return bounded_option("gap",2,12);}
 
-static const char*lock_names[]={"clock","date","alignment","background","dim","blur","motion","duration","start-action","keyboard_layout","idle_hide","idle_delay_ms"};
+static const char*lock_names[]={"clock","date","alignment","background","dim","blur","motion","duration","start-action","keyboard_layout","idle_hide","idle_delay_ms","output-mode","secondary-output"};
 static bool lock_integer(int i){return i==4||i==5||i==7||i==11;}
 static const char*idle_names[]={"enabled","ac_lock","ac_display","ac_suspend","battery_lock","battery_display","battery_suspend"};
 int cfg_idle_setting(int i){
@@ -601,8 +601,8 @@ int cfg_set_idle_setting(int i,int value){
  int rc=cfg_save();if(rc){if(old)g_key_file_set_value(key,"idle",n,old);else g_key_file_remove_key(key,"idle",n,NULL);}g_free(old);return rc;
 }
 int cfg_lock_setting(int i){
- if(i<0||i>11)return 0;const char*n=lock_names[i];
- if(i==2||i==3||i==9){char*v=g_key_file_get_string(key,"lockscreen",n,NULL);int result=sangui_shm_cfg_lock_text(i,(const uint8_t*)v,v?strlen(v):0);g_free(v);return result;}
+ if(i<0||i>13)return 0;const char*n=lock_names[i];
+ if(i==2||i==3||i==9||i==12||i==13){char*v=g_key_file_get_string(key,"lockscreen",n,NULL);int result=sangui_shm_cfg_lock_text(i,(const uint8_t*)v,v?strlen(v):0);g_free(v);return result;}
  GError*err=NULL;int v=lock_integer(i)?g_key_file_get_integer(key,"lockscreen",n,&err):g_key_file_get_boolean(key,"lockscreen",n,&err);
  int result=sangui_shm_cfg_lock_numeric(i,err==NULL,v);g_clear_error(&err);return result;
 }
@@ -611,6 +611,8 @@ static int lock_store(int i,int value){
  if(i==2){const char*z[]={"center","left","right"};g_key_file_set_string(key,"lockscreen",n,z[value]);}
  else if(i==3)g_key_file_set_string(key,"lockscreen",n,value?"solid":"wallpaper");
  else if(i==9)g_key_file_set_string(key,"lockscreen",n,value?"last":"english");
+ else if(i==12)g_key_file_set_string(key,"lockscreen",n,value?"primary":"mirrored");
+ else if(i==13)g_key_file_set_string(key,"lockscreen",n,value?"wallpaper":"clock");
  else if(lock_integer(i))g_key_file_set_integer(key,"lockscreen",n,value);
  else g_key_file_set_boolean(key,"lockscreen",n,value!=0);return cfg_save();
 }
@@ -737,6 +739,11 @@ int cfg_panel_set_all_outputs(int enabled){
  if(!key)return -1;int old=cfg_panel_all_outputs();g_key_file_set_boolean(key,"panel","all-outputs",enabled!=0);
  int rc=cfg_save();if(rc)g_key_file_set_boolean(key,"panel","all-outputs",old);return rc;
 }
+int cfg_agenda_enabled(void){return key&&g_key_file_get_boolean(key,"agenda","enabled",NULL);}
+int cfg_set_agenda_enabled(int enabled){
+ if(!key||enabled<0||enabled>1)return -1;int old=cfg_agenda_enabled();if(old==enabled)return 0;
+ g_key_file_set_boolean(key,"agenda","enabled",enabled!=0);int rc=cfg_save();if(rc)g_key_file_set_boolean(key,"agenda","enabled",old!=0);return rc;
+}
 static const char*desktop_keys[]={"enabled","clock","media","resources","all-outputs","fallback"};
 static const char*desktop_kind(int kind){return kind==160?"clock":kind==161?"media":kind==162?"resources":NULL;}
 static bool desktop_output_valid(const char*name){return name&&*name&&strlen(name)<128&&safe_name(name);}
@@ -822,8 +829,8 @@ char*cfg_theme_border_text(void){char*v=key?g_key_file_get_string(key,"theme_exp
 int cfg_set_theme_border(const char*text){if(!key||!text||(*text&&parse_color(text,0x1000000)>0xffffff))return -1;char*old=g_key_file_get_string(key,"theme_export","active_border",NULL);if(*text)g_key_file_set_string(key,"theme_export","active_border",text);else g_key_file_remove_key(key,"theme_export","active_border",NULL);int rc=cfg_save();if(rc){if(old)g_key_file_set_string(key,"theme_export","active_border",old);else g_key_file_remove_key(key,"theme_export","active_border",NULL);}else palette_rev++;g_free(old);return rc;}
 const char*cfg_app_theme_root(void){return root;}
 int cfg_app_theme_mask(void){
- const char*names[]={"gtk","qt","kitty","wezterm","ghostty"};int mask=0;
- if(key)for(int i=0;i<5;i++)if(g_key_file_get_boolean(key,"theme_export",names[i],NULL))mask|=1<<i;
+ const char*names[]={"gtk","qt","kitty","wezterm","ghostty","hyprtoolkit"};int mask=0;
+ if(key)for(size_t i=0;i<G_N_ELEMENTS(names);i++)if(g_key_file_get_boolean(key,"theme_export",names[i],NULL))mask|=1<<i;
  return mask;
 }
 int cfg_theme_export_enabled(void){return g_key_file_get_boolean(key,"theme_export","hyprland",NULL);}

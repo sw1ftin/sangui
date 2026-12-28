@@ -63,7 +63,7 @@ priv fn mixer_draw(h:u64,s:[i32;12],ui:MixerUi,l:MixerLayout,rows:[MixerRow],sta
     mixer_device(h,mixer_device_rect(l,0),if output=="" {"Output · N/A"} else {output},false,ui.tab==1,interactive)
     mixer_device(h,mixer_device_rect(l,1),if input=="" {"Input · N/A"} else {input},true,ui.tab==2,interactive)
     paint_fit(h,"Master",Rect{x:16,y:if l.header<176 {72} else {91},w:130,h:22},12,1,fg)
-    paint_fit(h,if n<0 {"N/A"} else {"${n}%"},Rect{x:l.w-56,y:if l.header<176 {72} else {91},w:45,h:22},12,1,fg)
+    paint_fit(h,if master_visual<0 {"N/A"} else {"${master_visual}%"},Rect{x:l.w-56,y:if l.header<176 {72} else {91},w:45,h:22},12,1,fg)
     let mute=mixer_master_mute_rect(l);if interactive&&m>=0 {notice_hover_surface(h,mute,ShmHost.color(1));mixer_hint(h,mute,true)}
     mixer_icon(h,if m==1 {"volume-muted"} else {"volume"},mute.x+6,mute.y+6,18,if m==1 {muted} else {fg})
     mixer_slider(h,mixer_master_rect(l),master_visual,false,m==1,interactive&&n>=0,if press_index==-2 {press} else {1.0})
@@ -86,7 +86,7 @@ priv fn mixer_draw(h:u64,s:[i32;12],ui:MixerUi,l:MixerLayout,rows:[MixerRow],sta
             let ix=if l.desk {r.x+(r.w-icon_size)/2} else {r.x+4}
             let iy=if l.desk {r.y+if r.h<120 {3} else {10}} else {r.y+6}
             if ShmHost.cc_app_icon(h,std.bytes.of_str(row.icon),ix,iy,icon_size)==0 {mixer_icon(h,"apps",ix,iy,icon_size,muted)}
-            let label=if row.volume<0 {"N/A"} else {"${row.volume}%"}
+            let label=if value<0 {"N/A"} else {"${value}%"}
             if l.desk {
                 panel_center(h,notice_fit(h,row.label,r.w-4,10,0),Rect{x:r.x+2,y:iy+icon_size+1,w:r.w-4,h:15},10,0,fg)
                 paint_fit(h,label,Rect{x:r.x+7,y:mu.y,w:r.w-39,h:mu.h},10,1,if row.mute==1 {muted} else {fg})
@@ -119,16 +119,17 @@ priv fn mixer_draw(h:u64,s:[i32;12],ui:MixerUi,l:MixerLayout,rows:[MixerRow],sta
     if failed||status==3 {paint_fit(h,"Action failed",Rect{x:l.w-128,y:7,w:78,h:18},10,0,muted)}
     if ShmHost.present(h)<0 {return -1};1
 }
-priv fn mixer_live_draw(h:u64,s:[i32;12],mut ui:MixerUi,a:MixerMotion,failed:bool)->i32 needs {ShmHost,CcHost} {
+priv fn mixer_live_draw(h:u64,parent:u64,s:[i32;12],mut ui:MixerUi,a:MixerMotion,failed:bool)->i32 needs {ShmHost,CcHost} {
     let rows=mixer_rows(ui.tab);let count=rows.len().to_i32()
     let w=ShmHost.width(h);let height=ShmHost.height(h)
-    let ready=mixer_geometry_ready(ui.layout,w,height)&&!spring_active(a.width)&&!spring_active(a.height)
+    let ready=mixer_geometry_ready(ui.layout,w,height)&&!pulse_resize_active(a.resize)
     let l=if ready {ui.layout} else {mixer_layout(ui.tab,ShmHost.cc_mixer_layout(),count,w+24,height+24)}
     if ready {ui.page=mixer_capacity_page(count,ui.page,l.capacity);ui.focus=mixer_focus(count,ui.focus)}
     let rev=CcHost.mixer_revision()
     let n=s[CC_AUDIO.to_u64()]
-    let result=mixer_draw(h,s,ui,l,rows.view_of(),CcHost.mixer_status(),failed,mixer_selected_device(1),mixer_selected_device(2),if n<0 {-1} else {(a.master.value+0.5).to_i32()},a.fader_index,(a.fader.value+0.5).to_i32(),a.press_index,a.press.value,ready)
+    let result=mixer_draw(h,s,ui,l,rows.view_of(),CcHost.mixer_status(),failed,mixer_selected_device(1),mixer_selected_device(2),if a.drag_index== -2 {a.drag_value} else {n},a.drag_index,a.drag_value,a.press_index,a.press.value,ready)
     if result==1 {let cc=CcHost.revision();if ui.painted!=rev||ui.painted_cc!=cc {ui.epoch=ui.epoch+1};ui.painted_cc=cc;ui.ready=ready;ui.painted=rev;ShmHost.cc_render_token(h,if ready {(rev.to_u64()<<32)|ui.epoch.to_u64()} else {0u64})}
+    pulse_resize_request(h,parent,a.size,result)
     result
 }
 priv fn mixer_preview_layout(path:str,tab:i32,style:i32,count:i32,work_w:i32,work_h:i32,scale:i32)->u8 needs {ShmHost} {
@@ -178,6 +179,9 @@ priv fn mixer_geometry_fixture(path:str)->u8 needs {ShmHost} {
     ShmHost.cc_gesture_fixture(h,1,v.x+v.w/3,v.y+v.h/2)
     let press:[i32;2]=[0;2]
     if ShmHost.cc_press_state(h,mut press)==0 {return 6u8}
+    ShmHost.cc_gesture_fixture(h,3,v.x+v.w-16,v.y+v.h/2)
+    if ShmHost.cc_drag_state(h,mut xy)!=1||mixer_gesture_layout(0,b,0,2,xy).value!=100 {return 8u8}
+    if ShmHost.cc_pointer(h,mut xy)!=0 {return 9u8}
     ShmHost.cc_gesture_fixture(h,2,v.x+v.w*2/3,v.y+v.h/2)
     if ShmHost.cc_pointer(h,mut xy)==0||ShmHost.cc_press_state(h,mut press)!=0 {return 4u8}
     let request=mixer_gesture_layout(0,b,0,2,xy)

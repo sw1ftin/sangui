@@ -1,0 +1,37 @@
+namespace sangui
+
+test "agenda candidate mutation requires explicit task or confirmed delete identity" {
+    let date=AgendaDate{year:2026,month:12,day:28}
+    let s=agenda_state();assert agenda_add(mut s,AGENDA_EVENT,date,-1,"Event")==1;assert agenda_add(mut s,AGENDA_TASK,date,-1,"Task")==2
+    let v=agenda_view(date)
+    let wrong=agenda_change(s,v,AgendaHit{kind:AGENDA_HIT_CONFIRM_DELETE,id:1,day:0},"","")
+    assert !wrong.valid&&s.items.len()==2
+    let event=agenda_change(s,v,AgendaHit{kind:AGENDA_HIT_TOGGLE,id:1,day:0},"","")
+    assert !event.valid
+    let task=agenda_change(s,v,AgendaHit{kind:AGENDA_HIT_TOGGLE,id:2,day:0},"","")
+    assert task.valid&&task.state.items[1].done&&!s.items[1].done
+    v.confirm_id=1
+    let stale=agenda_change(s,v,AgendaHit{kind:AGENDA_HIT_CONFIRM_DELETE,id:2,day:0},"","")
+    assert !stale.valid
+    let removed=agenda_change(s,v,AgendaHit{kind:AGENDA_HIT_CONFIRM_DELETE,id:1,day:0},"","")
+    assert removed.valid&&removed.state.items.len()==1&&removed.state.items[0].id==2&&s.items.len()==2
+}
+
+test "agenda add candidate is independent until storage accepts explicit save" {
+    let d=AgendaDate{year:2026,month:12,day:28};let s=agenda_state();let v=agenda_view(d)
+    assert !agenda_change(s,v,agenda_hit_kind(AGENDA_HIT_SAVE),"Title","09:00").valid
+    v.edit_kind=AGENDA_EVENT
+    assert !agenda_change(s,v,agenda_hit_kind(AGENDA_HIT_SAVE),"Title","09:99").valid
+    let result=agenda_change(s,v,agenda_hit_kind(AGENDA_HIT_SAVE),"Title","09:00")
+    assert result.valid&&result.state.items.len()==1&&result.state.items[0].minute==540&&s.items.len()==0&&s.next_id==1
+}
+
+test "agenda view navigation and edit cancellation never mutate records" {
+    let d=AgendaDate{year:2026,month:12,day:28};let view=agenda_view(d)
+    assert agenda_view_step(mut view,agenda_hit_kind(AGENDA_HIT_SWITCH),WidgetMonth{year:2026,month:12},0,5)&&view.compact_list
+    assert agenda_view_step(mut view,agenda_hit_kind(AGENDA_HIT_ADD_TASK),WidgetMonth{year:2026,month:12},0,5)&&view.edit_kind==AGENDA_TASK
+    assert !agenda_view_step(mut view,AgendaHit{kind:AGENDA_HIT_DAY,id:0,day:29},WidgetMonth{year:2026,month:12},0,5)&&view.selected==d
+    assert agenda_view_step(mut view,agenda_hit_kind(AGENDA_HIT_CANCEL),WidgetMonth{year:2026,month:12},0,5)&&view.edit_kind==0
+    assert agenda_view_step(mut view,AgendaHit{kind:AGENDA_HIT_DAY,id:0,day:29},WidgetMonth{year:2026,month:12},0,5)&&view.selected.day==29
+    assert agenda_view_step(mut view,agenda_hit_kind(AGENDA_HIT_NEXT),WidgetMonth{year:2026,month:12},12,5)&&view.offset==5
+}

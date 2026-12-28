@@ -21,6 +21,7 @@ run() {
     "$work/$name"
 }
 run system-widgets tests/system_widgets_test.c native/system_widgets.c
+run agenda-store tests/agenda_store_test.c native/agenda_store.c $gio
 lib="$work/app-preferences.a"
 sh tests/build_blood_test_abi.sh "$lib" "$root/src/settings/app_preferences/app_preferences.blood" "$root/src/settings/app_preferences/app_preferences_layout.blood"
 run app-preferences tests/app_preferences_native_test.c native/app_preferences.c native/app_preferences_view.c $gio
@@ -34,6 +35,12 @@ run idle-engine tests/idle_engine_test.c native/idle_engine.c
 python3 tests/mock_idle_notifier.py "$work/idle-notifier"
 run ipc tests/ipc_test.c $json
 run shortcuts tests/shortcuts_test.c native/shortcuts.c $json $gio
+"$CC" $flags tests/display_snapshot_test.c native/display_snapshot.c native/wlr-output-management-unstable-v1-protocol.c $(pkg-config --cflags --libs wayland-client wayland-server glib-2.0) -o "$work/display-snapshot"
+"$work/display-snapshot"
+"$CC" $flags tests/display_guardian_test.c native/display_guardian.c $(pkg-config --cflags wayland-client) -o "$work/display-guardian"
+"$work/display-guardian"
+"$CC" $flags tests/input_snapshot_test.c native/input_snapshot.c $json $gio -lm -o "$work/input-snapshot"
+"$work/input-snapshot"
 run paste-policy tests/paste_transport_test.c native/paste_transport.c $clip
 run paste-host -ffunction-sections -fdata-sections -Wl,--gc-sections -Wno-unused-function tests/paste_host_test.c native/config.c native/paste_transport.c $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-server wayland-client)
 
@@ -47,7 +54,11 @@ run cc tests/control_center_test.c native/control_center.c native/audio_mixer.c 
 python3 tests/control_center_process.py "$work/cc-process"
 "$CC" $flags tests/audio_mixer_test.c native/audio_mixer.c $gio $json $libs -o "$work/mixer-process"
 python3 tests/audio_mixer_process.py "$work/mixer-process"
-if [ "${WORKSPACE:-}" = "$root" ] || [ "${1:-}" = --session ]; then sh tests/connections_native.sh; fi
+if [ "${WORKSPACE:-}" = "$root" ] || [ "${1:-}" = --session ]; then
+    sh tests/connections_native.sh
+    "$CC" $flags tests/control_center_power_bus_test.c native/control_center.c native/audio_mixer.c native/connections.c $gio $json "$lib" $libs -o "$work/power-bus"
+    env -u DBUS_SESSION_BUS_ADDRESS -u DBUS_SYSTEM_BUS_ADDRESS SANGUI_PRIVATE_POWER_BUS=1 timeout 15 dbus-run-session -- "$work/power-bus"
+fi
 for name in bus mutes privacy; do run "notice-$name" "tests/notifications_${name}_test.c" native/notifications_bus.c $gio; done
 run notice-peer tests/notifications_peer_test.c $gio
 run tray tests/tray_test.c native/config.c native/icons.c $img
@@ -57,6 +68,7 @@ run idle-settings tests/idle_settings_test.c native/config.c native/settings_con
 run app-icons tests/app_icon_theme_test.c native/config.c native/icons.c native/settings_controls.c $img
 "$work/app-icons" --no-mime
 run notice-output -ffunction-sections -fdata-sections -Wl,--gc-sections -Wno-unused-function tests/notice_output_test.c $img $json $clip
+sh tests/brightness_native.sh
 sh tests/blood_config_fixture.sh
 lib="$work/clipboard-ui.a"
 sh tests/build_blood_test_abi.sh "$lib" --clipboard
@@ -103,5 +115,10 @@ if [ "${WORKSPACE:-}" = "$root" ]; then
         python3 tests/clock_format_native.py "$daemon"
         python3 tests/mock_clock_seconds.py "$daemon"
         sh tests/motion_native.sh
+        python3 tests/mock_agenda_input.py "$daemon"
+        python3 tests/agenda_preview.py "$daemon"
     fi
 fi
+
+# Verify opaque lock surfaces, output identity/focus and hotplug with fixture-only authentication.
+python3 lockscreen/tests/multi_output_protocol.py "$(command -v blood)"

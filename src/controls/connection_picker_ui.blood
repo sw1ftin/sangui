@@ -60,14 +60,14 @@ priv fn conn_preview(path:str,kind:i32)->u8 needs {ShmHost} {
     let h=ShmHost.preview(CC_WIDTH,CONN_HEIGHT);if h==0 {return 2u8};defer ShmHost.close(h)
     ShmHost.mode(h,CC_POPUP);let state=cc_fixture();state[CC_BLUETOOTH.to_u64()]=1
     let rows:Vec<ConnRow>=if kind==0 {
-        [ConnRow{label:"Home Wi-Fi",strength:96,connected:1,secured:1,actionable:1,battery:-1,paired:-1},
-         ConnRow{label:"Office",strength:82,connected:0,secured:1,actionable:1,battery:-1,paired:-1},
-         ConnRow{label:"Guest network",strength:64,connected:0,secured:0,actionable:1,battery:-1,paired:-1},
-         ConnRow{label:"Hotel",strength:43,connected:0,secured:1,actionable:0,battery:-1,paired:-1}]
+        [ConnRow{label:"Home Wi-Fi",strength:96,connected:1,secured:1,actionable:1,battery:-1,paired:-1,device_icon:0},
+         ConnRow{label:"Office",strength:82,connected:0,secured:1,actionable:1,battery:-1,paired:-1,device_icon:0},
+         ConnRow{label:"Guest network",strength:64,connected:0,secured:0,actionable:1,battery:-1,paired:-1,device_icon:0},
+         ConnRow{label:"Hotel",strength:43,connected:0,secured:1,actionable:0,battery:-1,paired:-1,device_icon:0}]
     } else {
-        [ConnRow{label:"Sony ULT WEAR",strength:-1,connected:1,secured:-1,actionable:1,battery:76,paired:1},
-         ConnRow{label:"Wireless mouse",strength:-1,connected:0,secured:-1,actionable:1,battery:-1,paired:1},
-         ConnRow{label:"Portable speaker",strength:-1,connected:0,secured:-1,actionable:0,battery:-1,paired:0}]
+        [ConnRow{label:"Sony ULT WEAR",strength:-1,connected:1,secured:-1,actionable:1,battery:76,paired:1,device_icon:1},
+         ConnRow{label:"Wireless mouse",strength:-1,connected:0,secured:-1,actionable:1,battery:-1,paired:1,device_icon:2},
+         ConnRow{label:"Portable speaker",strength:-1,connected:0,secured:-1,actionable:0,battery:-1,paired:0,device_icon:3}]
     }
     if conn_draw(h,state,if kind==0 {CC_WIFI} else {CC_BLUETOOTH},conn_new(),rows.view_of(),2,false,false)!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
     0u8

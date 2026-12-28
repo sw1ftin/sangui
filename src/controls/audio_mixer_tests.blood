@@ -68,7 +68,7 @@ test "advanced control backend mode is independent of popup dimensions and follo
     assert cc_control_variant(CC_AUDIO,false,true)==0
     assert cc_control_variant(CC_WIFI,true,true)==2
     assert cc_control_variant(CC_BLUETOOTH,true,false)==0
-    assert cc_control_variant(CC_BATTERY,true,true)==0
+    assert cc_control_variant(CC_BATTERY,true,true)==3
 }
 test "tactile slider compresses independently of its stable interaction target" {
     let l=mixer_layout(0,0,4,1920,1080)

@@ -72,7 +72,9 @@ priv fn cc_draw(h:u64,s:[i32;12],kind:i32,failed:bool)->i32 needs {ShmHost} {
     let muted=ShmHost.color(5)
     let accent=ShmHost.color(3)
     let edge=ShmHost.color(6)
-    let n=s[kind.to_u64()]
+    let observed=s[kind.to_u64()];let n=observed
+    let drag:[i32;4]=[0;4]
+    if (kind==CC_AUDIO||kind==CC_BRIGHTNESS)&&ShmHost.cc_drag_state(h,mut drag)!=0 {let hit=cc_pointer_action(s,kind,drag[0],drag[1],drag[2],drag[3]);if hit.field==kind {n=hit.value}}
     if kind!=CC_BATTERY||s[CC_CHARGING.to_u64()]!=1||ShmHost.semantic_icon(h,std.bytes.of_str("battery-charging"),16,15,20,accent)==0 {cc_icon(h,kind,16,15,n>0)}
     cc_label(h,cc_title(kind),44,8,36,19,1,fg)
     ShmHost.rect(h,16,48,268,1,edge)
@@ -89,7 +91,7 @@ priv fn cc_draw(h:u64,s:[i32;12],kind:i32,failed:bool)->i32 needs {ShmHost} {
             i=i+1
         }
     } else if kind==CC_AUDIO||kind==CC_BRIGHTNESS {
-        cc_label(h,cc_status(s,kind),16,51,28,16,1,fg)
+        cc_label(h,if n<0 {"Unavailable"} else {"${n}%"},16,51,28,16,1,fg)
         ShmHost.home_round(h,16,85,268,5,3,6,0)
         if n>=0 {
             if n>0 {ShmHost.home_round(h,16,85,268*n/100,5,3,3,0)}
@@ -127,7 +129,7 @@ priv fn cc_draw_osd(h:u64,osd:CcOsd)->i32 needs {ShmHost} {
     1
 }
 
-priv fn cc_draw_strip(h:u64,s:[i32;12],x:i32,w:i32,height:i32) needs {ShmHost} {
+priv fn cc_draw_strip(h:u64,s:[i32;12],x:i32,w:i32,height:i32,network_type:i32) needs {ShmHost} {
     let i=0i32
     while i<6 {
         let start=if i==0 {0} else {54+(i-1)*32}
@@ -135,10 +137,13 @@ priv fn cc_draw_strip(h:u64,s:[i32;12],x:i32,w:i32,height:i32) needs {ShmHost} {
         if start+cell<=w {
             let kind=CC_STRIP_KINDS[i.to_u64()]
             let n=s[kind.to_u64()]
-            cc_icon(h,kind,x+start+6,std.num.max(0,(height-20)/2),n>0)
+            let y=std.num.max(0,(height-20)/2)
+            if kind==CC_WIFI&&network_type==1 {pulse_wired_icon(h,x+start+6,y,20,ShmHost.color(3))}
+            else if kind==CC_BATTERY&&s[CC_CHARGING.to_u64()]==1 {if ShmHost.semantic_icon(h,std.bytes.of_str("battery-charging"),x+start+6,y,20,ShmHost.color(3))==0 {cc_icon(h,kind,x+start+6,y,n>0)}}
+            else {cc_icon(h,kind,x+start+6,y,n>0)}
             if i==0 {cc_label(h,if n<0 {"N/A"} else {"${n}%"},x+start+29,0,height,11,1,ShmHost.color(4))}
-            else if n<0 {ShmHost.rect(h,x+start+7,height-4,18,1,ShmHost.color(5))}
-            else if n>0 {ShmHost.rect(h,x+start+13,height-4,6,2,ShmHost.color(3))}
+            else if n<0&&!(kind==CC_WIFI&&network_type==1) {ShmHost.rect(h,x+start+7,height-4,18,1,ShmHost.color(5))}
+            else if n>0||kind==CC_WIFI&&network_type==1 {ShmHost.rect(h,x+start+13,height-4,6,2,ShmHost.color(3))}
             ShmHost.cursor_region(h,x+start,0,cell,height,CURSOR_HAND)
         }
         i=i+1
@@ -164,7 +169,7 @@ priv fn cc_strip_preview(path:str)->u8 needs {ShmHost} {
     defer ShmHost.close(h)
     if ShmHost.begin(h)!=1 {return 2u8}
     ShmHost.fill(h,ShmHost.color(1))
-    cc_draw_strip(h,cc_fixture(),0,CC_STRIP_WIDTH,40)
+    cc_draw_strip(h,cc_fixture(),0,CC_STRIP_WIDTH,40,-1)
     if ShmHost.present(h)<0||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
     0u8
 }

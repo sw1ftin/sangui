@@ -85,6 +85,8 @@ int cfg_panel_set_primary(int index);
 int cfg_panel_all_outputs(void);
 int cfg_panel_set_all_outputs(int enabled);
 /* Opt-in desktop widgets. Editing is per-session only. */
+int cfg_agenda_enabled(void);
+int cfg_set_agenda_enabled(int enabled);
 int cfg_desktop_flag(int field);
 int cfg_desktop_set_flag(int field,int value);
 int cfg_desktop_edit(void);

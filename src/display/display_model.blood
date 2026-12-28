@@ -1,0 +1,76 @@
+namespace sangui
+
+priv fn display_empty_rect()->Rect {Rect{x:0,y:0,w:0,h:0}}
+// Wayland fixed-point scale is a signed 24.8 number, not an integer scale.
+priv fn display_geometry(x:i32,y:i32,w:i32,h:i32,scale:i32,transform:i32)->Rect {
+    if w<=0||h<=0||w>32768||h>32768||scale<1||scale>4096||transform<0||transform>7 {return display_empty_rect()}
+    let swap=transform%2!=0
+    let dw=if swap {h} else {w}
+    let dh=if swap {w} else {h}
+    let lw=(dw.to_i64()*256+scale.to_i64()/2)/scale.to_i64()
+    let lh=(dh.to_i64()*256+scale.to_i64()/2)/scale.to_i64()
+    if lw<=0||lh<=0||x.to_i64()+lw>2147483647||y.to_i64()+lh>2147483647 {return display_empty_rect()}
+    Rect{x:x,y:y,w:lw.to_i32(),h:lh.to_i32()}
+}
+priv fn display_bounds(rects:[Rect])->Rect {
+    if rects.len()==0||rects.len()>32 {return display_empty_rect()}
+    let x=rects[0].x.to_i64();let y=rects[0].y.to_i64()
+    let right=x;let bottom=y
+    for r in rects {
+        if r.w<=0||r.h<=0 {return display_empty_rect()}
+        x=std.num.min(x,r.x.to_i64());y=std.num.min(y,r.y.to_i64())
+        right=std.num.max(right,r.x.to_i64()+r.w.to_i64())
+        bottom=std.num.max(bottom,r.y.to_i64()+r.h.to_i64())
+    }
+    if right-x>2147483647||bottom-y>2147483647 {return display_empty_rect()}
+    Rect{x:x.to_i32(),y:y.to_i32(),w:(right-x).to_i32(),h:(bottom-y).to_i32()}
+}
+priv fn display_project(r:Rect,bounds:Rect,frame:Rect)->Rect {
+    if r.w<=0||r.h<=0||bounds.w<=0||bounds.h<=0||frame.w<=0||frame.h<=0 {return display_empty_rect()}
+    let bw=bounds.w.to_i64();let bh=bounds.h.to_i64()
+    let fw=frame.w.to_i64();let fh=frame.h.to_i64()
+    let fill_width=fw*bh<=fh*bw
+    let den=if fill_width {bw} else {bh}
+    let num=if fill_width {fw} else {fh}
+    let ox=frame.x.to_i64()+(fw-bw*num/den)/2
+    let oy=frame.y.to_i64()+(fh-bh*num/den)/2
+    let x=ox+(r.x.to_i64()-bounds.x.to_i64())*num/den
+    let y=oy+(r.y.to_i64()-bounds.y.to_i64())*num/den
+    let right=ox+(r.x.to_i64()-bounds.x.to_i64()+r.w.to_i64())*num/den
+    let bottom=oy+(r.y.to_i64()-bounds.y.to_i64()+r.h.to_i64())*num/den
+    Rect{x:x.to_i32(),y:y.to_i32(),w:(right-x).to_i32(),h:(bottom-y).to_i32()}
+}
+priv fn display_scale_label(scale:i32)->str {
+    if scale<=0||scale>4096 {return "Unknown"}
+    let n=(scale*100000+128)/256
+    let whole=n/1000;let fraction=n%1000
+    if fraction==0 {return "${whole}%"}
+    let pad=if fraction<10 {"00"} else if fraction<100 {"0"} else {""}
+    "${whole}.${pad}${fraction}%"
+}
+priv fn display_refresh_label(mhz:i32)->str {
+    if mhz<=0 {return "Variable / unknown"}
+    let hz=mhz/1000;let part=mhz%1000
+    if part==0 {return "${hz} Hz"}
+    let pad=if part<10 {"00"} else if part<100 {"0"} else {""}
+    "${hz}.${pad}${part} Hz"
+}
+priv fn display_rotation_label(t:i32)->str {
+    match t {
+      0=>"Landscape",1=>"90°",2=>"180°",3=>"270°",4=>"Flipped",5=>"Flipped 90°",6=>"Flipped 180°",7=>"Flipped 270°",_=>"Unknown"
+    }
+}
+priv fn display_wanted_height(n:i32,modes:i32)->i32 {
+    if n<=0 {return 164}
+    353+std.num.min(5,std.num.max(0,modes))*27
+}
+@derive(Copy, Eq)
+priv struct DisplayLayout {map:Rect,nav_y:i32,info_y:i32,modes_y:i32,visible:i32}
+priv fn display_layout(w:i32,h:i32)->DisplayLayout {
+    let mh=if h>=320 {std.num.min(128,std.num.max(76,h-245))} else {0}
+    let nav=if mh>0 {62+mh+8} else {62}
+    let info=nav+38
+    let list=info+86
+    let count=std.num.max(0,(h-31-list)/27)
+    DisplayLayout{map:Rect{x:16,y:62,w:std.num.max(0,w-32),h:mh},nav_y:nav,info_y:info,modes_y:list,visible:count}
+}

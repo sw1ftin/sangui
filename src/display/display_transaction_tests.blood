@@ -1,0 +1,42 @@
+namespace sangui
+
+test "display test and confirmation require explicit capability and exact generation" {
+    let tx=display_txn()
+    assert !display_txn_begin(mut tx,7,true,false)
+    assert !display_txn_begin(mut tx,7,false,true)
+    assert !display_txn_begin(mut tx,0,true,true)
+    assert display_txn_begin(mut tx,7,true,true)
+    assert tx.phase==DISPLAY_TESTING
+    assert display_txn_decide(mut tx,true,10u64)==0
+    assert !display_txn_observed(mut tx,8,100u64,200u64)
+    assert display_txn_observed(mut tx,7,100u64,200u64)
+    assert display_txn_decide(mut tx,true,150u64)==1
+    assert tx.phase==DISPLAY_KEEPING
+    assert !display_txn_result(mut tx,8,DISPLAY_KEPT)
+    assert display_txn_result(mut tx,7,DISPLAY_KEPT)
+    assert tx.phase==DISPLAY_KEPT
+}
+
+test "display timeout and close may request rollback but never claim success" {
+    let tx=display_txn()
+    assert display_txn_begin(mut tx,4,true,true)
+    assert display_txn_observed(mut tx,4,50u64,100u64)
+    assert display_txn_decide(mut tx,true,100u64)==2
+    assert tx.phase==DISPLAY_REVERTING
+    assert tx.phase!=DISPLAY_RESTORED
+    assert !display_txn_result(mut tx,4,DISPLAY_KEPT)
+    assert display_txn_result(mut tx,4,DISPLAY_UNKNOWN)
+    assert tx.phase==DISPLAY_UNKNOWN
+}
+
+test "display rollback and no-op are distinct observed terminal states" {
+    let tx=display_txn()
+    assert display_txn_begin(mut tx,3,true,true)
+    assert display_txn_result(mut tx,3,DISPLAY_UNCHANGED)
+    assert tx.phase==DISPLAY_UNCHANGED
+    assert display_txn_begin(mut tx,9,true,true)
+    assert display_txn_decide(mut tx,false,1u64)==2
+    assert tx.phase==DISPLAY_REVERTING
+    assert display_txn_result(mut tx,9,DISPLAY_RESTORED)
+    assert tx.phase==DISPLAY_RESTORED
+}
