@@ -1,6 +1,19 @@
 """Private named-output compositor fixture. Mock auth only; no real session lock."""
-import os,pathlib,socket,struct,subprocess,sys,tempfile,time
+import importlib.util,os,pathlib,socket,struct,subprocess,sys,tempfile
 from mock_protocol import Session,fixture,words,string,read_string
+
+spec=importlib.util.spec_from_file_location('png_fixture',pathlib.Path(__file__).resolve().parents[2]/'tests/preview.py')
+png_fixture=importlib.util.module_from_spec(spec);spec.loader.exec_module(png_fixture)
+
+def empty_field(exe,root,scale):
+    path=root/f'empty-field-{scale}.png'
+    env=dict(os.environ,XDG_CONFIG_HOME=str(root),XDG_RUNTIME_DIR=str(root))
+    env.pop('WAYLAND_SOCKET',None);env.pop('WAYLAND_DISPLAY',None)
+    subprocess.run([exe,'--preview','640','480',str(scale),'idle',path],env=env,check=True)
+    w,h,rows=png_fixture.load_png(path);assert (w,h)==(640*scale,480*scale)
+    region=[row[160*scale*3:480*scale*3] for row in rows[270*scale:325*scale]]
+    # Match the B, G, R planes in the real RGB24 surface region.
+    return b''.join(row[c::3] for row in region for c in (2,1,0))
 
 class NamedOutputs(Session):
     def __init__(self,conn):
@@ -36,12 +49,13 @@ class NamedOutputs(Session):
     def uniform(self,surface):
         raw=self.image(surface);count=len(raw)//4
         return all(raw[c::4]==raw[c:c+1]*count for c in range(3))
-    def focus_move(self,old,new):
-        self.send(self.kbd,2,words(50,old));self.focus(new)
+    def fresh(self,after,*surfaces):
+        return all(any(f[0]==surface for f in self.frames[after:]) for surface in surfaces)
 
 
-def scenario(exe,root,mode,other):
+def scenario(exe,root,mode,other,paint_before_modifiers=False):
     cfg=root/'sangui/config.ini';cfg.write_text(f'[panel]\nprimary-output=DP-2\n[lockscreen]\nbackground=solid\nmotion=false\nidle_hide=false\noutput-mode={mode}\nsecondary-output={other}\n')
+    empty={scale:empty_field(exe,root,scale) for scale in (1,2)}
     a,b=socket.socketpair();env=dict(os.environ,WAYLAND_SOCKET=str(b.fileno()),XDG_CONFIG_HOME=str(root),XDG_RUNTIME_DIR=str(root));env.pop('WAYLAND_DISPLAY',None);env.pop('DBUS_SESSION_BUS_ADDRESS',None)
     proc=subprocess.Popen([exe,'--lock'],env=env,pass_fds=(b.fileno(),),stderr=subprocess.PIPE);b.close();s=NamedOutputs(a)
     try:
@@ -50,27 +64,64 @@ def scenario(exe,root,mode,other):
         mirror=mode=='mirrored';assert s.field(two) and s.field(one)==mirror
         if not mirror:
             assert s.uniform(one)==(other=='wallpaper')
-        # The compositor focuses the secondary instead of the configured primary.
-        s.focus(one);s.key([20,18,31,20,28]);s.send(s.lock,0);s.locked=True
-        s.until(lambda:s.field(one) and s.field(two)==mirror);assert not s.unlocks
+        # Pre-lock credentials must not be accepted, even when a form is visible.
+        before=len(s.frames);s.focus(one);s.key([20,18,31,20,28]);s.send(s.lock,0);s.locked=True
+        s.until(lambda:s.fresh(before,one,two) and s.field(one) and s.field(two)==mirror
+                and s.field_pixels(one)==empty[1]
+                and (not mirror or s.field_pixels(two)==empty[2]))
+        assert not s.unlocks and proc.poll() is None
         before_one=s.field_pixels(one);before_two=s.field_pixels(two)
-        s.key([20]);s.until(lambda:s.field_pixels(one)!=before_one)
+        before=len(s.frames);s.key([20])
+        s.until(lambda:s.fresh(before,one,two) and s.field_pixels(one)!=before_one)
         if mirror:s.until(lambda:s.field_pixels(two)!=before_two)
         else:assert s.field_pixels(two)==before_two
-        # Focus transition clears typed bytes and requires a newly painted visible field.
-        s.focus_move(one,two);s.key([20,18,31,20,28])
-        s.until(lambda:s.field(two) and s.field(one)==mirror);assert not s.unlocks
-        # Removal of focused output must render the fallback while retaining coverage.
+        # Intentionally deliver synthetic early input before authoritative
+        # modifiers on the newly focused output. It cannot reach the auth
+        # worker, regardless of whether the client has painted yet.
+        before=len(s.frames)
+        s.send(s.kbd,2,words(50,one))
+        s.send(s.kbd,1,words(51,two,0))
+        if paint_before_modifiers:
+            # Exercise the opposite scheduling boundary too: the renderer has
+            # committed a focused form but no authoritative layout yet.
+            s.until(lambda:s.fresh(before,one,two) and s.field(two)
+                    and s.field_pixels(two)!=empty[2])
+            assert not s.unlocks and proc.poll() is None
+            before=len(s.frames)
+        s.key([20,18,31,20,28])
+        s.send(s.kbd,4,words(52,0,0,0,0))
+        # Waiting for the actual reference pixels verifies the previous masked
+        # secret was cleared, the new form is empty, and focus is authoritative.
+        s.until(lambda:s.fresh(before,one,two) and s.field(two) and s.field(one)==mirror
+                and s.field_pixels(two)==empty[2]
+                and (not mirror or s.field_pixels(one)==empty[1]))
+        assert not s.unlocks and proc.poll() is None
+        # Removal of focused output must really destroy the old surface and
+        # commit the newly focused fallback before re-adding the output.
         before=len(s.frames);s.send(s.registry_id,1,words(6));s.focus(one)
-        s.until(lambda:len(s.frames)>before and s.field(one));assert not s.unlocks
+        s.until(lambda:two not in s.surfaces and s.fresh(before,one)
+                and s.field(one) and s.field_pixels(one)==empty[1])
+        assert not s.unlocks and proc.poll() is None
         before=len(s.frames);s.hotplug()
         def new_surface():return next((surface for surface,output in s.surfaces.items() if output and s.outputs[output][0]==6),None)
-        s.until(lambda:new_surface() is not None and any(f[0]==new_surface() for f in s.frames[before:]))
+        s.until(lambda:new_surface() is not None and s.fresh(before,new_surface())
+                and s.field(new_surface())==mirror
+                and (not mirror or s.field_pixels(new_surface())==empty[2]))
         new=new_surface();assert s.scales[new]==2 and s.field(new)==mirror
+        assert not s.unlocks and proc.poll() is None
         # Only the actual fixture helper accepts the known inert key sequence.
         sync=s.syncs;s.key([20,18,31,20,28]);s.until(lambda:s.unlocks==1 and s.syncs>sync)
-        assert proc.wait(timeout=5)==0
-        print(f'multi-output protocol: {mode}/{other}, named primary + visible focus fallback, shared masked state, hotplug/remove, full RGB24 coverage, 1×/2×')
+        _,err=proc.communicate(timeout=5);assert proc.returncode==0,err
+        print(f'multi-output protocol: {mode}/{other} (render before modifiers={paint_before_modifiers}), named primary + visible focus fallback, shared masked state, hotplug/remove, full RGB24 coverage, 1×/2×')
+    except Exception as exc:
+        # Keep child status and protocol stage visible if CI ever fails again.
+        status=proc.poll()
+        if status is None and isinstance(exc,(ConnectionResetError,BrokenPipeError)):
+            try:status=proc.wait(timeout=1)
+            except subprocess.TimeoutExpired:pass
+        if status is not None:
+            raise AssertionError(f'locker exited {status}, unlocks={s.unlocks}, syncs={s.syncs}: {proc.stderr.read().decode(errors="replace")}') from exc
+        raise
     finally:
         if proc.poll() is None:proc.kill();proc.wait()
         s.close();a.close()
@@ -79,3 +130,4 @@ if __name__=='__main__':
     with tempfile.TemporaryDirectory() as d:
         root=pathlib.Path(d);(root/'sangui').mkdir();exe=fixture(root,pathlib.Path(sys.argv[1]).resolve())
         scenario(exe,root,'mirrored','clock');scenario(exe,root,'primary','clock');scenario(exe,root,'primary','wallpaper')
+        scenario(exe,root,'primary','wallpaper',paint_before_modifiers=True)
