@@ -1,0 +1,84 @@
+namespace sangui
+
+test "agenda wide layout keeps calendar untouched and bounds five visible rows" {
+    let g=agenda_geometry(580,304,false)
+    assert g.calendar==Rect{x:0,y:0,w:300,h:304}
+    assert g.list==Rect{x:300,y:0,w:280,h:304}
+    assert g.rows==5
+    assert agenda_row_rect(g,0)==Rect{x:312,y:54,w:256,h:34}
+    assert agenda_row_rect(g,4)==Rect{x:312,y:198,w:256,h:34}
+    assert agenda_row_rect(g,5).w==0
+    assert g.add_event.x>=g.list.x&&g.add_task.x+g.add_task.w<=580
+    assert g.add_event.y+g.add_event.h<=304
+}
+
+test "agenda compact switch never creates overlapping active calendar and list" {
+    let calendar=agenda_geometry(300,304,false)
+    assert calendar.calendar.w==300&&calendar.list.w==0&&calendar.switcher.w>0
+    assert hit(calendar.switcher,260,276)
+    let list=agenda_geometry(300,304,true)
+    assert list.calendar.w==0&&list.list.w==300&&list.rows==5
+    assert hit(list.switcher,30,22)
+    let small=agenda_geometry(300,220,true)
+    assert small.rows==3&&small.add_event.y+small.add_event.h<=220
+    assert agenda_geometry(200,100,true).list.w==0
+}
+
+test "agenda calendar day hit respects locale offset and blank cells" {
+    let december=WidgetMonth{year:2026,month:12}
+    assert agenda_calendar_day(december,1,55,85)==1
+    assert agenda_calendar_day(december,1,17,85)==0
+    assert agenda_calendar_day(december,0,17,85)==1
+    assert agenda_calendar_day(december,1,17,84)==0
+    assert agenda_calendar_day(december,1,283,85)==0
+    assert agenda_calendar_day(WidgetMonth{year:2026,month:2},6,245,225)==0
+    assert agenda_calendar_day(december,-1,55,85)==0
+}
+
+test "agenda list actions use exact item IDs and only tasks complete" {
+    let selected=AgendaDate{year:2026,month:12,day:28}
+    let s=agenda_state()
+    assert agenda_add(mut s,AGENDA_EVENT,selected,-1,"Event")==1
+    assert agenda_add(mut s,AGENDA_TASK,selected,-1,"Task")==2
+    let v=agenda_view(selected)
+    let g=agenda_geometry(580,304,false)
+    assert agenda_hit(s,v,g,WidgetMonth{year:2026,month:12},1,true,324,70).kind==0
+    let complete=agenda_hit(s,v,g,WidgetMonth{year:2026,month:12},1,true,324,106)
+    assert complete.kind==AGENDA_HIT_TOGGLE&&complete.id==2
+    let del=agenda_hit(s,v,g,WidgetMonth{year:2026,month:12},1,true,550,70)
+    assert del.kind==AGENDA_HIT_DELETE&&del.id==1
+    assert agenda_hit(s,v,g,WidgetMonth{year:2026,month:12},1,false,550,70).kind==0
+    assert agenda_hit(s,v,g,WidgetMonth{year:2026,month:12},1,true,320,278).kind==AGENDA_HIT_ADD_EVENT
+    assert agenda_hit(s,v,g,WidgetMonth{year:2026,month:12},1,true,485,278).kind==AGENDA_HIT_ADD_TASK
+}
+
+test "agenda delete confirmation gates all other mutations and preserves stable identity" {
+    let selected=AgendaDate{year:2026,month:12,day:28}
+    let s=agenda_state();assert agenda_add(mut s,AGENDA_TASK,selected,-1,"Task")==1
+    let v=agenda_view(selected);v.confirm_id=1
+    let g=agenda_geometry(580,304,false)
+    assert agenda_hit(s,v,g,WidgetMonth{year:2026,month:12},1,true,324,70).kind==0
+    assert agenda_hit(s,v,g,WidgetMonth{year:2026,month:12},1,true,320,278).kind==AGENDA_HIT_CANCEL
+    let remove=agenda_hit(s,v,g,WidgetMonth{year:2026,month:12},1,true,485,278)
+    assert remove.kind==AGENDA_HIT_CONFIRM_DELETE&&remove.id==1
+    assert agenda_delete(mut s,1)
+    assert agenda_hit(s,v,g,WidgetMonth{year:2026,month:12},1,true,485,278).kind==0
+}
+
+test "agenda pagination clamps after removal or reduced geometry" {
+    assert agenda_offset(10,12,5)==7
+    assert agenda_offset(8,3,5)==0
+    assert agenda_offset(-1,20,5)==0
+    assert agenda_offset(4,20,0)==0
+}
+
+test "agenda add editor isolates explicit save and cancellation from row actions" {
+    let selected=AgendaDate{year:2026,month:12,day:28}
+    let s=agenda_state();assert agenda_add(mut s,AGENDA_TASK,selected,-1,"Existing")==1
+    let v=agenda_view(selected);v.edit_kind=AGENDA_EVENT
+    let g=agenda_geometry(580,304,false)
+    assert agenda_hit(s,v,g,WidgetMonth{year:2026,month:12},1,true,324,70).kind==0
+    assert agenda_hit(s,v,g,WidgetMonth{year:2026,month:12},1,true,320,278).kind==AGENDA_HIT_CANCEL
+    assert agenda_hit(s,v,g,WidgetMonth{year:2026,month:12},1,true,485,278).kind==AGENDA_HIT_SAVE
+    assert agenda_hit(s,v,g,WidgetMonth{year:2026,month:12},1,false,485,278).kind==0
+}

@@ -1,0 +1,87 @@
+namespace sangui
+
+priv const AGENDA_HIT_NONE:i32=0
+priv const AGENDA_HIT_DAY:i32=1
+priv const AGENDA_HIT_SWITCH:i32=2
+priv const AGENDA_HIT_TOGGLE:i32=3
+priv const AGENDA_HIT_DELETE:i32=4
+priv const AGENDA_HIT_ADD_EVENT:i32=5
+priv const AGENDA_HIT_ADD_TASK:i32=6
+priv const AGENDA_HIT_CANCEL:i32=7
+priv const AGENDA_HIT_CONFIRM_DELETE:i32=8
+priv const AGENDA_HIT_SAVE:i32=9
+priv const AGENDA_HIT_PREV:i32=10
+priv const AGENDA_HIT_NEXT:i32=11
+
+@derive(Copy)
+priv struct AgendaGeometry {calendar:Rect,list:Rect,switcher:Rect,add_event:Rect,add_task:Rect,prev:Rect,next:Rect,rows:i32}
+@derive(Copy)
+priv struct AgendaView {selected:AgendaDate,compact_list:bool,offset:i32,edit_kind:i32,confirm_id:u32}
+@derive(Copy,Eq)
+priv struct AgendaHit {kind:i32,id:u32,day:i32}
+priv fn agenda_empty_rect()->Rect {Rect{x:0,y:0,w:0,h:0}}
+priv fn agenda_view(day:AgendaDate)->AgendaView {AgendaView{selected:day,compact_list:false,offset:0,edit_kind:0,confirm_id:0}}
+priv fn agenda_hit_kind(kind:i32)->AgendaHit {AgendaHit{kind:kind,id:0,day:0}}
+priv fn agenda_geometry(w:i32,h:i32,compact_list:bool)->AgendaGeometry {
+    let empty=agenda_empty_rect()
+    let g=AgendaGeometry{calendar:empty,list:empty,switcher:empty,add_event:empty,add_task:empty,prev:empty,next:empty,rows:0}
+    if w<260||h<220 {return g}
+    let wide=w>=560
+    if wide||!compact_list {g.calendar=Rect{x:0,y:0,w:300,h:std.num.min(304,h)}}
+    if wide {g.list=Rect{x:300,y:0,w:w-300,h:h}}
+    else if compact_list {g.list=Rect{x:0,y:0,w:w,h:h};g.switcher=Rect{x:12,y:10,w:76,h:30}}
+    else if h>=290 {g.switcher=Rect{x:w-98,y:262,w:82,h:28}}
+    if g.list.w>0 {
+        let x=g.list.x;let width=g.list.w
+        let bw=(width-30)/2
+        g.add_event=Rect{x:x+12,y:h-44,w:bw,h:32}
+        g.add_task=Rect{x:x+18+bw,y:h-44,w:bw,h:32}
+        g.prev=Rect{x:x+width-68,y:10,w:28,h:30};g.next=Rect{x:x+width-38,y:10,w:28,h:30}
+        g.rows=std.num.min(5,std.num.max(0,(h-108)/36))
+    }
+    g
+}
+priv fn agenda_row_rect(g:AgendaGeometry,index:i32)->Rect {
+    if index<0||index>=g.rows {return agenda_empty_rect()}
+    Rect{x:g.list.x+12,y:54+index*36,w:g.list.w-24,h:34}
+}
+priv fn agenda_calendar_day(m:WidgetMonth,offset:i32,x:i32,y:i32)->i32 {
+    if m.year<1||m.year>9999||m.month<1||m.month>12||offset<0||offset>6||x<17||x>=283||y<85||y>=253 {return 0}
+    let day=(x-17)/38+(y-85)/28*7-offset+1
+    if day<1||day>widget_month_days(m.year,m.month) {0} else {day}
+}
+priv fn agenda_offset(request:i32,count:i32,visible:i32)->i32 {
+    if visible<=0||count<=visible {return 0}
+    std.num.max(0,std.num.min(request,count-visible))
+}
+priv fn agenda_hit(s:AgendaState,v:AgendaView,g:AgendaGeometry,month:WidgetMonth,week_offset:i32,valid:bool,x:i32,y:i32)->AgendaHit {
+    let none=agenda_hit_kind(AGENDA_HIT_NONE)
+    if v.confirm_id!=0||v.edit_kind!=0 {
+        if hit(g.add_event,x,y) {return agenda_hit_kind(AGENDA_HIT_CANCEL)}
+        if valid&&hit(g.add_task,x,y) {
+            if v.edit_kind!=0 {return agenda_hit_kind(AGENDA_HIT_SAVE)}
+            if agenda_find(s,v.confirm_id)>=0 {return AgendaHit{kind:AGENDA_HIT_CONFIRM_DELETE,id:v.confirm_id,day:0}}
+        }
+        return none
+    }
+    if hit(g.switcher,x,y) {return agenda_hit_kind(AGENDA_HIT_SWITCH)}
+    if hit(g.calendar,x,y) {
+        let d=agenda_calendar_day(month,week_offset,x,y)
+        if d>0 {return AgendaHit{kind:AGENDA_HIT_DAY,id:0,day:d}}
+    }
+    if !valid||g.list.w==0 {return none}
+    if hit(g.add_event,x,y) {return agenda_hit_kind(AGENDA_HIT_ADD_EVENT)}
+    if hit(g.add_task,x,y) {return agenda_hit_kind(AGENDA_HIT_ADD_TASK)}
+    let ids=agenda_day(s,v.selected);let count=ids.len().to_i32()
+    let offset=agenda_offset(v.offset,count,g.rows)
+    if hit(g.prev,x,y)&&offset>0 {return agenda_hit_kind(AGENDA_HIT_PREV)}
+    if hit(g.next,x,y)&&offset+g.rows<count {return agenda_hit_kind(AGENDA_HIT_NEXT)}
+    for i in 0..g.rows {
+        if offset+i>=count {break}
+        let r=agenda_row_rect(g,i);let id=ids[(offset+i).to_u64()];let index=agenda_find(s,id)
+        if index<0||!hit(r,x,y) {continue}
+        if hit(Rect{x:r.x+r.w-34,y:r.y,w:34,h:r.h},x,y) {return AgendaHit{kind:AGENDA_HIT_DELETE,id:id,day:0}}
+        if s.items[index.to_u64()].kind==AGENDA_TASK&&hit(Rect{x:r.x,y:r.y,w:34,h:r.h},x,y) {return AgendaHit{kind:AGENDA_HIT_TOGGLE,id:id,day:0}}
+    }
+    none
+}
