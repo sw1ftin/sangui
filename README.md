@@ -251,7 +251,7 @@ and compositor support depend on the local installation. No packages are
 installed by Sangui. An abrupt controller kill stops its owned child immediately;
 a private unfinished `.sangui-recording-*` directory can remain after a crash,
 never published as a recording.
-## Local agenda and tasks
+## Calendar and tasks
 
-Enable **Agenda & tasks** in Settings → Clock, then click a panel clock. A wide display shows the agenda beside the calendar; a narrow display has a Calendar/Agenda switch. Pick a date and add an all-day or timed event (`HH:MM`) or a task. Click the checkbox to complete a task; deletion requires confirmation. The agenda is off by default and does not connect to a network, run a service, or request an account. Local edits are stored in `$XDG_STATE_HOME/sangui/agenda.tsv` (or `~/.local/state/sangui/agenda.tsv`); disabling the feature preserves them. Invalid or inaccessible data is reported without overwriting it.
+Click a panel clock to open Calendar. A wide display shows events and tasks beside the month; a narrow display has a Calendar/Events switch. Pick a date and add an all-day or timed event (`HH:MM`) or a task. Click the checkbox to complete a task; deletion requires confirmation. Local Calendar and tasks are enabled by default and do not connect to a network, run a service, or request an account. Disable them in Settings → Clock. Local edits are stored in `$XDG_STATE_HOME/sangui/agenda.tsv` (or `~/.local/state/sangui/agenda.tsv`); disabling the feature preserves them. Invalid or inaccessible data is reported without overwriting it.
 

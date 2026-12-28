@@ -61,7 +61,7 @@ priv fn agenda_draw_popup(h:u64,s:AgendaSession,m:WidgetMonth,today:std.time.Dat
         if g.switcher.w>0&&g.list.w==0 {
             ShmHost.rect(h,16,footer,268,28,ShmHost.color(1))
             agenda_action_button(h,Rect{x:16,y:footer,w:180,h:28},"Today",true,false)
-            agenda_action_button(h,g.switcher,"Agenda",true,false)
+            agenda_action_button(h,g.switcher,"Events",true,false)
         }
     }
     let day=s.view.selected

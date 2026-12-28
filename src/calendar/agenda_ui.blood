@@ -55,14 +55,14 @@ priv fn agenda_paint_list(h:u64,s:AgendaState,v:AgendaView,g:AgendaGeometry,vali
     if g.switcher.w>0 {
         agenda_action_button(h,g.switcher,"Calendar",!modal,false);title_x=g.switcher.x+g.switcher.w+9
     }
-    widget_label(h,"Agenda",title_x,5,g.prev.x-title_x-4,25,18,1,ShmHost.color(4))
+    widget_label(h,"Events & tasks",title_x,5,g.prev.x-title_x-4,25,18,1,ShmHost.color(4))
     widget_label(h,date_label,title_x,28,g.prev.x-title_x-4,19,11,0,ShmHost.color(5))
     let ids=agenda_day(s,v.selected);let count=ids.len().to_i32();let offset=agenda_offset(v.offset,count,g.rows)
     agenda_paint_arrow(h,g.prev,false,valid&&!modal&&offset>0)
     agenda_paint_arrow(h,g.next,true,valid&&!modal&&offset+g.rows<count)
     ShmHost.rect(h,r.x+12,49,r.w-24,1,ShmHost.color(6))
     if !valid {
-        widget_center(h,"Agenda unavailable",r.x+14,100,r.w-28,28,15,1,ShmHost.color(4))
+        widget_center(h,"Calendar unavailable",r.x+14,100,r.w-28,28,15,1,ShmHost.color(4))
         widget_center(h,"Local data could not be read.",r.x+14,130,r.w-28,23,11,0,ShmHost.color(5))
         widget_center(h,"No changes were made.",r.x+14,151,r.w-28,23,11,0,ShmHost.color(5))
         agenda_action_button(h,g.add_event,"+ Event",false,false);agenda_action_button(h,g.add_task,"+ Task",false,false);return
