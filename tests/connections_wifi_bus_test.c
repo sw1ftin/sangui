@@ -26,7 +26,7 @@ static GVariant* paths(const char*const*p,int n){GVariantBuilder b;g_variant_bui
 static GVariant* property(GDBusConnection*b,const gchar*sender,const gchar*path,const gchar*iface,const gchar*name,GError**error,gpointer u){
  (void)b;(void)sender;(void)error;(void)u;
  if(!strcmp(path,ROOT)&&!strcmp(name,"WirelessEnabled"))return g_variant_new_boolean(!marker("SANGUI_WIFI_OFF"));
- if(!strcmp(path,ROOT)&&!strcmp(name,"WirelessHardwareEnabled"))return g_variant_new_boolean(!marker("SANGUI_WIFI_ABSENT"));
+ if(!strcmp(path,ROOT)&&!strcmp(name,"WirelessHardwareEnabled")){if(marker("SANGUI_WIFI_UNKNOWN")){g_set_error_literal(error,G_IO_ERROR,G_IO_ERROR_NOT_SUPPORTED,"Hardware state unavailable");return NULL;}return g_variant_new_boolean(!marker("SANGUI_WIFI_ABSENT"));}
  if(!strcmp(path,ROOT)&&!strcmp(name,"PrimaryConnection"))return g_variant_new_object_path(marker("SANGUI_WIFI_PRIMARY")?WIFI_ACTIVE:marker("SANGUI_WIRED_DOWN")?"/":WIRED_ACTIVE);
  if(!strcmp(path,WIRED)){
   if(!strcmp(name,"DeviceType"))return g_variant_new_uint32(1);
@@ -89,7 +89,7 @@ static int find(const char*name){uint8_t b[128];for(int i=0;i<sangui_shm_conn_co
 int main(void){
  const char*private=getenv("SANGUI_PRIVATE_CONNECTION_BUS");assert(private&&!strcmp(private,"1"));const char*address=getenv("DBUS_SESSION_BUS_ADDRESS");assert(address);assert(setenv("DBUS_SYSTEM_BUS_ADDRESS",address,1)==0);
  char*tmp=g_dir_make_tmp("sangui-wifi-test-XXXXXX",NULL);assert(tmp);char*counter=g_build_filename(tmp,"counter",NULL);assert(setenv("SANGUI_WIFI_COUNTER",counter,1)==0);char*stale=g_build_filename(tmp,"stale",NULL);assert(setenv("SANGUI_WIFI_STALE",stale,1)==0);
- const char*keys[]={"SANGUI_WIFI_OFF","SANGUI_WIFI_ABSENT","SANGUI_WIFI_PRIMARY","SANGUI_WIRED_DOWN","SANGUI_WIRED_SPEED_UNKNOWN"};char*markers[5];for(int i=0;i<5;i++){markers[i]=g_build_filename(tmp,keys[i],NULL);assert(setenv(keys[i],markers[i],1)==0);}
+ const char*keys[]={"SANGUI_WIFI_OFF","SANGUI_WIFI_ABSENT","SANGUI_WIFI_PRIMARY","SANGUI_WIRED_DOWN","SANGUI_WIRED_SPEED_UNKNOWN","SANGUI_WIFI_UNKNOWN"};char*markers[6];for(int i=0;i<6;i++){markers[i]=g_build_filename(tmp,keys[i],NULL);assert(setenv(keys[i],markers[i],1)==0);}
  int fds[2];assert(pipe(fds)==0);pid_t child=fork();assert(child>=0);
  if(!child){close(fds[0]);server(fds[1]);_exit(0);}
  close(fds[1]);char ch;assert(read(fds[0],&ch,1)==1);close(fds[0]);
@@ -115,6 +115,9 @@ int main(void){
  assert(sangui_shm_conn_action(-1,1,sangui_shm_conn_revision())<0);
  assert(g_file_set_contents(markers[1],"1",1,NULL));sangui_shm_conn_refresh();ready();
  assert(sangui_shm_conn_count()==0&&sangui_shm_conn_network(network,5)==1&&network[0]==1&&network[4]==-1);
+ unlink(markers[0]);unlink(markers[1]);assert(g_file_set_contents(markers[5],"1",1,NULL));sangui_shm_conn_refresh();ready();
+ assert(sangui_shm_conn_count()==0&&sangui_shm_conn_network(network,5)==1&&network[0]==1&&network[4]==-1);
+ assert(sangui_shm_conn_action(-1,1,sangui_shm_conn_revision())<0);
  assert(g_file_set_contents(markers[4],"1",1,NULL));sangui_shm_conn_refresh();ready();
  assert(sangui_shm_conn_network(network,5)==1&&network[2]==-1);
  assert(g_file_set_contents(markers[3],"1",1,NULL));sangui_shm_conn_refresh();ready();
@@ -122,6 +125,6 @@ int main(void){
  sangui_shm_conn_enable(-1);assert(sangui_shm_conn_count()==0&&sangui_shm_conn_action(-1,1,sangui_shm_conn_revision())<0);
  char*log=NULL;assert(g_file_get_contents(counter,&log,NULL,NULL)&&!strcmp(log,"1 1 1 1\n"));g_free(log);
  assert(sangui_shm_conn_network(network,5)==0);
- kill(child,SIGTERM);waitpid(child,NULL,0);for(int i=0;i<5;i++){unlink(markers[i]);g_free(markers[i]);}unlink(stale);g_free(stale);unlink(counter);rmdir(tmp);g_free(counter);g_free(tmp);
+ kill(child,SIGTERM);waitpid(child,NULL,0);for(int i=0;i<6;i++){unlink(markers[i]);g_free(markers[i]);}unlink(stale);g_free(stale);unlink(counter);rmdir(tmp);g_free(counter);g_free(tmp);
  puts("Private NM: wired primary/speed independently observed, Wi-Fi off/absent, cached APs, explicit saved/open connect and scan only");
 }

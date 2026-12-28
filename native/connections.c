@@ -144,7 +144,7 @@ static void read_wired(struct transport*t,struct snapshot*s,const char*path,GVar
 static int read_wifi(struct transport*t,struct snapshot*s){
  s->wired_connected=s->wired_primary=s->wired_speed=s->wifi_primary=-1;
  GVariant*m=dict(t,NM,NM_ROOT,NM);s->radio=bool_value(m,"WirelessEnabled");
- int hardware=bool_value(m,"WirelessHardwareEnabled");if(hardware==0)s->radio=-1;
+ int hardware=bool_value(m,"WirelessHardwareEnabled");if(hardware!=1)s->radio=-1;
  char primary[PATH_CAP]={0};path_copy(primary,path_value(m,"PrimaryConnection"));if(m)g_variant_unref(m);
  const char*main=*primary?primary:NULL;
  GVariant*r=call(t,NM,NM_ROOT,NM,"GetDevices",NULL,G_VARIANT_TYPE("(ao)"));if(!r)return -1;
