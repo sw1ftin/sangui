@@ -58,7 +58,7 @@ priv struct HostPageState {
 priv fn hp_body(h:u64,page:i32,s:HostPageState) needs {HostPagePaint} {
     if page==12 {
         hp_row(h,"Menu background","Start and launcher appearance",128,48,0)
-        hp_row(h,"Animations","Off makes transitions immediate",184,48,1)
+        hp_row(h,"Motion scheme","Off overrides component preferences",184,48,1)
         let names=["Start opening","Quick Run opening","Quick Run results","Popup opening","Hover feedback","Drag settle","Start folders","Notifications","Agent drawer","Theme colors"]
         for i in 0..names.len() {hp_row(h,names[i],"",240+i.to_i32()*34,30,2+2*i.to_i32())}
     } else if page==13 {

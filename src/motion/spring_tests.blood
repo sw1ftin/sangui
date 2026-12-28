@@ -1,0 +1,161 @@
+namespace sangui
+
+test "expressive spatial overshoots subtly and settles at the exact target" {
+    let spec=spring_spec(.Expressive,.Default,.Spatial,0,6.0)
+    let s=spring_state(0.0,0)
+    assert spring_retarget(mut s,100.0,0,spec)
+    let maximum=0.0
+    for i in 1..301u64 {
+        let _=spring_step(mut s,i*1000)
+        maximum=std.f64.max(maximum,s.value)
+        assert s.value>= -4.5&&s.value<=104.5
+    }
+    assert maximum>100.5&&maximum<104.5
+    assert s.value==100.0&&s.velocity==0.0&&!spring_active(s)
+    assert !spring_step(mut s,1000000)
+}
+
+test "standard spatial and all effects are monotonic without visual overshoot" {
+    let standard=spring_state(0.0,0)
+    let effect=spring_state(0.0,0)
+    assert spring_retarget(mut standard,100.0,0,spring_spec(.Standard,.Default,.Spatial,0,6.0))
+    assert spring_retarget(mut effect,1.0,0,spring_spec(.Expressive,.Default,.Effects,0,6.0))
+    let previous=0.0;let effect_previous=0.0
+    for i in 1..301u64 {
+        let _=spring_step(mut standard,i*1000);let _=spring_step(mut effect,i*1000)
+        assert standard.value>=previous&&standard.value<=100.0
+        assert effect.value>=effect_previous&&effect.value<=1.0
+        previous=standard.value;effect_previous=effect.value
+    }
+    assert standard.value==100.0&&effect.value==1.0
+    assert !spring_active(standard)&&!spring_active(effect)
+}
+
+test "spatial retarget samples now and retains momentum without jumping" {
+    let spec=spring_spec(.Expressive,.Default,.Spatial,0,6.0)
+    let s=spring_state(0.0,0)
+    assert spring_retarget(mut s,100.0,0,spec)
+    assert spring_step(mut s,30000)
+    let at=s.value;let velocity=s.velocity
+    assert at>0.0&&at<100.0&&velocity>0.0
+    assert spring_retarget(mut s,-50.0,30000,spec)
+    assert s.value==at&&s.velocity==velocity
+    assert spring_step(mut s,31000)
+    assert s.value>at&&s.value<=at+6.0
+    assert !spring_retarget(mut s,-50.0,31000,spec)
+    for i in 32..400u64 {
+        let _=spring_step(mut s,i*1000)
+        assert s.value>= -56.0&&s.value<=at+6.0
+    }
+    assert s.value== -50.0&&!spring_active(s)
+}
+
+test "effect reversal always stays within retargeted endpoints" {
+    let spec=spring_spec(.Expressive,.Fast,.Effects,0,6.0)
+    let s=spring_state(0.0,0)
+    assert spring_retarget(mut s,1.0,0,spec)
+    assert spring_step(mut s,22000)
+    let at=s.value
+    assert at>0.0&&at<1.0&&s.velocity>0.0
+    assert spring_retarget(mut s,0.0,22000,spec)
+    assert s.value==at&&s.velocity<=0.0
+    let previous=at
+    for i in 23..250u64 {
+        let _=spring_step(mut s,i*1000)
+        assert s.value>=0.0&&s.value<=previous
+        previous=s.value
+    }
+    assert s.value==0.0&&!spring_active(s)
+}
+
+priv fn spring_frame_sample(hz:u64)->f64 {
+    let spec=spring_spec(.Expressive,.Slow,.Spatial,0,6.0)
+    let s=spring_state(0.0,0)
+    let _=spring_retarget(mut s,100.0,0,spec)
+    for n in 1..(hz/10+1) {let _=spring_step(mut s,n*1000000/hz)}
+    s.value
+}
+test "elapsed microseconds produce equivalent samples at 60 120 and 180 hz" {
+    let a=spring_frame_sample(60);let b=spring_frame_sample(120);let c=spring_frame_sample(180)
+    assert std.f64.abs(a-b)<0.000001&&std.f64.abs(a-c)<0.000001
+    let s=spring_state(0.0,0);let _=spring_retarget(mut s,100.0,0,spring_spec(.Expressive,.Slow,.Spatial,0,6.0))
+    for t in [17u64,1145,8888,33333,65431,100000] {let _=spring_step(mut s,t)}
+    assert std.f64.abs(s.value-a)<0.000001
+}
+
+test "reduced spatial and off snap, reduced effects remain short and bounded" {
+    let s=spring_state(20.0,1000)
+    assert spring_retarget(mut s,50.0,2000,spring_spec(.Reduced,.Slow,.Spatial,300,6.0))
+    assert s.value==50.0&&!spring_active(s)&&s.velocity==0.0
+    assert spring_retarget(mut s,0.0,3000,spring_spec(.Off,.Default,.Effects,300,6.0))
+    assert s.value==0.0&&!spring_active(s)
+    assert spring_retarget(mut s,1.0,4000,spring_spec(.Reduced,.Slow,.Effects,300,6.0))
+    let _=spring_step(mut s,24000);assert s.value>0.0&&s.value<1.0
+    let _=spring_step(mut s,74000);assert s.value==1.0&&!spring_active(s)
+    assert !spring_step(mut s,80000)
+}
+
+test "spring handles unchanged late and backwards clocks and bounded tiny press geometry" {
+    let s=spring_state(1.0,100000)
+    let spec=spring_spec(.Expressive,.Fast,.Spatial,60,0.01)
+    assert spring_retarget(mut s,0.96,100000,spec)
+    let _=spring_step(mut s,110000)
+    let at=s.value;let velocity=s.velocity
+    assert !spring_step(mut s,100001)&&s.value==at&&s.velocity==velocity
+    assert spring_retarget(mut s,1.0,110000,spec)
+    for i in 111..270u64 {
+        let _=spring_step(mut s,i*1000)
+        assert s.value>=0.95&&s.value<=1.01
+    }
+    assert s.value==1.0&&!spring_active(s)
+    assert !spring_retarget(mut s,1.0,300000,spec)
+    assert !spring_retarget(mut s,std.f64.NAN,300000,spec)
+    assert s.value==1.0&&!spring_active(s)
+}
+
+test "repeated same target does not restart and changing preference settles immediately" {
+    let spec=spring_spec(.Expressive,.Default,.Spatial,0,6.0)
+    let s=spring_state(0.0,0)
+    assert spring_retarget(mut s,120.0,0,spec)
+    let _=spring_step(mut s,40000)
+    let started=s.started;let at=s.value;let velocity=s.velocity
+    assert !spring_retarget(mut s,120.0,40000,spec)
+    assert s.started==started&&s.value==at&&s.velocity==velocity
+    assert spring_retarget(mut s,120.0,40000,spring_spec(.Off,.Default,.Spatial,0,6.0))
+    assert s.value==120.0&&s.velocity==0.0&&!spring_active(s)
+    assert !spring_step(mut s,41000)
+}
+
+priv fn spring_capped_retarget_at_rate(hz:u64)->SpringState {
+    let spec=spring_spec(.Expressive,.Slow,.Spatial,0,0.15)
+    let s=spring_state(0.0,0)
+    let _=spring_retarget(mut s,100.0,0,spec)
+    for n in 1..(hz/10+1) {let _=spring_step(mut s,n*1000000/hz)}
+    let _=spring_retarget(mut s,20.0,100000,spec)
+    for n in 1..(hz/10+1) {let _=spring_step(mut s,100000+n*1000000/hz)}
+    s
+}
+test "tight spatial cap and retarget are also refresh-rate independent" {
+    let a=spring_capped_retarget_at_rate(60);let b=spring_capped_retarget_at_rate(120);let c=spring_capped_retarget_at_rate(180)
+    assert std.f64.abs(a.value-b.value)<0.000001&&std.f64.abs(a.value-c.value)<0.000001
+    assert std.f64.abs(a.velocity-b.velocity)<0.000001&&std.f64.abs(a.velocity-c.velocity)<0.000001
+    assert a.value>=19.85&&a.value<=100.3
+}
+
+test "effect retarget preserves compatible velocity and stops at a close destination" {
+    let spec=spring_spec(.Standard,.Fast,.Effects,0,0.0)
+    let s=spring_state(0.0,0)
+    let _=spring_retarget(mut s,1.0,0,spec)
+    let _=spring_step(mut s,20000)
+    let at=s.value;let velocity=s.velocity;let goal=at+0.02
+    assert velocity>0.0&&goal<1.0
+    assert spring_retarget(mut s,goal,20000,spec)
+    assert s.value==at&&s.velocity==velocity
+    let previous=at
+    for i in 21..200u64 {
+        let _=spring_step(mut s,i*1000)
+        assert s.value>=previous&&s.value<=goal
+        previous=s.value
+    }
+    assert s.value==goal&&!spring_active(s)
+}

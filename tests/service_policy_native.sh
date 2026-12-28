@@ -88,5 +88,6 @@ if [ "${WORKSPACE:-}" = "$root" ]; then
         SANGUI_TEST_SOCKET=1 python3 tests/local_runner.py "$daemon"
         python3 tests/mock_palette_wallpaper.py "$daemon"
         python3 tests/mock_desktop_widgets.py "$daemon"
+        sh tests/motion_native.sh
     fi
 fi

@@ -439,15 +439,31 @@ static const char*motion_labels[]={"None","Fade","Expand","Smooth","Slide"};
 int cfg_animation_options(int c){return sangui_shm_cfg_motion_options(c);}
 static const char*animation_style_key(int c,int option){return motion_keys[sangui_shm_cfg_motion_style(c,option)];}
 const char*cfg_animation_style_label(int c,int option){return motion_labels[sangui_shm_cfg_motion_style(c,option)];}
-static int animation_styles[MOTION_COUNT],animation_ms[MOTION_COUNT];static bool animation_loaded;
-static void animation_load(void){for(int c=0;c<MOTION_COUNT;c++){char*k=g_strdup_printf("%s-style",motion_names[c]);char*v=key?g_key_file_get_string(key,"animations",k,NULL):NULL;g_free(k);animation_styles[c]=sangui_shm_cfg_motion_default(c);for(int i=0;v&&i<cfg_animation_options(c);i++)if(!strcmp(v,animation_style_key(c,i)))animation_styles[c]=i;g_free(v);k=g_strdup_printf("%s-duration",motion_names[c]);GError*err=NULL;int n=key?g_key_file_get_integer(key,"animations",k,&err):-1;if(err){n=-1;g_error_free(err);}g_free(k);animation_ms[c]=sangui_shm_cfg_motion_read_duration(c,n);}animation_loaded=true;}
+static int animation_styles[MOTION_COUNT],animation_ms[MOTION_COUNT],animation_scheme;static bool animation_loaded;
+static void animation_load(void){char*scheme=key?g_key_file_get_string(key,"animations","scheme",NULL):NULL;animation_scheme=scheme&&!strcmp(scheme,"standard")?1:scheme&&!strcmp(scheme,"reduced")?2:scheme&&!strcmp(scheme,"off")?3:0;g_free(scheme);for(int c=0;c<MOTION_COUNT;c++){char*k=g_strdup_printf("%s-style",motion_names[c]);char*v=key?g_key_file_get_string(key,"animations",k,NULL):NULL;g_free(k);animation_styles[c]=sangui_shm_cfg_motion_default(c);for(int i=0;v&&i<cfg_animation_options(c);i++)if(!strcmp(v,animation_style_key(c,i)))animation_styles[c]=i;g_free(v);k=g_strdup_printf("%s-duration",motion_names[c]);GError*err=NULL;int n=key?g_key_file_get_integer(key,"animations",k,&err):-1;if(err){n=-1;g_error_free(err);}g_free(k);animation_ms[c]=sangui_shm_cfg_motion_read_duration(c,n);}animation_loaded=true;}
 int cfg_animation_style(int c){return c>=0&&c<MOTION_COUNT?(animation_loaded?animation_styles[c]:sangui_shm_cfg_motion_default(c)):0;}
 int cfg_animation_ms(int c){return c>=0&&c<MOTION_COUNT&&animation_loaded?animation_ms[c]:sangui_shm_cfg_motion_duration(c);}
-int cfg_animation_enabled(int c){return motion&&cfg_animation_style(c)!=0;}
+int cfg_animation_effective_ms(int c){int n=cfg_animation_ms(c);return animation_scheme==2?MIN(n,70):n;}
+int cfg_animation_enabled(int c){
+ if(!motion||animation_scheme==3||cfg_animation_style(c)==0)return 0;
+ /* The older positional routes snap in Reduced; shared launcher springs use
+    their own spatial/effect channels and remaining feedback is short. */
+ return animation_scheme!=2||(c!=MOTION_POPUP&&c!=MOTION_DRAG&&c!=MOTION_FOLDER&&c!=MOTION_NOTICE&&c!=MOTION_AGENT);
+}
 static int motion_write(int c,const char*suffix,const char*value){char*k=g_strdup_printf("%s-%s",motion_names[c],suffix),*old=g_key_file_get_string(key,"animations",k,NULL);g_key_file_set_string(key,"animations",k,value);int rc=cfg_save();if(rc){if(old)g_key_file_set_string(key,"animations",k,old);else g_key_file_remove_key(key,"animations",k,NULL);}g_free(old);g_free(k);return rc;}
 int cfg_set_animation_style(int c,int option){if(!key||option<0||option>=cfg_animation_options(c))return -1;int rc=motion_write(c,"style",animation_style_key(c,option));if(!rc)animation_styles[c]=option;return rc;}
 int cfg_set_animation_ms(int c,int duration){if(!key||c<0||c>=MOTION_COUNT)return -1;char n[16];duration=CLAMP(duration,c==MOTION_PALETTE?0:60,300);snprintf(n,sizeof n,"%d",duration);int rc=motion_write(c,"duration",n);if(!rc)animation_ms[c]=duration;return rc;}
 int cfg_motion(void){return motion;}
+int cfg_animation_scheme(void){return motion?animation_scheme:3;}
+int cfg_set_animation_scheme(int value){
+ static const char*names[]={"expressive","standard","reduced","off"};
+ if(!key||value<0||value>=4)return -1;
+ char*old=g_key_file_get_string(key,"animations","scheme",NULL);int previous=animation_scheme;bool old_motion=motion;
+ g_key_file_set_string(key,"animations","scheme",names[value]);animation_scheme=value;motion=true;
+ int rc=cfg_save();
+ if(rc){if(old)g_key_file_set_string(key,"animations","scheme",old);else g_key_file_remove_key(key,"animations","scheme",NULL);animation_scheme=previous;motion=old_motion;g_key_file_set_boolean(key,"appearance","motion",motion);}
+ g_free(old);return rc;
+}
 void cfg_toggle_labels(void){labels=!labels;cfg_save();}
 void cfg_toggle_motion(void){motion=!motion;cfg_save();}
 

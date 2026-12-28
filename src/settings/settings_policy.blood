@@ -6,7 +6,7 @@ namespace sangui
 priv enum SettingOptionSet {
     NoOptions, Zones, Positions, Presets, Align, LockBackground, ColorSources,
     CaptureBehavior, Keyboard, ClockFormat, WidgetClock, WidgetLanguage,
-    WidgetMetric, WidgetMedia, FileChooser, StartRows, NoticeBell
+    WidgetMetric, WidgetMedia, FileChooser, StartRows, NoticeBell, MotionScheme
 }
 @derive(Copy, Eq)
 priv enum SettingUnit { None, Milliseconds, Percent, Pixels, Seconds }
@@ -29,6 +29,7 @@ priv fn setting_option_set(code:i32)->SettingOptionSet {
         74 => .StartRows,
         78 => .FileChooser,
         81 => .NoticeBell,
+        180 => .MotionScheme,
         _ => .NoOptions
     }
 }
@@ -36,7 +37,7 @@ priv fn setting_option_set_count(set:SettingOptionSet)->i32 {
     match set {
         .NoOptions => 0,
         .WidgetClock => 6,
-        .WidgetMedia => 4,
+        .WidgetMedia|.MotionScheme => 4,
         .Zones|.Positions|.Align|.ClockFormat|.WidgetLanguage => 3,
         _ => 2
     }
@@ -63,6 +64,7 @@ priv fn setting_fixed_label(code:i32,option:i32)->str {
         .FileChooser => ["System file dialog","Sangui file picker"][i].clone(),
         .StartRows => ["3 rows","4 rows"][i].clone(),
         .NoticeBell => ["Left of clock","Right of clock"][i].clone(),
+        .MotionScheme => ["Expressive","Standard","Reduced","Off"][i].clone(),
         .NoOptions => ""
     }
 }
@@ -122,6 +124,7 @@ test "settings fixed option labels and counts match the stable control ABI" {
     assert setting_fixed_label(32,0)=="English if available"
     assert setting_fixed_label(46,5)=="HH:MM + MM/DD"
     assert setting_fixed_label(5,1)=="Bottom"&&setting_fixed_label(18,1)=="Left"
+    assert setting_fixed_options(180)==4&&setting_fixed_label(180,0)=="Expressive"&&setting_fixed_label(180,3)=="Off"
     assert setting_fixed_options(1)==0&&setting_fixed_options(60)==0&&setting_fixed_options(130)==0
 }
 test "settings numeric stepping and units preserve native behavior and boundaries" {

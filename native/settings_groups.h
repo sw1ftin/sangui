@@ -58,7 +58,7 @@ static const struct sg_item sg_items[]={
  {SG_THEMES,0,"Color source","theme wallpaper palette adaptive"},
  {SG_THEMES,-1,"Themes","color dark light theme"},
  {SG_STYLE,0,"Menu background","start image backdrop"},
- {SG_STYLE,1,"Animations","motion reduced motion accessibility"},
+ {SG_STYLE,1,"Animations","motion scheme expressive standard reduced off accessibility"},
  {SG_STYLE,2,"Start animation","start opening slide fade"},
  {SG_STYLE,4,"Quick Run opening animation","runner opening fade"},
  {SG_STYLE,6,"Quick Run results animation","expand collapse"},

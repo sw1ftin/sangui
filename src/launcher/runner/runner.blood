@@ -39,7 +39,10 @@ priv fn runner_height(rows:i32,limit:i32,context:i32)->i32 {
     std.num.min(std.num.max(RUNNER_FIELD,limit),std.num.max(desired,context))
 }
 priv fn runner_motion_height(from:i32,target:i32,elapsed:u64,enabled:bool)->i32 {
-    motion_value(from,target,elapsed,RUNNER_MOTION_MS,enabled)
+    let s=spring_state(from.to_f64(),0)
+    let scheme=if enabled {0} else {3}
+    let _=launcher_runner_step(mut s,target,std.num.max(from,target),scheme,RUNNER_MOTION_MS.to_i32(),0)
+    launcher_runner_step(mut s,target,std.num.max(from,target),scheme,RUNNER_MOTION_MS.to_i32(),elapsed*1000)
 }
 priv fn runner_envelope(limit:i32)->i32 {runner_height(RUNNER_ROWS,limit,316)}
 priv fn runner_desired(h:u64,limit:i32)->i32 needs {ShmHost} {

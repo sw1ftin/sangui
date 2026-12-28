@@ -82,7 +82,7 @@ priv fn config_motion_style(c:i32,option:i32)->i32 {
     if option==0 {0} else if option==2||c==1 {1} else if c==2||c==6 {2} else if c==4||c==5||c==9 {3} else {4}
 }
 @c_fn("sangui_shm_cfg_motion_default")
-priv fn config_motion_default(c:i32)->i32 {if c<0||c>=10||c==1||c==3 {0} else {1}}
+priv fn config_motion_default(c:i32)->i32 {if c<0||c>=10||c==3 {0} else {1}}
 @c_fn("sangui_shm_cfg_motion_duration")
 priv fn config_motion_duration(c:i32)->i32 {
     if c<0||c>=10 {return 120}
