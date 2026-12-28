@@ -319,7 +319,7 @@ int cfg_set_night_value(int field,int value){
  const char*n=night_keys[field];char*old=g_key_file_get_value(key,"night-light",n,NULL);
  if(field==0)g_key_file_set_string(key,"night-light",n,night_modes[value]);
  else if(field==1)g_key_file_set_integer(key,"night-light",n,value);
- else {char t[6];snprintf(t,sizeof t,"%02d:%02d",value/60,value%60);g_key_file_set_string(key,"night-light",n,t);}
+ else {char t[16];snprintf(t,sizeof t,"%02d:%02d",value/60,value%60);g_key_file_set_string(key,"night-light",n,t);}
  int rc=cfg_save();if(rc){if(old)g_key_file_set_value(key,"night-light",n,old);else g_key_file_remove_key(key,"night-light",n,NULL);}g_free(old);return rc;
 }
 int cfg_cc_mixer_layout(void){
