@@ -18,6 +18,7 @@ priv fn quick_moon(h:u64,x:i32,y:i32,size:i32,c:u32) needs {ShmHost} {
 priv fn quick_control_icon(h:u64,kind:i32,x:i32,y:i32,size:i32,network:i32,muted:bool,charging:bool,c:u32) needs {ShmHost} {
     if kind==CC_WIFI&&network==1 {quick_wired(h,x,y,size,c)}
     else if kind==CC_NIGHT {quick_moon(h,x,y,size,c)}
+    else if kind==CC_PROFILE {pulse_icon(h,"power",x,y,size,c)}
     else {pulse_icon(h,if kind==CC_WIFI {"wifi"} else if kind==CC_BLUETOOTH {"bluetooth"} else if kind==CC_AUDIO {if muted {"volume-muted"} else {"volume"}} else if kind==CC_BRIGHTNESS {"brightness"} else if charging {"battery-charging"} else {"battery"},x,y,size,c)}
 }
 priv fn quick_cluster_draw(h:u64,s:[i32;12],network:i32,x:i32,w:i32,ht:i32) needs {ShmHost} {
@@ -30,8 +31,8 @@ priv fn quick_cluster_draw(h:u64,s:[i32;12],network:i32,x:i32,w:i32,ht:i32) need
     quick_control_icon(h,CC_WIFI,x+5,y,20,network,false,false,if net_valid {fg} else {muted})
     if w>=56 {quick_control_icon(h,CC_AUDIO,x+31,y,20,network,s[CC_MUTE.to_u64()]==1,false,if s[CC_AUDIO.to_u64()]>=0 {fg} else {muted})}
     if w>=80&&s[CC_BATTERY.to_u64()]>=0 {
-        quick_control_icon(h,CC_BATTERY,x+59,y,20,network,false,s[CC_CHARGING.to_u64()]==1,fg)
-        if w>=106 {pulse_text(h,"${s[CC_BATTERY.to_u64()]}%",x+80,0,w-82,ht,11,1,fg)}
+        quick_control_icon(h,CC_BATTERY,x+57,y,20,network,false,s[CC_CHARGING.to_u64()]==1,fg)
+        if w>=106 {pulse_text(h,"${s[CC_BATTERY.to_u64()]}%",x+78,0,w-80,ht,11,1,fg)}
     }
 }
 priv fn quick_tile_draw(h:u64,r:Rect,kind:i32,title:str,sub:str,on:bool,network:i32,charging:bool,enabled:bool) needs {ShmHost} {
@@ -70,11 +71,11 @@ priv fn quick_overview_draw(h:u64,l:QuickLayout,s:[i32;12],network:i32,night:i32
     quick_tile_draw(h,quick_tile(l,0,0),CC_WIFI,net,net_status,network==1||network==2,network,false,true)
     let bt=s[CC_BLUETOOTH.to_u64()]
     quick_tile_draw(h,quick_tile(l,0,1),CC_BLUETOOTH,"Bluetooth",if bt<0 {"Unavailable"} else if bt==1 {"On"} else {"Off"},bt==1,network,false,true)
-    quick_tile_draw(h,quick_tile(l,1,0),CC_NIGHT,"Night Light",if night<0 {"Unavailable"} else if night==0 {"Off"} else if night==1 {"On"} else {"Scheduled"},night>0,network,false,true)
+    quick_tile_draw(h,quick_tile(l,1,0),CC_NIGHT,"Night Light",if night<0 {"Unavailable"} else if night==0 {"Off"} else if night==1 {"On"} else if night==2 {"On · schedule"} else {"Scheduled"},night==1||night==2,network,false,true)
     let battery=s[CC_BATTERY.to_u64()];let p=s[CC_PROFILE.to_u64()]
     let power=if battery>=0 {"${battery}%"} else {"Power"}
     let pd=if battery>=0 {if s[CC_CHARGING.to_u64()]==1 {"Charging"} else if s[CC_CHARGING.to_u64()]==2 {"Discharging"} else {"Battery"}} else if p>=0&&p<3 {["Saver","Balanced","Performance"][p.to_u64()].clone()} else {"Unavailable"}
-    quick_tile_draw(h,quick_tile(l,1,1),CC_BATTERY,power,pd,battery>=0,network,s[CC_CHARGING.to_u64()]==1,true)
+    quick_tile_draw(h,quick_tile(l,1,1),if battery>=0 {CC_BATTERY} else {CC_PROFILE},power,pd,battery>=0,network,s[CC_CHARGING.to_u64()]==1,true)
     quick_volume_draw(h,l,s,2);quick_volume_draw(h,l,s,3)
     if l.pages>1 {
         let a=quick_page_button(l,false);let b=quick_page_button(l,true)

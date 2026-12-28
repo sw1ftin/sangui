@@ -80,7 +80,7 @@ priv fn quick_gesture(l:QuickLayout,s:[i32;12],xy:[i32;4])->QuickHit {
     if a==b||(a.op==1&&b.op==1&&a.kind==b.kind&&(b.kind==CC_AUDIO||b.kind==CC_BRIGHTNESS)) {b} else {quick_none()}
 }
 priv fn quick_cluster_width(battery:i32,option:i32)->i32 {
-    if option==1 {CC_STRIP_WIDTH} else if battery>=0 {94} else {60}
+    if option==1 {CC_STRIP_WIDTH} else if battery>=0 {if option==2 {110} else {84}} else {60}
 }
 
 test "quick settings grows within work area and pages only when necessary" {
@@ -101,5 +101,5 @@ test "quick settings actions are disjoint, unavailable sliders inactive, gesture
     let r=quick_slider(l,3);assert quick_hit(l,s,r.x,r.y+4)==QuickHit{op:1,kind:CC_BRIGHTNESS,value:1}
     assert quick_hit(l,cc_empty(),r.x,r.y+4)==quick_none()
     let q=quick_detail(l,3);assert quick_hit(l,cc_empty(),q.x+5,q.y+4).kind==CC_BRIGHTNESS
-    assert quick_cluster_width(76,0)==94&&quick_cluster_width(-1,0)==60&&quick_cluster_width(76,1)==CC_STRIP_WIDTH
+    assert quick_cluster_width(76,0)==84&&quick_cluster_width(-1,0)==60&&quick_cluster_width(76,1)==CC_STRIP_WIDTH&&quick_cluster_width(76,2)==110
 }
