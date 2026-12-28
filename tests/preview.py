@@ -98,6 +98,8 @@ def main():
         target=Path(temp)/"tray2.png";subprocess.run([str(binary),"--preview-surface","tray","2",str(target)],env=env,check=True)
         w,h,_=load_png(target);assert 352<=w<=800 and h==352,(w,h)
         render(["--preview-hover-fallback"],"hover-fallback.png",(300,72))
+        overview=render(["--preview-overview"],"workspace-overview.png",(1040,640))
+        assert overview[100]!=overview[500], "overview must paint real workspace cards"
         # Controlled config must affect actual native rendering.
         root=Path(env["XDG_CONFIG_HOME"])/"sangui";root.mkdir(parents=True)
         (root/"config.ini").write_text("[appearance]\ntheme=Paper\n[panel]\nmodules=start;clock;settings;\n[folders]\nWork=Telegram.desktop;\n")

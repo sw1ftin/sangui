@@ -1,0 +1,19 @@
+namespace sangui
+
+test "audio mixer accepts only existing rows and keeps separate tab and paging actions" {
+    assert mixer_hit(0,0,2,18,161).op==3
+    assert mixer_hit(0,0,2,110,161).value==1
+    assert mixer_hit(0,0,2,18,224)==MixerHit{op:0,row:0,value:1}
+    assert mixer_hit(0,0,2,260,224).op==1
+    assert mixer_hit(0,0,2,260,328).op==-1
+    assert mixer_hit(1,0,2,30,198)==MixerHit{op:2,row:0,value:1}
+    assert mixer_hit(1,0,2,285,198).op==-1
+    assert mixer_hit(0,0,4,270,360).op==5
+    assert mixer_hit(0,0,2,270,360).op==-1
+}
+test "audio mixer layout clamps pages and keyboard focus to current snapshot" {
+    assert mixer_page(2,1)==0&&mixer_page(12,7)==3
+    assert mixer_focus(-1,0)==-1&&mixer_focus(7,99)==6
+    assert mixer_hit(0,2,7,30,224).row==6
+    assert mixer_hit(0,2,7,30,276).op==-1
+}
