@@ -1,0 +1,58 @@
+namespace sangui
+
+test "night light schedule handles midnight and disables invalid configuration" {
+    assert night_active(2,1380,420,0)
+    assert night_active(2,1380,420,1380)
+    assert !night_active(2,1380,420,420)
+    assert !night_active(2,1380,420,600)
+    assert night_active(2,480,600,540)
+    assert !night_active(2,480,480,540)
+    assert !night_active(2,-1,600,540)
+    assert !night_active(2,480,600,1440)
+    assert night_active(1,0,0,0)
+    assert !night_active(0,0,0,0)
+}
+test "night light only requests valid supported gamma outputs" {
+    assert night_gamma_allowed(true,256,4200)
+    assert night_gamma_allowed(true,65536,6500)
+    assert !night_gamma_allowed(false,256,4200)
+    assert !night_gamma_allowed(true,0,4200)
+    assert !night_gamma_allowed(true,65537,4200)
+    assert !night_gamma_allowed(true,256,2999)
+    assert !night_gamma_allowed(true,256,6501)
+}
+
+
+test "neutral Night Light never takes gamma ownership" {
+    assert !night_should_apply(0,0,0,0,4200)
+    assert night_should_apply(1,0,0,0,4200)
+    assert !night_should_apply(1,0,0,0,6500)
+    assert !night_should_apply(1,0,0,0,2999)
+    assert night_should_apply(2,1380,420,0,3500)
+    assert !night_should_apply(2,1380,420,600,3500)
+}
+test "scheduled wake uses next interval boundary including overnight" {
+    assert night_next_boundary(2,1380,420,0)==420
+    assert night_next_boundary(2,1380,420,420)==960
+    assert night_next_boundary(2,1380,420,1380)==480
+    assert night_next_boundary(2,480,600,540)==60
+    assert night_next_boundary(2,480,600,601)==1319
+    assert night_next_boundary(2,480,480,540)==-1
+    assert night_next_boundary(1,0,0,0)==-1
+}
+test "approximate warm ramp is monotonic bounded and neutral identity" {
+    let neutral=night_gain(6500);let warm=night_gain(3000);let mild=night_gain(5000)
+    assert neutral==[1.0,1.0,1.0]
+    assert warm[0]>=warm[1]&&warm[1]>=warm[2]&&warm[2]>0.0
+    assert warm[1]<mild[1]&&warm[2]<mild[2]&&mild[2]<1.0
+    let table:[u16;12]=[0;12]
+    assert night_ramp(4,6500,mut table)==1
+    assert table==[0u16,21845u16,43690u16,65535u16,0u16,21845u16,43690u16,65535u16,0u16,21845u16,43690u16,65535u16]
+    assert night_ramp(4,3000,mut table)==1
+    assert table[0]==0&&table[4]==0&&table[8]==0&&table[3]==65535&&table[7]<table[3]&&table[11]<table[7]
+    for c in 0..3u64 {for i in 1..4u64 {assert table[c*4+i]>=table[c*4+i-1]}}
+    let copy=table
+    assert night_ramp(1,4200,mut table)==0&&table==copy
+    assert night_ramp(4,2999,mut table)==0&&table==copy
+    assert night_ramp(5,4200,mut table)==0&&table==copy
+}
