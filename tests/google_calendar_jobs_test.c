@@ -1,4 +1,5 @@
 #include "../native/google_calendar_jobs.c"
+#include "../native/google_calendar_bridge.c"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -41,5 +42,13 @@ int main(void){
  g_strlcpy(q.client_file,file,sizeof q.client_file);id=google_jobs_start(j,&q);assert(id);wait_done(j,id,&info);assert(info.status==0&&connects==1&&info.scopes==1);assert(!google_jobs_consume(j,id));
  assert(!unlink(link)&&!unlink(file)&&!rmdir(root));g_free(link);g_free(file);g_free(root);
  q.kind=GOOGLE_JOB_DISCONNECT;q.demand=FALSE;q.explicit_action=FALSE;assert(!google_jobs_start(j,&q));q.explicit_action=TRUE;id=google_jobs_start(j,&q);assert(id);wait_done(j,id,&info);assert(info.status==0);assert(!google_jobs_consume(j,id));
+ q.kind=GOOGLE_JOB_EVENTS;q.enabled=TRUE;q.demand=TRUE;q.explicit_action=FALSE;
+ static const uint8_t payload[]="00112233445566778899aabbccddeeff\0fixture\0\0\0\0\0";
+ assert(!sangui_shm_google_job_start((uint64_t)(uintptr_t)j,GOOGLE_JOB_EVENTS,1,16,payload,sizeof payload));
+ assert(!sangui_shm_google_job_start((uint64_t)(uintptr_t)j,GOOGLE_JOB_EVENTS,1,3,payload,sizeof payload-1));
+ id=sangui_shm_google_job_start((uint64_t)(uintptr_t)j,GOOGLE_JOB_EVENTS,1,3,payload,sizeof payload);assert(id);wait_done(j,id,&info);
+ int32_t raw[6];assert(!sangui_shm_google_job_info((uint64_t)(uintptr_t)j,id,raw,6)&&raw[0]==2&&raw[2]==0&&raw[3]==1);
+ assert(sangui_shm_google_job_text((uint64_t)(uintptr_t)j,id,0,GOOGLE_JOB_TITLE,(uint8_t*)out,sizeof out)==(int)strlen("Inert event"));
+ assert(!sangui_shm_google_job_consume((uint64_t)(uintptr_t)j,id));
  google_jobs_close(j);puts("PASS: actual async job transport stays idle until demand, reuses only native access token, exposes bounded nonsecret rows, and clears session explicitly");
 }
