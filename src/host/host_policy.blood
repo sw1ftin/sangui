@@ -89,6 +89,8 @@ priv fn host_settings_body(page:i32,advanced:bool,y:i32)->i32 {
         if host_y_row(y,418,544,42,38) {return 4+(y-418)/42}
     } else if page==23 {
         if host_y_row(y,128,520,56,48) {return (y-128)/56}
+    } else if page==28 {
+        if host_y_row(y,128,352,56,48) {return (y-128)/56}
     } else if page==21 {
         if host_y_row(y,128,352,56,48) {return (y-128)/56}
     } else if page==17 {
@@ -109,7 +111,7 @@ priv fn host_settings_rows_abi(page:i32,h:i32)->i32 {host_settings_rows(page,h)}
 priv fn host_settings_rows(page:i32,h:i32)->i32 {host_clamp((h-(if page==1 {202} else {164})-56)/40,1,16)}
 priv fn host_settings_total(page:i32,advanced:bool,plugins:i32,themes:i32)->i32 {
     match page {
-        11=>8,10=>3,20=>1,21=>4,22=>7,23=>7,7=>if advanced {7} else {6},12=>22,13=>if advanced {5} else {2},14=>9,15=>7,
+        11=>8,10=>3,20=>1,21=>4,22=>7,23=>7,28=>4,7=>if advanced {7} else {6},12=>22,13=>if advanced {5} else {2},14=>9,15=>7,
         0=>19+plugins,1=>themes+1,2=>10,3=>3,4=>1,5=>1+plugins,6=>6,8=>if advanced {12} else {8},9=>4,17=>7,_=>6
     }
 }
@@ -336,7 +338,7 @@ priv fn host_settings_click(page:i32,ht:i32,advanced:bool,x:i32,py:i32,scroll:i3
     }
     if page==6&&y>=156&&y<200 {return host_act(2,0)}
     if page==6&&y>=212&&y<492 {return host_act(12,(y-212)/56+1)}
-    if page==8||page==10||page==11||page==12||page==13||page==14||page==15||page==20||page==21||page==22||page==23 {
+    if page==8||page==10||page==11||page==12||page==13||page==14||page==15||page==20||page==21||page==22||page==23||page==28 {
         let row=host_settings_body(page,advanced,y);if row>=0&&x>=20&&x<580 {return host_act(1,row)}
     }
     host_act(0,0)

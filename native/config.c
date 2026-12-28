@@ -298,6 +298,30 @@ int cfg_set_cc_connections(int enabled){
  g_key_file_set_boolean(key,"controls","connections",enabled!=0);int r=cfg_save();
  if(r){if(old)g_key_file_set_value(key,"controls","connections",old);else g_key_file_remove_key(key,"controls","connections",NULL);}g_free(old);return r;
 }
+int cfg_night_parse_time(const char *s){
+ if(!s||strlen(s)!=5||s[2]!=':'||!g_ascii_isdigit(s[0])||!g_ascii_isdigit(s[1])||!g_ascii_isdigit(s[3])||!g_ascii_isdigit(s[4]))return -1;
+ int h=(s[0]-'0')*10+s[1]-'0',m=(s[3]-'0')*10+s[4]-'0';return h<24&&m<60?h*60+m:-1;
+}
+static const char*night_keys[]={"mode","temperature","start","end"};
+static const char*night_modes[]={"off","manual","schedule"};
+int cfg_night_value(int field){
+ if(field<0||field>3)return -1;
+ const int defaults[]={0,4200,22*60,7*60};
+ if(!key||!g_key_file_has_key(key,"night-light",night_keys[field],NULL))return defaults[field];
+ char*v=g_key_file_get_string(key,"night-light",night_keys[field],NULL);int n=-1;
+ if(field==0){for(int i=0;i<3;i++)if(!g_strcmp0(v,night_modes[i]))n=i;}
+ else if(field==1){GError*err=NULL;int t=g_key_file_get_integer(key,"night-light",night_keys[field],&err);if(!err&&t>=3000&&t<=6500)n=t;g_clear_error(&err);}
+ else n=cfg_night_parse_time(v);
+ g_free(v);return n;
+}
+int cfg_set_night_value(int field,int value){
+ if(!key||field<0||field>3||(field==0&&(value<0||value>2))||(field==1&&(value<3000||value>6500))||(field>=2&&(value<0||value>=1440)))return -1;
+ const char*n=night_keys[field];char*old=g_key_file_get_value(key,"night-light",n,NULL);
+ if(field==0)g_key_file_set_string(key,"night-light",n,night_modes[value]);
+ else if(field==1)g_key_file_set_integer(key,"night-light",n,value);
+ else {char t[6];snprintf(t,sizeof t,"%02d:%02d",value/60,value%60);g_key_file_set_string(key,"night-light",n,t);}
+ int rc=cfg_save();if(rc){if(old)g_key_file_set_value(key,"night-light",n,old);else g_key_file_remove_key(key,"night-light",n,NULL);}g_free(old);return rc;
+}
 int cfg_cc_mixer_layout(void){
  char*v=key?g_key_file_get_string(key,"controls","mixer_layout",NULL):NULL;
  int layout=v&&!strcmp(v,"rack");g_free(v);return layout;

@@ -5,13 +5,13 @@
 #include <string.h>
 #include <unistd.h>
 int main(void){
-    assert(settings_group_count()==6);
+    assert(settings_group_count()==7);assert(settings_group_for_page(SG_NIGHT)==SG_DEVICES_GROUP);
     assert(settings_group_for_page(10)==0);
     assert(settings_group_for_page(0)==2);
     assert(settings_group_for_page(17)==1);
     assert(settings_group_for_page(5)==5);
     assert(settings_group_for_page(9)==4);
-    for(int i=0;i<6;i++)assert(settings_group_first_page(i)>=0);
+    for(int i=0;i<settings_group_count();i++)assert(settings_group_first_page(i)>=0);
     char *dir=g_dir_make_tmp("sangui-profile-XXXXXX",NULL);assert(dir);g_setenv("XDG_CONFIG_HOME",dir,TRUE);
     cfg_load();char*name=cfg_profile_name();assert(name&&!*name);g_free(name);
     char*avatar=cfg_profile_avatar();assert(avatar&&!*avatar);g_free(avatar);assert(!cfg_profile_greeting());

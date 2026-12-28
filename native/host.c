@@ -7,6 +7,8 @@
 #include "pointer_cursor.h"
 #include "lock_bridge.h"
 #include "idle_manager.h"
+#include "night_gamma.h"
+extern int32_t sangui_shm_night_target(int32_t,int32_t,int32_t,int32_t,int32_t);
 #include "notifications_bus.h"
 #include <errno.h>
 #include <math.h>
@@ -133,6 +135,7 @@ struct control_rect {int x,y,w,h,role;};
 struct control_feedback {struct control_rect rect;double from,to;uint64_t at;int duration;};
 struct drag_visual {uint64_t id,at;int fx,fy,tx,ty;bool seen;};
 struct host {
+    struct night_gamma *night;uint32_t night_revision;
     struct wl_display *display;
     struct wl_registry *registry;
     struct wl_compositor *compositor;
@@ -770,6 +773,8 @@ static int clock_settings_target(struct host*s){
 }
 static int setting_widget(struct host*s,int code){return code>=SET_CLOCK_TARGET&&code<=SET_CLOCK_RESET?clock_settings_target(s):s->widget_selected;}
 static bool setting_enabled(int code){
+ if(code==SET_NIGHT_TEMP)return cfg_night_value(0)>0;
+ if(code==SET_NIGHT_START||code==SET_NIGHT_END)return cfg_night_value(0)==2;
  if(code==SET_DESKTOP_EDIT&&!cfg_desktop_flag(0))return false;
  if(code>=SET_VIDEO_OUTPUT&&code<=SET_VIDEO_RETRY&&!cfg_video_output_count())return false;
  if((code==SET_LOCK_DIM||code==SET_LOCK_BLUR)&&cfg_lock_setting(3))return false;
@@ -1490,6 +1495,8 @@ static void global(void *d, struct wl_registry *reg, uint32_t name, const char *
     } else if (!strcmp(iface,sangui_xdg_output_manager.name)&&(s==panel_probe_host||s->mode==0||s->mode==7||s->mode==9||s->mode==85||s->mode==150||s->mode==170||s->mode==171||notice_mode(s))) {
         s->output_manager=wl_registry_bind(reg,name,&sangui_xdg_output_manager,MIN(2,version));
         for(int i=0;i<OUTPUT_COUNT;i++)output_attach(s,&s->outputs[i]);
+    } else if (!strcmp(iface,"zwlr_gamma_control_manager_v1")&&s->night){
+        night_gamma_bind(s->night,reg,name,version);
     } else if (!strcmp(iface, wl_output_interface.name)) {
         for (int i = 0; i < OUTPUT_COUNT; ++i) if (!s->outputs[i].wl) {
             struct output *o = &s->outputs[i];
@@ -1499,7 +1506,7 @@ static void global(void *d, struct wl_registry *reg, uint32_t name, const char *
 #else
             o->wl=wl_registry_bind(reg,name,&wl_output_interface,MIN(version,2));
 #endif
-            if (o->wl){wl_output_add_listener(o->wl, &output_listener, o);output_attach(s,o);}
+            if (o->wl){wl_output_add_listener(o->wl, &output_listener, o);output_attach(s,o);if(s->night)night_gamma_output_add(s->night,o->wl);}
             break;
         }
     }
@@ -1508,10 +1515,12 @@ static void global_remove(void *d, struct wl_registry *reg, uint32_t name) {
     (void)reg;
     struct host *s = d;
     for (int i = 0; i < OUTPUT_COUNT; ++i) if (s->outputs[i].wl && s->outputs[i].name == name) {
+        if(s->night)night_gamma_output_remove(s->night,s->outputs[i].wl);
         output_detach(&s->outputs[i]);wl_output_destroy(s->outputs[i].wl);
         memset(&s->outputs[i], 0, sizeof(s->outputs[i]));
         s->pending|=REDRAW;recompute_scale(s);
     }
+    if(s->night)night_gamma_unbind(s->night,name);
     if(s->paste_global==name){s->paste_global=0;s->paste_version=0;paste_close(s);}
     if(session_owner(s)&&s->clipboard.global==name){s->clipboard.global=0;shell_clip_detach(&s->clipboard);s->pending|=REDRAW;}
     if (s->seat && s->seat_name == name) {
@@ -1575,6 +1584,7 @@ static void destroy(struct host *s) {
     for(int i=0;i<OUTPUT_COUNT;i++)if(panel_surfaces[i]==s)panel_surfaces[i]=NULL;
     for(int i=0;i<DESKTOP_SURFACES;i++)if(desktop_surfaces[i]==s)desktop_surfaces[i]=NULL;
     if(panel_probe_host==s)panel_probe_host=NULL;
+    night_gamma_free(s->night);s->night=NULL;
     settings_picker_cancel(s);plugin_settings_free(s->plugin_settings);s->plugin_settings=NULL;
     for(int i=0;i<2;i++)if(notice_surfaces[i]==s)notice_surfaces[i]=NULL;
     paste_close(s);clip_wipe(s->edit_queue,sizeof s->edit_queue);
@@ -1893,7 +1903,7 @@ int32_t sangui_shm_editor_choose_result(uint64_t h,uint8_t*out,uint64_t cap){
 int32_t sangui_shm_agent_motion(void){return cfg_animation_enabled(MOTION_AGENT);}
 uint64_t sangui_shm_panel_probe(void){
  if(panel_probe_host)return 0;struct host*s=calloc(1,sizeof *s);if(!s)return 0;
- s->mode=-1;s->scale=1;s->hover_zone=-1;s->popup_x=-1;panel_probe_host=s;
+ s->mode=-1;s->scale=1;s->hover_zone=-1;s->popup_x=-1;panel_probe_host=s;s->night=night_gamma_new();
  s->display=wl_display_connect(NULL);if(!s->display){destroy(s);return 0;}
  s->registry=wl_display_get_registry(s->display);
  if(!s->registry||wl_registry_add_listener(s->registry,&registry_listener,s)!=0||
@@ -2862,11 +2872,23 @@ void sangui_shm_edit_write(uint64_t h,int32_t field,const uint8_t*t,uint64_t n,i
 }
 void sangui_shm_preview_caret_queue(uint64_t h){struct host*s=host(h);queue_edit(s,0,6,false,0,NULL,0);queue_edit(s,0,5,false,0,NULL,0);queue_edit(s,0,5,false,0,NULL,0);}
 void sangui_shm_preview_caret_phase(uint64_t h,int32_t on){struct host*s=host(h);s->focused=true;s->preview_caret_explicit=true;s->caret_on=on!=0;}
+static int night_sync(struct host*probe,struct host*settings,int timeout){
+ if(!probe||!probe->night)return timeout;
+ int mode=cfg_night_value(0),temp=cfg_night_value(1),start=cfg_night_value(2),end=cfg_night_value(3);
+ time_t now=time(NULL);struct tm local;int minute=localtime_r(&now,&local)?local.tm_hour*60+local.tm_min:-1;
+ int target=sangui_shm_night_target(mode,start,end,minute,temp);
+ night_gamma_configure(probe->night,target);
+ uint32_t rev=night_gamma_revision(probe->night);
+ if(probe->night_revision!=rev){probe->night_revision=rev;if(settings&&settings_page(settings)==SG_NIGHT)settings->pending|=REDRAW;}
+ if(mode==2&&temp>=3000&&temp<6500&&start>=0&&end>=0&&start!=end&&minute>=0){int next=(60-CLAMP(local.tm_sec,0,59))*1000;if(timeout<0||timeout>next)timeout=next;}
+ return timeout;
+}
 void sangui_shm_wait(uint64_t main_handle,uint64_t menu_handle,uint64_t settings_handle,uint64_t wallpaper_handle,uint64_t tooltip_handle,int32_t timeout){
     struct host*a=host(main_handle),*b=host(menu_handle);
     struct host*hosts[8+2*OUTPUT_COUNT+DESKTOP_SURFACES]={a,b,host(settings_handle),host(wallpaper_handle),host(tooltip_handle),notice_surfaces[0],notice_surfaces[1],cc_osd_host};struct pollfd fds[320];int n=0;
     for(int i=0;i<OUTPUT_COUNT;i++){hosts[8+i]=video_backgrounds[i];hosts[8+OUTPUT_COUNT+i]=panel_surfaces[i];}
     for(int i=0;i<DESKTOP_SURFACES;i++)hosts[8+2*OUTPUT_COUNT+i]=desktop_surfaces[i];
+    timeout=night_sync(a,host(settings_handle),timeout);
     int idle_status_before=idle_manager_status();
     if(ctl_fd()>=0)idle_manager_sync();
     if(idle_manager_status()!=idle_status_before&&settings_handle)host(settings_handle)->pending|=REDRAW;
@@ -2876,6 +2898,7 @@ void sangui_shm_wait(uint64_t main_handle,uint64_t menu_handle,uint64_t settings
       struct host*s=hosts[i];if(!s)continue;
       select_output_view(s);
       if(wl_display_dispatch_pending(s->display)<0){s->pending|=CLOSED;return;}
+      if(s==a)timeout=night_sync(a,host(settings_handle),timeout);
       paste_attach(s);paste_step(s);clipboard_thumbnail_step(s);
       if(plugin_settings_step(s->plugin_settings))s->pending|=REDRAW;
       if((plugin_settings_pending(s->plugin_settings)||plugin_panel_pending())&&(timeout<0||timeout>50))timeout=50;
@@ -3276,7 +3299,7 @@ int32_t sangui_shm_setting_popup_option(uint64_t h,int32_t index){return setting
 int32_t sangui_shm_setting_popup_query(uint64_t h,uint8_t*out,uint64_t cap){struct host*s=host(h);size_t n=strlen(s->icon_theme_query);if(n>cap)return 0;memcpy(out,s->icon_theme_query,n);return n;}
 void sangui_shm_paint_unclip(uint64_t h){cairo_t*cr=host(h)->cr;cairo_save(cr);cairo_reset_clip(cr);}
 static void settings_navigate(struct host*s,int page,int row){
- if(page<0||page>SG_CLOCK)return;if(page==SG_APP_ICONS)cfg_icon_themes_refresh();if(page!=SG_PANEL)memset(s->drag_visuals,0,sizeof s->drag_visuals);semantic_settings_reset(&s->settings_icons);settings_picker_cancel(s);s->settings_place_revision++;
+ if(settings_group_for_page(page)<0)return;if(page==SG_APP_ICONS)cfg_icon_themes_refresh();if(page!=SG_PANEL)memset(s->drag_visuals,0,sizeof s->drag_visuals);semantic_settings_reset(&s->settings_icons);settings_picker_cancel(s);s->settings_place_revision++;
  if(page!=SG_PLUGINS&&s->plugin_settings){plugin_settings_free(s->plugin_settings);s->plugin_settings=NULL;}
  s->settings_tab=page==SG_VIDEO?SG_WALLPAPER:page;s->video_settings=page==SG_VIDEO;
  s->settings_group_menu=s->settings_search_focus=false;s->query[0]=0;s->cursor[0]=s->anchor[0]=0;s->settings_search_index=s->settings_search_scroll=0;
@@ -3298,6 +3321,7 @@ static void sg_group_icon(struct host*s,int group,int x,int y,uint32_t fg){
  else if(group==SG_APPEARANCE_GROUP){ui_sliders(cr,0,0,fg);}
  else if(group==SG_PANEL_GROUP){cairo_rectangle(cr,1.5,2,15,12);cairo_stroke(cr);cairo_move_to(cr,2,5.5);cairo_line_to(cr,16,5.5);cairo_move_to(cr,9,14);cairo_line_to(cr,9,17);cairo_move_to(cr,5,17);cairo_line_to(cr,13,17);cairo_stroke(cr);}
  else if(group==SG_LAUNCHER_GROUP){ui_search(cr,0,0,fg);}
+ else if(group==SG_DEVICES_GROUP){cairo_rectangle(cr,2,2,14,10);cairo_stroke(cr);cairo_move_to(cr,9,12);cairo_line_to(cr,9,16);cairo_move_to(cr,5,16);cairo_line_to(cr,13,16);cairo_stroke(cr);}
  else if(group==SG_TOOLS_GROUP){cairo_move_to(cr,3,3);cairo_line_to(cr,15,3);cairo_line_to(cr,15,7);cairo_line_to(cr,3,7);cairo_close_path(cr);cairo_move_to(cr,3,11);cairo_line_to(cr,15,11);cairo_line_to(cr,15,15);cairo_line_to(cr,3,15);cairo_close_path(cr);cairo_stroke(cr);}
  else{cairo_rectangle(cr,3,8,12,9);cairo_stroke(cr);cairo_arc(cr,9,7,4,3.141592654,6.283185307);cairo_stroke(cr);cairo_move_to(cr,9,11);cairo_line_to(cr,9,14);cairo_stroke(cr);}
  cairo_restore(cr);
@@ -3430,13 +3454,14 @@ void sangui_shm_settings(uint64_t h){
  draw_settings_nav(s);
  cairo_save(s->cr);cairo_translate(s->cr,origin,0);s->width=600;s->px-=origin;
  if(settings_content_hidden(s)){footer(s,"Enter to open · Esc clears search");goto settings_done;}
- int page=settings_page(s);int32_t state[18]={s->selected,s->settings_advanced,s->height};
+ int page=settings_page(s);int32_t state[20]={s->selected,s->settings_advanced,s->height};
  if(page==SG_SERVICES||page==SG_LEGACY){state[3]=cfg_notifications_enabled();state[4]=notice_panel_status;}
  if(page==SG_LANGUAGE)state[5]=cfg_lang_mode();
  if(page==SG_TRAY){state[6]=tray_group_count(0);state[7]=tray_group_count(1);}
  if(page==SG_DISPLAYS){char*preferred=cfg_panel_primary();state[8]=*preferred&&cfg_panel_primary_index()==0;g_free(preferred);}
  if(page==SG_LOCK){state[9]=cfg_lock_setting(3);state[10]=cfg_lock_setting(6);}
  if(page==SG_IDLE)state[14]=cfg_idle_setting(0)?(s->display?idle_manager_status():-3):0;
+ if(page==SG_NIGHT){state[18]=panel_probe_host?night_gamma_status(panel_probe_host->night):-1;state[19]=cfg_night_value(0);}
  if(page==SG_CLOCK){
    int id=clock_settings_target(s);char*locale=cfg_clock_text(id,0),*custom=cfg_clock_text(id,1);
    state[14]=!strcmp(locale,"en")||!strcmp(locale,"ru")?0:clock_locale_week_start(locale);
@@ -3473,7 +3498,7 @@ static void lock_setting_change(struct host*s,int i){
 }
 int32_t sangui_shm_lock_cli(int32_t check){return sangui_lock_cli(check!=0);}
 void sangui_shm_preview_lock_settings(uint64_t h){host(h)->settings_tab=8;}
-void sangui_shm_preview_settings_tab(uint64_t h,int32_t tab,int32_t dropdown){struct host*s=host(h);s->settings_tab=CLAMP(tab,0,SG_CLOCK);if(tab==SG_UPDATES&&!s->display)updates_fixture(dropdown);if(tab==SG_ICONS){semantic_settings_reset(&s->settings_icons);if(dropdown>=9000&&dropdown<9000+semantic_icons_count()){int role=dropdown-9000;s->settings_icons.row=role+2;s->settings_icons.scroll=MAX(0,role-2);s->settings_icons.drop_open=true;s->settings_icons.drop_role=role;}}if(tab==SG_VIDEO){s->settings_tab=SG_WALLPAPER;s->video_settings=true;}if(tab==SG_DISPLAYS&&!s->display){const char*names[]={"eDP-1","DP-2"};cfg_video_outputs(names,2);}if(dropdown==999){s->settings_advanced=true;return;}if(dropdown>0&&setting_options(dropdown))setting_open_dropdown(s,dropdown);}
+void sangui_shm_preview_settings_tab(uint64_t h,int32_t tab,int32_t dropdown){struct host*s=host(h);s->settings_tab=settings_group_for_page(tab)>=0?tab:SG_PANEL;if(tab==SG_UPDATES&&!s->display)updates_fixture(dropdown);if(tab==SG_ICONS){semantic_settings_reset(&s->settings_icons);if(dropdown>=9000&&dropdown<9000+semantic_icons_count()){int role=dropdown-9000;s->settings_icons.row=role+2;s->settings_icons.scroll=MAX(0,role-2);s->settings_icons.drop_open=true;s->settings_icons.drop_role=role;}}if(tab==SG_VIDEO){s->settings_tab=SG_WALLPAPER;s->video_settings=true;}if(tab==SG_DISPLAYS&&!s->display){const char*names[]={"eDP-1","DP-2"};cfg_video_outputs(names,2);}if(dropdown==999){s->settings_advanced=true;return;}if(dropdown>0&&setting_options(dropdown))setting_open_dropdown(s,dropdown);}
 static int setting_apply(struct host*s,int code,int value,int persist){
  if(code==SET_LOCK_ACTION){if(cfg_lock_setting(8)!=!!value)lock_setting_change(s,8);return 1;}
  if(code==SET_CLIPBOARD_ENABLED){
@@ -3496,6 +3521,7 @@ static void setting_edit_begin(struct host*s,int code){
  else if(code==SET_RUNNER_FILE_ROOT){char*p=cfg_runner_file_root();g_strlcpy(s->edit_value,p?p:"",sizeof s->edit_value);g_free(p);}
  else if(code==SET_THEME_BORDER){char*p=cfg_theme_border_text();g_strlcpy(s->edit_value,p,sizeof s->edit_value);g_free(p);}
  else if(code==SET_CLOCK_LOCALE||code==SET_CLOCK_CUSTOM){char*p=cfg_clock_text(clock_settings_target(s),code==SET_CLOCK_CUSTOM);g_strlcpy(s->edit_value,p,sizeof s->edit_value);g_free(p);}
+ else if(code==SET_NIGHT_START||code==SET_NIGHT_END){int t=cfg_night_value(code-SET_NIGHT_MODE);if(t>=0)snprintf(s->edit_value,sizeof s->edit_value,"%02d:%02d",t/60,t%60);else s->edit_value[0]=0;}
  else snprintf(s->edit_value,sizeof s->edit_value,"%d",setting_value(code,setting_widget(s,code)));
  s->cursor[1]=strlen(s->edit_value);s->anchor[1]=0;caret_reset(s);
 }
@@ -3513,8 +3539,9 @@ static int setting_edit_commit(struct host*s){
  else if(code==SET_CAPTURE_DIRECTORY)result=cfg_set_screenshot_directory(s->edit_value)==0?1:0;
  else if(code==SET_RUNNER_FILE_ROOT){result=cfg_set_runner_file_root(s->edit_value)==0;if(result)config_revision++;}
  else if(code==SET_VIDEO_FILE||code==SET_VIDEO_POSTER)result=cfg_video_set_path(cfg_video_selected(),code==SET_VIDEO_POSTER,s->edit_value)==0?1:0;
+ else if(code==SET_NIGHT_START||code==SET_NIGHT_END){int t=cfg_night_parse_time(s->edit_value);if(t>=0)result=setting_apply(s,code,t,1);}
  else {char*end=NULL;errno=0;long v=strtol(s->edit_value,&end,10);if(end!=s->edit_value&&!*end&&!errno&&v>=-1000000&&v<=1000000)result=setting_apply(s,code,(int)v,1);}
- if(result){if(code==SET_PROFILE_AVATAR)profile_avatar_clear();s->setting_edit=0;s->setting_visual=true;s->notice[0]=0;}else if(code==SET_THEME_BORDER)snprintf(s->notice,sizeof s->notice,"Use #RRGGBB or leave blank for theme color.");else if(code==SET_CLOCK_LOCALE)snprintf(s->notice,sizeof s->notice,"Use en, ru, system or an installed locale name; blank inherits.");else if(code==SET_CLOCK_CUSTOM)snprintf(s->notice,sizeof s->notice,"Use date tokens (%%d %%m %%Y %%b %%B %%A), up to 64 bytes.");else if(code==SET_PROFILE_NAME||code==SET_PROFILE_AVATAR)snprintf(s->notice,sizeof s->notice,"%s",code==SET_PROFILE_NAME?"Use a display name up to 64 characters, without control characters.":"Choose a local PNG/JPEG (≤8 MiB / 2048 px) or leave blank.");else snprintf(s->notice,sizeof s->notice,"Enter a valid %s, or Esc to cancel.",code==SET_CAPTURE_DIRECTORY||code==SET_RUNNER_FILE_ROOT||code==SET_VIDEO_FILE||code==SET_VIDEO_POSTER?"absolute local path":"number");
+ if(result){if(code==SET_PROFILE_AVATAR)profile_avatar_clear();s->setting_edit=0;s->setting_visual=true;s->notice[0]=0;}else if(code==SET_NIGHT_START||code==SET_NIGHT_END)snprintf(s->notice,sizeof s->notice,"Use local time HH:MM (00:00–23:59).");else if(code==SET_THEME_BORDER)snprintf(s->notice,sizeof s->notice,"Use #RRGGBB or leave blank for theme color.");else if(code==SET_CLOCK_LOCALE)snprintf(s->notice,sizeof s->notice,"Use en, ru, system or an installed locale name; blank inherits.");else if(code==SET_CLOCK_CUSTOM)snprintf(s->notice,sizeof s->notice,"Use date tokens (%%d %%m %%Y %%b %%B %%A), up to 64 bytes.");else if(code==SET_PROFILE_NAME||code==SET_PROFILE_AVATAR)snprintf(s->notice,sizeof s->notice,"%s",code==SET_PROFILE_NAME?"Use a display name up to 64 characters, without control characters.":"Choose a local PNG/JPEG (≤8 MiB / 2048 px) or leave blank.");else snprintf(s->notice,sizeof s->notice,"Enter a valid %s, or Esc to cancel.",code==SET_CAPTURE_DIRECTORY||code==SET_RUNNER_FILE_ROOT||code==SET_VIDEO_FILE||code==SET_VIDEO_POSTER?"absolute local path":"number");
  s->pending|=REDRAW;return result;
 }
 static int setting_activate(struct host*s,struct setting_hit*r,int x,bool key){
@@ -3581,7 +3608,7 @@ int32_t sangui_shm_settings_event(uint64_t h,int32_t event){
    if(target==20300){s->settings_search_focus=true;s->settings_group_menu=false;s->input_shift=0;caret_reset(s);return 1;}
    if(target==20000){s->settings_search_focus=false;s->query[0]=0;s->settings_group_menu=!s->settings_group_menu;s->pending|=REDRAW;return 1;}
    if(target>=20100&&target<20100+settings_group_count()){settings_navigate(s,settings_group_first_page(target-20100),-1);return 1;}
-   if(target>=20200&&target<=20200+SG_CLOCK){settings_navigate(s,target-20200,-1);return 1;}
+   if(target>=20200&&target<=20200+SG_NIGHT){settings_navigate(s,target-20200,-1);return 1;}
    if(target>=20400&&target<20500){int *hits=s->settings_matches,n=settings_search_refresh(s),i=target-20400;if(i<n){settings_navigate(s,settings_search_page(hits[i]),settings_search_row(hits[i]));return 1;}return 0;}
    if(target==20600){s->settings_advanced=!s->settings_advanced;s->selected=sangui_shm_host_advanced_selection(settings_page(s),s->settings_advanced,s->selected);s->pending|=REDRAW;return 1;}
    if(settings_content_hidden(s))return 0;

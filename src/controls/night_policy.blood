@@ -46,3 +46,8 @@ priv fn night_ramp(size:i32,kelvin:i32,mut out:[u16])->i32 {
     }
     1
 }
+
+@c_fn("sangui_shm_night_target")
+priv fn night_target_abi(mode:i32,start:i32,end:i32,minute:i32,kelvin:i32)->i32 {
+    if night_should_apply(mode,start,end,minute,kelvin) {kelvin} else {0}
+}
