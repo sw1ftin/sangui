@@ -9,6 +9,9 @@ int main(void){
  assert(!paste_text_valid((const unsigned char*)"a\0b",3));
  assert(!paste_text_valid((const unsigned char*)"\xc0\xaf",2));
  assert(!paste_text_valid((const unsigned char*)"a\xe2\x80\xa8" "b",5));
+ assert(paste_focused_field(150,true,true,0,false,false,false)==0);
+ assert(paste_focused_field(150,false,true,0,false,false,false)==-1);
+ assert(paste_focused_field(150,true,false,0,false,false,false)==-1);
  assert(paste_focused_field(71,true,true,0,false,false,true)==0);
  assert(paste_focused_field(71,false,true,0,false,false,true)==-1);
  assert(paste_focused_field(71,true,true,0,false,false,false)==-1);

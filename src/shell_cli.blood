@@ -1,6 +1,6 @@
 namespace sangui
 
-priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost } {
+priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost, ShortcutHost } {
     if args.len()==1&&(args[0]=="agent-hub-window"||args[0]=="agent-hub") {return run_agent_hub(0)}
     if args.len()==2&&args[0]=="agent-hub-drawer" {return run_agent_hub(ShmHost.parse_int(std.bytes.of_str(args[1])))}
     if args.len()==3&&args[0]=="--preview-palette-motion" {return preview_palette_motion(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))}
@@ -76,6 +76,9 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
     }
     if args.len()==1&&args[0]=="lock" {return ShmHost.lock_cli(0).to_u8()}
     if args.len()==2&&args[0]=="lock"&&args[1]=="--check" {return ShmHost.lock_cli(1).to_u8()}
+    if args.len()==1&&args[0]=="shortcuts" {return shortcuts_run()}
+    if args.len()==2&&args[0]=="--preview-shortcuts" {return shortcuts_preview(args[1],"")}
+    if args.len()==3&&args[0]=="--preview-shortcuts-search" {return shortcuts_preview(args[2],args[1])}
     if args.len()==1&&args[0]=="overview" {return overview_run(false)}
     if args.len()==2&&args[0]=="overview"&&args[1]=="--thumbnails" {return overview_run(true)}
     if args.len()==2&&args[0]=="--preview-overview" {return overview_preview(args[1])}

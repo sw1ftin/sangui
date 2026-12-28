@@ -1,0 +1,38 @@
+namespace sangui
+
+test "shortcut key labels follow Hyprland modifier mask and preserve keycodes" {
+    assert shortcuts_key(64+4+1,"Q",-1,false)=="Super + Ctrl + Shift + Q"
+    assert shortcuts_key(0,"",42,false)=="Code 42"
+    assert shortcuts_key(8,"",-1,true)=="Alt + Any key"
+    assert shortcuts_key(0,"mouse:272",-1,false)=="mouse:272"
+    assert shortcuts_key(16+32+128,"X",-1,false)=="Mod2 + Mod3 + Mod5 + X"
+}
+test "shortcut search matches multiple terms independently but not command arguments" {
+    assert shortcuts_match("super+shift term","super shift t terminal open main")
+    assert shortcuts_match("move 2","super 2 movetoworkspace 2 resize")
+    assert !shortcuts_match("password","super t exec run command")
+    assert shortcuts_match("  ","anything")
+    assert shortcuts_match("ctrl alt","alt ctrl escape")
+    assert !shortcuts_match("ctrl alt x","alt ctrl escape")
+}
+test "shortcut rows paginate and clamp tiny and empty surfaces" {
+    let a=shortcuts_page(640,123,3)
+    assert a.rows>0&&a.first>0&&a.count>0&&a.first+a.count<=123
+    let b=shortcuts_page(40,123,9)
+    assert b.rows==0&&b.count==0
+    let c=shortcuts_page(480,0,9)
+    assert c.pages==0&&c.first==0&&c.count==0
+}
+test "shortcut action description never reconstructs opaque Lua or exec command" {
+    assert shortcuts_action("exec","","")=="Run command"
+    assert shortcuts_action("__lua","","")=="Lua action"
+    assert shortcuts_action("__lua","Open terminal","")=="Open terminal"
+    assert shortcuts_action("workspace","","3")=="workspace 3"
+}
+
+test "shortcut flags and unrelated command data stay descriptive" {
+    assert shortcuts_flags(1+2+128)=="Release · Repeat · All submaps"
+    assert shortcuts_action("exec","","SECRET")=="Run command"
+    assert shortcuts_action("__lua","","SECRET")=="Lua action"
+    assert shortcuts_match("терминал","super t открыть терминал")
+}

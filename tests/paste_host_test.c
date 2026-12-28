@@ -7,14 +7,15 @@
 #undef main
 #include "../native/host.c"
 
-int main(void){
+static void focused_fixture(int mode){
  int sock[2];assert(!socketpair(AF_UNIX,SOCK_STREAM,0,sock));pid_t pid=fork();assert(pid>=0);
  if(!pid){close(sock[0]);server(sock[1],1);}
  close(sock[1]);struct wl_display *d=wl_display_connect_to_fd(sock[0]);assert(d);
  struct wl_registry *r=wl_display_get_registry(d);struct globals g={0};wl_registry_add_listener(r,&reg_listener,&g);
  assert(wl_display_roundtrip(d)>=0);
  struct host *h=calloc(1,sizeof *h);assert(h);
- h->mode=71;h->menu=h->focused=h->editor_entry_active=true;h->paste_field=-1;
+ h->mode=mode;h->menu=h->focused=true;h->editor_entry_active=mode==71;h->paste_field=-1;
+ assert(paste_mode(mode)&&caret_eligible(h));
  h->paste=paste_transport_open(r,g.seat,g.manager,g.version);assert(h->paste);
  assert(wl_display_roundtrip(d)>=0);
  strcpy(h->query,"/old/project");h->cursor[0]=h->anchor[0]=12;
@@ -30,8 +31,13 @@ int main(void){
  sangui_shm_edit_write(handle,0,out,len,len,len);
  assert(!strcmp(h->query,path)&&h->cursor[0]==(unsigned)len&&h->anchor[0]==(unsigned)len);
  assert(!sangui_shm_edit_pop(handle,out,sizeof out));
- h->editor_entry_active=false;assert(focused_paste_field(h)==-1);
+ if(mode==71){h->editor_entry_active=false;assert(focused_paste_field(h)==-1);}
+ h->focused=false;assert(focused_paste_field(h)==-1&&!caret_eligible(h));
+ h->focused=true;h->pending|=CLOSED;assert(focused_paste_field(h)==-1);
  paste_close(h);free(h);wl_seat_destroy(g.seat);wl_registry_destroy(r);wl_display_disconnect(d);
  int status;assert(waitpid(pid,&status,0)==pid&&WIFEXITED(status)&&WEXITSTATUS(status)==0);
- puts("PASS: real Agent Hub host edit queue returns one atomic focused paste after prior selection");
+ }
+int main(void){
+ focused_fixture(71);focused_fixture(150);
+ puts("PASS: Agent Hub and shortcut search host focused paste, atomic selection and caret gating");
 }
