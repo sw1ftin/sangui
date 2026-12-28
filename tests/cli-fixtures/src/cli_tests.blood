@@ -1,0 +1,22 @@
+namespace sangui_cli_fixtures;
+priv fn fixture_run(binary:str,args:Vec<str>,env:Vec<str>)->str needs {std.sys.Process} fails {std.sys.IoError,std.sys.Nonzero} {
+    let cmd=std.sys.command(binary)
+    cmd.args=args.clone()
+    cmd.env=.Some{value:env.clone()}
+    cmd.timeout_ns=12000000000u64
+    std.sys.Process.run(cmd)?.stdout
+}
+test "actual settings search rank preserves frozen ordered IDs" {
+    provide {std.sys.SystemEnv,std.sys.SystemFs,std.sys.SystemProcess} {
+        let binary=std.sys.Env.var("SANGUI_TEST_BINARY").get()?
+        let tmp=std.r#test.TempDir.with_prefix("settings-rank")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root=tmp.join(".")?
+        let env:Vec<str>=["HOME=${root}","XDG_CONFIG_HOME=${root}","XDG_STATE_HOME=${root}","XDG_DATA_HOME=${root}","XDG_RUNTIME_DIR=${root}"]
+        let cases=[("clipboard","48,54"),("wallpaper video","28,29,30,31,33,32"),("absolutely no such setting",""),("PROFILE NAME","0"),("  panel  gap  ","39,35"),("lock motion","63,64"),("file chooser","51"),("  ICONS ","42,16,69"),("motion motion","63,64,6"),("\t\n",""),("background","5,60,23,28"),("Settings","21"),("Plugins & permissions","67"),("name","0"),("rotation","")]
+        for (query,want) in cases {
+            let have=fixture_run(binary,["--preview-settings-ranks",query.clone()],env)?
+            assert have=="${want}\n"
+        }
+    }
+}

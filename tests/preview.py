@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Exercise the Blood entry point and verify that the Cairo preview contains text.
-Only Python's standard library is needed; no X11, Wayland session or GPU.
+The PNG decoder uses only Python's standard library. The final CLI fixtures require Blood; no desktop session or GPU.
 """
 import collections
 import os
@@ -114,5 +114,4 @@ def main():
 
 if __name__ == '__main__':
     main()
-    from palette_motion_preview import check_palette_motion
-    check_palette_motion(sys.argv[1])
+    subprocess.run([Path(__file__).with_name("blood_cli_fixtures.sh"), sys.argv[1]], check=True)

@@ -1,0 +1,48 @@
+namespace sangui_cli_fixtures;
+
+priv fn desktop_fixture(apps:str,id:str,name:str) needs {std.sys.Fs} fails {std.sys.IoError} {
+    std.sys.write_text("${apps}/${id}","[Desktop Entry]\nType=Application\nName=${name}\nExec=/bin/true\n")?
+}
+priv fn search_fixture(binary:str,query:str,env:Vec<str>)->str needs {std.sys.Process} fails {std.sys.IoError,std.sys.Nonzero} {
+    fixture_run(binary,["--search-fixture",query.clone()],env)?
+}
+
+test "actual XDG catalog search and aliases at 3 300 and 1000 entries" {
+    provide {std.sys.SystemEnv,std.sys.SystemFs,std.sys.SystemProcess} {
+        let binary=std.sys.Env.var("SANGUI_TEST_BINARY").get()?
+        let tmp=std.r#test.TempDir.with_prefix("fuzzy-search")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root=tmp.join(".")?
+        let apps=tmp.join("data/applications")?
+        let config=tmp.join("config/sangui")?
+        let empty=tmp.join("empty")?
+        std.sys.Fs.make_dir_all(apps)?
+        std.sys.Fs.make_dir_all(config)?
+        std.sys.Fs.make_dir_all(empty)?
+        let env:Vec<str>=["HOME=${root}","XDG_CONFIG_HOME=${root}/config","XDG_DATA_HOME=${root}/data","XDG_DATA_DIRS=${empty}","XDG_STATE_HOME=${root}/state","XDG_RUNTIME_DIR=${root}"]
+        desktop_fixture(apps,"org.telegram.desktop","Telegram")?
+        desktop_fixture(apps,"org.example.Other.desktop","Messenger")?
+        desktop_fixture(apps,"terminal.desktop","Terminal")?
+        std.sys.write_text("${config}/config.ini","[shortcut:org.telegram.desktop]\naliases=телега;тг;telegram chat;\n[shortcut:org.example.Other.desktop]\naliases=пачка;телеграм;\n")?
+        for query in ["telegram","telgram","telegarm","телграм","телега","telega","ntktuf","тг"] {
+            let hits=search_fixture(binary,query,env)?
+            assert std.text.starts_with(hits,"org.telegram.desktop\n")
+        }
+        assert search_fixture(binary,"пачка",env)?=="org.example.Other.desktop\n"
+        assert search_fixture(binary,"пч",env)?==""
+        assert !std.text.contains(search_fixture(binary,"telegarm",env)?,"terminal.desktop")
+        assert search_fixture(binary,"zzzzzz",env)?==""
+        for scale in ["1","2"] {
+            let output="${root}/aliases-${scale}.png"
+            let _=fixture_run(binary,["--preview-runner-aliases",scale.clone(),"telegram",output.clone()],env)?
+            let bytes=std.sys.Fs.read(output)?
+            assert bytes.len()>=8
+            let header:[u8;8]=[137u8,80u8,78u8,71u8,13u8,10u8,26u8,10u8]
+            for i in 0..8 { assert bytes[i]==header[i] }
+        }
+        for n in 0..297 { desktop_fixture(apps,"utility-${n}.desktop","Utility tool ${n}")? }
+        assert std.text.starts_with(search_fixture(binary,"telegarm",env)?,"org.telegram.desktop\n")
+        for n in 297..997 { desktop_fixture(apps,"utility-${n}.desktop","Utility tool ${n}")? }
+        assert std.text.starts_with(search_fixture(binary,"telgram",env)?,"org.telegram.desktop\n")
+    }
+}

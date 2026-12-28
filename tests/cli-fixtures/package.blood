@@ -1,0 +1,6 @@
+Package {
+    name: "sangui-cli-fixtures"
+    version: "0.1.0"
+    entry: "sangui_cli_fixtures.main"
+    caps: [.Env, .Fs, .Process, .Stdio]
+}

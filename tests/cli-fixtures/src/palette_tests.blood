@@ -1,0 +1,39 @@
+namespace sangui_cli_fixtures;
+
+test "held panel and Start share smooth palette samples at 1x and 2x" {
+    provide {std.sys.SystemEnv,std.sys.SystemFs,std.sys.SystemProcess} {
+        let binary=std.sys.Env.var("SANGUI_TEST_BINARY").get()?
+        for scale in ["1","2"] {
+            let tmp=std.r#test.TempDir.with_prefix("palette-motion")?
+            defer std.r#test.TempDir.close_quiet(move tmp)
+            let root=tmp.join(".")?
+            let cfg=tmp.join("config/sangui")?
+            std.sys.Fs.make_dir_all(cfg)?
+            let env:Vec<str>=["HOME=${root}","XDG_CONFIG_HOME=${root}/config","XDG_DATA_HOME=${root}/data","XDG_STATE_HOME=${root}/state","XDG_RUNTIME_DIR=${root}"]
+            let prefix="${root}/motion"
+            let _=fixture_run(binary,["--preview-palette-motion",scale.clone(),prefix.clone()],env)?
+            for (theme,age) in [("Sangui",0i32),("Tundra",220i32)] {
+                std.sys.write_text("${cfg}/config.ini","[appearance]\ntheme=${theme}\n")?
+                for mode in ["panel","start"] {
+                    let expected="${root}/${theme}-${mode}.png"
+                    if mode=="panel" {
+                        let _=fixture_run(binary,["--preview-panel","1280",scale.clone(),expected.clone()],env)?
+                    } else {
+                        let _=fixture_run(binary,["--preview-surface","start",scale.clone(),expected.clone()],env)?
+                    }
+                    let actual=std.sys.Fs.read("${prefix}-${mode}-${age}.png")?
+                    let stable=std.sys.Fs.read(expected)?
+                    assert actual==stable
+                }
+            }
+            for mode in ["panel","start"] {
+                let prev=std.sys.Fs.read("${prefix}-${mode}-0.png")?
+                for age in [55i32,110i32,165i32,220i32] {
+                    let frame=std.sys.Fs.read("${prefix}-${mode}-${age}.png")?
+                    assert frame!=prev
+                    prev=move frame
+                }
+            }
+        }
+    }
+}

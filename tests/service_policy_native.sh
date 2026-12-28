@@ -65,6 +65,7 @@ if [ "${WORKSPACE:-}" = "$root" ]; then
         *) daemon='' ;;
     esac
     if [ -n "$daemon" ]; then
+        sh tests/blood_cli_fixtures.sh "$daemon"
         python3 tests/mock_palette_wallpaper.py "$daemon"
     fi
 fi
