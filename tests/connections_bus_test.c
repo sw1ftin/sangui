@@ -23,7 +23,7 @@ static void method(GDBusConnection*b,const gchar*sender,const gchar*path,const g
  if(!strcmp(name,"GetManagedObjects")){
   GVariantBuilder objs,p,ifs,battery;g_variant_builder_init(&objs,G_VARIANT_TYPE("a{oa{sa{sv}}}"));
   g_variant_builder_init(&p,G_VARIANT_TYPE_VARDICT);g_variant_builder_add(&p,"{sv}","Powered",g_variant_new_boolean(TRUE));g_variant_builder_add(&p,"{sv}","Discovering",g_variant_new_boolean(discovering));entry(&objs,ADAPTER,"org.bluez.Adapter1",&p);
-  g_variant_builder_init(&p,G_VARIANT_TYPE_VARDICT);g_variant_builder_add(&p,"{sv}","Adapter",g_variant_new_object_path(ADAPTER));g_variant_builder_add(&p,"{sv}","Alias",g_variant_new_string("Headphones"));g_variant_builder_add(&p,"{sv}","Address",g_variant_new_string("00:11:22:33:44:55"));g_variant_builder_add(&p,"{sv}","Paired",g_variant_new_boolean(TRUE));g_variant_builder_add(&p,"{sv}","Connected",g_variant_new_boolean(connected));
+  g_variant_builder_init(&p,G_VARIANT_TYPE_VARDICT);g_variant_builder_add(&p,"{sv}","Adapter",g_variant_new_object_path(ADAPTER));g_variant_builder_add(&p,"{sv}","Alias",g_variant_new_string("Headphones"));g_variant_builder_add(&p,"{sv}","Address",g_variant_new_string(g_file_test(getenv("SANGUI_BT_STALE"),G_FILE_TEST_EXISTS)?"00:11:22:33:44:99":"00:11:22:33:44:55"));g_variant_builder_add(&p,"{sv}","Paired",g_variant_new_boolean(TRUE));g_variant_builder_add(&p,"{sv}","Connected",g_variant_new_boolean(connected));
   g_variant_builder_init(&ifs,G_VARIANT_TYPE("a{sa{sv}}"));g_variant_builder_add(&ifs,"{s@a{sv}}","org.bluez.Device1",g_variant_builder_end(&p));
   g_variant_builder_init(&battery,G_VARIANT_TYPE_VARDICT);g_variant_builder_add(&battery,"{sv}","Percentage",g_variant_new_byte(76));g_variant_builder_add(&ifs,"{s@a{sv}}","org.bluez.Battery1",g_variant_builder_end(&battery));g_variant_builder_add(&objs,"{o@a{sa{sv}}}",HEADSET,g_variant_builder_end(&ifs));
   g_variant_builder_init(&p,G_VARIANT_TYPE_VARDICT);g_variant_builder_add(&p,"{sv}","Adapter",g_variant_new_object_path(ADAPTER));g_variant_builder_add(&p,"{sv}","Alias",g_variant_new_string("Unpaired device"));g_variant_builder_add(&p,"{sv}","Address",g_variant_new_string("00:11:22:33:44:66"));g_variant_builder_add(&p,"{sv}","Paired",g_variant_new_boolean(FALSE));g_variant_builder_add(&p,"{sv}","Connected",g_variant_new_boolean(FALSE));entry(&objs,OTHER,"org.bluez.Device1",&p);
@@ -49,14 +49,15 @@ static void server(int ready){
  assert(g_dbus_connection_register_object(b,OTHER,i->interfaces[2],&table,NULL,NULL,NULL));
  assert(write(ready,"x",1)==1);close(ready);GMainLoop*loop=g_main_loop_new(NULL,FALSE);g_main_loop_run(loop);
 }
-static void ready(void){
+static void ready_status(int expected){
  gint64 until=g_get_monotonic_time()+8000000;
  while(sangui_shm_conn_status()==1&&g_get_monotonic_time()<until){while(g_main_context_iteration(NULL,FALSE)){}g_usleep(1000);}
- assert(sangui_shm_conn_status()==2);
+ assert(sangui_shm_conn_status()==expected);
 }
+static void ready(void){ready_status(2);}
 int main(void){
- const char*address=getenv("DBUS_SESSION_BUS_ADDRESS");assert(address);assert(setenv("DBUS_SYSTEM_BUS_ADDRESS",address,1)==0);
- char*tmp=g_dir_make_tmp("sangui-conn-test-XXXXXX",NULL);assert(tmp);char*counter=g_build_filename(tmp,"counter",NULL);assert(setenv("SANGUI_CONNECTION_COUNTER",counter,1)==0);
+ const char*private=getenv("SANGUI_PRIVATE_CONNECTION_BUS");assert(private&&!strcmp(private,"1"));const char*address=getenv("DBUS_SESSION_BUS_ADDRESS");assert(address);assert(setenv("DBUS_SYSTEM_BUS_ADDRESS",address,1)==0);
+ char*tmp=g_dir_make_tmp("sangui-conn-test-XXXXXX",NULL);assert(tmp);char*counter=g_build_filename(tmp,"counter",NULL);assert(setenv("SANGUI_CONNECTION_COUNTER",counter,1)==0);char*stale=g_build_filename(tmp,"stale",NULL);assert(setenv("SANGUI_BT_STALE",stale,1)==0);
  int fds[2];assert(pipe(fds)==0);pid_t child=fork();assert(child>=0);
  if(!child){close(fds[0]);server(fds[1]);_exit(0);}
  close(fds[1]);char ch;assert(read(fds[0],&ch,1)==1);close(fds[0]);
@@ -69,11 +70,14 @@ int main(void){
  uint32_t rev=sangui_shm_conn_revision();assert(sangui_shm_conn_action(1,0,rev)<0&&sangui_shm_conn_action(0,0,rev-1)<0);
  assert(sangui_shm_conn_action(0,0,rev)==0);ready();assert(sangui_shm_conn_row(0,row,6)==1&&row[1]==1);
  assert(sangui_shm_conn_action(0,0,sangui_shm_conn_revision())==0);ready();assert(sangui_shm_conn_row(0,row,6)==1&&row[1]==0);
+ assert(g_file_set_contents(stale,"1",1,NULL));
+ assert(sangui_shm_conn_action(0,0,sangui_shm_conn_revision())==0);ready_status(3);
+ assert(sangui_shm_conn_row(0,row,6)==1&&row[1]==0);
  assert(sangui_shm_conn_action(-1,1,sangui_shm_conn_revision())==0);ready();assert(sangui_shm_conn_discovering()==1);
  sangui_shm_conn_enable(-1);assert(sangui_shm_conn_status()==0&&sangui_shm_conn_count()==0);
  gint64 until=g_get_monotonic_time()+3000000;char*log=NULL;
  while(g_get_monotonic_time()<until){while(g_main_context_iteration(NULL,FALSE)){}g_clear_pointer(&log,g_free);g_file_get_contents(counter,&log,NULL,NULL);if(log&&!strcmp(log,"1 1 0\n"))break;g_usleep(1000);}
  assert(log&&!strcmp(log,"1 1 0\n"));g_free(log);
- kill(child,SIGTERM);waitpid(child,NULL,0);unlink(counter);rmdir(tmp);g_free(counter);g_free(tmp);
+ kill(child,SIGTERM);waitpid(child,NULL,0);unlink(stale);g_free(stale);unlink(counter);rmdir(tmp);g_free(counter);g_free(tmp);
  puts("Private BlueZ: actual battery only, explicit paired connect/disconnect and owned discovery cleanup; no hidden actions");
 }

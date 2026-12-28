@@ -20,7 +20,7 @@ struct snapshot {char adapter[PATH_CAP],owner[128];int count,radio;struct row ro
 struct job {int kind,action;unsigned generation;char adapter[PATH_CAP],owner[128];struct row target;};
 struct result {struct snapshot view;int ok,denied;GDBusConnection *discovery;char discovery_path[PATH_CAP],discovery_owner[128];};
 struct transport {GDBusConnection *bus;GCancellable *cancel;gint64 deadline;char owner[128];};
-static int visible=-1,status;
+static int visible=-1,status,pending_refresh;
 static uint32_t revision;
 static unsigned generation;
 static struct snapshot current;
@@ -196,6 +196,7 @@ static void work(GTask*task,gpointer source,gpointer data,GCancellable*c){
  if(t.bus&&resolve_owner(&t,j->kind)){if(j->action>=0)r->denied=!perform(&t,j,r);t.deadline=g_get_monotonic_time()+4000000;r->ok=!g_cancellable_is_cancelled(c)&&read_view(&t,j->kind,&r->view)==0;}if(t.bus)g_object_unref(t.bus);
  g_task_return_pointer(task,r,free_result);
 }
+static void start(int action,const struct row*target);
 static void complete(GObject*source,GAsyncResult*async,gpointer unused){
  (void)source;(void)unused;GTask*task=G_TASK(async);struct job*j=g_task_get_task_data(task);struct result*r=g_task_propagate_pointer(task,NULL);
  if(j->kind==1&&j->action==1)discovery_inflight=0;
@@ -203,7 +204,7 @@ static void complete(GObject*source,GAsyncResult*async,gpointer unused){
   g_clear_object(&cancel);
   if(r->discovery){stop_owned();discovery_bus=g_steal_pointer(&r->discovery);path_copy(discovery_path,r->discovery_path);g_strlcpy(discovery_owner,r->discovery_owner,sizeof discovery_owner);discovery_timer=g_timeout_add_seconds(15,stop_timer,NULL);}
   if(r->ok){current=r->view;status=r->denied?3:2;}else{memset(&current,0,sizeof current);status=4;}
-  revision++;
+  revision++;if(pending_refresh){pending_refresh=0;start(-1,NULL);}
  }
  free_result(r);
 }
@@ -214,10 +215,10 @@ static void start(int action,const struct row*target){
 }
 void sangui_shm_conn_enable(int kind){
  if(kind<0||kind>1)kind=-1;if(kind==visible)return;
- visible=kind;generation++;if(cancel)g_cancellable_cancel(cancel);g_clear_object(&cancel);stop_owned();memset(&current,0,sizeof current);status=0;revision++;
+ visible=kind;generation++;pending_refresh=0;if(cancel)g_cancellable_cancel(cancel);g_clear_object(&cancel);stop_owned();memset(&current,0,sizeof current);status=0;revision++;
  if(visible>=0)start(-1,NULL);
 }
-void sangui_shm_conn_refresh(void){if(visible>=0&&status!=1)start(-1,NULL);}
+void sangui_shm_conn_refresh(void){if(visible<0)return;if(status==1){pending_refresh=1;return;}start(-1,NULL);}
 uint32_t sangui_shm_conn_revision(void){return revision;}
 int sangui_shm_conn_status(void){return status;}
 int sangui_shm_conn_count(void){return visible>=0?current.count:0;}
@@ -227,8 +228,9 @@ int sangui_shm_conn_row(int i,int32_t*out,uint64_t len){
 }
 int sangui_shm_conn_label(int i,uint8_t*out,uint64_t len){if(!out||i<0||i>=sangui_shm_conn_count())return -1;size_t n=strlen(current.rows[i].label);if(n>len)return -1;memcpy(out,current.rows[i].label,n);return(int)n;}
 int sangui_shm_conn_action(int i,int action,uint32_t rev){
- if(visible<0||rev!=revision||(status!=2&&status!=3))return -1;
+ if(visible<0||rev!=revision)return -1;
  if(action==2&&visible==1&&i==-1&&discovery_bus){stop_owned();return 0;}
+ if(status!=2&&status!=3)return -1;
  if(action==1&&i==-1&&current.radio==1&&*current.adapter&&!discovery_bus&&!discovery_inflight){if(visible==1)discovery_inflight=1;start(1,NULL);return 0;}
  if(action!=0||i<0||i>=current.count||!current.rows[i].actionable)return -1;
  start(0,&current.rows[i]);return 0;

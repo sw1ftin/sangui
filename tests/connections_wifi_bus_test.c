@@ -26,7 +26,7 @@ static GVariant* property(GDBusConnection*b,const gchar*sender,const gchar*path,
  if(!strcmp(path,DEV)&&!strcmp(name,"AvailableConnections"))return paths((const char*const[]){PROFILE},1);
  if(!strcmp(path,DEV)&&!strcmp(name,"ActiveAccessPoint"))return g_variant_new_object_path(active);
  if(!strcmp(iface,NM ".AccessPoint")){
-  if(!strcmp(name,"Ssid"))return bytes(!strcmp(path,HOME)?"Home":!strcmp(path,CAFE)?"Cafe":"Hotel");
+  if(!strcmp(name,"Ssid"))return bytes(!strcmp(path,HOME)?(g_file_test(getenv("SANGUI_WIFI_STALE"),G_FILE_TEST_EXISTS)?"Replaced":"Home"):!strcmp(path,CAFE)?"Cafe":"Hotel");
   if(!strcmp(name,"Strength"))return g_variant_new_byte(!strcmp(path,HOME)?90:!strcmp(path,CAFE)?70:30);
   if(!strcmp(name,"Flags"))return g_variant_new_uint32(strcmp(path,CAFE)?1:0);
   if(!strcmp(name,"WpaFlags")||!strcmp(name,"RsnFlags"))return g_variant_new_uint32(0);
@@ -64,11 +64,12 @@ static void server(int ready){
  assert(g_dbus_connection_register_object(b,PROFILE,i->interfaces[4],&table,NULL,NULL,NULL));
  assert(write(ready,"x",1)==1);close(ready);GMainLoop*loop=g_main_loop_new(NULL,FALSE);g_main_loop_run(loop);
 }
-static void ready(void){gint64 until=g_get_monotonic_time()+8000000;while(sangui_shm_conn_status()==1&&g_get_monotonic_time()<until){while(g_main_context_iteration(NULL,FALSE)){}g_usleep(1000);}assert(sangui_shm_conn_status()==2);}
+static void ready_status(int expected){gint64 until=g_get_monotonic_time()+8000000;while(sangui_shm_conn_status()==1&&g_get_monotonic_time()<until){while(g_main_context_iteration(NULL,FALSE)){}g_usleep(1000);}assert(sangui_shm_conn_status()==expected);}
+static void ready(void){ready_status(2);}
 static int find(const char*name){uint8_t b[128];for(int i=0;i<sangui_shm_conn_count();i++){int n=sangui_shm_conn_label(i,b,sizeof b);if(n==(int)strlen(name)&&!memcmp(b,name,n))return i;}return -1;}
 int main(void){
- const char*address=getenv("DBUS_SESSION_BUS_ADDRESS");assert(address);assert(setenv("DBUS_SYSTEM_BUS_ADDRESS",address,1)==0);
- char*tmp=g_dir_make_tmp("sangui-wifi-test-XXXXXX",NULL);assert(tmp);char*counter=g_build_filename(tmp,"counter",NULL);assert(setenv("SANGUI_WIFI_COUNTER",counter,1)==0);
+ const char*private=getenv("SANGUI_PRIVATE_CONNECTION_BUS");assert(private&&!strcmp(private,"1"));const char*address=getenv("DBUS_SESSION_BUS_ADDRESS");assert(address);assert(setenv("DBUS_SYSTEM_BUS_ADDRESS",address,1)==0);
+ char*tmp=g_dir_make_tmp("sangui-wifi-test-XXXXXX",NULL);assert(tmp);char*counter=g_build_filename(tmp,"counter",NULL);assert(setenv("SANGUI_WIFI_COUNTER",counter,1)==0);char*stale=g_build_filename(tmp,"stale",NULL);assert(setenv("SANGUI_WIFI_STALE",stale,1)==0);
  int fds[2];assert(pipe(fds)==0);pid_t child=fork();assert(child>=0);
  if(!child){close(fds[0]);server(fds[1]);_exit(0);}
  close(fds[1]);char ch;assert(read(fds[0],&ch,1)==1);close(fds[0]);
@@ -80,8 +81,11 @@ int main(void){
  assert(sangui_shm_conn_action(find("Home"),0,sangui_shm_conn_revision())==0);ready();assert(sangui_shm_conn_row(find("Home"),row,6)==1&&row[1]==0);
  assert(sangui_shm_conn_action(find("Cafe"),0,sangui_shm_conn_revision())==0);ready();assert(sangui_shm_conn_row(find("Cafe"),row,6)==1&&row[1]==1);
  assert(sangui_shm_conn_action(-1,1,sangui_shm_conn_revision())==0);ready();
+ assert(g_file_set_contents(stale,"1",1,NULL));
+ assert(sangui_shm_conn_action(find("Home"),0,sangui_shm_conn_revision())==0);ready_status(3);
+ assert(find("Replaced")>=0&&find("Home")==-1);
  sangui_shm_conn_enable(-1);assert(sangui_shm_conn_count()==0&&sangui_shm_conn_action(-1,1,sangui_shm_conn_revision())<0);
  char*log=NULL;assert(g_file_get_contents(counter,&log,NULL,NULL)&&!strcmp(log,"1 1 1 1\n"));g_free(log);
- kill(child,SIGTERM);waitpid(child,NULL,0);unlink(counter);rmdir(tmp);g_free(counter);g_free(tmp);
+ kill(child,SIGTERM);waitpid(child,NULL,0);unlink(stale);g_free(stale);unlink(counter);rmdir(tmp);g_free(counter);g_free(tmp);
  puts("Private NM: cached APs, saved and volatile-open explicit connect, secured unsaved disabled, disconnect and explicit scan");
 }
