@@ -739,6 +739,11 @@ int cfg_panel_set_all_outputs(int enabled){
  if(!key)return -1;int old=cfg_panel_all_outputs();g_key_file_set_boolean(key,"panel","all-outputs",enabled!=0);
  int rc=cfg_save();if(rc)g_key_file_set_boolean(key,"panel","all-outputs",old);return rc;
 }
+int cfg_agenda_enabled(void){return key&&g_key_file_get_boolean(key,"agenda","enabled",NULL);}
+int cfg_set_agenda_enabled(int enabled){
+ if(!key||enabled<0||enabled>1)return -1;int old=cfg_agenda_enabled();if(old==enabled)return 0;
+ g_key_file_set_boolean(key,"agenda","enabled",enabled!=0);int rc=cfg_save();if(rc)g_key_file_set_boolean(key,"agenda","enabled",old!=0);return rc;
+}
 static const char*desktop_keys[]={"enabled","clock","media","resources","all-outputs","fallback"};
 static const char*desktop_kind(int kind){return kind==160?"clock":kind==161?"media":kind==162?"resources":NULL;}
 static bool desktop_output_valid(const char*name){return name&&*name&&strlen(name)<128&&safe_name(name);}

@@ -114,6 +114,7 @@ priv fn hp_body(h:u64,page:i32,s:HostPageState) needs {HostPagePaint} {
         hp_row(h,"Date locale",if s.idle_status<0 {"Unavailable · English fallback"} else {"en / ru / system or installed locale"},352,48,4)
         hp_row(h,"Custom date",if s.clock_custom_status<0 {"Invalid · short date fallback"} else {"Date tokens, for Custom mode"},408,48,5)
         hp_row(h,"Reset overrides",if s.clock_instance {"Inherit locale, time and custom format"} else {"Select an installed clock widget"},464,48,6)
+        hp_row(h,"Agenda & tasks","Local calendar items, opt-in and offline",520,48,7)
     } else if page==21 {
         hp_row(h,"Bell position","Relative to the panel clock",128,48,0)
         hp_row(h,"Notification display","Automatic uses an available display",184,48,1)

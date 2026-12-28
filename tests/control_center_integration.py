@@ -51,5 +51,20 @@ with tempfile.TemporaryDirectory() as d:
         subprocess.run([exe, "--mixer-motion-settings-fixture", str(3 if i == 4 else i)], env={**env, "XDG_CONFIG_HOME":str(config.parent)}, check=True, timeout=10)
     connections = [render(["--preview-connections",str(i)],f"connections-{i}.png",(300,360)) for i in range(2)]
     assert len(set(connections))==2
+    subprocess.run([exe, "--pulse-gesture-fixture"], env=env, check=True, timeout=10)
+    def pulse(kind, scenario, scale, work_w=1920, work_h=1080):
+        out = root / f"pulse-{kind}-{scenario}-{scale}-{work_h}.png"
+        subprocess.run([exe, f"--preview-pulse-{kind}", str(scenario), str(scale), str(work_w), str(work_h), out], env=env, check=True, timeout=10)
+        im = Image.open(out).convert("RGB")
+        assert 220 <= im.width // scale <= min(324, work_w - 24)
+        assert 100 <= im.height // scale <= min(560, work_h - 24)
+        return im.size
+    for kind, count in [("network", 9), ("power", 4)]:
+        for i in range(count):
+            one = pulse(kind, i, 1)
+            two = pulse(kind, i, 2)
+            assert two == (one[0] * 2, one[1] * 2)
+    pulse("network",2,2,320,280)
+    pulse("power",0,2,320,280)
     assert not (root/"sangui"/"config.ini").exists(), "fixture saved a real configuration"
 print("native controls: all compact views, independent OSD, genuine press/release, rejected wrong/right/unpaired/leave gestures")

@@ -21,6 +21,7 @@ run() {
     "$work/$name"
 }
 run system-widgets tests/system_widgets_test.c native/system_widgets.c
+run agenda-store tests/agenda_store_test.c native/agenda_store.c $gio
 "$CC" $flags tests/app_theme_writer_test.c native/app_theme_writer.c -o "$work/app-theme-writer"
 "$work/app-theme-writer"
 run clock-locale tests/clock_locale_test.c native/clock_locale.c $gio
@@ -43,7 +44,11 @@ run cc tests/control_center_test.c native/control_center.c native/audio_mixer.c 
 python3 tests/control_center_process.py "$work/cc-process"
 "$CC" $flags tests/audio_mixer_test.c native/audio_mixer.c $gio $json $libs -o "$work/mixer-process"
 python3 tests/audio_mixer_process.py "$work/mixer-process"
-if [ "${WORKSPACE:-}" = "$root" ] || [ "${1:-}" = --session ]; then sh tests/connections_native.sh; fi
+if [ "${WORKSPACE:-}" = "$root" ] || [ "${1:-}" = --session ]; then
+    sh tests/connections_native.sh
+    "$CC" $flags tests/control_center_power_bus_test.c native/control_center.c native/audio_mixer.c native/connections.c $gio $json "$lib" $libs -o "$work/power-bus"
+    env -u DBUS_SESSION_BUS_ADDRESS -u DBUS_SYSTEM_BUS_ADDRESS SANGUI_PRIVATE_POWER_BUS=1 timeout 15 dbus-run-session -- "$work/power-bus"
+fi
 for name in bus mutes privacy; do run "notice-$name" "tests/notifications_${name}_test.c" native/notifications_bus.c $gio; done
 run notice-peer tests/notifications_peer_test.c $gio
 run tray tests/tray_test.c native/config.c native/icons.c $img
@@ -98,6 +103,8 @@ if [ "${WORKSPACE:-}" = "$root" ]; then
         python3 tests/clock_format_native.py "$daemon"
         python3 tests/mock_clock_seconds.py "$daemon"
         sh tests/motion_native.sh
+        python3 tests/mock_agenda_input.py "$daemon"
+        python3 tests/agenda_preview.py "$daemon"
     fi
 fi
 

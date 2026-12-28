@@ -4,6 +4,7 @@
 
 static const char*runner_setting(int code){switch(code){case SET_RUNNER_CALC:return "calculator";case SET_RUNNER_UNITS:return "units";case SET_RUNNER_EMOJI:return "emoji";case SET_RUNNER_WINDOWS:return "windows";case SET_RUNNER_FILES:return "files";default:return NULL;}}
 int setting_value(int code,int widget){
+ if(code==SET_AGENDA_ENABLED)return cfg_agenda_enabled();
  if(code>=SET_DESKTOP_ENABLED&&code<=SET_DESKTOP_ALL)return cfg_desktop_flag(code-SET_DESKTOP_ENABLED);
  if(code==SET_DESKTOP_EDIT)return cfg_desktop_edit();
  const char*provider=runner_setting(code);if(provider)return cfg_runner_provider_enabled(provider);
@@ -60,6 +61,7 @@ char *setting_option_label(int code,int option){
  }
 }
 int setting_write(int code,int widget,int value,int persist){
+ if(code==SET_AGENDA_ENABLED)return cfg_set_agenda_enabled(value);
  if(code>=SET_DESKTOP_ENABLED&&code<=SET_DESKTOP_ALL)return cfg_desktop_set_flag(code-SET_DESKTOP_ENABLED,value);
  if(code==SET_DESKTOP_EDIT)return cfg_desktop_set_edit(value);
  const char*provider=runner_setting(code);if(provider)return value<0||value>1?-1:cfg_set_runner_provider_enabled(provider,value);
