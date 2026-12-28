@@ -314,6 +314,8 @@ priv extern service ShmHost {
     fn panel_tray_icon(h:u64,i:i32,x:i32,y:i32,size:i32) = "sangui_shm_panel_tray_icon"
     fn panel_click(h: u64) -> i32 = "sangui_shm_panel_click"
     fn designer_active(h:u64) -> i32 = "sangui_shm_designer_active"
+    fn designer_fixture(h:u64,action:i32)->i32 = "sangui_shm_designer_fixture"
+    fn designer_geometry(h:u64,mut out:[i32]) = "sangui_shm_designer_geometry"
     fn designer_begin(h:u64) = "sangui_shm_designer_begin"
     fn designer_end(h:u64) = "sangui_shm_designer_end"
     fn designer_zone(h:u64,z:i32,x:i32,y:i32,w:i32,height:i32) = "sangui_shm_designer_zone"

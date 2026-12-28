@@ -9,6 +9,12 @@ service in a widget constructor. Unknown local plugin IDs can remain in the mode
 but are not rendered or run until a separately validated plugin registry resolves
 them. No plugin executable, command, or arbitrary format string is stored here.
 
+## Using the designer
+
+Settings → Panel → Designer uses one continuous scroll for the layout, library and inspector. Drag a library tile into a zone, or select its `+` button to add another independent instance; multiple spacers are supported up to the 32-widget panel limit. Click a placed widget to reveal its properties. To remove an instance, drag it below the panel layout within the designer: the drag preview changes to **Remove**. Dropping outside the window or pressing Escape cancels. Undo (or Ctrl+Z) restores the previous layout.
+
+Up/Down navigate placed widgets and the library, Left/Right moves a selected instance between zones, Enter opens its properties or adds a library item, and Delete explicitly removes a placed instance. Page Up/Down scroll the same content as the wheel.
+
 ## Persistence and migration
 
 `widget_encode(panel)` and `widget_decode(text)` define a bounded, versioned
@@ -29,7 +35,7 @@ on parse or save failure, rather than rewriting the malformed original.
 
 When the payload is absent, gather the old effective module sequence, zones,
 widths and flags from the existing keyfile. Call `widget_migrate_gap` with the
-legacy panel-wide gap. Each legacy entry receives its position + 1 as a stable
+legacy panel-wide gap. Repeated valid kinds are preserved. Each legacy entry receives its position + 1 as a stable
 ID. Preserve plugin IDs by mapping them to `plugin:<id>`. Once successfully
 written, use this schema rather than regenerating IDs from the old arrays.
 Preserve unrelated keyfile groups. Distinguish an empty panel from absent data.

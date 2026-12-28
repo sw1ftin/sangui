@@ -152,3 +152,5 @@ def main():
 if __name__ == '__main__':
     main()
     subprocess.run([Path(__file__).with_name("blood_cli_fixtures.sh"), sys.argv[1]], check=True)
+
+    subprocess.run([sys.executable, Path(__file__).with_name("designer_scroll.py"), sys.argv[1]], check=True)

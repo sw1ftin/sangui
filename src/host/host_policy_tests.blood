@@ -154,3 +154,15 @@ test "panel designer computes insertion and displaced tiles from the same hit sn
     assert host_designer_drop(hits,240,0,-1,false,760,120,0).kind==5
     assert host_designer_drop(hits,240,0,-1,false,710,450,10001).kind==6
 }
+
+
+test "designer removal is deliberate and direct plus repeats library widgets" {
+    let hits=[10001i32,0,264,114,55,42,9,-1,260,358,109,52]
+    let added=host_designer_drop_layout(hits,240,9,-1,false,360,382,0,50,170,594,true)
+    assert added.kind==7&&added.id==9
+    let removed=host_designer_drop_layout(hits,240,10001,0,true,360,380,0,50,170,594,true)
+    assert removed.kind==6&&removed.id==10001
+    assert host_designer_drop_layout(hits,240,10001,0,true,360,380,0,50,170,594,false).kind==0
+    assert host_designer_drop_layout(hits,240,9,-1,true,360,380,0,50,170,594,true).kind==0
+    assert host_designer_drop_layout(hits,240,10001,0,true,20,380,0,50,170,594,true).kind==0
+}
