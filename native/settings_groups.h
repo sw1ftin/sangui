@@ -96,7 +96,6 @@ static const struct sg_item sg_items[]={
  {SG_LANGUAGE,-1,"Keyboard layout display","language EN RU flag keyboard"},
  {SG_TRAY,0,"Manage tray icons","system status notifier visible hidden"},
  {SG_DISPLAYS,-1,"Panel displays","screen output monitor primary all"},
- {SG_DISPLAYS,2,"Desktop widgets","clock media resource graphs drag edit layout desktop widgets"},
  {SG_LAUNCHER,0,"Quick Run position","runner search top bottom center"},
  {SG_LAUNCHER,2,"Start grid rows","home apps folders 3 4 rows"},
  {SG_LAUNCHER,1,"Google search","runner opt-in provider web"},
@@ -146,6 +145,7 @@ static const struct sg_item sg_items[]={
  {SG_LAUNCHER,7,"Local files","runner scoped file search"},
  {SG_LAUNCHER,8,"File search folder","runner local directory scope"},
  {SG_SERVICES,5,"Connection picker","wifi wireless bluetooth scan networks paired battery device"},
+ {SG_DISPLAYS,2,"Desktop widgets","clock media resource graphs drag edit layout desktop widgets"},
 };
 static inline int settings_search_page(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].page:-1;}
 static inline int settings_search_row(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].row:-1;}

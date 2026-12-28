@@ -1,5 +1,6 @@
 #include "../native/ipc.c"
 #include <assert.h>
+#include <poll.h>
 static void check_overview_fullscreen_event(void){
  ipc_overview_fixture();
  int events[2];assert(socketpair(AF_UNIX,SOCK_STREAM,0,events)==0);eventfd=events[0];
@@ -121,6 +122,43 @@ static void check_niri_output_state(void){
  kind=1;assert(ipc_view_output("DP-2")==0);
  ipc_close();kind=0;
 }
+static void wait_ipc_retry(void){
+ int wait=ipc_timeout(-1);assert(wait>=0&&wait<=1000&&ipc_timeout(0)==0);
+ while(wait>0){assert(poll(NULL,0,wait)>=0);wait=ipc_timeout(-1);}
+}
+static int mock_niri_client(int listener,const char*snapshot){
+ int c=accept(listener,NULL,NULL);assert(c>=0);
+ const char request[]="\"EventStream\"\n";char buf[sizeof request-1];
+ assert(recv(c,buf,sizeof buf,MSG_WAITALL)==sizeof buf&&!memcmp(buf,request,sizeof buf));
+ assert(send(c,snapshot,strlen(snapshot),MSG_NOSIGNAL)==(ssize_t)strlen(snapshot));
+ return c;
+}
+static void check_ipc_reconnect(void){
+ char dir[]="/tmp/sangui-ipc-XXXXXX";assert(mkdtemp(dir));
+ struct sockaddr_un addr={.sun_family=AF_UNIX};snprintf(addr.sun_path,sizeof addr.sun_path,"%s/sock",dir);
+ unsetenv("HYPRLAND_INSTANCE_SIGNATURE");setenv("NIRI_SOCKET",addr.sun_path,1);
+ assert(ipc_open()==-1&&ipc_events()==0); /* Compositor socket is not ready yet. */
+ int listener=socket(AF_UNIX,SOCK_STREAM,0);assert(listener>=0);
+ assert(bind(listener,(struct sockaddr*)&addr,sizeof addr)==0&&listen(listener,1)==0);
+ wait_ipc_retry();assert(ipc_events()&&ipc_fd()>=0&&ipc_timeout(-1)==-1);
+ int c=mock_niri_client(listener,"{\"Ok\":\"Handled\"}\n"
+  "{\"WorkspacesChanged\":{\"workspaces\":[{\"id\":10,\"idx\":1,\"is_focused\":true}]}}\n"
+  "{\"WindowsChanged\":{\"windows\":[{\"id\":7,\"title\":\"Before\",\"is_focused\":true}]}}\n");
+ assert(ipc_events()&&count==1&&workspaces[0].id==10&&!strcmp(ipc_title(),"Before"));
+ const char partial[]="{\"WindowOpenedOrChanged\":";
+ assert(send(c,partial,sizeof partial-1,MSG_NOSIGNAL)==sizeof partial-1);
+ assert(!ipc_events()&&used>0);
+ close(c);assert(ipc_events()&&ipc_fd()==-1&&count==0&&!*ipc_title()&&used==0);
+ wait_ipc_retry();assert(ipc_events()&&ipc_fd()>=0&&ipc_timeout(-1)==-1);
+ c=mock_niri_client(listener,"{\"Ok\":\"Handled\"}\n"
+  "{\"WorkspacesChanged\":{\"workspaces\":[{\"id\":20,\"idx\":2,\"is_focused\":true}]}}\n"
+  "{\"WindowsChanged\":{\"windows\":[{\"id\":8,\"title\":\"After\",\"is_focused\":true}]}}\n");
+ assert(ipc_events()&&count==1&&workspaces[0].id==20&&!strcmp(ipc_title(),"After"));
+ close(c);assert(ipc_events()&&ipc_timeout(-1)>=0);
+ ipc_close();assert(ipc_timeout(-1)==-1&&ipc_events()==0);
+ close(listener);unlink(addr.sun_path);rmdir(dir);
+ unsetenv("NIRI_SOCKET");assert(ipc_open()==-1&&ipc_timeout(-1)==-1);
+}
 int main(void){
  {
   int pair[2];assert(socketpair(AF_UNIX,SOCK_STREAM,0,pair)==0);
@@ -197,5 +235,6 @@ int main(void){
  assert(!overview_move_valid("0x1",1,99,rev)&&!overview_move_valid("0x1",1,2,rev+1));
  assert(!overview_move_valid("0x7",1,2,rev)&&ipc_overview_move("0x1",1,2,rev)==-1);
  ipc_close();
+ check_ipc_reconnect();
  puts("PASS: Niri events and Hyprland workspace/task snapshot parser");
 }
