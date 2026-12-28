@@ -28,12 +28,16 @@ priv fn paint_setting(h:u64,s:SettingSlot) needs {ShmHost} {
     let bg=ShmHost.color(if hot {if down {8} else {7}} else {1})
     if s.kind==KIND_SELECT {
         ShmHost.paint_round(h,x,y,w,ht,14,bg)
-        if opened||hover {ShmHost.paint_outline(h,x,y,w,ht,14,10,ShmHost.color(if opened {10} else {6}))}
+        if opened||(hover&&(enabled||s.code!=152)) {ShmHost.paint_outline(h,x,y,w,ht,14,10,ShmHost.color(if opened {10} else {6}))}
         paint_fit(h,setting_text_value(s.code,value,0),Rect{x:x+10,y:y,w:w-34,h:ht},13,0,fg)
         ShmHost.setting_mark(h,0,x+w-15,y+ht/2,0,0,muted)
     } else if s.kind==KIND_TOGGLE {
         panel_text(h,if value!=0 {"On"} else {"Off"},x+w-90,y,ht,13,0,muted)
-        paint_toggle(h,x+w-42,y+(ht-22)/2,value!=0)
+        if s.code==153&&!enabled {
+            let tx=x+w-42;let ty=y+(ht-22)/2
+            ShmHost.paint_round(h,tx,ty,38,22,22,ShmHost.color(6))
+            ShmHost.paint_round(h,tx+(if value!=0 {19} else {3}),ty+3,16,16,16,muted)
+        } else {paint_toggle(h,x+w-42,y+(ht-22)/2,value!=0)}
     } else if s.kind==KIND_NUMBER {
         let bw=std.num.min(30,w/4);let ix=x+bw+3;let iw=w-2*bw-6
         ShmHost.paint_round(h,x,y,bw,ht,14,bg);ShmHost.paint_round(h,x+w-bw,y,bw,ht,14,bg);ShmHost.paint_round(h,ix,y,iw,ht,12,bg)

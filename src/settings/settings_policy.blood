@@ -91,6 +91,12 @@ priv fn setting_policy_step(code:i32,value:i32,direction:i32)->i32 {
     if motion {return std.num.max(if code==149 {0i64} else {60i64},std.num.min(next,300i64)).to_i32()}
     std.num.max(-2147483648i64,std.num.min(next,2147483647i64)).to_i32()
 }
+priv fn setting_clock_seconds_state(mode:i32,stored:bool)->i32 {
+    if mode==1 {1} else if mode==3 {0} else {2+(if stored {1} else {0})}
+}
+@c_fn("sangui_shm_settings_clock_seconds")
+priv fn setting_clock_seconds_abi(mode:i32,stored:i32)->i32 {setting_clock_seconds_state(mode,stored!=0)}
+
 @c_fn("sangui_shm_settings_policy_options")
 priv fn setting_policy_options_abi(code:i32)->i32 {setting_fixed_options(code)}
 @c_fn("sangui_shm_settings_policy_label")

@@ -45,7 +45,7 @@ priv fn clock_builtin_names(d:std.time.DateTime,ru:bool)->ClockNames {
     }
 }
 
-priv fn clock_use_seconds(mode:i32,seconds:bool)->bool {mode!=3&&(mode==1||seconds)}
+priv fn clock_use_seconds(mode:i32,seconds:bool)->bool {(setting_clock_seconds_state(mode,seconds)&1)!=0}
 priv fn clock_time_label(d:std.time.DateTime,twelve:bool,seconds:bool,names:ClockNames)->str {
     let full=std.time.format_time(d.time)
     if !twelve {return if seconds {full} else {full[0..5].clone()}}

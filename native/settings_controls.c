@@ -19,7 +19,7 @@ int setting_value(int code,int widget){
  case SET_CLOCK_DATE:return cfg_clock_date();case SET_CLOCK_DATE_FORMAT:return cfg_clock_date_format();
  case SET_CLOCK_TARGET:return cfg_clock_target_index(widget);
  case SET_CLOCK_LOCALE:case SET_CLOCK_CUSTOM:return widget;
- case SET_CLOCK_TIME:return cfg_clock_flag(widget,0);case SET_CLOCK_SECONDS:return cfg_clock_flag(widget,1);
+ case SET_CLOCK_TIME:return cfg_clock_flag(widget,0);case SET_CLOCK_SECONDS:return sangui_shm_settings_clock_seconds(setting_value(SET_CLOCK_MODE,widget),cfg_clock_flag(widget,1))&1;
  case SET_CLOCK_MODE:return widget?cfg_instance_option(widget):cfg_clock_default_mode();
 
  case SET_CLIPBOARD_ENABLED:return cfg_clipboard_enabled();

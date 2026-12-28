@@ -25,6 +25,7 @@
 #include "media_widget.h"
 #include "control_center.h"
 #include "settings_controls.h"
+#include "settings_policy_abi.h"
 #include "settings_groups.h"
 #include "host_policy_abi.h"
 #include "updates.h"
@@ -765,7 +766,11 @@ static bool setting_enabled(int code){
  if(code==SET_LOCK_IDLE_DELAY&&(!cfg_lock_setting(10)||!cfg_lock_setting(0)))return false;
  return true;
 }
-static bool setting_enabled_at(struct host*s,int code){return setting_enabled(code)&&(code!=SET_CLOCK_RESET||clock_settings_target(s)>0);}
+static bool setting_enabled_at(struct host*s,int code){
+ if(code==SET_CLOCK_SECONDS)return (sangui_shm_settings_clock_seconds(setting_value(SET_CLOCK_MODE,clock_settings_target(s)),0)&2)!=0;
+ if(code==SET_CLOCK_TIME&&setting_value(SET_CLOCK_MODE,clock_settings_target(s))==3)return false;
+ return setting_enabled(code)&&(code!=SET_CLOCK_RESET||clock_settings_target(s)>0);
+}
 static int setting_popup_count(struct host*s){return s->setting_dropdown==SET_APP_ICON_THEME?s->icon_theme_hit_count:setting_options(s->setting_dropdown);}
 static int setting_popup_option(struct host*s,int i){return s->setting_dropdown==SET_APP_ICON_THEME?(i>=0&&i<s->icon_theme_hit_count?s->icon_theme_hits[i]:-1):i;}
 static void icon_theme_filter(struct host*s){s->icon_theme_hit_count=0;for(int i=0;i<cfg_icon_theme_count()&&s->icon_theme_hit_count<256;i++)if(cfg_icon_theme_matches(i,s->icon_theme_query))s->icon_theme_hits[s->icon_theme_hit_count++]=i;s->setting_dropdown_scroll=s->setting_dropdown_selected=0;}
@@ -3375,7 +3380,7 @@ void sangui_shm_settings(uint64_t h){
  draw_settings_nav(s);
  cairo_save(s->cr);cairo_translate(s->cr,origin,0);s->width=600;s->px-=origin;
  if(settings_content_hidden(s)){footer(s,"Enter to open · Esc clears search");goto settings_done;}
- int page=settings_page(s);int32_t state[17]={s->selected,s->settings_advanced,s->height};
+ int page=settings_page(s);int32_t state[18]={s->selected,s->settings_advanced,s->height};
  if(page==SG_SERVICES||page==SG_LEGACY){state[3]=cfg_notifications_enabled();state[4]=notice_panel_status;}
  if(page==SG_LANGUAGE)state[5]=cfg_lang_mode();
  if(page==SG_TRAY){state[6]=tray_group_count(0);state[7]=tray_group_count(1);}
@@ -3385,7 +3390,7 @@ void sangui_shm_settings(uint64_t h){
  if(page==SG_CLOCK){
    int id=clock_settings_target(s);char*locale=cfg_clock_text(id,0),*custom=cfg_clock_text(id,1);
    state[14]=!strcmp(locale,"en")||!strcmp(locale,"ru")?0:clock_locale_week_start(locale);
-   state[15]=*custom?0:-1;state[16]=id>0;g_free(locale);g_free(custom);
+   state[15]=*custom?0:-1;state[16]=id>0;state[17]=setting_value(SET_CLOCK_MODE,id);g_free(locale);g_free(custom);
  }
 
  if(page==SG_VIDEO){state[11]=cfg_video_phase(cfg_video_selected());state[12]=cfg_video_output_count();state[13]=cfg_wallpaper_managed();}
