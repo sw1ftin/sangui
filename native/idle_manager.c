@@ -63,13 +63,14 @@ static bool blocked(void){
 static int dispatch(void*data,int action){
  (void)data;
  if(action==IDLE_DISPLAY_ON)return ipc_idle_dpms(1);
+ if(!ipc_idle_supported())return -1;
  if(action==IDLE_LOCK)return sangui_lock_launch_observed();
  if(!sangui_lock_confirmed())return -1;
  if(action==IDLE_DISPLAY_OFF)return ipc_idle_dpms(0);
  if(action==IDLE_SUSPEND){
    GVariant*r=call(LOG,LOG_PATH,LOG_IF,"CanSuspend",NULL,G_VARIANT_TYPE("(s)"));
    if(!r)return -1;const char*answer;g_variant_get(r,"(&s)",&answer);bool allowed=!strcmp(answer,"yes");g_variant_unref(r);
-   if(!allowed||!sangui_lock_confirmed())return -1;
+   if(!allowed||!ipc_idle_supported()||!sangui_lock_confirmed())return -1;
    r=call(LOG,LOG_PATH,LOG_IF,"Suspend",g_variant_new("(b)",FALSE),G_VARIANT_TYPE("()"));
    if(!r)return -1;g_variant_unref(r);return 0;
  }
@@ -80,7 +81,7 @@ static void resumed(void*d,struct ext_idle_notification_v1*n){(void)d;(void)n;I.
 static const struct ext_idle_notification_v1_listener notification_listener={.idled=idled,.resumed=resumed};
 static void destroy_timers(void){for(int i=0;i<3;i++){if(I.timer[i])ext_idle_notification_v1_destroy(I.timer[i]);I.timer[i]=NULL;}}
 static void rearm(void){
- idle_engine_resumed(&I.engine,dispatch,NULL);destroy_timers();I.resumed=false;
+ idle_engine_resumed(&I.engine,now_ms(),dispatch,NULL);destroy_timers();I.resumed=false;
  if(!I.display||!I.notifier||!I.seat||I.ambiguous||I.broken||I.source<0||I.caffeine)return;
  for(int i=0;i<3;i++){
    int seconds=sangui_shm_idle_timeout(I.cfg[0],I.source,i,I.cfg[i+1],I.cfg[i+4]);
@@ -104,7 +105,7 @@ static void change(GDBusConnection*b,const gchar*sender,const gchar*path,const g
  if((intptr_t)data==1)I.power_dirty=true;else I.gate_dirty=true;
 }
 static void close_adapter(void){
- idle_engine_resumed(&I.engine,dispatch,NULL);destroy_timers();
+ idle_engine_resumed(&I.engine,now_ms(),dispatch,NULL);destroy_timers();
  if(I.notifier)ext_idle_notifier_v1_destroy(I.notifier);if(I.seat)wl_seat_destroy(I.seat);if(I.registry)wl_registry_destroy(I.registry);if(I.display)wl_display_disconnect(I.display);
  I.notifier=NULL;I.seat=NULL;I.registry=NULL;I.display=NULL;I.notifier_id=I.seat_id=0;
  if(I.bus){if(I.power_sub)g_dbus_connection_signal_unsubscribe(I.bus,I.power_sub);if(I.owner_sub)g_dbus_connection_signal_unsubscribe(I.bus,I.owner_sub);if(I.log_sub)g_dbus_connection_signal_unsubscribe(I.bus,I.log_sub);g_clear_object(&I.bus);}
@@ -126,14 +127,15 @@ static void open_adapter(void){
  rearm();I.status=I.source<0?-2:I.caffeine?3:I.source+1;
 }
 static void step(void){
- if(!I.display)return;if(I.broken||g_dbus_connection_is_closed(I.bus)){close_adapter();I.status=-1;return;}
+ idle_engine_restore_tick(&I.engine,now_ms(),dispatch,NULL);
+ if(!I.display)return;if(I.broken||!ipc_idle_supported()||g_dbus_connection_is_closed(I.bus)){close_adapter();I.status=-1;return;}
  uint64_t now=now_ms();bool caffeine=caffeine_on();
  if(I.power_dirty||now>=I.power_due){
    I.power_dirty=false;I.power_due=now+30000;int source=power_source();
    if(source!=I.source){I.source=source;rearm();}
  }
  if(caffeine!=I.caffeine){I.caffeine=caffeine;rearm();}
- if(I.resumed){I.resumed=false;idle_engine_resumed(&I.engine,dispatch,NULL);}
+ if(I.resumed){I.resumed=false;idle_engine_resumed(&I.engine,now_ms(),dispatch,NULL);}
  I.status=I.source<0?-2:I.caffeine?3:I.source+1;
  if(I.source<0||I.caffeine)return;
  bool pending=idle_engine_pending(&I.engine);
@@ -147,6 +149,7 @@ static void step(void){
  idle_engine_tick(&I.engine,gate,now,dispatch,NULL);
 }
 void idle_manager_sync(void){
+ idle_engine_restore_tick(&I.engine,now_ms(),dispatch,NULL);
  int config[7];for(int i=0;i<7;i++)config[i]=cfg_idle_setting(i);
  if(!I.configured||memcmp(config,I.cfg,sizeof config)){
    close_adapter();memcpy(I.cfg,config,sizeof config);I.configured=true;I.status=0;
@@ -162,9 +165,14 @@ void idle_manager_sync(void){
  step();
 }
 static void sooner(int*timeout,uint64_t ms){int t=ms>2147483647u?2147483647:(int)ms;if(*timeout<0||t<*timeout)*timeout=t;}
+static void restore_timeout(int*timeout){
+ uint64_t restore=idle_engine_restore_due(&I.engine),now=now_ms();
+ if(restore!=UINT64_MAX)sooner(timeout,restore>now?restore-now:0);
+}
 int idle_manager_poll(struct pollfd*fds,int*timeout){
+ restore_timeout(timeout);
  if(!I.display)return 0;int n=0;short events=POLLIN;
- if(wl_display_flush(I.display)<0){if(errno!=EAGAIN){close_adapter();I.status=-1;return 0;}events|=POLLOUT;}
+ if(wl_display_flush(I.display)<0){if(errno!=EAGAIN){close_adapter();I.status=-1;restore_timeout(timeout);return 0;}events|=POLLOUT;}
  fds[n++]=(struct pollfd){.fd=wl_display_get_fd(I.display),.events=events};
  int fd=sangui_lock_observer_fd();if(fd>=0)fds[n++]=(struct pollfd){.fd=fd,.events=POLLIN};
  uint64_t now=now_ms();sooner(timeout,I.power_due>now?I.power_due-now:0);

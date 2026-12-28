@@ -22,5 +22,10 @@ int main(int argc,char**argv){
  assert(I.engine.idled==7&&I.timer[0]&&I.timer[1]&&I.timer[2]);
  I.caffeine=true;rearm();assert(wl_display_roundtrip(I.display)>=0);
  assert(!I.timer[0]&&!I.timer[1]&&!I.timer[2]&&!I.engine.idled);
- close_adapter();puts("idle notifier: real v1 binding, AC/battery timers, idled/resumed, caffeine cancellation passed");
+ close_adapter();
+ I.engine.screen_off=I.engine.restore_requested=true;I.engine.restore_due=now_ms()+1000;
+ struct pollfd fds[2];int timeout=-1;assert(idle_manager_poll(fds,&timeout)==0&&timeout>0&&timeout<=1000);
+ timeout=50;assert(idle_manager_poll(fds,&timeout)==0&&timeout==50);
+ I.engine=(struct idle_engine){0};timeout=-1;assert(idle_manager_poll(fds,&timeout)==0&&timeout==-1);
+ puts("idle notifier: real v1 binding, AC/battery timers, idled/resumed, caffeine cancellation passed");
 }

@@ -5,6 +5,7 @@
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <sys/time.h>
+#include <poll.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <stdbool.h>
@@ -308,10 +309,18 @@ static bool hypr_dispatch(const char*q){
  int fd=dial(hyprpath);if(fd<0)return false;ssize_t n=send(fd,q,strlen(q),MSG_NOSIGNAL);shutdown(fd,SHUT_WR);
  char b[128];ssize_t got=read(fd,b,sizeof b);close(fd);return n>0&&got>=2&&!memcmp(b,"ok",2);
 }
-int ipc_idle_supported(void){return kind==2&&hyprpath[0]!=0;}
+int ipc_idle_supported(void){
+ if(kind!=2||!hyprpath[0]||eventfd<0)return 0;
+ struct pollfd p={.fd=eventfd,.events=POLLIN|POLLRDHUP};int rc=poll(&p,1,0);
+ if(rc<0||p.revents&(POLLHUP|POLLRDHUP|POLLERR|POLLNVAL))return 0;
+ if(p.revents&POLLIN){char c;ssize_t n=recv(eventfd,&c,1,MSG_DONTWAIT|MSG_PEEK);
+   if(n==0||(n<0&&(errno!=EAGAIN&&errno!=EWOULDBLOCK)))return 0;}
+ return 1;
+}
 int ipc_idle_dpms(int on){
- if(!ipc_idle_supported())return -1;
+ if(kind!=2||!hyprpath[0]||(!on&&!ipc_idle_supported()))return -1;
  if(hypr_dispatch(on?"/dispatch hl.dsp.dpms({ action = \"enable\" })":"/dispatch hl.dsp.dpms({ action = \"disable\" })"))return 0;
+ if(!on&&!ipc_idle_supported())return -1;
  return hypr_dispatch(on?"/dispatch dpms on":"/dispatch dpms off")?0:-1;
 }
 static bool niri_action_handled(struct json_object*r){
