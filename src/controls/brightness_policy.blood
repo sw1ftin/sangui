@@ -1,0 +1,30 @@
+namespace sangui
+
+@derive(Copy,Eq)
+priv struct BrightnessTarget {kind:i32,id:u32,revision:u32,max:i32,readable:bool}
+priv fn brightness_raw(percent:i32,max:i32,kind:i32)->i32 {
+    if max<=0||kind<1||kind>3||percent<0||percent>100||kind!=3&&percent==0 {return -1}
+    let value=((percent.to_i64()*max.to_i64()+50)/100).to_i32()
+    if kind==3 {value} else {std.num.max(1,value)}
+}
+priv fn brightness_percent(raw:i32,max:i32)->i32 {
+    if max<=0||raw<0||raw>max {return -1}
+    ((raw.to_i64()*100+max.to_i64()/2)/max.to_i64()).to_i32()
+}
+priv fn brightness_request(t:BrightnessTarget,kind:i32,id:u32,revision:u32,percent:i32)->i32 {
+    if !t.readable||id==0||kind!=t.kind||id!=t.id||revision!=t.revision {return -1}
+    brightness_raw(percent,t.max,kind)
+}
+priv fn ddc_decimal(text:str)->i32 {
+    let b=std.bytes.of_str(text);if b.len()==0||b.len()>5 {return -1}
+    let value=0i32
+    for n in b {if n<48u8||n>57u8 {return -1};value=value*10+(n-48u8).to_i32()}
+    if value>65535 {-1} else {value}
+}
+priv fn ddc_brightness_value(text:str)->[i32;2] {
+    if std.bytes.of_str(text).len()>128 {return [-1;2]}
+    let f=std.text.split_whitespace(text)
+    if f.len()!=5||f[0]!="VCP"||f[1]!="10"||f[2]!="C" {return [-1;2]}
+    let value=ddc_decimal(f[3]);let max=ddc_decimal(f[4])
+    if value<0||max<=0||value>max {[-1;2]} else {[value,max]}
+}

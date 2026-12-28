@@ -48,7 +48,8 @@ priv fn host_notice_label(enabled:bool,status:i32)->str {
     else if status == 1 {"Active · history stays in RAM"}
     else {"Unavailable · toggle off/on to retry"}
 }
-priv fn host_page_painted(page:i32)->bool {page==2||page==3||page==4||page==6||page==8||page==9||page==11||page==12||page==13||page==14||page==15||page==17||page==20||page==21||page==22||page==23}
+priv fn host_single_page_label(page:i32)->str {if page==10 {"Local profile"}else{""}}
+priv fn host_page_painted(page:i32)->bool {page==2||page==3||page==4||page==6||page==8||page==9||page==11||page==12||page==13||page==14||page==15||page==17||page==20||page==21||page==22||page==23||page==27||page==34}
 @derive(Copy)
 priv struct HostPageState {
     selected:i32,advanced:bool,height:i32,notifications:bool,notice_status:i32,language:i32,
@@ -130,9 +131,13 @@ priv fn hp_body(h:u64,page:i32,s:HostPageState) needs {HostPagePaint} {
         hp_row(h,"Other displays (primary only)","",display_settings_y(9),display_settings_height(9),9)
         hp_fit(h,"All outputs stay locked; controls follow keyboard focus if needed.",20,306,560,20,11,0,5)
         hp_text(h,"Desktop widgets",20,329,24,14,1,4)
-        let titles=["Enable desktop widgets","Clock","Media controls","CPU and memory graphs","On all displays","Edit widget layout"]
+        let titles=["Enable desktop widgets","Default clock","Default media controls","Default resource graphs","On all displays","Edit widget layout"]
         for j in 0..titles.len() {let row=j.to_i32()+2;hp_row(h,titles[j],"",display_settings_y(row),display_settings_height(row),row)}
-        hp_fit(h,"Edit: drag a card to move it. Positions are saved per display.",20,536,560,18,11,0,5)
+        hp_fit(h,"Edit layout to add or remove cards and place them on each display.",20,536,560,18,11,0,5)
+    } else if page==34 {
+        hp_row(h,"Monitor arrangement","Resolution, refresh, scale and rotation",128,48,0)
+    } else if page==27 {
+        hp_row(h,"Connected devices","Keyboard, mouse and touchpad",128,48,0)
     } else if page==2 {
         let titles=["Menu background","Panel labels","Animations","App dock alignment","Quick run position","Panel padding","Widget gap","Window preview delay","Clipboard history","Notification daemon"]
         for j in 0..titles.len() {
@@ -263,7 +268,7 @@ priv fn host_paint_nav_abi(h:u64,a:[i32],pages:[i32],hits:[i32]) needs {HostPage
     else {hp_fit(h,"Search settings",sr.x+30,sr.y,sr.w-38,sr.h,13,0,5)}
     if !s.hidden {
         let n=pages.len().to_i32()
-        if n==1 {hp_text(h,"Local profile",ox+20,72,30,13,1,5)}
+        if n==1&&host_single_page_label(s.page)!="" {hp_text(h,host_single_page_label(s.page),ox+20,72,30,13,1,5)}
         if n>1 {
             let step=560/n
             for i in 0..n {

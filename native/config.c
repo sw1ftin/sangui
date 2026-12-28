@@ -780,6 +780,29 @@ char*cfg_desktop_output(void){
  char*p=key?g_key_file_get_string(key,"desktop-widgets","output",NULL):NULL;
  if(!desktop_output_valid(p)){g_free(p);return cfg_panel_primary();}return p;
 }
+int cfg_desktop_set_output(const char*output){
+ if(!key||!desktop_output_valid(output))return -1;
+ char*old=g_key_file_get_value(key,"desktop-widgets","output",NULL);
+ if(old&&!strcmp(old,output)){g_free(old);return 0;}
+ g_key_file_set_string(key,"desktop-widgets","output",output);int rc=cfg_save();
+ if(rc)desktop_restore("desktop-widgets","output",old);else desktop_revision++;
+ g_free(old);return rc;
+}
+int cfg_desktop_kind_enabled(const char*output,int kind){
+ const char*name=desktop_kind(kind);if(!key||!name||!desktop_output_valid(output))return 0;
+ char*g=g_strdup_printf("desktop-widget:%s",output),*k=g_strdup_printf("%s-enabled",name);
+ GError*err=NULL;int enabled=g_key_file_get_boolean(key,g,k,&err);
+ if(err){g_error_free(err);enabled=cfg_desktop_flag(kind-159);}
+ g_free(g);g_free(k);return enabled!=0;
+}
+int cfg_desktop_set_kind_enabled(const char*output,int kind,int value){
+ const char*name=desktop_kind(kind);if(!key||!name||!desktop_output_valid(output)||(value!=0&&value!=1))return -1;
+ char*g=g_strdup_printf("desktop-widget:%s",output),*k=g_strdup_printf("%s-enabled",name);
+ char*old=g_key_file_get_value(key,g,k,NULL);
+ g_key_file_set_boolean(key,g,k,value!=0);int rc=cfg_save();
+ if(rc)desktop_restore(g,k,old);else desktop_revision++;
+ g_free(g);g_free(k);g_free(old);return rc;
+}
 int cfg_desktop_position(const char*output,int kind,int*x,int*y){
  const char*name=desktop_kind(kind);if(!key||!name||!desktop_output_valid(output)||!x||!y)return -1;
  char*g=g_strdup_printf("desktop-widget:%s",output),*kx=g_strdup_printf("%s-x",name),*ky=g_strdup_printf("%s-y",name);

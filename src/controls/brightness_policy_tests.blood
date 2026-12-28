@@ -1,0 +1,40 @@
+namespace sangui
+
+test "display brightness never intentionally writes raw zero even for tiny device scale" {
+    assert brightness_raw(1,1,1)==1
+    assert brightness_raw(1,3,1)==1
+    assert brightness_raw(100,4095,1)==4095
+    assert brightness_raw(0,100,1)==-1
+    assert brightness_raw(0,3,3)==0
+    assert brightness_raw(50,3,3)==2
+    assert brightness_raw(101,3,3)==-1
+    assert brightness_raw(25,0,1)==-1
+}
+test "observed brightness validates real device scale" {
+    assert brightness_percent(0,1)==0
+    assert brightness_percent(2048,4095)==50
+    assert brightness_percent(3,3)==100
+    assert brightness_percent(4,3)==-1
+    assert brightness_percent(-1,100)==-1
+}
+test "brightness actions preserve observed exact revision and target" {
+    let target=BrightnessTarget{kind:2,id:4,revision:12,max:65535,readable:true}
+    assert brightness_request(target,2,4,12,25)==16384
+    assert brightness_request(target,2,4,13,25)==-1
+    assert brightness_request(target,2,5,12,25)==-1
+    assert brightness_request(target,1,4,12,25)==-1
+    let unknown=BrightnessTarget{kind:2,id:4,revision:12,max:65535,readable:false}
+    assert brightness_request(unknown,2,4,12,25)==-1
+}
+test "DDC brightness accepts only observed continuous luminance response" {
+    assert ddc_brightness_value("VCP 10 C 50 100\n")==[50,100]
+    assert ddc_brightness_value("VCP 10 C 0 65535") == [0,65535]
+    assert ddc_brightness_value("VCP 10 ERR") == [-1,-1]
+    assert ddc_brightness_value("VCP 12 C 50 100") == [-1,-1]
+    assert ddc_brightness_value("VCP 10 SNC x03") == [-1,-1]
+    assert ddc_brightness_value("VCP 10 C 101 100") == [-1,-1]
+    assert ddc_brightness_value("VCP 10 C 1 0") == [-1,-1]
+    assert ddc_brightness_value("VCP 10 C 1 65536") == [-1,-1]
+    assert ddc_brightness_value("VCP 10 C +1 100") == [-1,-1]
+    assert ddc_brightness_value("VCP 10 C 50 100\nVCP 10 C 60 100") == [-1,-1]
+}

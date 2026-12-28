@@ -1,0 +1,93 @@
+namespace sangui
+
+priv extern service AppPrefPaint {
+    fn color(role:i32)->u32 = "sangui_shm_color"
+    fn fill(h:u64,x:i32,y:i32,w:i32,ht:i32,r2:i32,color:u32) = "sangui_shm_paint_round"
+    fn outline(h:u64,x:i32,y:i32,w:i32,ht:i32,r2:i32,line10:i32,color:u32) = "sangui_shm_paint_outline"
+    fn fit(h:u64,t:[u8],x:i32,y:i32,w:i32,ht:i32,size:i32,bold:i32,col:u32) = "sangui_shm_paint_fit"
+    fn center(h:u64,t:[u8],x:i32,y:i32,w:i32,ht:i32,size:i32,bold:i32,col:u32) = "sangui_shm_paint_center"
+    fn hover(h:u64,x:i32,y:i32,w:i32,ht:i32)->i32 = "sangui_shm_start_pointer_over"
+    fn blend(h:u64,base:u32,hot:u32)->u32 = "sangui_shm_panel_hover_color"
+    fn entry(h:u64,x:i32,y:i32,w:i32,ht:i32,mono:i32,t:[u8]) = "sangui_shm_setting_entry"
+    fn icon(h:u64,index:i32,x:i32,y:i32,size:i32) = "sangui_shm_app_pref_icon"
+    fn row(h:u64,index:i32,field:i32,mut out:[u8])->i32 = "sangui_shm_app_pref_row_text"
+    fn flags(h:u64,index:i32)->i32 = "sangui_shm_app_pref_flags"
+    fn mark(h:u64,kind:i32,x:i32,y:i32,w:i32,height:i32,fg:u32) = "sangui_shm_setting_mark"
+}
+priv fn app_pref_text(h:u64,i:i32,field:i32)->str needs {AppPrefPaint} {
+    let buf:[u8;512]=[0;512]
+    let n=AppPrefPaint.row(h,i,field,mut buf)
+    if n<=0||n>512 {return ""}
+    std.text.from_utf8_lossy(buf[0..n.to_u64()])
+}
+priv fn app_pref_role_name(i:i32)->str {
+    ["Web browser","File manager","Text editor","Image viewer","PDF viewer","Music player","Video player","Email","Terminal"][i.to_u64()].clone()
+}
+priv fn app_pref_role_hint(i:i32)->str {
+    ["HTTP, HTTPS and HTML","Folders","Plain text","PNG, JPEG, WebP, GIF","PDF documents","MP3, Ogg, FLAC, WAV","MP4, WebM, Matroska","mailto links","xdg-terminal-exec preference"][i.to_u64()].clone()
+}
+priv fn app_pref_button(h:u64,label:str,x:i32,y:i32,w:i32,ht:i32,pressed:bool) needs {AppPrefPaint} {
+    let hot=AppPrefPaint.hover(h,x,y,w,ht)!=0
+    AppPrefPaint.fill(h,x,y,w,ht,14,if hot {AppPrefPaint.blend(h,AppPrefPaint.color(2),AppPrefPaint.color(if pressed {8} else {7}))} else {AppPrefPaint.color(2)})
+    AppPrefPaint.center(h,std.bytes.of_str(label),x,y,w,ht,13,1,AppPrefPaint.color(4))
+}
+@c_fn("sangui_shm_host_paint_app_preferences")
+priv fn app_pref_paint(h:u64,state:[i32])->i32 needs {AppPrefPaint} {
+    if state.len()<6 {return 0}
+    let mode=state[0];let height=state[1];let scroll=state[2];let selected=state[3];let count=state[4];let pressed=state[5]
+    let fg=AppPrefPaint.color(4);let muted=AppPrefPaint.color(5);let accent=AppPrefPaint.color(3)
+    let visible=app_pref_visible(height)
+    if mode==0 {
+        AppPrefPaint.fit(h,std.bytes.of_str("Apps at login"),20,128,386,22,14,1,fg)
+        AppPrefPaint.fit(h,std.bytes.of_str("Applies in sessions supporting XDG Autostart"),20,150,386,16,11,0,muted)
+        app_pref_button(h,"Add app",420,128,160,38,pressed==1)
+    } else if mode==2 {
+        AppPrefPaint.fit(h,std.bytes.of_str("Default handlers"),20,128,560,22,14,1,fg)
+        AppPrefPaint.fit(h,std.bytes.of_str("Choose an installed application for each role"),20,150,560,16,11,0,muted)
+    } else {
+        app_pref_button(h,"Back",20,128,40,38,pressed==2)
+        AppPrefPaint.fill(h,68,128,512,38,14,AppPrefPaint.color(1))
+        AppPrefPaint.outline(h,68,128,512,38,14,10,AppPrefPaint.color(10))
+        AppPrefPaint.entry(h,80,128,488,38,0,std.bytes.of_str("Search installed applications"))
+    }
+    if count==0 {
+        let message=if mode==0 {"No startup entries available"} else {"No compatible applications found"}
+        AppPrefPaint.center(h,std.bytes.of_str(message),20,216,560,44,13,0,muted)
+    }
+    let i=scroll
+    while i<count&&i<scroll+visible {
+        let y=180+(i-scroll)*46
+        let flags=AppPrefPaint.flags(h,i);let active=(flags&1)!=0;let enabled=(flags&2)!=0;let remove=(flags&4)!=0
+        let hot=enabled&&AppPrefPaint.hover(h,20,y,560,40)!=0
+        let c=if hot {AppPrefPaint.blend(h,AppPrefPaint.color(2),AppPrefPaint.color(if pressed==100+i {8} else {7}))} else {AppPrefPaint.color(2)}
+        AppPrefPaint.fill(h,20,y,560,40,12,c)
+        if i==selected&&enabled {AppPrefPaint.outline(h,20,y,560,40,12,10,AppPrefPaint.color(10))}
+        AppPrefPaint.icon(h,i,32,y+8,24)
+        if mode==2 {
+            AppPrefPaint.fit(h,std.bytes.of_str(app_pref_role_name(i)),68,y+1,236,21,13,1,fg)
+            AppPrefPaint.fit(h,std.bytes.of_str(app_pref_role_hint(i)),68,y+22,236,16,11,0,muted)
+            AppPrefPaint.fit(h,std.bytes.of_str(app_pref_text(h,i,0)),310,y,234,40,12,0,if enabled {fg} else {muted})
+            if enabled {AppPrefPaint.mark(h,0,562,y+20,0,0,muted)}
+        } else {
+            AppPrefPaint.fit(h,std.bytes.of_str(app_pref_text(h,i,0)),68,y+1,424,21,13,1,fg)
+            AppPrefPaint.fit(h,std.bytes.of_str(app_pref_text(h,i,1)),68,y+22,424,16,11,0,muted)
+            if mode==0 {
+                if remove {AppPrefPaint.center(h,std.bytes.of_str("Remove"),506,y,62,40,12,0,muted)}
+                else {
+                    AppPrefPaint.fill(h,526,y+9,38,22,22,if active&&enabled {accent} else {AppPrefPaint.color(6)})
+                    AppPrefPaint.fill(h,526+(if active {19} else {3}),y+12,16,16,16,AppPrefPaint.color(if active&&enabled {9} else {5}))
+                }
+            } else {
+                AppPrefPaint.center(h,std.bytes.of_str(if mode==1 {"Add"} else {"Use"}),506,y,62,40,12,1,accent)
+            }
+        }
+        i=i+1
+    }
+    if count>visible {
+        let hgt=(visible*46*visible/count)
+        let bar=std.num.max(18,hgt)
+        let y=180+(visible*46-bar)*scroll/std.num.max(1,count-visible)
+        AppPrefPaint.fill(h,577,y,3,bar,3,AppPrefPaint.color(5))
+    }
+    1
+}

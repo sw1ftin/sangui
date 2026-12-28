@@ -2,36 +2,51 @@ namespace sangui
 
 priv const DESKTOP_SLOT_COUNT:u64=48
 priv struct DesktopSlot {key:u32,handle:u64,name:str,kind:i32,rect:Rect,ow:i32,oh:i32,dirty:bool,dead:bool,interaction:DesktopInteraction}
-priv struct DesktopRuntime {slots:Vec<DesktopSlot>,revision:u64,editing:bool,visible:i32,history:DesktopHistory}
+priv struct DesktopRuntime {
+    slots:Vec<DesktopSlot>,revision:u64,editing:bool,visible:i32,history:DesktopHistory,
+    editor:u64,editor_key:u32,editor_output:str,editor_ow:i32,editor_oh:i32,editor_dirty:bool,
+    editor_switch:bool,editor_all:bool,editor_needs_target:bool,editor_outputs:Vec<PanelOutput>,grid:DesktopGridEditor
+}
 priv fn desktop_slot(kind:i32)->DesktopSlot {
     DesktopSlot{key:0,handle:0,name:"",kind:kind,rect:desktop_size(kind),ow:0,oh:0,dirty:false,dead:false,interaction:desktop_interaction()}
 }
 priv fn desktop_runtime()->DesktopRuntime {
     let slots:Vec<DesktopSlot>=[]
     for i in 0..DESKTOP_SLOT_COUNT {slots.push(desktop_slot(DESKTOP_CLOCK+(i%3).to_i32()))}
-    DesktopRuntime{slots:move slots,revision:0,editing:false,visible:0,history:desktop_history()}
+    DesktopRuntime{slots:move slots,revision:0,editing:false,visible:0,history:desktop_history(),editor:0,editor_key:0,editor_output:"",editor_ow:0,editor_oh:0,editor_dirty:false,editor_switch:false,editor_all:false,editor_needs_target:false,editor_outputs:[],grid:desktop_grid_new(0,0)}
 }
 priv fn desktop_close_slot(mut slot:DesktopSlot) needs {ShmHost} {
     let kind=slot.kind
     if slot.handle!=0 {ShmHost.close(slot.handle)}
     slot=desktop_slot(kind)
 }
+priv fn desktop_close_editor(mut d:DesktopRuntime) needs {ShmHost} {
+    if d.editor!=0 {ShmHost.close(d.editor)}
+    d.editor=0;d.editor_key=0;d.editor_dirty=false
+    d.grid.held=-1;d.grid.settle=-1
+}
 priv fn desktop_close(mut d:DesktopRuntime) needs {ShmHost} {
+    desktop_close_editor(mut d)
+    d.editor_output="";d.editor_switch=false
+
     for i in 0..d.slots.len() {desktop_close_slot(mut d.slots[i])}
     desktop_visible(mut d)
 }
 priv fn desktop_visible(mut d:DesktopRuntime) {
     d.visible=0
     for s in d.slots {if s.handle!=0&&!s.dead {d.visible=d.visible|(1<<(s.kind-DESKTOP_CLOCK))}}
+    if d.editor!=0 {for i in 0..3i32 {if desktop_grid_visible(d.grid,i) {d.visible=d.visible|(1<<i)}}}
     if (d.visible&4)==0&&d.history.count>0 {d.history=desktop_history()}
 }
 priv fn desktop_mark(mut d:DesktopRuntime,mask:i32) {
     if (d.visible&mask)==0 {return}
+    if d.editor!=0&&(d.grid.mask&mask)!=0 {d.editor_dirty=true}
     for i in 0..d.slots.len() {
         if d.slots[i].handle!=0&&(mask&(1<<(d.slots[i].kind-DESKTOP_CLOCK)))!=0 {d.slots[i].dirty=true}
     }
 }
 priv fn desktop_has_dirty(d:DesktopRuntime)->bool {
+    if d.editor!=0&&d.editor_dirty {return true}
     if d.visible==0 {return false}
     for s in d.slots {if s.handle!=0&&!s.dead&&s.dirty {return true}}
     false
@@ -62,7 +77,7 @@ priv fn desktop_sync_slot(mut s:DesktopSlot,probe:u64,index:i32,key:u32,name:str
 }
 priv fn desktop_sync(mut d:DesktopRuntime,probe:u64,force:bool) needs {ShmHost} {
     let revision=ShmHost.desktop_revision()
-    if revision==d.revision&&!force {return}
+    if revision==d.revision&&!force&&!d.editor_switch {return}
     let flags=ShmHost.desktop_flags()
     let editing=(flags&64)!=0
     let edit_changed=d.editing!=editing
@@ -86,6 +101,49 @@ priv fn desktop_sync(mut d:DesktopRuntime,probe:u64,force:bool) needs {ShmHost} 
         }
     }
     let plan=desktop_output_plan(outputs,target,true,(flags&16)!=0,(flags&32)!=0||(flags&128)==0)
+    d.editor_switch=false;d.editor_all=(flags&16)!=0;d.editor_needs_target=!d.editor_all&&(flags&128)!=0&&plan.primary<0
+    if editing {
+        let index=-1i32
+        let key=0u32
+        for o in outputs {if o.name==d.editor_output&&desktop_grid_supported(geometry[(o.slot*2).to_u64()],geometry[(o.slot*2+1).to_u64()]) {index=o.slot;key=o.key;break}}
+        if index<0&&outputs.len()>0 {
+            let at=-1i32
+            for i in 0..outputs.len() {
+                let slot=outputs[i].slot
+                if !desktop_grid_supported(geometry[(slot*2).to_u64()],geometry[(slot*2+1).to_u64()]) {continue}
+                if at<0||slot==plan.primary {at=i.to_i32()}
+                if slot==plan.primary {break}
+            }
+            if at>=0 {index=outputs[at.to_u64()].slot;key=outputs[at.to_u64()].key;d.editor_output=outputs[at.to_u64()].name.clone()}
+        }
+        if index<0 {
+            desktop_close_editor(mut d)
+            ShmHost.desktop_finish_edit();d.editing=false
+        } else {
+            let ow=geometry[(index*2).to_u64()];let oh=geometry[(index*2+1).to_u64()]
+            let reload=d.editor==0||d.editor_key!=key||d.editor_ow!=ow||d.editor_oh!=oh
+            if reload {
+                desktop_close_editor(mut d)
+                d.editor=ShmHost.desktop_editor_open(probe,index)
+                d.editor_key=key;d.editor_ow=ow;d.editor_oh=oh
+                d.grid=desktop_grid_new(ow,oh);d.grid.mask=0
+                for j in 0..3i32 {
+                    let pos:[i32;2]=[0;2];let kind=DESKTOP_CLOCK+j
+                    if ShmHost.desktop_load_position(std.bytes.of_str(d.editor_output),kind,mut pos)!=0 {
+                        d.grid.rects[j.to_u64()]=desktop_place(kind,ow,oh,pos[0],pos[1])
+                    }
+                    if ShmHost.desktop_kind_enabled(std.bytes.of_str(d.editor_output),kind)!=0 {d.grid.mask=d.grid.mask|(1<<j)}
+                }
+                d.editor_dirty=d.editor!=0
+                if d.editor==0 {ShmHost.desktop_finish_edit();d.editing=false}
+            }
+        }
+        d.editor_outputs=[]
+        for o in outputs {if desktop_grid_supported(geometry[(o.slot*2).to_u64()],geometry[(o.slot*2+1).to_u64()]) {d.editor_outputs.push(PanelOutput{slot:o.slot,key:o.key,name:o.name.clone()})}}
+    }else {
+        desktop_close_editor(mut d);d.editor_output="";d.editor_outputs=[]
+    }
+
     for i in 0..16i32 {
         let key=plan.keys[i.to_u64()]
         let name=""
@@ -94,7 +152,7 @@ priv fn desktop_sync(mut d:DesktopRuntime,probe:u64,force:bool) needs {ShmHost} 
         for j in 0..3i32 {
             let at=(i*3+j).to_u64();let kind=DESKTOP_CLOCK+j
             let pos:[i32;2]=[0;2]
-            let found=key!=0&&(flags&(2<<j))!=0&&ShmHost.desktop_load_position(std.bytes.of_str(name),kind,mut pos)!=0
+            let found=key!=0&&!(d.editor!=0&&name==d.editor_output)&&ShmHost.desktop_kind_enabled(std.bytes.of_str(name),kind)!=0&&ShmHost.desktop_load_position(std.bytes.of_str(name),kind,mut pos)!=0
             let rect=if found {desktop_place(kind,ow,oh,pos[0],pos[1])} else {Rect{x:0,y:0,w:0,h:0}}
             desktop_sync_slot(mut d.slots[at],probe,i,if found {key} else {0},name,rect,ow,oh,edit_changed,true)
         }
@@ -108,11 +166,18 @@ priv fn desktop_resources_step(mut d:DesktopRuntime,s:WidgetResources) {
     }
 }
 priv fn desktop_paint(mut d:DesktopRuntime,date:std.time.DateTime,resources:WidgetResources,status:i32,title:str,artist:str) needs {ShmHost} {
+    if d.editor!=0&&d.editor_dirty {
+        let now=ShmHost.now_ms()
+        if ShmHost.animation_scheme()>=2||ShmHost.animation_enabled(5)==0||(d.grid.settle>=0&&now>=d.grid.settle_at+d.grid.settle_ms) {d.grid.settle=-1}
+        let result=desktop_grid_draw(d.editor,d.grid,d.editor_output,d.editor_outputs.len().to_i32(),now,date,d.history,resources,status,title,artist)
+        d.editor_dirty=false
+        if result<0 {desktop_close_editor(mut d);ShmHost.desktop_finish_edit()}
+    }
     if d.visible==0 {return}
     for i in 0..d.slots.len() {
         let h=d.slots[i].handle
         if h==0||d.slots[i].dead||!d.slots[i].dirty {continue}
-        let result=desktop_draw(h,d.slots[i].kind,d.editing,d.slots[i].interaction.pressed,date,d.history,resources,status,title,artist)
+        let result=desktop_draw(h,d.slots[i].kind,false,d.slots[i].interaction.pressed,date,d.history,resources,status,title,artist)
         // If a buffer/configure is pending, the native host will wake on release/configure.
         d.slots[i].dirty=false
         if result<0 {ShmHost.close(h);d.slots[i].handle=0;d.slots[i].dead=true}
@@ -135,9 +200,67 @@ priv fn desktop_poll_slot(mut s:DesktopSlot,editing:bool,status:i32) needs {ShmH
         e=ShmHost.editor_input(s.handle)
     }
 }
+priv fn desktop_grid_runtime_action(mut d:DesktopRuntime,action:i32,now:u64) needs {ShmHost} {
+    if action>=10&&action<=12 {
+        let i=action-10
+        let r=d.grid.drag.target
+        let ok=r==d.grid.rects[i.to_u64()]||ShmHost.desktop_save_position(std.bytes.of_str(d.editor_output),DESKTOP_CLOCK+i,r.x,r.y)!=0
+        let duration=if ShmHost.animation_scheme()<2&&ShmHost.animation_enabled(5)!=0 {std.num.min(160,ShmHost.animation_ms(5)).to_u64()} else {0u64}
+        desktop_grid_commit(mut d.grid,ok,now,duration)
+    }else if action>=20&&action<=22 {
+        let i=action-20
+        if desktop_grid_visible(d.grid,i) {d.grid.selected=i;d.grid.settle=-1}
+    }else if action>=4&&action<=6 {
+        let i=action-4
+        if d.grid.rects[i.to_u64()].w<=0 {return}
+        let value=(d.grid.mask&(1<<i))==0
+        if ShmHost.desktop_set_kind(std.bytes.of_str(d.editor_output),DESKTOP_CLOCK+i,if value {1} else {0})!=0 {
+            if value {d.grid.mask=d.grid.mask|(1<<i)} else {d.grid.mask=d.grid.mask& ~(1<<i)}
+            d.grid.selected=if value {i} else {-1};d.grid.settle=-1
+        }else {d.grid.error=true}
+    }else if action==3 {
+        if d.editor_needs_target&&ShmHost.desktop_set_output(std.bytes.of_str(d.editor_output))==0 {d.grid.error=true;return}
+        desktop_close_editor(mut d);ShmHost.desktop_finish_edit()
+    }else if (action==1||action==2)&&d.editor_outputs.len()>1 {
+        let count=d.editor_outputs.len().to_i32()
+        let at=0i32
+        for i in 0..count {if d.editor_outputs[i.to_u64()].name==d.editor_output {at=i;break}}
+        let next=(at+count+if action==1 {-1} else {1})%count
+        let name=d.editor_outputs[next.to_u64()].name.clone()
+        if !d.editor_all&&ShmHost.desktop_set_output(std.bytes.of_str(name))==0 {d.grid.error=true;return}
+        desktop_close_editor(mut d);d.editor_output=name;d.editor_switch=true
+    }
+}
+priv fn desktop_grid_poll(mut d:DesktopRuntime) needs {ShmHost} {
+    if d.editor==0 {return}
+    let h=d.editor
+    let event=ShmHost.poll(h,0)
+    if (event&1)!=0 {desktop_close_editor(mut d);ShmHost.desktop_finish_edit();return}
+    if (event&2)!=0 {d.editor_dirty=true}
+    let w=ShmHost.width(h);let ht=ShmHost.height(h)
+    if w>0&&ht>0&&!desktop_grid_supported(w,ht) {desktop_close_editor(mut d);ShmHost.desktop_finish_edit();return}
+    if w>0&&ht>0&&(w!=d.editor_ow||ht!=d.editor_oh) {
+        d.editor_ow=w;d.editor_oh=ht;d.grid.held=-1;d.grid.settle=-1
+        for i in 0..3i32 {
+            let r=d.grid.rects[i.to_u64()]
+            d.grid.rects[i.to_u64()]=desktop_place(DESKTOP_CLOCK+i,w,ht,r.x,r.y)
+        }
+        d.editor_dirty=true
+    }
+    let e=ShmHost.editor_input(h)
+    while e!=0 {
+        let now=ShmHost.now_ms()
+        let action=desktop_grid_event(mut d.grid,d.editor_ow,d.editor_oh,(e>>32).to_i32(),((e>>16)&65535).to_i16().to_i32(),(e&65535).to_i16().to_i32(),now)
+        if action!=0 {desktop_grid_runtime_action(mut d,action,now)}
+        if d.editor!=h {return}
+        d.editor_dirty=true
+        e=ShmHost.editor_input(h)
+    }
+}
 priv fn desktop_poll(mut d:DesktopRuntime,status:i32) needs {ShmHost,WidgetHost} {
-    if d.visible==0 {return}
-    for i in 0..d.slots.len() {desktop_poll_slot(mut d.slots[i],d.editing,status)}
+    desktop_grid_poll(mut d)
+    if d.visible==0&&d.editor==0 {return}
+    for i in 0..d.slots.len() {desktop_poll_slot(mut d.slots[i],false,status)}
     desktop_visible(mut d)
 }
 
