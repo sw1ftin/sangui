@@ -1,0 +1,116 @@
+namespace sangui
+
+priv const CLOCK_RU_MONTH_SHORT:[str;12]=["янв.","февр.","мар.","апр.","май","июн.","июл.","авг.","сент.","окт.","нояб.","дек."]
+priv const CLOCK_RU_MONTH_DATE:[str;12]=["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"]
+priv const CLOCK_RU_MONTH_TITLE:[str;12]=["Январь","Февраль","Март","Апрель","Май","Июнь","Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"]
+priv const CLOCK_EN_WEEK_SHORT:[str;7]=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"]
+priv const CLOCK_EN_WEEK_FULL:[str;7]=["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"]
+priv const CLOCK_RU_WEEK_FULL:[str;7]=["Понедельник","Вторник","Среда","Четверг","Пятница","Суббота","Воскресенье"]
+priv const CLOCK_EN_CAL_WEEK:[str;7]=["Mo","Tu","We","Th","Fr","Sa","Su"]
+priv const CLOCK_RU_CAL_WEEK:[str;7]=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"]
+
+priv struct ClockNames {short_month:str,full_month:str,short_weekday:str,full_weekday:str,local_date:str,am:str,pm:str}
+priv struct ClockRender {primary:str,secondary:str,seconds:bool,valid:bool}
+
+priv fn clock_year4(y:i32)->str {
+    if y<10 {"000${y}"} else if y<100 {"00${y}"} else if y<1000 {"0${y}"} else {"${y}"}
+}
+priv fn clock_calendar_month(month:i32,ru:bool)->str {
+    if month<1||month>12 {return ""}
+    let i=(month-1).to_u64()
+    if ru {CLOCK_RU_MONTH_TITLE[i].clone()} else {WIDGET_MONTH_FULL[i].clone()}
+}
+priv fn clock_calendar_weekday(index:i32,ru:bool)->str {
+    if index<0||index>=7 {return ""}
+    if ru {CLOCK_RU_CAL_WEEK[index.to_u64()].clone()} else {CLOCK_EN_CAL_WEEK[index.to_u64()].clone()}
+}
+priv fn clock_calendar_offset(year:i32,month:i32,week_start:i32)->i32 {
+    if month<1||month>12||week_start<0||week_start>=7 {return 0}
+    (widget_month_start(year,month)-week_start+7)%7
+}
+
+priv fn clock_builtin_names(d:std.time.DateTime,ru:bool)->ClockNames {
+    let month=d.date.month.to_i32()
+    let day=d.date.day.to_i32()
+    let mi=(month-1).to_u64()
+    let wi=((widget_month_start(d.date.year,month)+day-1)%7).to_u64()
+    let year=clock_year4(d.date.year)
+    ClockNames {
+        short_month:if ru {CLOCK_RU_MONTH_SHORT[mi].clone()} else {WIDGET_MONTHS[mi].clone()},
+        full_month:if ru {CLOCK_RU_MONTH_DATE[mi].clone()} else {WIDGET_MONTH_FULL[mi].clone()},
+        short_weekday:if ru {CLOCK_RU_CAL_WEEK[wi].clone()} else {CLOCK_EN_WEEK_SHORT[wi].clone()},
+        full_weekday:if ru {CLOCK_RU_WEEK_FULL[wi].clone()} else {CLOCK_EN_WEEK_FULL[wi].clone()},
+        local_date:if ru {"${widget_pad(day)}.${widget_pad(month)}.${year}"} else {"${widget_pad(month)}/${widget_pad(day)}/${year}"},
+        am:"AM",pm:"PM"
+    }
+}
+
+priv fn clock_use_seconds(mode:i32,seconds:bool)->bool {mode!=3&&(mode==1||seconds)}
+priv fn clock_time_label(d:std.time.DateTime,twelve:bool,seconds:bool,names:ClockNames)->str {
+    let full=std.time.format_time(d.time)
+    if !twelve {return if seconds {full} else {full[0..5].clone()}}
+    let h=(full.byte(0)-48).to_i32()*10+(full.byte(1)-48).to_i32()
+    let hour=if h%12==0 {12} else {h%12}
+    let suffix=if h<12 {if names.am=="" {"AM"} else {names.am.clone()}} else {if names.pm=="" {"PM"} else {names.pm.clone()}}
+    let rest=if seconds {full[2..8].clone()} else {full[2..5].clone()}
+    "${hour}${rest} ${suffix}"
+}
+
+priv fn clock_custom_date(d:std.time.DateTime,names:ClockNames,pattern:str)->Option<str> {
+    if pattern.len()==0||pattern.len()>64 {return .None}
+    let i=0u64
+    let start=0u64
+    let out=""
+    let day=d.date.day.to_i32()
+    let month=d.date.month.to_i32()
+    while i<pattern.len() {
+        let c=pattern.byte(i)
+        if c<32||c==127 {return .None}
+        if c!=37 {i=i+1;continue}
+        if i+1>=pattern.len() {return .None}
+        let value=match pattern.byte(i+1) {
+            100=>widget_pad(day),101=>"${day}",109=>widget_pad(month),
+            121=>widget_pad(d.date.year%100),89=>clock_year4(d.date.year),
+            98=>names.short_month.clone(),66=>names.full_month.clone(),
+            97=>names.short_weekday.clone(),65=>names.full_weekday.clone(),
+            120=>names.local_date.clone(),37=>"%",_=>return .None
+        }
+        out="${out}${pattern[start..i]}${value}"
+        if out.len()>192 {return .None}
+        i=i+2;start=i
+    }
+    out="${out}${pattern[start..pattern.len()]}"
+    if out.len()>192 {return .None}
+    .Some(out)
+}
+
+priv fn clock_date_label(d:std.time.DateTime,mode:i32,names:ClockNames)->str {
+    let day=d.date.day.to_i32();let month=d.date.month.to_i32()
+    let dd=widget_pad(day);let mm=widget_pad(month);let yyyy=clock_year4(d.date.year)
+    match mode {
+        2=>"${dd}.${mm}",3|7=>"${dd}.${mm}.${yyyy}",4=>"${day} ${names.short_month}",5=>"${mm}/${dd}",
+        6=>"${dd}.${mm}.${widget_pad(d.date.year%100)}",8=>"${yyyy}-${mm}-${dd}",
+        9=>"${day} ${names.full_month} ${yyyy}",10=>names.local_date.clone(),_=>""
+    }
+}
+
+priv fn clock_render(d:std.time.DateTime,mode:i32,twelve:bool,seconds:bool,names:ClockNames,custom:str)->ClockRender {
+    if mode==3 {return ClockRender{primary:clock_date_label(d,3,names),secondary:"",seconds:false,valid:true}}
+    let tick=clock_use_seconds(mode,seconds)
+    let primary=clock_time_label(d,twelve,tick,names)
+    if mode==11 {
+        if clock_custom_date(d,names,custom) is .Some(value) {return ClockRender{primary:primary,secondary:value,seconds:tick,valid:true}}
+        return ClockRender{primary:primary,secondary:clock_date_label(d,4,names),seconds:tick,valid:false}
+    }
+    ClockRender{primary:primary,secondary:clock_date_label(d,mode,names),seconds:tick,valid:mode>=0&&mode<=10}
+}
+
+priv fn clock_redraw_due(old:std.time.DateTime,current:std.time.DateTime,seconds:bool)->bool {
+    if old.date!=current.date {return true}
+    if seconds {std.time.format_time(old.time)!=std.time.format_time(current.time)} else {clock_label(old)!=clock_label(current)}
+}
+
+priv fn clock_measured_width(mode:i32,primary:i32,secondary:i32)->i32 {
+    let baseline=if mode==1||mode==3 {94} else if mode==0 {58} else {72}
+    36+std.num.min(320,std.num.max(baseline,std.num.max(primary,secondary)+12))
+}
