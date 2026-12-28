@@ -14,3 +14,10 @@ priv fn pulse_resize_step(mut r:PulseResize,w:i32,h:i32,goal_w:i32,goal_h:i32,li
         ready:w==goal_w&&h==goal_h&&!pulse_resize_active(r)}
 }
 priv fn pulse_shape_spec()->SpringSpec needs {ShmHost} {spring_spec(mixer_scheme(ShmHost.animation_scheme(),ShmHost.animation_enabled(4)!=0),.Default,.Spatial,ShmHost.animation_ms(4).to_u64(),2.0)}
+
+priv fn pulse_resize_should_request(size:PulseSize,w:i32,h:i32,painted:i32)->bool {painted==1&&size.w>0&&size.h>0&&(size.w!=w||size.h!=h)}
+priv fn pulse_resize_request(h:u64,parent:u64,size:PulseSize,painted:i32) needs {ShmHost} {
+    if !pulse_resize_should_request(size,ShmHost.width(h),ShmHost.height(h),painted) {return}
+    let fit=fit_popup(ShmHost.width(parent),size.w,ShmHost.popup_center(parent,CC_POPUP))
+    ShmHost.cc_render_token(h,0);ShmHost.resize_popup(h,fit.width,size.h,fit.x)
+}

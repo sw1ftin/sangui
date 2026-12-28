@@ -1,11 +1,11 @@
 namespace sangui
 
 priv struct MixerMotion {
-    resize:PulseResize,master:SpringState,fader:SpringState,press:SpringState,
+    resize:PulseResize,size:PulseSize,master:SpringState,fader:SpringState,press:SpringState,
     master_seen:bool,fader_id:i32,fader_identity:i32,fader_index:i32,press_index:i32
 }
 priv fn mixer_motion_new()->MixerMotion {
-    MixerMotion{resize:pulse_resize_new(),master:spring_state(0.0,0),
+    MixerMotion{resize:pulse_resize_new(),size:PulseSize{w:0,h:0,ready:false},master:spring_state(0.0,0),
         fader:spring_state(0.0,0),press:spring_state(1.0,0),master_seen:false,fader_id:-1,fader_identity:0,fader_index:-1,press_index:-1}
 }
 priv fn mixer_scheme(raw:i32,enabled:bool)->MotionScheme {if enabled {launcher_scheme(raw)} else {.Off}}
@@ -21,8 +21,7 @@ priv fn mixer_prepare(h:u64,parent:u64,s:[i32;12],mut ui:MixerUi,mut a:MixerMoti
     let changed=l!=ui.layout
     if changed {ui.layout=l;ui.epoch=ui.epoch+1;ui.ready=false;ShmHost.cc_render_token(h,0)}
     let size=pulse_resize_step(mut a.resize,w,height,l.w,l.h,std.num.min(402,ShmHost.width(parent)-24),std.num.min(600,ShmHost.group_output_height(parent)-BAR_HEIGHT-24),176,shape,now)
-    let p=fit_popup(ShmHost.width(parent),size.w,ShmHost.popup_center(parent,CC_POPUP))
-    if size.w!=w||size.h!=height {ShmHost.cc_render_token(h,0);ui.ready=false;ShmHost.resize_popup(h,p.width,size.h,p.x)}
+    a.size=size
     if !size.ready {ui.ready=false;ShmHost.cc_render_token(h,0)}
     let n=s[CC_AUDIO.to_u64()]
     if n<0 {a.master_seen=false}

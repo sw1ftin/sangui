@@ -1,8 +1,8 @@
 namespace sangui
 
-priv struct PulseControlUi {resize:PulseResize,network:NetworkLayout,power:PowerLayout,ready:bool,epoch:u64,painted:u32,conn_painted:u32,focus:i32}
+priv struct PulseControlUi {resize:PulseResize,size:PulseSize,network:NetworkLayout,power:PowerLayout,ready:bool,epoch:u64,painted:u32,conn_painted:u32,focus:i32}
 priv fn pulse_control_new()->PulseControlUi {
-    PulseControlUi{resize:pulse_resize_new(),network:network_empty(),power:power_layout(cc_empty(),0,0),ready:false,epoch:1,painted:0,conn_painted:0,focus:-1}
+    PulseControlUi{resize:pulse_resize_new(),size:PulseSize{w:0,h:0,ready:false},network:network_empty(),power:power_layout(cc_empty(),0,0),ready:false,epoch:1,painted:0,conn_painted:0,focus:-1}
 }
 priv fn pulse_network_current(kind:i32,rows:[ConnRow],net:ConnNet,w:i32,h:i32)->NetworkLayout {
     network_layout(kind,rows.len().to_i32(),rows.len()>0&&rows[0].connected==1,net.wired,net.primary,net.wifi_primary,w,h)
@@ -24,10 +24,7 @@ priv fn pulse_control_size(h:u64,parent:u64,w:i32,height:i32,mut u:PulseControlU
     let size=pulse_resize_step(mut u.resize,actual_w,actual_h,w,height,std.num.min(324,ShmHost.width(parent)-24),std.num.min(560,ShmHost.group_output_height(parent)-BAR_HEIGHT-24),90,pulse_shape_spec(),ShmHost.now_ms()*1000)
     ShmHost.cc_motion_frames(h,if pulse_resize_active(u.resize) {1} else {0})
     if !size.ready {u.ready=false;ShmHost.cc_render_token(h,0)}
-    if size.w>0&&size.h>0&&(size.w!=actual_w||size.h!=actual_h) {
-        let fit=fit_popup(ShmHost.width(parent),size.w,ShmHost.popup_center(parent,CC_POPUP))
-        ShmHost.resize_popup(h,fit.width,size.h,fit.x)
-    }
+    u.size=size
     if size.ready {1} else {0}
 }
 priv fn network_transition_layout(kind:i32,rows:[ConnRow],net:ConnNet,target:NetworkLayout,w:i32,h:i32)->NetworkLayout {
@@ -55,6 +52,7 @@ priv fn pulse_control_draw(h:u64,parent:u64,kind:i32,variant:i32,s:[i32;12],mut 
         let radio=if k==0 {net.radio} else {s[kind.to_u64()]}
         let result=pulse_network_draw(h,visual,k,conn,rows.view_of(),net,radio,CcHost.conn_status(),CcHost.conn_discovering()!=0,failed,size==1)
         if result==1&&size==1 {u.ready=true;u.painted=rev;u.conn_painted=cr;conn.painted=cr;ShmHost.cc_render_token(h,(u.epoch<<8)|conn.page.to_u64()|128u64)}
+        pulse_resize_request(h,parent,u.size,result)
         return result
     }
     let l=power_layout(s,w,ht)
@@ -64,6 +62,7 @@ priv fn pulse_control_draw(h:u64,parent:u64,kind:i32,variant:i32,s:[i32;12],mut 
     let visual=if size==1 {l} else {power_transition_layout(s,l,ShmHost.width(h),ShmHost.height(h))}
     let result=pulse_power_draw(h,visual,s,CcHost.battery_time(),failed,size==1,u.focus)
     if result==1&&size==1 {u.ready=true;u.painted=rev;ShmHost.cc_render_token(h,(u.epoch<<8)|128u64)}
+    pulse_resize_request(h,parent,u.size,result)
     result
 }
 priv fn pulse_network_key(mut conn:ConnUi,l:NetworkLayout,count:i32,key:i32)->ConnHit {

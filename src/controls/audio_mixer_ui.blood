@@ -119,7 +119,7 @@ priv fn mixer_draw(h:u64,s:[i32;12],ui:MixerUi,l:MixerLayout,rows:[MixerRow],sta
     if failed||status==3 {paint_fit(h,"Action failed",Rect{x:l.w-128,y:7,w:78,h:18},10,0,muted)}
     if ShmHost.present(h)<0 {return -1};1
 }
-priv fn mixer_live_draw(h:u64,s:[i32;12],mut ui:MixerUi,a:MixerMotion,failed:bool)->i32 needs {ShmHost,CcHost} {
+priv fn mixer_live_draw(h:u64,parent:u64,s:[i32;12],mut ui:MixerUi,a:MixerMotion,failed:bool)->i32 needs {ShmHost,CcHost} {
     let rows=mixer_rows(ui.tab);let count=rows.len().to_i32()
     let w=ShmHost.width(h);let height=ShmHost.height(h)
     let ready=mixer_geometry_ready(ui.layout,w,height)&&!pulse_resize_active(a.resize)
@@ -129,6 +129,7 @@ priv fn mixer_live_draw(h:u64,s:[i32;12],mut ui:MixerUi,a:MixerMotion,failed:boo
     let n=s[CC_AUDIO.to_u64()]
     let result=mixer_draw(h,s,ui,l,rows.view_of(),CcHost.mixer_status(),failed,mixer_selected_device(1),mixer_selected_device(2),if n<0 {-1} else {(a.master.value+0.5).to_i32()},a.fader_index,(a.fader.value+0.5).to_i32(),a.press_index,a.press.value,ready)
     if result==1 {let cc=CcHost.revision();if ui.painted!=rev||ui.painted_cc!=cc {ui.epoch=ui.epoch+1};ui.painted_cc=cc;ui.ready=ready;ui.painted=rev;ShmHost.cc_render_token(h,if ready {(rev.to_u64()<<32)|ui.epoch.to_u64()} else {0u64})}
+    pulse_resize_request(h,parent,a.size,result)
     result
 }
 priv fn mixer_preview_layout(path:str,tab:i32,style:i32,count:i32,work_w:i32,work_h:i32,scale:i32)->u8 needs {ShmHost} {

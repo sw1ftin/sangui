@@ -298,7 +298,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                     ShmHost.runner_frame(menu,visual,if spring_active(runner_motion) {1} else {0})
 
                 }
-                let result=if mode==CC_POPUP&&cc_advanced==1 {if mixer_prepare(menu,menu_parent,cc_state,mut mixer,mut mixer_anim) {mixer_live_draw(menu,cc_state,mut mixer,mixer_anim,cc_failed)} else {-1}}
+                let result=if mode==CC_POPUP&&cc_advanced==1 {if mixer_prepare(menu,menu_parent,cc_state,mut mixer,mut mixer_anim) {mixer_live_draw(menu,menu_parent,cc_state,mut mixer,mixer_anim,cc_failed)} else {-1}}
                     else if mode==CC_POPUP&&(cc_advanced==2||cc_advanced==3) {pulse_control_draw(menu,menu_parent,cc_kind,cc_advanced,cc_state,mut pulse_ui,mut conn,cc_failed)}
                     else if mode==CC_POPUP {cc_draw(menu,cc_state,cc_kind,cc_failed)}
                     else if mode==WIDGET_CAL_MODE {widget_draw_calendar_locale(menu,calendar,date,clock_cfg_text(calendar_instance,0))}

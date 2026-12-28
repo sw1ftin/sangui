@@ -81,3 +81,11 @@ test "shared pulse resize requires compositor geometry and settles without excee
     assert !snap.ready&&snap.w==296&&snap.h==210&&!pulse_resize_active(r)
     assert pulse_resize_step(mut r,296,210,296,210,296,256,100,spring_spec(.Off,.Default,.Spatial,100,2.0),220000).ready
 }
+
+test "pulse resize requests next configure only after successful current frame paint" {
+    let size=PulseSize{w:324,h:320,ready:false}
+    assert !pulse_resize_should_request(size,324,240,0)
+    assert !pulse_resize_should_request(size,324,240,-1)
+    assert pulse_resize_should_request(size,324,240,1)
+    assert !pulse_resize_should_request(size,324,320,1)
+}
