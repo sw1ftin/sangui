@@ -12,8 +12,9 @@ int main(int argc,char**argv){
    assert(sangui_shm_save(handle,(const uint8_t*)argv[2],strlen(argv[2]))==0);sangui_shm_close(handle);icons_clear();cfg_close();return 0;
  }
  assert(!settings_picker_kind(SET_INPUT_INSPECT));
- assert(settings_group_for_page(24)==-1&&settings_group_for_page(SG_INPUT)==SG_TOOLS_GROUP);
- uint8_t absent_page[32];assert(!sangui_shm_host_nav_meta(1,24,absent_page,sizeof absent_page));
+ assert(settings_group_for_page(SG_INPUT)==SG_TOOLS_GROUP);
+ uint8_t absent_page[32];assert(!sangui_shm_host_nav_meta(1,999,absent_page,sizeof absent_page));
+ for(int page=0;page<(int)G_N_ELEMENTS(sg_pages);page++)if(!sg_pages[page].title){assert(settings_group_for_page(page)==-1);assert(!sangui_shm_host_nav_meta(1,page,absent_page,sizeof absent_page));}
  assert(!setting_apply(s,SET_INPUT_INSPECT,1,1));
  assert(settings_nav_hit(s,20,90)==20100);assert(settings_nav_hit(s,20,135)==20101);
  click(s,20,90);assert(s->settings_tab==SG_PROFILE);
