@@ -1,0 +1,104 @@
+namespace sangui
+
+priv fn agenda_entry_text(h:u64,field:i32)->str needs {ShmHost} {
+    let value=Vec.filled<u8>(256,0)
+    let n=ShmHost.edit_read(h,field,mut value.view_of_mut())
+    if n<0||n>255 {return ""}
+    std.text.from_utf8_lossy(value.view_of()[0..n.to_u64()])
+}
+priv fn agenda_runtime_hit(h:u64,mut s:AgendaSession,a:AgendaHit,m:WidgetMonth,rows:i32)->bool needs {ShmHost,AgendaHost} {
+    if a.kind==AGENDA_HIT_TITLE||a.kind==AGENDA_HIT_TIME {ShmHost.agenda_edit_field(h,if a.kind==AGENDA_HIT_TIME {1} else {0});return true}
+    let old=s.view.edit_kind
+    let title=if a.kind==AGENDA_HIT_SAVE {agenda_entry_text(h,0)} else {""}
+    let time=if a.kind==AGENDA_HIT_SAVE&&old==AGENDA_EVENT {agenda_entry_text(h,1)} else {""}
+    let changed=agenda_session_apply(mut s,a,m,rows,title,time)
+    if old!=s.view.edit_kind {ShmHost.agenda_edit_active(h,if s.view.edit_kind!=0 {1} else {0})}
+    changed
+}
+priv fn agenda_runtime_input(h:u64,mut s:AgendaSession,mut m:WidgetMonth,today:std.time.DateTime,locale:str,me:i32)->bool needs {ShmHost,AgendaHost} {
+    apply_text_input(h)
+    let changed=false
+    let g=agenda_geometry(ShmHost.width(h),ShmHost.height(h),s.view.compact_list)
+    loop {
+        let event=ShmHost.editor_input(h)
+        if event==0 {break}
+        let kind=(event>>32).to_i32()
+        if kind==9&&s.view.edit_kind==AGENDA_EVENT {ShmHost.agenda_edit_field(h,1-ShmHost.agenda_edit_current(h));changed=true}
+        else if kind==7||kind==8 {changed=agenda_runtime_hit(h,mut s,agenda_hit_kind(if kind==7 {AGENDA_HIT_CANCEL} else {AGENDA_HIT_SAVE}),m,g.rows)||changed}
+    }
+    if (me&4)!=0&&ShmHost.widget_left_click(h)!=0 {
+        let x=ShmHost.click_x(h);let y=ShmHost.click_y(h)
+        let a=agenda_hit(s.loaded.state,s.view,g,m,clock_calendar_offset(m.year,m.month,clock_locale_week_start(locale)),s.loaded.valid,x,y)
+        if a.kind!=AGENDA_HIT_NONE {changed=agenda_runtime_hit(h,mut s,a,m,g.rows)||changed}
+        else if s.view.edit_kind==0&&s.view.confirm_id==0&&hit(g.calendar,x,y) {
+            let footer=g.calendar.h-42
+            let is_today=y>=footer&&y<footer+28&&x>=16&&x<284
+            let next=if is_today {widget_month_today(today)} else if y<42 {widget_calendar_click(m,widget_month_today(today),x,y)} else {m}
+            if next!=m {m=next;s.view.selected=agenda_month_day(s.view.selected,m);s.view.offset=0;changed=true}
+            if is_today {s.view.selected=agenda_today_date(today);s.view.offset=0;changed=true}
+        }
+    }
+    changed
+}
+priv fn agenda_draw_popup(h:u64,s:AgendaSession,m:WidgetMonth,today:std.time.DateTime,locale:str,twelve:bool)->i32 needs {ShmHost} {
+    let ready=ShmHost.begin(h);if ready<=0 {return ready}
+    ShmHost.fill(h,ShmHost.color(1))
+    let g=agenda_geometry(ShmHost.width(h),ShmHost.height(h),s.view.compact_list)
+    if g.calendar.w==0&&g.list.w==0 {widget_calendar_body(h,m,today,locale);if ShmHost.present(h)<0 {return -1};return 1}
+    if g.calendar.w>0 {
+        widget_calendar_body_height(h,m,today,locale,g.calendar.h)
+        let row_height=widget_calendar_row_height(g.calendar.h)
+        let footer=g.calendar.h-42
+        let offset=clock_calendar_offset(m.year,m.month,clock_locale_week_start(locale))
+        for d in 1..widget_month_days(m.year,m.month)+1 {
+            let cell=d-1+offset;let x=17+(cell%7)*38;let y=85+(cell/7)*row_height
+            if s.view.edit_kind==0&&s.view.confirm_id==0 {ShmHost.cursor_region(h,x,y,38,row_height,CURSOR_HAND)}
+            let day=AgendaDate{year:m.year,month:m.month,day:d}
+            if day==s.view.selected {ShmHost.paint_outline(h,x+4,y,30,row_height-1,7,10,ShmHost.color(3))}
+            if s.loaded.valid&&agenda_day(s.loaded.state,day).len()>0 {ShmHost.paint_round(h,x+17,y+row_height-4,4,3,1,ShmHost.color(if day==agenda_today_date(today) {9} else {3}))}
+        }
+        if g.list.w>0&&s.view.selected!=agenda_today_date(today)&&m==widget_month_today(today)&&s.view.edit_kind==0&&s.view.confirm_id==0 {ShmHost.cursor_region(h,16,footer,268,28,CURSOR_HAND)}
+        if g.switcher.w>0&&g.list.w==0 {
+            ShmHost.rect(h,16,footer,268,28,ShmHost.color(1))
+            agenda_action_button(h,Rect{x:16,y:footer,w:180,h:28},"Today",true,false)
+            agenda_action_button(h,g.switcher,"Agenda",true,false)
+        }
+    }
+    let day=s.view.selected
+    let d=try {std.time.DateTime{date:std.time.parse_date("${clock_year4(day.year)}-${widget_pad(day.month)}-${widget_pad(day.day)}")?,time:today.time}} catch {std.Malformed{..}=>today}
+    let names=clock_locale_resolve(d,locale).names
+    agenda_paint_list(h,s.loaded.state,s.view,g,s.loaded.valid,clock_date_label(d,9,names),s.notice,twelve,names)
+    if ShmHost.present(h)<0 {return -1}
+    1
+}
+priv fn agenda_protocol_fixture()->u8 needs {ShmHost,AgendaHost} {
+    let today=std.time.at_offset(std.time.Timestamp{ns:1798416000000000000},0)
+    let day=AgendaDate{year:2026,month:12,day:28}
+    let s=agenda_session_open(day,true)
+    let m=WidgetMonth{year:2026,month:12}
+    let h=ShmHost.menu(304,WIDGET_CAL_MODE);if h==0 {return 2u8};defer ShmHost.close(h)
+    let dirty=true
+    loop {
+        if dirty {let result=agenda_draw_popup(h,s,m,today,"en",false);if result<0 {return 2u8};dirty=false}
+        let me=ShmHost.poll(h,1000);if (me&1)!=0 {return 0u8}
+        let changed=agenda_runtime_input(h,mut s,mut m,today,"en",me)
+        if changed||(me&14)!=0 {dirty=true}
+    }
+    0u8
+}
+
+priv fn agenda_popup_preview(path:str,w:i32,height:i32,scale:i32,kind:i32)->u8 needs {ShmHost} {
+    if (w!=300&&w!=580)||height<220||height>304||(scale!=1&&scale!=2)||kind<0||kind>4 {return 2u8}
+    let h=ShmHost.preview_scaled(w,height,scale);if h==0 {return 2u8};defer ShmHost.close(h)
+    ShmHost.mode(h,WIDGET_CAL_MODE)
+    let today=std.time.at_offset(std.time.Timestamp{ns:1798416000000000000},0)
+    let day=AgendaDate{year:2026,month:12,day:28}
+    let m=WidgetMonth{year:2026,month:12}
+    let s=agenda_session_empty(day);s.active=true;s.view.compact_list=kind!=0
+    if kind!=0 {let _=agenda_add(mut s.loaded.state,AGENDA_EVENT,day,630,"Design review");let _=agenda_add(mut s.loaded.state,AGENDA_TASK,day,-1,"Finish notes");let _=agenda_add(mut s.loaded.state,AGENDA_EVENT,day,-1,"Project planning")}
+    if kind==2 {s.view.edit_kind=AGENDA_EVENT;ShmHost.agenda_edit_active(h,1)}
+    if kind==3 {s.view.confirm_id=1}
+    if kind==4 {s.loaded.valid=false}
+    if agenda_draw_popup(h,s,m,today,"en",false)<=0||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
+    0u8
+}

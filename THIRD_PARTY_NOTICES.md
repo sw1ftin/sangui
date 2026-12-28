@@ -168,6 +168,33 @@ respective owners.
 Generated from [wayland-protocols 1.44](https://gitlab.freedesktop.org/wayland/wayland-protocols/-/blob/1.44/staging/ext-idle-notify/ext-idle-notify-v1.xml).
 Copyright © 2015 Martin Gräßlin and © 2022 Simon Ser. The MIT notice is preserved in the generated protocol header and source.
 
+## wlr-output-management-unstable-v1
+
+From [wlr-protocols commit a5028af](https://gitlab.freedesktop.org/wlroots/wlr-protocols/-/blob/a5028afbe4a1cf0daf020c4104c1565a09d6e58a/unstable/wlr-output-management-unstable-v1.xml). The original license is retained in the XML and generated bindings.
+
+Copyright © 2019 Purism SPC
+
+Permission to use, copy, modify, distribute, and sell this
+software and its documentation for any purpose is hereby granted
+without fee, provided that the above copyright notice appear in
+all copies and that both that copyright notice and this permission
+notice appear in supporting documentation, and that the name of
+the copyright holders not be used in advertising or publicity
+pertaining to distribution of the software without specific,
+written prior permission.  The copyright holders make no
+representations about the suitability of this software for any
+purpose.  It is provided "as is" without express or implied
+warranty.
+
+THE COPYRIGHT HOLDERS DISCLAIM ALL WARRANTIES WITH REGARD TO THIS
+SOFTWARE, INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS, IN NO EVENT SHALL THE COPYRIGHT HOLDERS BE LIABLE FOR ANY
+SPECIAL, INDIRECT OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN
+AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+THIS SOFTWARE.
+
 
 ## wlr-gamma-control-unstable-v1
 

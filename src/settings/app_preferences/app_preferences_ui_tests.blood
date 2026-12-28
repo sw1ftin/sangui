@@ -1,0 +1,25 @@
+namespace sangui
+
+test "application preferences compact rows and hit targets share fixed geometry" {
+    assert app_pref_visible(620)==8
+    assert app_pref_visible(680)==9
+    assert app_pref_hit(0,620,0,500,146,3)==1
+    assert app_pref_hit(1,620,0,40,146,7)==2
+    assert app_pref_hit(3,620,0,200,146,7)==3
+    assert app_pref_hit(2,620,0,40,146,9)==0
+    assert app_pref_hit(0,620,0,40,182,3)==100
+    assert app_pref_hit(0,620,0,40,222,3)==0
+    assert app_pref_hit(0,620,1,40,182,3)==101
+    assert app_pref_hit(0,620,1,40,274,3)==0
+    assert app_pref_hit(2,620,0,40,548,9)==0
+}
+test "application preferences selection stays within visible list" {
+    let a=app_pref_selection(0,0,20,8,-1)
+    assert a[0]==0&&a[1]==0
+    let b=app_pref_selection(7,0,20,8,1)
+    assert b[0]==8&&b[1]==1
+    let c=app_pref_selection(18,12,20,8,1)
+    assert c[0]==19&&c[1]==12
+    let d=app_pref_selection(0,0,0,8,1)
+    assert d[0]==0&&d[1]==0
+}

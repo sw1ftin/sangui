@@ -5,7 +5,7 @@
 #include <string.h>
 #include <unistd.h>
 int main(void){
-    assert(settings_group_count()==7);assert(settings_group_for_page(SG_NIGHT)==SG_DEVICES_GROUP);
+    assert(settings_group_count()==8);assert(SG_DISPLAY_GROUP==6&&SG_DEVICES_GROUP==7&&SG_NIGHT==28);assert(settings_group_for_page(SG_NIGHT)==SG_DEVICES_GROUP&&settings_group_for_page(SG_PHYSICAL_DISPLAYS)==SG_DISPLAY_GROUP);assert(settings_search_page(104)==SG_INPUT&&settings_search_page(105)==SG_PHYSICAL_DISPLAYS&&settings_search_page(106)==SG_AUTOSTART&&settings_search_page(107)==SG_DEFAULT_APPS&&settings_search_page(108)==SG_NIGHT);
     assert(settings_group_for_page(10)==0);
     assert(settings_group_for_page(0)==2);
     assert(settings_group_for_page(17)==1);

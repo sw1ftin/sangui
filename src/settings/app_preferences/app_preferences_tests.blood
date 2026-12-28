@@ -1,0 +1,72 @@
+namespace sangui
+
+test "application preferences accept only safe bounded installed desktop IDs" {
+    for id in ["org.gnome.Nautilus.desktop","firefox.desktop","com.mitchellh.ghostty.desktop","org.kde.dolphin.desktop","app_1-2.desktop"] {
+        assert app_preference_id(id)
+    }
+    for id in ["",".desktop","../app.desktop","folder/app.desktop","folder\\app.desktop","app.desktop.bak","app\n.desktop","app;.desktop","app name.desktop","-app.desktop","app\u{0000}.desktop"] {
+        assert !app_preference_id(id)
+    }
+    let long=""
+    for _i in 0..250 {long.push("x")}
+    assert !app_preference_id("${long}.desktop")
+}
+test "autostart changes require explicit action and confirmed installed app" {
+    let absent=AutoStartFact{user:.Absent,system_active:false,installed:true}
+    assert autostart_plan("firefox.desktop",absent,true,false)==.Refused
+    assert autostart_plan("../firefox.desktop",absent,true,true)==.Refused
+    assert autostart_plan("firefox.desktop",absent,true,true)==.CreateManaged
+    assert autostart_plan("firefox.desktop",absent,false,true)==.Unchanged
+    let stale=AutoStartFact{user:.Absent,system_active:false,installed:false}
+    assert autostart_plan("missing.desktop",stale,true,true)==.Refused
+}
+test "autostart respects XDG precedence and never exposes a disabled system entry" {
+    let system=AutoStartFact{user:.Absent,system_active:true,installed:false}
+    assert autostart_plan("system.desktop",system,true,true)==.Unchanged
+    assert autostart_plan("system.desktop",system,false,true)==.HideSystem
+    let hidden=AutoStartFact{user:.ManagedHidden,system_active:true,installed:false}
+    assert autostart_plan("system.desktop",hidden,true,true)==.RemoveManaged
+    assert autostart_plan("system.desktop",hidden,false,true)==.Unchanged
+    let regular=AutoStartFact{user:.ManagedEntry,system_active:true,installed:true}
+    assert autostart_plan("system.desktop",regular,false,true)==.HideSystem
+    let local=AutoStartFact{user:.ManagedEntry,system_active:false,installed:false}
+    assert autostart_plan("local.desktop",local,false,true)==.RemoveManaged
+    assert autostart_plan("local.desktop",local,true,true)==.Refused
+    let missing=AutoStartFact{user:.ManagedHidden,system_active:false,installed:true}
+    assert autostart_plan("local.desktop",missing,true,true)==.CreateManaged
+}
+test "autostart preserves externally owned user entries" {
+    for system in [false,true] {
+        let active=AutoStartFact{user:.ExternalActive,system_active:system,installed:true}
+        let hidden=AutoStartFact{user:.ExternalHidden,system_active:system,installed:true}
+        assert autostart_plan("app.desktop",active,true,true)==.Unchanged
+        assert autostart_plan("app.desktop",active,false,true)==.Refused
+        assert autostart_plan("app.desktop",hidden,false,true)==.Unchanged
+        assert autostart_plan("app.desktop",hidden,true,true)==.Refused
+    }
+}
+test "default application roles expose only fixed MIME associations" {
+    let browser=default_app_targets(.Browser)
+    assert browser.len()==3&&browser[0]=="x-scheme-handler/http"&&browser[1]=="x-scheme-handler/https"&&browser[2]=="text/html"
+    assert default_app_targets(.Files)==["inode/directory"]
+    assert default_app_targets(.Text)==["text/plain"]
+    assert default_app_targets(.Pdf)==["application/pdf"]
+    assert default_app_targets(.Mail)==["x-scheme-handler/mailto"]
+    assert default_app_targets(.Images).len()==4
+    assert default_app_targets(.Audio).len()==4
+    assert default_app_targets(.Video).len()==3
+    assert default_app_targets(.Terminal).len()==0
+}
+test "default applications reject unverified roles and separate optional terminal support" {
+    assert default_app_plan(.Browser,"firefox.desktop",true,true,false,false) is .None
+    assert default_app_plan(.Browser,"../firefox.desktop",true,true,false,true) is .None
+    assert default_app_plan(.Browser,"firefox.desktop",false,true,false,true) is .None
+    assert default_app_plan(.Browser,"firefox.desktop",true,false,false,true) is .None
+    if default_app_plan(.Browser,"firefox.desktop",true,true,false,true) is .Some(p) {
+        assert p.desktop_id=="firefox.desktop"&&p.types.len()==3&&!p.terminal
+    } else {assert false}
+    assert default_app_plan(.Terminal,"ghostty.desktop",true,true,false,true) is .None
+    if default_app_plan(.Terminal,"ghostty.desktop",true,true,true,true) is .Some(p) {
+        assert p.desktop_id=="ghostty.desktop"&&p.types.len()==0&&p.terminal
+    } else {assert false}
+}

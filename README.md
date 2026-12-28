@@ -83,7 +83,7 @@ install -Dm644 assets/pulse.jpg "$HOME/.local/share/sangui/wallpapers/pulse.jpg"
 install -Dm644 assets/pulse-angular.jpg "$HOME/.local/share/sangui/wallpapers/pulse-angular.jpg"
 ```
 
-Optional extras: `grim`, `slurp`, `wl-clipboard` for capture; an app icon theme such as Breeze; `wpctl`, `pactl`, `brightnessctl` for device controls; `mpvpaper` for video wallpaper. Install only what you use.
+Optional extras: `grim`, `slurp`, `wl-clipboard` for capture; an app icon theme such as Breeze; `wpctl`, `pactl`, `brightnessctl` for device controls; `ddcutil` for displays with DDC/CI; `mpvpaper` for video wallpaper. Install only what you use.
 
 ## Quick start
 
@@ -171,7 +171,7 @@ Original Sangui code and assets: [WTFPL v2](LICENSE). Third-party and generated 
 
 ### Desktop widgets
 
-Desktop widgets are **off by default**. Open Settings → Panel & Displays → Displays to enable the clock, local media controls and CPU/memory history. Enable Edit widget layout, drag a card and release to snap it to the output's logical 12-pixel grid; disable editing afterwards. Clock and resource cards are pointer-transparent normally, and media intercepts only enabled buttons. Each small widget uses the Wayland bottom layer, reserves no panel space, and never asks for keyboard focus.
+Desktop widgets are **off by default**. Open Settings → Panel & Displays → Displays to enable the clock, local media controls and CPU/memory history. Open Edit widget layout to see the selected display on a visible logical 12-pixel grid. Cards follow the pointer immediately and snap only on release. Add/remove the three fixed-size cards for that display, use the arrows to select a monitor, and press Done or Escape to leave the editor. Only the explicit editor owns full-display input; normal cards remain passive. Clock and resource cards are pointer-transparent normally, and media intercepts only enabled buttons. Each small widget uses the Wayland bottom layer, reserves no panel space, and never asks for keyboard focus.
 
 The optional manual configuration in `~/.config/sangui/config.ini`:
 
@@ -183,11 +183,12 @@ media=true
 resources=true
 all-outputs=false
 # Empty output follows the configured primary panel display (including fallback).
-output=DP-1
+output=
 # If an explicitly chosen display disappears, widgets stay dormant by default.
 fallback=false
 
 [desktop-widget:DP-1]
+clock-enabled=true
 clock-x=24
 clock-y=24
 media-x=24
@@ -196,7 +197,7 @@ resources-x=24
 resources-y=312
 ```
 
-Per-display positions persist on a completed drop. On smaller outputs positions are clamped; cards that cannot fit stay dormant. No weather or network provider runs implicitly. CPU/memory sampling and MPRIS share the panel's existing demand-driven services, and disabled desktop widgets add no timers or surfaces.
+Per-display positions persist on a completed drop. The default card switches apply to displays without an explicit per-display enabled preference. The visual editor saves explicit preferences and the selected display in single-display mode. On smaller outputs positions are clamped; cards that cannot fit stay dormant. No weather or network provider runs implicitly. CPU/memory sampling and MPRIS share the panel's existing demand-driven services, and disabled desktop widgets add no timers or surfaces.
 
 ### Workspace overview (Hyprland)
 
@@ -230,6 +231,30 @@ is executed and no compositor configuration is loaded or changed.
 Example manual bind (choose a free key):
 `bind = SUPER, F1, exec, sangui shortcuts`.
 
+### Physical displays (read-only)
+
+Open Settings → Displays → Monitor arrangement (or run `sangui display`) to inspect the compositor's advertised output arrangement,
+current resolution, exact refresh rate, scale, transform and available modes.
+Choose a display in the map or with the arrow controls; use Refresh (or R) for a
+fresh atomic snapshot. Disabled heads stay visible in the selector. Esc closes.
+The view requires the optional wlr-output-management Wayland protocol and
+reports unavailable when no complete snapshot can be obtained. It sends no
+configuration requests, changes no display state and writes no compositor files.
+
+### Input devices (read-only)
+
+Run `sangui input` to inspect Hyprland's pointer devices, keyboard keymaps and
+configured layouts, and separately the global pointer, touchpad, and keyboard
+settings reported by the compositor. Pointers includes mice and touchpads;
+Hyprland does not reliably identify the hardware type or expose every per-device
+effective setting. Reported default speed is not current sensitivity. Unknown
+values remain unavailable, rather than inferred from config defaults.
+
+Choose a category or press Tab, use the arrows to select a reported device,
+scroll if needed, and press R or Refresh for a fresh read-only snapshot. Esc
+closes. The inspector sends only fixed `devices` and `getoption` queries;
+it does not alter settings, switch keymaps, emulate input, or access raw devices.
+
 ### Screen recording (optional)
 
 Run `sangui record`. Choose an exact output, 15/30/60 FPS and MP4 or MKV,
@@ -251,3 +276,6 @@ and compositor support depend on the local installation. No packages are
 installed by Sangui. An abrupt controller kill stops its owned child immediately;
 a private unfinished `.sangui-recording-*` directory can remain after a crash,
 never published as a recording.
+## Local agenda and tasks
+
+Enable **Agenda & tasks** in Settings → Clock, then click a panel clock. A wide display shows the agenda beside the calendar; a narrow display has a Calendar/Agenda switch. Pick a date and add an all-day or timed event (`HH:MM`) or a task. Click the checkbox to complete a task; deletion requires confirmation. The agenda is off by default and does not connect to a network, run a service, or request an account. Local edits are stored in `$XDG_STATE_HOME/sangui/agenda.tsv` (or `~/.local/state/sangui/agenda.tsv`); disabling the feature preserves them. Invalid or inaccessible data is reported without overwriting it.

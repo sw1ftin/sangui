@@ -1,6 +1,8 @@
 namespace sangui
 
-priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost, ShortcutHost, RecordingHost } {
+priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost, ShortcutHost, RecordingHost, AgendaHost, InputHost, DisplayHost } {
+    if args.len()==1&&args[0]=="--desktop-grid-protocol" {return desktop_grid_protocol_fixture()}
+    if args.len()==6&&args[0]=="--preview-desktop-grid" {return desktop_grid_preview(args[5],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])))}
     if args.len()==1&&args[0]=="--desktop-widget-history-lifecycle" {return desktop_history_lifecycle_fixture()}
     if args.len()==1&&args[0]=="--desktop-widget-protocol" {return desktop_protocol_fixture()}
     if args.len()==5&&args[0]=="--preview-desktop-widget" {return desktop_preview_state(args[4],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])))}
@@ -10,6 +12,10 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
     if args.len()==3&&args[0]=="--preview-palette-motion" {return preview_palette_motion(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))}
     if args.len()==2&&args[0]=="--clock-format-fixture" {return clock_format_fixture(ShmHost.parse_int(std.bytes.of_str(args[1])))}
     if args.len()==4&&args[0]=="--preview-calendar-locale" {return clock_calendar_preview(ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),args[3])}
+    if args.len()==6&&args[0]=="--preview-agenda-popup" {return agenda_popup_preview(args[5],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])))}
+    if args.len()==5&&args[0]=="--preview-agenda-popup" {return agenda_popup_preview(args[4],ShmHost.parse_int(std.bytes.of_str(args[1])),304,ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])))}
+    if args.len()==1&&args[0]=="--agenda-protocol" {return agenda_protocol_fixture()}
+    if args.len()==6&&args[0]=="--preview-agenda" {return agenda_preview(args[5],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])))}
     if args.len()==3&&args[0]=="--preview-system-widget" {return widget_preview(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))}
     if args.len()==2&&args[0]=="--preview-widget-bar" {
         let p=ShmHost.preview(820,BAR_HEIGHT)
@@ -45,6 +51,8 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
     if args.len()==2&&args[0]=="--preview-control-strip" {return cc_strip_preview(args[1])}
     if args.len()==2&&args[0]=="--preview-control-osd" {return cc_osd_preview(args[1])}
     if args.len()==3&&args[0]=="--control-pointer-fixture" {return cc_pointer_fixture(ShmHost.parse_int(std.bytes.of_str(args[1])),args[2])}
+    if args.len()==1&&args[0]=="--brightness-gesture-fixture" {return brightness_gesture_fixture()}
+    if args.len()==6&&args[0]=="--preview-brightness" {return brightness_preview(args[5],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])))}
     if args.len()==1&&args[0]=="--pulse-gesture-fixture" {return pulse_gesture_fixture()}
     if args.len()==6&&args[0]=="--preview-pulse-network" {return pulse_network_preview(args[5],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])))}
     if args.len()==6&&args[0]=="--preview-pulse-power" {return pulse_power_preview(args[5],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])))}
@@ -95,6 +103,10 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
     if args.len()==2&&args[0]=="--preview-shortcuts" {return shortcuts_preview(args[1],"")}
     if args.len()==3&&args[0]=="--preview-shortcuts-search" {return shortcuts_preview(args[2],args[1])}
     if args.len()==1&&args[0]=="record" {return recording_run()}
+    if args.len()==1&&args[0]=="display" {return display_run()}
+    if args.len()==4&&args[0]=="--preview-display" {return display_preview(args[3],args[1],ShmHost.parse_int(std.bytes.of_str(args[2])))}
+    if args.len()==1&&args[0]=="input" {return input_run()}
+    if args.len()==4&&args[0]=="--preview-input" {return input_preview(args[3],args[1],ShmHost.parse_int(std.bytes.of_str(args[2])))}
     if args.len()==3&&args[0]=="--preview-recording" {return recording_preview(args[2],args[1],1)}
     if args.len()==4&&args[0]=="--preview-recording" {return recording_preview(args[3],args[1],ShmHost.parse_int(std.bytes.of_str(args[2])))}
     if args.len()==1&&args[0]=="overview" {return overview_run(false)}
@@ -264,8 +276,8 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
         return 0u8
     }
     if args.len()>=2&&args[0]=="theme"&&args[1]=="export-apps" {
-        let mask=if args.len()==2 {31} else if args.len()==3 {app_theme_mask(args[2])} else {0}
-        if mask==0 {std.sys.Stdio.eprintln("usage: sangui theme export-apps [gtk|qt|kitty|wezterm|ghostty|all]");return 2u8}
+        let mask=if args.len()==2 {app_theme_mask("all")} else if args.len()==3 {app_theme_mask(args[2])} else {0}
+        if mask==0 {std.sys.Stdio.eprintln("usage: sangui theme export-apps [gtk|qt|kitty|wezterm|ghostty|hyprtoolkit|all]");return 2u8}
         if app_theme_export(mask)!=0 {std.sys.Stdio.eprintln("sangui: could not safely export one or more application palettes");return 2u8}
         std.sys.Stdio.eprintln("Generated application palette(s) in sangui/generated/. Include manually.")
         return 0u8

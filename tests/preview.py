@@ -117,6 +117,24 @@ def main():
             selected=render(["--preview-recording","selected",str(scale)],f"recording-selected-{scale}.png",(540*scale,410*scale))
             narrow=render(["--preview-recording","active-mic-compact",str(scale)],f"recording-compact-{scale}.png",(280*scale,160*scale))
             assert rec!=empty_rec and active!=review and review!=error and options!=rec and selected!=rec and len(narrow)>0, "recording control states must render differently"
+        for scale in (1,2):
+            multi=render(["--preview-display","multi",str(scale)],f"display-multi-{scale}.png",(720*scale,461*scale))
+            single=render(["--preview-display","single",str(scale)],f"display-single-{scale}.png",(720*scale,461*scale))
+            external=render(["--preview-display","external",str(scale)],f"display-external-{scale}.png",(720*scale,434*scale))
+            disabled=render(["--preview-display","disabled",str(scale)],f"display-disabled-{scale}.png",(720*scale,380*scale))
+            empty=render(["--preview-display","empty",str(scale)],f"display-empty-{scale}.png",(720*scale,164*scale))
+            absent=render(["--preview-display","unavailable",str(scale)],f"display-unavailable-{scale}.png",(720*scale,164*scale))
+            assert multi!=single and multi!=external and empty!=absent and disabled!=external, "display inspector native states must render differently"
+            pointers=render(["--preview-input","pointers",str(scale)],f"input-pointers-{scale}.png",(680*scale,460*scale))
+            touchpad=render(["--preview-input","touchpad",str(scale)],f"input-touchpad-{scale}.png",(680*scale,350*scale))
+            keyboards=render(["--preview-input","keyboards",str(scale)],f"input-keyboards-{scale}.png",(680*scale,496*scale))
+            partial=render(["--preview-input","partial",str(scale)],f"input-partial-{scale}.png",(680*scale,350*scale))
+            empty_input=render(["--preview-input","empty",str(scale)],f"input-empty-{scale}.png",(680*scale,350*scale))
+            absent=render(["--preview-input","unavailable",str(scale)],f"input-unavailable-{scale}.png",(680*scale,164*scale))
+            assert pointers!=keyboards and touchpad!=partial and empty_input!=touchpad and empty_input!=absent, "input inspector states must render differently"
+            compact=render(["--preview-input","compact",str(scale)],f"input-compact-{scale}.png",(320*scale,280*scale))
+            tiny=render(["--preview-input","tiny",str(scale)],f"input-tiny-{scale}.png",(220*scale,150*scale))
+            assert compact!=tiny
         # Controlled config must affect actual native rendering.
         root=Path(env["XDG_CONFIG_HOME"])/"sangui";root.mkdir(parents=True)
         (root/"config.ini").write_text("[appearance]\ntheme=Paper\n[panel]\nmodules=start;clock;settings;\n[folders]\nWork=Telegram.desktop;\n")
