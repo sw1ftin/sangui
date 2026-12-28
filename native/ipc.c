@@ -25,6 +25,7 @@ static int monitor_count,monitor_kind;
 static char view_name[CONNECTOR_LENGTH];
 static unsigned view_revision;
 static int count, kind, eventfd=-1;
+static uint64_t retry_at;
 static char title[256], wm_layout[32]="";
 static struct task {char address[40],title[256],class_name[128],initial_class[128];bool active,urgent;struct owner owner;long long workspace;bool has_workspace;} tasks[64];
 static int nt;static unsigned task_revision;static bool task_snapshot_valid;static uint64_t layout_checked;static bool layout_event_seen;
@@ -240,8 +241,10 @@ static bool niri_event(const char*line){
     json_object_put(o);return changed;
 }
 int ipc_open(void){
+    if(eventfd>=0)return eventfd;
+    retry_at=0;kind=0;
     const char*n=getenv("NIRI_SOCKET"),*h=getenv("HYPRLAND_INSTANCE_SIGNATURE"),*r=getenv("XDG_RUNTIME_DIR");
-    if(n&&*n&&!(h&&*h)&&strlen(n)<sizeof niri){kind=1;strcpy(niri,n);eventfd=dial(niri);if(eventfd>=0){const char*q="\"EventStream\"\n";if(send(eventfd,q,strlen(q),MSG_NOSIGNAL)<0){close(eventfd);eventfd=-1;}else shutdown(eventfd,SHUT_WR);}}
+    if(n&&*n&&!(h&&*h)&&strlen(n)<sizeof niri){kind=1;strcpy(niri,n);eventfd=dial(niri);if(eventfd>=0){const char*q="\"EventStream\"\n";if(send(eventfd,q,strlen(q),MSG_NOSIGNAL)!=(ssize_t)strlen(q)){close(eventfd);eventfd=-1;}else shutdown(eventfd,SHUT_WR);}}
     else if(h&&*h&&r&&*r&&!(n&&*n)){
         char path[108];int len=snprintf(hyprpath,sizeof hyprpath,"%s/hypr/%s/.socket.sock",r,h);
         if(len<=0||len>=(int)sizeof hyprpath)return -1;
@@ -249,16 +252,28 @@ int ipc_open(void){
         kind=2;eventfd=dial(path);if(eventfd>=0)hypr_refresh(7);
     }
     if(eventfd>=0)fcntl(eventfd,F_SETFL,fcntl(eventfd,F_GETFL)|O_NONBLOCK);
+    else if(kind)retry_at=monotonic_ms()+1000;
     return eventfd;
 }
 int ipc_fd(void){return eventfd;}
+int ipc_timeout(int timeout){
+    if(!retry_at)return timeout;
+    uint64_t now=monotonic_ms();int left=retry_at>now?(int)(retry_at-now):0;
+    return timeout<0||left<timeout?left:timeout;
+}
+static int ipc_lost(void){
+    ipc_close();
+    if(kind)retry_at=monotonic_ms()+1000;
+    return 1;
+}
 int ipc_events(void){
-    if(eventfd<0)return 0;bool changed=false;unsigned refresh=0;char urgent[64][40];int nu=0;
+    if(eventfd<0)return retry_at&&monotonic_ms()>=retry_at&&ipc_open()>=0;
+    bool changed=false;unsigned refresh=0;char urgent[64][40];int nu=0;
     for(int rounds=0;rounds<8;rounds++){
-        if(used==sizeof eventbuf-1){used=0;ipc_close();return 1;}
+        if(used==sizeof eventbuf-1)return ipc_lost();
         ssize_t n=read(eventfd,eventbuf+used,sizeof eventbuf-1-used);
         if(n<0&&(errno==EAGAIN||errno==EWOULDBLOCK||errno==EINTR))break;
-        if(n<=0){ipc_close();return 1;}
+        if(n<=0)return ipc_lost();
         used+=(size_t)n;eventbuf[used]=0;char*start=eventbuf,*end;
         while((end=memchr(start,'\n',used-(size_t)(start-eventbuf)))){
           *end=0;if(kind==1){changed |= niri_event(start);}
@@ -275,7 +290,7 @@ int ipc_events(void){
     }
     if(refresh)changed|=hypr_refresh(refresh);for(int i=0;i<nu;i++)changed|=mark_urgent(urgent[i]);return changed;
 }
-void ipc_close(void){if(eventfd>=0)close(eventfd);eventfd=-1;count=0;monitor_count=0;monitor_kind=0;view_name[0]=0;view_revision++;used=0;nw=0;focused=0;nt=0;task_revision++;task_snapshot_valid=false;wm_layout[0]=0;layout_checked=0;layout_event_seen=false;title[0]=0;strcpy(layout,"—");if(layouts)json_object_put(layouts);layouts=NULL;}
+void ipc_close(void){if(eventfd>=0)close(eventfd);eventfd=-1;retry_at=0;count=0;monitor_count=0;monitor_kind=0;view_name[0]=0;view_revision++;used=0;nw=0;focused=0;nt=0;task_revision++;task_snapshot_valid=false;wm_layout[0]=0;layout_checked=0;layout_event_seen=false;title[0]=0;strcpy(layout,"—");if(layouts)json_object_put(layouts);layouts=NULL;}
 int ipc_layout_tick(void){
     if(kind!=2||eventfd<0||!layout_poll_due(monotonic_ms(),layout_checked,layout_event_seen))return 0;
     return refresh_layout(false);
