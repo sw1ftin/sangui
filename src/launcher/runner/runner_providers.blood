@@ -64,7 +64,7 @@ priv fn provider_manifest_line(line:str)->Option<RunnerProvider> {
     let id=parts[0].clone()
     let prefix=parts[1].clone()
     let label=parts[2].clone()
-    if id=="chatgpt"||!provider_word(id)||!provider_safe_text(label,128) {return .None}
+    if id=="chatgpt"||id=="calculator"||id=="units"||id=="emoji"||id=="windows"||id=="files"||prefix=="calc"||prefix=="unit"||prefix=="emoji"||prefix=="win"||prefix=="file"||!provider_word(id)||!provider_safe_text(label,128) {return .None}
     if parts[3]=="url"&&parts.len()==5&&provider_word(prefix)&&provider_url(parts[4]) {
         return .Some(RunnerProvider {id:id,prefixes:[prefix],label:label,kind:.Browser(parts[4].clone())})
     }
@@ -179,12 +179,25 @@ priv fn resolve_runner_provider(h:u64)->Option<RunnerProviderResult> needs {ShmH
     .None
 }
 priv fn show_runner_provider(h:u64)->bool needs {ShmHost} {
+    let raw:[u8;256]=[0;256]
+    let n=ShmHost.provider_raw(h,mut raw)
+    if n>0 {
+        let text=std.text.from_utf8_lossy(raw[0..n.to_u64()])
+        let kind=local_kind(text)
+        if kind>0&&ShmHost.local_provider_begin(h,kind)!=0 {
+            let rows=if kind>=4 {local_search_rows(h,kind,local_tail(text))} else {local_rows(text,kind)}
+            for row in rows {let _=ShmHost.local_provider_add(h,std.bytes.of_str(row.label),std.bytes.of_str(row.value))}
+            return true
+        }
+    }
     if resolve_runner_provider(h) is .Some(result) {
         return ShmHost.provider_set(h,std.bytes.of_str(result.id),std.bytes.of_str(result.label))!=0
     }
     false
 }
 priv fn run_provider_action(h:u64)->i32 needs {ShmHost} {
+    let local=ShmHost.local_provider_kind(h)
+    if local>0 {return if ShmHost.local_provider_dispatch(h,local)==0 {1} else {0}}
     let selected:[u8;33]=[0;33]
     let n=ShmHost.provider_id(h,mut selected)
     if n<=0 {return 0}
