@@ -1,6 +1,10 @@
 #define _POSIX_C_SOURCE 200809L
 #include "../native/input_layout_cycle.h"
 #include <assert.h>
+#include <errno.h>
+#include <stdlib.h>
+#include <sys/stat.h>
+#include <sys/un.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -34,8 +38,38 @@ static void transport(const char*reply,bool expected){
    assert(write(f[1],reply,strlen(reply))==(ssize_t)strlen(reply));close(f[1]);_exit(0);}
  close(f[1]);assert((input_layout_next_fd(f[0],"main-keyboard",500)==0)==expected);close(f[0]);int status;assert(waitpid(child,&status,0)==child&&WIFEXITED(status)&&!WEXITSTATUS(status));
 }
+static void wire_session(void){
+ char runtime[]="/tmp/sangui-language-wire-XXXXXX";assert(mkdtemp(runtime));
+ char hypr[108],instance[108],path[108];
+ snprintf(hypr,sizeof hypr,"%s/hypr",runtime);snprintf(instance,sizeof instance,"%s/hypr/fixture",runtime);snprintf(path,sizeof path,"%s/hypr/fixture/.socket.sock",runtime);
+ assert(!mkdir(hypr,0700)&&!mkdir(instance,0700));
+ int listener=socket(AF_UNIX,SOCK_STREAM,0);
+ if(listener<0&&(errno==EPERM||errno==EACCES)&&!getenv("CI")){rmdir(instance);rmdir(hypr);rmdir(runtime);puts("SKIP: named UNIX listeners unavailable locally");return;}
+ assert(listener>=0);struct sockaddr_un a={.sun_family=AF_UNIX};strcpy(a.sun_path,path);
+ int bound=bind(listener,(struct sockaddr*)&a,sizeof a);
+ if(bound<0&&(errno==EPERM||errno==EACCES)&&!getenv("CI")){close(listener);rmdir(instance);rmdir(hypr);rmdir(runtime);puts("SKIP: named UNIX listeners unavailable locally");return;}
+ assert(!bound&&!listen(listener,4));
+ pid_t child=fork();assert(child>=0);
+ if(!child){
+   alarm(4);
+   const char*q[]={"j/devices","/switchxkblayout main-keyboard next","j/devices"};
+   const char*before="{\"mice\":[],\"keyboards\":[{\"name\":\"other-keyboard\",\"layout\":\"us,fr\",\"active_keymap\":\"French\",\"active_layout_index\":1,\"main\":false},{\"name\":\"main-keyboard\",\"layout\":\"us,ru\",\"active_keymap\":\"Russian\",\"active_layout_index\":1,\"main\":true}]}";
+   const char*after="{\"mice\":[],\"keyboards\":[{\"name\":\"other-keyboard\",\"layout\":\"us,fr\",\"active_keymap\":\"French\",\"active_layout_index\":1,\"main\":false},{\"name\":\"main-keyboard\",\"layout\":\"us,ru\",\"active_keymap\":\"English (US)\",\"active_layout_index\":0,\"main\":true}]}";
+   const char*r[]={before,"ok",after};
+   for(int i=0;i<3;i++){
+     int fd=accept(listener,NULL,NULL);assert(fd>=0);char data[128]={0};size_t used=0;ssize_t n;
+     while(used<sizeof data-1&&(n=read(fd,data+used,sizeof data-1-used))>0)used+=(size_t)n;
+     assert(!strcmp(data,q[i]));assert(write(fd,r[i],strlen(r[i]))==(ssize_t)strlen(r[i]));close(fd);
+   }
+   close(listener);_exit(0);
+ }
+ close(listener);setenv("XDG_RUNTIME_DIR",runtime,1);setenv("HYPRLAND_INSTANCE_SIGNATURE","fixture",1);unsetenv("NIRI_SOCKET");
+ InputCycleTarget observed;assert(input_layout_cycle("main-keyboard",&observed)==1&&observed.index==0&&!strcmp(observed.active,"English (US)"));
+ int status;assert(waitpid(child,&status,0)==child&&WIFEXITED(status)&&!WEXITSTATUS(status));
+ unlink(path);rmdir(instance);rmdir(hypr);rmdir(runtime);
+}
 int main(void){
- scenarios();transport("ok",true);transport("ok\n",true);transport("okay, maybe",false);transport("error",false);
+ wire_session();scenarios();transport("ok",true);transport("ok\n",true);transport("okay, maybe",false);transport("error",false);
  int f[2];assert(!socketpair(AF_UNIX,SOCK_STREAM,0,f));
  assert(input_layout_next_fd(f[0],"all",100)<0&&input_layout_next_fd(f[0],"current",100)<0&&input_layout_next_fd(f[0],"bad name",100)<0);
  char c;assert(recv(f[1],&c,1,MSG_DONTWAIT)<0);close(f[0]);close(f[1]);
