@@ -44,7 +44,7 @@ static char *run(const char *const *argv,GCancellable*c){
   if(got>0){n+=(size_t)got;if(n==OUTPUT_CAP){ok=0;break;}}
   else if(got<0&&errno!=EAGAIN&&errno!=EINTR){ok=0;break;}
   if(!done&&waitpid(pid,&exit_status,WNOHANG)==pid)done=1;
-  if(got==0)eof=1;if(done&&eof)break;
+  if(got==0)eof=1;if(done&&eof)break;if(eof)g_usleep(1000);
   struct pollfd p={fd[0],POLLIN|POLLHUP,0};poll(&p,1,20);
  }
  if(!done){kill(pid,SIGKILL);while(waitpid(pid,&exit_status,0)<0&&errno==EINTR){}ok=0;}
@@ -110,7 +110,7 @@ static int dispatch(struct job*j,GCancellable*c){
  struct snapshot*check=g_new0(struct snapshot,1);int seen=0;
  if(read_kind(check,j->kind,NULL,c)==0)for(int i=0;i<check->count[j->kind];i++){
   struct row*r=&check->rows[j->kind][i];
-  if(r->id==j->target.id&&!strcmp(r->identity,j->target.identity))seen=1;
+  if(r->id==j->target.id&&!strcmp(r->identity,j->target.identity)&&(j->action!=0||r->volume>=0)&&(j->action!=1||r->mute>=0))seen=1;
  }
  g_free(check);if(!seen||g_cancellable_is_cancelled(c))return -1;
  char id[16],value[8];snprintf(id,sizeof id,"%d",j->target.id);
