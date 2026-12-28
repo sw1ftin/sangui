@@ -215,7 +215,7 @@ struct host {
     int app_context,context_x,context_y,context_w,context_h,context_anchor_x,context_anchor_y,context_selection,edit_field;
     struct {int x,y,w,h,index;} alias_hits[8];int alias_hit_count;
     int input_context,input_context_x,input_context_y,input_context_w,input_context_h;
-    bool focused,caret_on,editor_entry_active,entry_focus,preview_caret_explicit;
+    bool focused,caret_on,editor_entry_active,entry_focus,preview_caret_explicit,agenda_repeat_open;
     uint64_t caret_deadline;
     unsigned cursor[2],anchor[2];
     struct paste_transport *paste;
@@ -1222,7 +1222,7 @@ static void pointer_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t axi
    return;
  }
  if(s->mode==83&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value){s->cc_pressed=false;s->cc_click_valid=false;s->cc_scroll=CLAMP(s->cc_scroll+(value>0?1:-1),-12,12);s->pending|=REDRAW;}return;}
- if((s->mode==85||s->mode==150||s->mode==170)&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value)editor_event(s,value<0?5:6);return;}
+ if((s->mode==74||s->mode==85||s->mode==150||s->mode==170)&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value)editor_event(s,value<0?5:6);return;}
  if(s->mode==7&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value&&!s->settings_chooser)editor_event(s,value<0?8:9);return;}
  if(s->app_context)return;
  if(s->mode==1&&!start_home_active(s)&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value){s->start_press_active=false;double base=s->start_scroll_active?s->start_scroll_target:s->start_scroll;start_scroll_set(s,base+wl_fixed_to_double(value)*3.,false);}return;}
@@ -1261,7 +1261,7 @@ static void keymap(void *d, struct wl_keyboard *k, uint32_t format, int fd, uint
 static bool caret_eligible(struct host*s){
  bool text=(!start_home_active(s)&&(s->mode==1||s->mode==2||s->mode==72)&&(s->app_context==2||(s->app_context==0&&s->entry_focus)))||(s->mode==3&&(s->setting_edit||s->settings_search_focus))||s->mode==150;
  int field=s->mode==74?s->edit_field:(s->app_context==2||(s->mode==3&&!s->settings_search_focus));
- return s->focused&&(s->mode!=72||cfg_clipboard_enabled())&&(text||((s->mode==7||s->mode==71||s->mode==74)&&s->editor_entry_active))&&s->cursor[field]==s->anchor[field];
+ return s->focused&&!(s->mode==74&&s->agenda_repeat_open)&&(s->mode!=72||cfg_clipboard_enabled())&&(text||((s->mode==7||s->mode==71||s->mode==74)&&s->editor_entry_active))&&s->cursor[field]==s->anchor[field];
 }
 static void caret_reset(struct host*s){s->caret_on=true;s->caret_deadline=millis()+500;s->pending|=REDRAW;}
 static int caret_timeout(struct host*s,int timeout){
@@ -1346,6 +1346,13 @@ static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,
  paste_cancel(s);
  if(s->mode==74&&s->editor_entry_active){
    if(!s->focused)return;
+   if(s->agenda_repeat_open){
+     if(sym==XKB_KEY_Escape)editor_event(s,7);
+     else if(sym==XKB_KEY_Return||sym==XKB_KEY_KP_Enter)editor_event(s,8);
+     else if(sym==XKB_KEY_Up)editor_event(s,10);
+     else if(sym==XKB_KEY_Down)editor_event(s,11);
+     return;
+   }
    if(sym==XKB_KEY_Escape)editor_event(s,7);
    else if(sym==XKB_KEY_Return||sym==XKB_KEY_KP_Enter)editor_event(s,8);
    else if(sym==XKB_KEY_Tab)editor_event(s,9);
@@ -2404,7 +2411,7 @@ static bool input_click(struct host*s,int x,int y){
  if(!(s->mode==150||((s->mode==1||s->mode==2||s->mode==72)&&s->app_context!=1)||((s->mode==7||s->mode==71||s->mode==74)&&s->editor_entry_active)||(s->mode==3&&(s->setting_edit||s->settings_search_focus))))return false;
  if((s->app_context==2||(s->mode==3&&!s->settings_search_focus))&&s->input_field!=1)return false;
  if(s->mode==3&&s->settings_search_focus&&s->input_field!=0)return false;
- if(s->mode==74&&s->input_field!=s->edit_field)return false;
+ if(s->mode==74&&(s->agenda_repeat_open||s->input_field!=s->edit_field))return false;
  if(s->app_context==0&&s->mode!=3&&s->mode!=74&&s->input_field!=0)return false;
  if(x<s->input_x||x>=s->input_x+s->input_w||y<s->input_y||y>=s->input_y+s->input_h||!s->input_n)return false;
  double p=x-s->input_x+s->input_shift;int i=0;

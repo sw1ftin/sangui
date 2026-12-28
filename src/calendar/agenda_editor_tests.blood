@@ -1,0 +1,67 @@
+namespace sangui
+
+test "calendar range draft accepts old point time and explicit same-day range" {
+    let a=agenda_parse_range("")
+    assert a.valid&&a.start== -1&&a.end== -1
+    let b=agenda_parse_range("09:00")
+    assert b.valid&&b.start==540&&b.end== -1
+    let c=agenda_parse_range("09:00 - 10:30")
+    assert c.valid&&c.start==540&&c.end==630
+    assert agenda_parse_range("09:00-10:30").valid
+    assert !agenda_parse_range("10:30-09:00").valid
+    assert !agenda_parse_range("09:00-09:00").valid
+    assert !agenda_parse_range("09:00-").valid
+    assert !agenda_parse_range("09:xx").valid
+}
+
+test "calendar date editor parses strict ISO and round trips ordinal bounds" {
+    let d=AgendaDate{year:2028,month:2,day:29}
+    assert agenda_parse_date_input("2028-02-29")==d
+    assert !agenda_date_valid(agenda_parse_date_input("2027-02-29"))
+    assert !agenda_date_valid(agenda_parse_date_input("2028-2-29"))
+    for v in [AgendaDate{year:1,month:1,day:1},d,AgendaDate{year:9999,month:12,day:31}] {
+        assert agenda_ordinal_date(agenda_ordinal(v))==v
+        assert agenda_parse_date_input(agenda_iso_date(v))==v
+    }
+}
+
+test "calendar editing a repeating occurrence keeps the original series anchor" {
+    let anchor=AgendaDate{year:2026,month:12,day:28}
+    let occurrence=AgendaDate{year:2027,month:1,day:4}
+    let s=agenda_state()
+    assert agenda_add_range(mut s,AGENDA_EVENT,anchor,540,600,2,0,"Old")==1
+    let v=agenda_view(occurrence)
+    assert agenda_begin_edit(mut v,s,1)&&v.edit_id==1&&v.edit_date==anchor&&v.edit_repeat==2
+    let result=agenda_change(s,v,agenda_hit_kind(AGENDA_HIT_SAVE),"New","09:15 - 10:15")
+    assert result.valid&&result.state.items.len()==1&&result.state.items[0].id==1
+    assert result.state.items[0].date==anchor&&result.state.items[0].minute==555&&result.state.items[0].end_minute==615
+    assert agenda_occurs(result.state.items[0],occurrence)&&s.items[0].title=="Old"
+    assert !agenda_begin_edit(mut v,s,2)
+}
+
+test "calendar edit controls and row targets fit constrained native popup" {
+    let d=AgendaDate{year:2026,month:12,day:28};let s=agenda_state();let v=agenda_view(d)
+    assert agenda_add(mut s,AGENDA_EVENT,d,540,"Event")==1
+    let g=agenda_geometry(580,304,false)
+    let edit=agenda_hit(s,v,g,WidgetMonth{year:2026,month:12},0,true,370,70)
+    assert edit.kind==AGENDA_HIT_EDIT&&edit.id==1
+    assert agenda_begin_edit(mut v,s,1)
+    for h in [220i32,260,280,304] {
+        let q=agenda_geometry(300,h,true)
+        let title=agenda_title_rect(q);let time=agenda_time_rect(q);let date=agenda_edit_date_rect(q);let repeat=agenda_repeat_rect(q);let until=agenda_until_rect(q)
+        assert title.y+title.h<=time.y&&time.y+time.h<=date.y
+        assert date.x+date.w<=repeat.x&&repeat.x+repeat.w<=until.x
+        assert until.x+until.w<=300&&until.y+until.h<=q.add_event.y
+        assert agenda_hit(s,v,q,WidgetMonth{year:2026,month:12},0,true,repeat.x+4,repeat.y+4).kind==AGENDA_HIT_REPEAT_OPEN
+    }
+}
+
+test "calendar month markers include repeats and never materialize occurrences" {
+    let d=AgendaDate{year:2026,month:12,day:28}
+    let s=agenda_state()
+    assert agenda_add_range(mut s,AGENDA_EVENT,d,540,600,2,agenda_ordinal(AgendaDate{year:2027,month:1,day:10}),"Weekly")==1
+    assert agenda_add(mut s,AGENDA_TASK,AgendaDate{year:2027,month:1,day:3},-1,"Task")==2
+    let marks=agenda_month_markers(s,WidgetMonth{year:2027,month:1})
+    assert marks[3]&&marks[4]&&!marks[11]&&!marks[1]
+    assert s.items.len()==2&&s.next_id==3
+}

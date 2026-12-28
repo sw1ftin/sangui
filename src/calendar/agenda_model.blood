@@ -130,3 +130,14 @@ priv fn agenda_day(s:AgendaState,date:AgendaDate)->Vec<u32> {
     for row in rows {ids.push(s.items[row].id)}
     ids
 }
+priv fn agenda_month_markers(s:AgendaState,m:WidgetMonth)->[bool;32] {
+    let markers:[bool;32]=[false;32]
+    if m.year<1||m.year>9999||m.month<1||m.month>12||!agenda_state_valid(s) {return markers}
+    for d in 1..widget_month_days(m.year,m.month)+1 {
+        let date=AgendaDate{year:m.year,month:m.month,day:d}
+        for item in s.items {
+            if agenda_occurs(item,date) {markers[d.to_u64()]=true;break}
+        }
+    }
+    markers
+}
