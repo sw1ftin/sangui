@@ -306,7 +306,7 @@ static bool clipboard_sync(struct host*s){
 void sangui_shm_clip_sync(uint64_t h){clipboard_sync(clipboard_owner(host(h)));}
 static bool settings_picker_native(struct host*s);
 static bool settings_native_text(struct host*s);
-static bool paste_mode(int mode){return mode==1||mode==2||mode==3||mode==7||mode==71||mode==72;}
+static bool paste_mode(int mode){return mode==1||mode==2||mode==3||mode==7||mode==71||mode==72||mode==150;}
 static int focused_paste_field(struct host*s){
  if(settings_picker_native(s))return s->focused&&settings_native_text(s)&&!(s->pending&CLOSED)?0:-1;
  if(s->settings_chooser||(s->mode==72&&!cfg_clipboard_enabled()))return -1;
@@ -1172,7 +1172,7 @@ static void keymap(void *d, struct wl_keyboard *k, uint32_t format, int fd, uint
     s->keymap=km; s->keys=xkb_state_new(km);
 }
 static bool caret_eligible(struct host*s){
- bool text=(!start_home_active(s)&&(s->mode==1||s->mode==2||s->mode==72)&&(s->app_context==2||(s->app_context==0&&s->entry_focus)))||(s->mode==3&&(s->setting_edit||s->settings_search_focus));
+ bool text=(!start_home_active(s)&&(s->mode==1||s->mode==2||s->mode==72)&&(s->app_context==2||(s->app_context==0&&s->entry_focus)))||(s->mode==3&&(s->setting_edit||s->settings_search_focus))||s->mode==150;
  int field=s->app_context==2||(s->mode==3&&!s->settings_search_focus);
  return s->focused&&(s->mode!=72||cfg_clipboard_enabled())&&(text||((s->mode==7||s->mode==71)&&s->editor_entry_active))&&s->cursor[field]==s->anchor[field];
 }
@@ -1229,14 +1229,6 @@ static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,
  s->keycode=0;s->notice[0]=0;
  bool ctrl=xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_CTRL,XKB_STATE_MODS_EFFECTIVE)>0;
  bool shift=xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_SHIFT,XKB_STATE_MODS_EFFECTIVE)>0;
- if(s->mode==150){
-   if(sym==XKB_KEY_Escape)s->pending|=CLOSED;
-   else if(sym==XKB_KEY_Page_Up||sym==XKB_KEY_Up)editor_event(s,5);
-   else if(sym==XKB_KEY_Page_Down||sym==XKB_KEY_Down)editor_event(s,6);
-   else if(!xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_ALT,XKB_STATE_MODS_EFFECTIVE)&&
-           !xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_LOGO,XKB_STATE_MODS_EFFECTIVE))text_key(s,0,sym,key,ctrl,shift);
-   return;
- }
  bool paste_key=sangui_shm_host_paste_key(sym,ctrl,xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_ALT,XKB_STATE_MODS_EFFECTIVE)>0,xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_LOGO,XKB_STATE_MODS_EFFECTIVE)>0);
  if(settings_picker_native(s)&&!paste_key){
    bool plain=!ctrl&&xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_ALT,XKB_STATE_MODS_EFFECTIVE)<=0&&xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_LOGO,XKB_STATE_MODS_EFFECTIVE)<=0;
@@ -1252,6 +1244,14 @@ static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,
    return;
  }
  paste_cancel(s);
+ if(s->mode==150){
+   if(sym==XKB_KEY_Escape)s->pending|=CLOSED;
+   else if(sym==XKB_KEY_Page_Up||sym==XKB_KEY_Up)editor_event(s,5);
+   else if(sym==XKB_KEY_Page_Down||sym==XKB_KEY_Down)editor_event(s,6);
+   else if(!xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_ALT,XKB_STATE_MODS_EFFECTIVE)&&
+           !xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_LOGO,XKB_STATE_MODS_EFFECTIVE))text_key(s,0,sym,key,ctrl,shift);
+   return;
+ }
  if(s->mode==1&&!repeat&&s->focused){
    bool plain=!ctrl&&!shift&&xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_ALT,XKB_STATE_MODS_EFFECTIVE)<=0&&xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_LOGO,XKB_STATE_MODS_EFFECTIVE)<=0;
    unsigned code=0;

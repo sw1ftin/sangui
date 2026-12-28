@@ -9,6 +9,10 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(prefix="sangui-video-") as tmp:
     root = Path(tmp)
+    signal_test = root / "video-pidfd-fallback"
+    subprocess.run(["cc", "-std=c17", "-Wall", "-Wextra", "-Werror",
+                    str(ROOT / "tests/video_pidfd_fallback_test.c"), "-o", str(signal_test)], check=True)
+    subprocess.run([str(signal_test)], check=True, timeout=8)
     libpath = root / "video.so"
     subprocess.run(["cc", "-std=c17", "-Wall", "-Wextra", "-Werror", "-fPIC",
                     "-shared", str(ROOT / "native/video_process.c"), "-o", str(libpath)], check=True)
