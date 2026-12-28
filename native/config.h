@@ -200,6 +200,8 @@ char **cfg_shortcut_aliases(const char*id);
 int cfg_shortcut_remove_alias(const char*id,int index);
 const char *cfg_runner_manifest(void);
 int cfg_runner_provider_enabled(const char*id);
+char *cfg_runner_file_root(void);
+int cfg_set_runner_file_root(const char*path);
 int cfg_set_runner_provider_enabled(const char*id,int enabled);
 int cfg_shortcut_set(const char*id,int field,const char*value);
 int cfg_shortcut_hidden(const char*id);

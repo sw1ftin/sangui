@@ -36,3 +36,14 @@ test "Quick Run emoji picker gives bounded curated results" {
     assert local_kind(">calc 1+1")==0&&local_kind("calculator")==0
     assert local_kind("calc 1+1")==1&&local_kind("unit 1 m to cm")==2&&local_kind("emoji")==3
 }
+
+test "Quick Run local action toggles and directory are reachable in Launcher settings" {
+    let slots=setting_slots(14,0,0,0)
+    assert slots.len()==9
+    for i in 0..6i32 {
+        let s=slots[(i+3).to_u64()]
+        assert s.code==100+i&&s.row==3+i
+        assert host_settings_body(14,false,s.rect.y+1)==s.row
+    }
+    assert host_settings_total(14,false,0,0)==9
+}

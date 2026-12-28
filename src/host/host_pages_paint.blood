@@ -71,6 +71,12 @@ priv fn hp_body(h:u64,page:i32,s:HostPageState) needs {HostPagePaint} {
         hp_row(h,"Start grid rows","Apps and folders on the Home page",184,48,2)
         hp_text(h,"Optional search actions",20,238,28,13,1,5)
         hp_row(h,"Google search","Runs only when you choose a web result",260,48,1)
+        hp_row(h,"Calculator","calc 2+3*4",312,36,3)
+        hp_row(h,"Unit converter","unit 1 km to m",352,36,4)
+        hp_row(h,"Emoji picker","emoji heart",392,36,5)
+        hp_row(h,"Open windows","win title",432,36,6)
+        hp_row(h,"Local files","file report",472,36,7)
+        hp_row(h,"File search folder","One folder · no hidden files",512,36,8)
     } else if page==15 {
         hp_row(h,"Device OSD","Volume and brightness feedback",128,48,0)
         hp_row(h,"File chooser","System portal by default · browse files and folders",184,48,1)

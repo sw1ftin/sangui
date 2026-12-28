@@ -85,6 +85,8 @@ priv fn setting_slots(tab:i32,ox:i32,delta:i32,widget:i32)->Vec<SettingSlot> {
         a.push(slot(5,KIND_SELECT,0,x,136,260,32))
         a.push(slot(74,KIND_SELECT,2,x,192,260,32))
         a.push(slot(73,KIND_TOGGLE,1,x,268,260,32))
+        for i in 0..5i32 {a.push(slot(100+i,KIND_TOGGLE,3+i,x,316+i*40,260,32))}
+        a.push(slot(105,KIND_TEXT,8,x,516,260,32))
     } else if tab==15 {
         a.push(slot(42,KIND_TOGGLE,0,x,136,260,32))
         a.push(slot(78,KIND_SELECT,1,x,192,260,32))

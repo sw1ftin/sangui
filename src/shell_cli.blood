@@ -136,6 +136,21 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
         }
         if ShmHost.save(p,std.bytes.of_str(args[3]))!=0 {return 2u8};return 0u8
     }
+    if (args.len()==2&&(args[0]=="--local-provider-fixture"||args[0]=="--local-window-fixture"))||(args.len()==3&&args[0]=="--local-provider-pick-fixture") {
+        let h=ShmHost.preview(580,362);if h==0 {return 2u8};defer ShmHost.close(h)
+        if args[0]=="--local-window-fixture" {ShmHost.ipc_preview()}
+        ShmHost.mode(h,2);ShmHost.query(h,std.bytes.of_str(args[1]));refresh_app_catalog(h)
+        if args[0]=="--local-provider-pick-fixture" {return if ShmHost.local_provider_fixture_pick(h,ShmHost.parse_int(std.bytes.of_str(args[2])))==4&&run_provider_action(h)==1 {0u8} else {2u8}}
+        let out:[u8;4096]=[0;4096]
+        for i in 0..7i32 {
+            let n=ShmHost.local_provider_record(h,i,0,mut out);if n<0 {break}
+            let value=std.text.from_utf8_lossy(out[0..n.to_u64()])
+            let m=ShmHost.local_provider_record(h,i,1,mut out);if m<0 {return 2u8}
+            let label=std.text.from_utf8_lossy(out[0..m.to_u64()])
+            try {std.sys.Stdio.write_out(std.bytes.of_str("${value}\t${label}\n"))?} catch {std.sys.IoError{..}=>return 2u8}
+        }
+        return 0u8
+    }
     if args.len()==2&&(args[0]=="--search-fixture"||args[0]=="--provider-action-fixture") {
         let h=ShmHost.preview(580,362);if h==0 {return 2u8};defer ShmHost.close(h)
         ShmHost.mode(h,2);ShmHost.query(h,std.bytes.of_str(args[1]));refresh_app_catalog(h)

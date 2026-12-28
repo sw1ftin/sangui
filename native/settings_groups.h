@@ -129,6 +129,12 @@ static const struct sg_item sg_items[]={
  {SG_STYLE,20,"Theme color animation","palette transitions smooth duration"},
  {SG_LOCK,10,"Hide password field when idle","empty password idle lockscreen clock animation"},
  {SG_LOCK,11,"Idle delay","idle hide password seconds milliseconds lockscreen"},
+ {SG_LAUNCHER,3,"Calculator","quick run arithmetic math calc"},
+ {SG_LAUNCHER,4,"Unit converter","quick run measurement conversion"},
+ {SG_LAUNCHER,5,"Emoji picker","quick run emoji smile"},
+ {SG_LAUNCHER,6,"Open windows","quick run window focus"},
+ {SG_LAUNCHER,7,"Local files","runner scoped file search"},
+ {SG_LAUNCHER,8,"File search folder","runner local directory scope"},
 };
 static inline int settings_search_page(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].page:-1;}
 static inline int settings_search_row(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].row:-1;}
