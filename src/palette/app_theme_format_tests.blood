@@ -1,0 +1,102 @@
+namespace sangui
+
+priv fn export_dark_fixture()->[u32;11] {[0x181a24,0x11131b,0x242735,0xf48fa4,0xf5f2f7,0xb4b8cb,0x3c4052,0x31343f,0x45495a,0x000000,0x868a96]}
+priv fn export_light_fixture()->[u32;11] {[0xf6f5f2,0xeceae6,0xe2dfdb,0x8a2452,0x29232b,0x645b65,0xc3bfc1,0xdddddc,0xc9c5c6,0xffffff,0x615961]}
+
+test "GTK named colors preserve target surfaces and selected foreground" {
+    let p=export_dark_fixture()
+    let text=app_theme_format(0,p)
+    assert text.contains("@define-color theme_bg_color #11131b;")
+    assert text.contains("@define-color theme_base_color #181a24;")
+    assert text.contains("@define-color theme_fg_color #f5f2f7;")
+    assert text.contains("@define-color theme_selected_bg_color #f48fa4;")
+    assert text.contains("@define-color theme_selected_fg_color #000000;")
+    assert text.contains("@define-color headerbar_bg_color #11131b;")
+    assert text.contains("@define-color card_bg_color #242735;")
+    assert text.contains("@define-color accent_bg_color #f48fa4;")
+    assert text==app_theme_format(0,p)
+}
+
+test "Qt6ct role list has 22 exact active entries and visible BrightText" {
+    let p=export_dark_fixture()
+    let roles=app_qt_colors(p)
+    assert roles.len()==22
+    assert roles[0]==p[4]&&roles[1]==p[2]&&roles[7]==p[4]
+    assert roles[9]==p[0]&&roles[10]==p[1]
+    assert roles[12]==p[3]&&roles[13]==p[9]&&roles[21]==p[3]
+    assert roles[18]==p[2]&&roles[19]==p[4]
+    let text=app_theme_format(1,p)
+    assert text.contains("[ColorScheme]\nactive_colors=#fff5f2f7, #ff242735")
+    assert text.contains("\ninactive_colors=")&&text.contains("\ndisabled_colors=")
+    assert text.contains(", #fff48fa4\n")
+}
+
+test "terminal semantic colors are readable on dark and light backgrounds" {
+    for p in [export_dark_fixture(),export_light_fixture()] {
+        let c=app_terminal_colors(p)
+        assert c.len()==16
+        for color in c {assert contrast(color,p[0])>=4.5}
+        assert c[1]!=c[2]&&c[2]!=c[3]&&c[4]!=c[5]&&c[5]!=c[6]
+        assert c[0]!=c[7]&&c[9]!=c[10]
+        let kitty=app_theme_format(2,p)
+        let wezterm=app_theme_format(3,p)
+        assert kitty.contains("background #${hex6(p[0])}\n")&&kitty.contains("foreground #${hex6(p[4])}\n")
+        assert kitty.contains("selection_background #${hex6(p[3])}\n")
+        assert wezterm.contains("background = \"#${hex6(p[0])}\"")
+        assert wezterm.contains("selection_fg = \"#${hex6(p[9])}\"")
+        assert wezterm.contains("[metadata]\nname = \"Sangui\"")
+        for i in 0..16u64 {
+            assert kitty.contains("color${i} #${hex6(c[i])}\n")
+            assert wezterm.contains("\"#${hex6(c[i])}\"")
+        }
+    }
+}
+
+test "only fixed application export formats exist" {
+    let p=export_dark_fixture()
+    assert app_theme_format(-1,p)==""
+    assert app_theme_format(5,p)==""
+    assert app_theme_mask("all")==31&&app_theme_mask("gtk")==1&&app_theme_mask("qt")==2&&app_theme_mask("kitty")==4&&app_theme_mask("wezterm")==8&&app_theme_mask("ghostty")==16
+    assert app_theme_mask("../kitty")==0&&app_theme_mask("unknown")==0&&app_theme_mask("")==0
+}
+
+test "auto exports only enabled target revisions and newly enabled formats" {
+    let state=app_theme_export_state()
+    assert app_theme_auto_plan(mut state,1,0)==0
+    assert app_theme_auto_plan(mut state,1,5)==5
+    for _i in 0..15 {assert app_theme_auto_plan(mut state,1,5)==0}
+    assert app_theme_auto_plan(mut state,2,5)==5
+    assert app_theme_auto_plan(mut state,2,1)==0
+    assert app_theme_auto_plan(mut state,2,3)==2
+    assert app_theme_auto_plan(mut state,3,0)==0
+    assert app_theme_auto_plan(mut state,3,8)==8
+    assert app_theme_auto_plan(mut state,3,24)==16
+}
+
+test "Qt foreground roles independently contrast against mixed-polarity surfaces" {
+    let a=export_dark_fixture();a[1]=0xeeeeee
+    let b=export_light_fixture();b[2]=0x181a24
+    for p in [a,b] {
+        let c=app_qt_colors(p)
+        assert c[9]==p[0]&&c[10]==p[1]&&c[1]==p[2]&&c[18]==p[2]
+        assert contrast(c[0],c[10])>=4.5
+        assert contrast(c[6],c[9])>=4.5
+        assert contrast(c[8],c[1])>=4.5
+        assert contrast(c[7],c[1])>=4.5
+        assert contrast(c[19],c[18])>=4.5
+        assert contrast(c[6],c[16])>=4.5
+    }
+}
+
+test "Ghostty exports only explicit terminal palette and semantic colors" {
+    let p=export_dark_fixture()
+    let text=app_theme_format(4,p)
+    assert text.contains("background = #181a24\n")
+    assert text.contains("foreground = #f5f2f7\n")
+    assert text.contains("cursor-color = #f5f2f7\n")
+    assert text.contains("cursor-text = #181a24\n")
+    assert text.contains("selection-background = #f48fa4\n")
+    assert text.contains("selection-foreground = #000000\n")
+    let c=app_terminal_colors(p)
+    for i in 0..16u64 {assert text.contains("palette = ${i}=#${hex6(c[i])}\n")}
+}

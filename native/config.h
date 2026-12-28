@@ -124,6 +124,8 @@ char *cfg_theme_border_text(void);
 int cfg_set_theme_border(const char *text);
 int cfg_theme_export_enabled(void);
 void cfg_toggle_theme_export(void);
+const char *cfg_app_theme_root(void);
+int cfg_app_theme_mask(void);
 int cfg_write_theme_export(const char*legacy,const char*lua);
 int cfg_gap(void);
 int cfg_clock_date(void);

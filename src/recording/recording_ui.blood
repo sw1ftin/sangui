@@ -1,0 +1,399 @@
+namespace sangui
+priv struct RecordingChoice {output:str,source:str,mic_label:str,fps:i32,format:i32,confirmed:bool}
+priv fn recording_choice()->RecordingChoice {RecordingChoice{output:"",source:"",mic_label:"Off",fps:30,format:1,confirmed:false}}
+priv fn recording_select_rect(w:i32,h:i32,id:i32)->Rect {
+    let rh=std.num.max(28,std.num.min(44,(h-190)/4))
+    if id<=4 {Rect{x:16,y:77+(id-1)*(rh+8),w:w-32,h:rh}}
+    else {Rect{x:if id==5 {16} else {w/2+6},y:h-58,w:w/2-22,h:40}}
+}
+priv fn recording_indicator_rect(w:i32,h:i32,id:i32)->Rect {
+    Rect{x:if id==1 {14} else {w/2+5},y:h-52,w:w/2-19,h:38}
+}
+priv fn recording_hit(w:i32,h:i32,x:i32,y:i32,selector:bool)->i32 {
+    let i=1i32
+    let n=if selector {6} else {2}
+    while i<=n {
+        let r=if selector {recording_select_rect(w,h,i)} else {recording_indicator_rect(w,h,i)}
+        if hit(r,x,y) {return i}
+        i=i+1
+    }
+    0
+}
+priv fn recording_button(h:u64,r:Rect,t:str,active:bool,accent:bool) needs {ShmHost} {
+    ShmHost.home_round(h,r.x,r.y,r.w,r.h,8,if active&&accent {3} else {2},0)
+    ShmHost.home_round(h,r.x,r.y,r.w,r.h,8,6,1)
+    ShmHost.home_center(h,std.bytes.of_str(t),r.x+6,r.y,r.w-12,r.h,13,if active&&accent {9} else if active {4} else {5})
+    if active {ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)}
+}
+priv struct RecordingOption {label:str,value:str,number:i32}
+@derive(Copy, Eq)
+priv struct RecordingDropLayout {box:Rect,first:i32,count:i32}
+priv fn recording_drop_layout(w:i32,height:i32,field:i32,n:i32,selected:i32)->RecordingDropLayout {
+    let r=recording_select_rect(w,height,field)
+    let below=height-r.y-r.h-14
+    let above=r.y-14
+    let down=below>=n*32+8||below>=above
+    let available=if down {below} else {above}
+    let count=std.num.max(0,std.num.min(n,(available-8)/32))
+    let first=std.num.max(0,std.num.min(selected-count+1,n-count))
+    let h=count*32+8
+    let y=if down {r.y+r.h+4} else {r.y-h-4}
+    RecordingDropLayout{box:Rect{x:r.x,y:std.num.max(4,y),w:r.w,h:h},first:first,count:count}
+}
+priv fn recording_overlap(a:Rect,b:Rect)->bool {
+    a.w>0&&a.h>0&&b.w>0&&b.h>0&&a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h
+}
+priv fn recording_drop_nav(index:i32,n:i32,kind:i32)->i32 {
+    if n<=0 {return -1}
+    std.num.max(0,std.num.min(n-1,index+(if kind==5||kind==10 {-1} else if kind==6||kind==9 {1} else {0})))
+}
+priv fn recording_drop_item(d:RecordingDropLayout,i:i32)->Rect {
+    Rect{x:d.box.x+4,y:d.box.y+4+i*32,w:d.box.w-8,h:30}
+}
+priv fn recording_drop_hit(d:RecordingDropLayout,x:i32,y:i32)->i32 {
+    let i=0i32
+    while i<d.count {if hit(recording_drop_item(d,i),x,y) {return d.first+i};i=i+1}
+    -1
+}
+priv fn recording_focus_next(index:i32,direction:i32,mask:i32)->i32 {
+    let f=index
+    let i=0i32
+    while i<6 {
+        f=if direction<0 {if f<=1 {6} else {f-1}} else {if f>=6 {1} else {f+1}}
+        if mask&(1i32<<(f-1))!=0 {return f}
+        i=i+1
+    }
+    index
+}
+priv fn recording_row(h:u64,r:Rect,label:str,value:str,active:bool,focused:bool) needs {ShmHost} {
+    ShmHost.home_round(h,r.x,r.y,r.w,r.h,8,2,0)
+    if focused&&active {ShmHost.home_round(h,r.x,r.y,r.w,r.h,8,3,1)}
+    if r.h>=40 {
+        ShmHost.text(h,std.bytes.of_str(label),r.x+12,r.y+4,18,11,0,ShmHost.color(5))
+        let safe=group_preview_fit_text(h,value,r.w-44)
+        ShmHost.text(h,std.bytes.of_str(safe),r.x+12,r.y+21,20,13,1,ShmHost.color(if active {4} else {5}))
+    }else {
+        let safe=group_preview_fit_text(h,"${label}: ${value}",r.w-44)
+        ShmHost.text(h,std.bytes.of_str(safe),r.x+12,r.y,r.h,12,1,ShmHost.color(if active {4} else {5}))
+    }
+    if active {
+        let x=r.x+r.w-23;let y=r.y+r.h/2-3
+        ShmHost.rect(h,x,y,2,2,ShmHost.color(5));ShmHost.rect(h,x+2,y+2,2,2,ShmHost.color(5))
+        ShmHost.rect(h,x+4,y+4,2,2,ShmHost.color(5));ShmHost.rect(h,x+6,y+2,2,2,ShmHost.color(5));ShmHost.rect(h,x+8,y,2,2,ShmHost.color(5))
+        ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)
+    }
+}
+priv fn recording_drop_draw(h:u64,d:RecordingDropLayout,options:[RecordingOption],selected:i32) needs {ShmHost} {
+    if d.count<=0 {return}
+    let b=d.box
+    ShmHost.home_round(h,b.x,b.y,b.w,b.h,8,0,0)
+    ShmHost.home_round(h,b.x,b.y,b.w,b.h,8,6,1)
+    let i=0i32
+    while i<d.count {
+        let index=d.first+i;let row=recording_drop_item(d,i)
+        ShmHost.home_round(h,row.x,row.y,row.w,row.h,5,if index==selected {7} else {2},0)
+        if index==selected {ShmHost.home_round(h,row.x,row.y,row.w,row.h,5,3,1)}
+        let option=options[index.to_u64()]
+        let text=group_preview_fit_text(h,option.label,row.w-20)
+        ShmHost.text(h,std.bytes.of_str(text),row.x+9,row.y,row.h,12,1,ShmHost.color(4))
+        ShmHost.cursor_region(h,row.x,row.y,row.w,row.h,CURSOR_HAND)
+        i=i+1
+    }
+}
+priv fn recording_select_draw(h:u64,c:RecordingChoice,mask:i32,hint:str,focus:i32,drop:i32,options:[RecordingOption],selected:i32)->i32 needs {ShmHost} {
+    let ready=ShmHost.begin(h);if ready<=0 {return ready}
+    let w=ShmHost.width(h);let height=ShmHost.height(h)
+    ShmHost.fill(h,ShmHost.color(1))
+    ShmHost.text(h,std.bytes.of_str("Screen recording"),16,9,29,23,1,ShmHost.color(4))
+    ShmHost.text(h,std.bytes.of_str(group_preview_fit_text(h,hint,w-32)),16,41,20,12,0,ShmHost.color(5))
+    let menu=recording_drop_layout(w,height,drop,options.len().to_i32(),selected)
+    let labels:[str;4]=["Output · full screen","Frame rate","Format","Microphone"]
+    let values:[str;4]=[if c.output=="" {"No verified output"} else {c.output.clone()},"${c.fps} FPS",if c.format==1 {"MP4"} else {"MKV"},if mask&8==0&&c.source=="" {"Off · no verified source"} else {c.mic_label.clone()}]
+    let id=1i32
+    while id<=4 {
+        let r=recording_select_rect(w,height,id)
+        if drop==0||!recording_overlap(r,menu.box) {
+            recording_row(h,r,labels[(id-1).to_u64()],values[(id-1).to_u64()],mask&(1i32<<(id-1))!=0&&(drop==0||drop==id),focus==id)
+        }
+        id=id+1
+    }
+    let last=recording_select_rect(w,height,4)
+    let top=last.y+last.h+7
+    let note=Rect{x:16,y:top,w:w-32,h:40}
+    if (drop==0||!recording_overlap(note,menu.box))&&height-58-top>=40 {
+        ShmHost.home_round(h,16,top,w-32,40,8,0,0)
+        ShmHost.text(h,std.bytes.of_str("Region capture unavailable"),26,top+2,19,12,1,ShmHost.color(5))
+        ShmHost.text(h,std.bytes.of_str("No automatic fallback to whole-screen recording."),26,top+20,17,11,0,ShmHost.color(5))
+    }else if (drop==0||!recording_overlap(note,menu.box))&&height-58-top>=17 {
+        ShmHost.text(h,std.bytes.of_str("Region capture unavailable"),20,top,17,11,0,ShmHost.color(5))
+    }
+    let proceed=recording_select_rect(w,height,5)
+    let cancel=recording_select_rect(w,height,6)
+    if drop==0||!recording_overlap(proceed,menu.box) {recording_button(h,proceed,if mask&16!=0 {"Continue"} else {"Unavailable"},mask&16!=0&&drop==0,true)}
+    if drop==0||!recording_overlap(cancel,menu.box) {recording_button(h,cancel,"Cancel",drop==0,false)}
+    if focus>=5&&drop==0 {
+        let r=recording_select_rect(w,height,focus)
+        if mask&(1i32<<(focus-1))!=0 {ShmHost.home_round(h,r.x,r.y,r.w,r.h,8,3,1)}
+    }
+    if drop>0 {recording_drop_draw(h,menu,options,selected)}
+    if ShmHost.present(h)<0 {return -1};1
+}
+priv fn recording_output_index(h:u64,name:str)->i32 needs {RecordingHost} {
+    let i=0i32
+    while i<RecordingHost.output_count(h) {
+        if recording_output_text(h,i)==name {return i};i=i+1
+    }
+    -1
+}
+priv fn recording_options_for(h:u64,field:i32)->Vec<RecordingOption> needs {RecordingHost} {
+    let out:Vec<RecordingOption>=[]
+    if field==1 {
+        let i=0i32
+        while i<RecordingHost.output_count(h) {
+            let name=recording_output_text(h,i)
+            out.push(RecordingOption{label:name.clone(),value:name,number:0});i=i+1
+        }
+    }else if field==2 {
+        for fps in [15i32,30i32,60i32] {out.push(RecordingOption{label:"${fps} FPS",value:"",number:fps})}
+    }else if field==3 {
+        out.push(RecordingOption{label:"MP4",value:"",number:1})
+        out.push(RecordingOption{label:"MKV",value:"",number:2})
+    }else if field==4 {
+        out.push(RecordingOption{label:"Off",value:"",number:0})
+        let i=0i32
+        while i<RecordingHost.sources_count() {
+            let name=recording_source_text(i,1)
+            let label=recording_source_text(i,0)
+            let duplicate=false;let j=0i32
+            while j<RecordingHost.sources_count() {
+                if j!=i&&recording_source_text(j,0)==label {duplicate=true;break}
+                j=j+1
+            }
+            let display=if duplicate {"${label} · ${name}"} else {label.clone()}
+            out.push(RecordingOption{label:display,value:name,number:0});i=i+1
+        }
+    }
+    out
+}
+priv fn recording_option_index(c:RecordingChoice,field:i32,options:[RecordingOption])->i32 {
+    for i in 0..options.len() {
+        let o=options[i]
+        if (field==1&&c.output==o.value)||(field==2&&c.fps==o.number)||(field==3&&c.format==o.number)||(field==4&&c.source==o.value) {return i.to_i32()}
+    }
+    0
+}
+priv fn recording_choose(mut c:RecordingChoice,h:u64,field:i32,o:RecordingOption) needs {RecordingHost} {
+    if field==1&&recording_output_index(h,o.value)>=0 {c.output=o.value.clone()}
+    else if field==2 {c.fps=o.number}
+    else if field==3 {c.format=o.number}
+    else if field==4 {c.source=o.value.clone();c.mic_label=o.label.clone()}
+}
+priv fn recording_select()->RecordingChoice needs {ShmHost,RecordingHost} {
+    let c=recording_choice()
+    let h=RecordingHost.selector();if h==0 {return c}
+    defer ShmHost.close(h)
+    let available=RecordingHost.available()!=0
+    let sources_ok=RecordingHost.sources_load()==0
+    if RecordingHost.output_count(h)>0 {c.output=recording_output_text(h,0)}
+    let pressed=0i32
+    let focus=1i32
+    let drop=0i32
+    let options:Vec<RecordingOption>=[]
+    let selected=0i32
+    let drop_pressed=-2i32
+    let dirty=true
+    let last_mask=0i32
+    loop {
+        if c.output!=""&&recording_output_index(h,c.output)<0 {c.output="";dirty=true}
+        let unlocked=RecordingHost.privacy()!=0
+        let fit=ShmHost.height(h)>=340&&ShmHost.width(h)>=300
+        let can=available&&c.output!=""&&fit&&unlocked
+        let mask=2+4+32+(if RecordingHost.output_count(h)>0 {1} else {0})+(if sources_ok&&RecordingHost.sources_count()>0 {8} else {0})+(if can {16} else {0})
+        let hint=if !available {"Optional wf-recorder is not installed"} else if c.output=="" {"No compatible output could be verified"} else if !unlocked {"Active unlocked session could not be verified"} else if !fit {"Display too small for safe recording controls"} else {"Choose an output, then start on that screen"}
+        if mask!=last_mask {last_mask=mask;dirty=true}
+        if dirty {if recording_select_draw(h,c,mask,hint,focus,drop,options.view_of(),selected)<0 {return recording_choice()};dirty=false}
+        let event=ShmHost.poll(h,-1)
+        if event&1!=0 {return recording_choice()}
+        if event&2!=0 {dirty=true}
+        let e=ShmHost.editor_input(h)
+        while e!=0 {
+            let kind=(e>>32).to_i32()
+            let x=((e>>16)&65535).to_i16().to_i32();let y=(e&65535).to_i16().to_i32()
+            let w=ShmHost.width(h);let height=ShmHost.height(h)
+            if drop>0 {
+                let d=recording_drop_layout(w,height,drop,options.len().to_i32(),selected)
+                let index=recording_drop_hit(d,x,y)
+                let choose=-1i32
+                if kind==1 {drop_pressed=index}
+                else if kind==4 {drop_pressed=-2}
+                else if kind==7 {drop=0;drop_pressed=-2}
+                else if kind==5||kind==10||kind==6||kind==9 {selected=recording_drop_nav(selected,options.len().to_i32(),kind)}
+                else if kind==8 {choose=selected}
+                else if kind==3 {
+                    if index>=0&&drop_pressed==index {choose=index}
+                    else if index<0&&drop_pressed<0 {drop=0}
+                    drop_pressed=-2
+                }
+                if choose>=0&&choose.to_u64()<options.len() {recording_choose(mut c,h,drop,options[choose.to_u64()]);drop=0}
+            }else {
+                let id=recording_hit(w,height,x,y,true)
+                let action=0i32
+                if kind==1 {pressed=id}
+                else if kind==4 {pressed=0}
+                else if kind==7 {return recording_choice()}
+                else if kind==5||kind==10 {focus=recording_focus_next(focus,-1,mask)}
+                else if kind==6||kind==9 {focus=recording_focus_next(focus,1,mask)}
+                else if kind==8 {action=focus}
+                else if kind==3 {action=if id==pressed {id} else {0};pressed=0}
+                if action>=1&&action<=6&&mask&(1i32<<(action-1))!=0 {
+                    focus=action
+                    if action<=4 {
+                        options=recording_options_for(h,action)
+                        if options.len()>0 {drop=action;selected=recording_option_index(c,drop,options.view_of());drop_pressed=-2}
+                    }else if action==5&&can&&recording_output_index(h,c.output)>=0&&recording_options_valid(c.fps,c.format,c.source!="",c.source) {
+                        c.confirmed=true;return c
+                    }else if action==6 {return recording_choice()}
+                }
+            }
+            dirty=true;e=ShmHost.editor_input(h)
+        }
+    }
+    c
+}
+priv fn recording_active(s:RecordingState)->bool {s.phase==REC_STARTING||s.phase==REC_RECORDING||s.phase==REC_STOPPING||s.phase==REC_ABORTING}
+priv fn recording_indicator_draw(h:u64,c:RecordingChoice,s:RecordingState,sec:u64,ready:bool,status:str)->i32 needs {ShmHost} {
+    let draw=ShmHost.begin(h);if draw<=0 {return draw}
+    let w=ShmHost.width(h);let height=ShmHost.height(h)
+    ShmHost.fill(h,ShmHost.color(1))
+    let active=recording_active(s)
+    let title=if s.phase==REC_RECORDING {"Recording · ${sec}s"} else if s.phase==REC_STARTING {"Starting…"} else if s.phase==REC_STOPPING {"Finalizing…"} else if s.phase==REC_ABORTING {"Discarding…"} else if s.phase==REC_REVIEW {"Recording stopped"} else if s.phase==REC_DONE {"Recording saved"} else if s.phase==REC_ERROR {"Recording failed"} else {"Ready to record"}
+    if active {ShmHost.home_round(h,14,18,12,12,6,3,0)}
+    ShmHost.text(h,std.bytes.of_str(title),if active {33} else {14},8,31,20,1,ShmHost.color(if active {3} else {4}))
+    ShmHost.home_round(h,14,39,76,23,5,if c.source!="" {3} else {2},0)
+    ShmHost.home_center(h,std.bytes.of_str(if c.source!="" {"Mic ON"} else {"Mic OFF"}),14,39,76,23,12,if c.source!="" {9} else {4})
+    let detail=group_preview_fit_text(h,"${c.output} · ${c.fps} FPS · ${if c.format==1 {"MP4"} else {"MKV"}}",w-112)
+    ShmHost.text(h,std.bytes.of_str(detail),98,40,22,12,0,ShmHost.color(5))
+    let msg=if status!="" {status} else if s.phase==REC_REVIEW {"Save locally to Videos/Sangui, or discard."} else if s.phase==REC_RECORDING {if w<350 {"Indicator stays visible."} else {"Indicator stays on the captured screen."}} else if !ready&&!active {"Waiting for visible control / unlocked session"} else {"Indicator will be included in the recording."}
+    ShmHost.text(h,std.bytes.of_str(group_preview_fit_text(h,msg,w-28)),14,if height<160 {62} else {67},if height<160 {21} else {28},12,0,ShmHost.color(5))
+    let a=if s.phase==REC_RECORDING {"Stop"} else if s.phase==REC_REVIEW {"Save"} else if s.phase==REC_DONE {"Close"} else if active {"Please wait"} else if s.phase==REC_ERROR {"Retry"} else {"Start"}
+    let b=if s.phase==REC_REVIEW||active {"Discard"} else {"Cancel"}
+    let enabled=s.phase==REC_RECORDING||s.phase==REC_REVIEW||s.phase==REC_DONE||(!active&&ready)
+    recording_button(h,recording_indicator_rect(w,height,1),a,enabled,true)
+    recording_button(h,recording_indicator_rect(w,height,2),b,s.phase!=REC_ABORTING,false)
+    if ShmHost.present(h)<0 {return -1};1
+}
+priv fn recording_control(c:RecordingChoice)->u8 needs {ShmHost,RecordingHost,std.sys.Stdio} {
+    let h=RecordingHost.indicator(std.bytes.of_str(c.output))
+    if h==0 {std.sys.Stdio.eprintln("sangui: selected output is unavailable");return 2u8}
+    defer ShmHost.close(h)
+    let state=recording_state()
+    let session=0u64
+    let started=0u64
+    let armed_at=0u64
+    let status=""
+    let pressed=0i32
+    let dirty=true
+    let last_ready=false
+    loop {
+        let active=recording_active(state)
+        let ready=RecordingHost.guard(h)!=0
+        if ready!=last_ready {last_ready=ready;dirty=true}
+        if !ready&&(active||state.phase==REC_REVIEW) {
+            let invalid=recording_invalidate(mut state)
+            if invalid {RecordingHost.abort(h);status="Recording discarded: privacy or visible output changed";dirty=true}
+        }
+        if state.phase==REC_STARTING {
+            if RecordingHost.confirmed(h)!=0 {
+                let ok=RecordingHost.launch(h,c.fps,c.format,std.bytes.of_str(c.source))==0
+                let _started=recording_started(mut state,session,ok)
+                if ok {started=ShmHost.now_ms();status=""} else {RecordingHost.abort(h);status="Could not start · check backend, output or microphone"}
+                dirty=true
+            }else if ShmHost.now_ms()-armed_at>2200 {
+                RecordingHost.abort(h);let _started=recording_started(mut state,session,false)
+                status="Could not verify the starting indicator";dirty=true
+            }
+        }
+        if state.phase==REC_RECORDING||state.phase==REC_STOPPING||state.phase==REC_ABORTING {
+            let result=RecordingHost.status(h)
+            if result==3||result<0 {
+                let before=state.phase
+                let _finished=recording_finished(mut state,state.session,result==3)
+                if state.phase==REC_ERROR {status="Recorder stopped unexpectedly or could not finalize"}
+                else if before==REC_ABORTING {return 0u8}
+                dirty=true
+            }
+        }
+        if dirty {
+            let sec=if started==0 {0u64} else {(ShmHost.now_ms()-started)/1000}
+            if recording_indicator_draw(h,c,state,sec,ready,status)<0 {return 2u8}
+            dirty=false
+        }
+        let event=ShmHost.poll(h,if recording_active(state) {500} else {-1})
+        if event&1!=0 {RecordingHost.abort(h);return 0u8}
+        if event&2!=0||recording_active(state) {dirty=true}
+        let e=ShmHost.editor_input(h)
+        while e!=0 {
+            let kind=(e>>32).to_i32()
+            let x=((e>>16)&65535).to_i16().to_i32();let y=(e&65535).to_i16().to_i32()
+            let id=recording_hit(ShmHost.width(h),ShmHost.height(h),x,y,false)
+            if kind==1 {pressed=id}
+            else if kind==4 {pressed=0}
+            else if kind==7 {RecordingHost.abort(h);return 0u8}
+            else if kind==3 {
+                let action=if id==pressed {id} else {0};pressed=0
+                if action==2 {RecordingHost.abort(h);return 0u8}
+                if action==1 {
+                    if state.phase==REC_DONE {return 0u8}
+                    else if state.phase==REC_RECORDING {
+                        if RecordingHost.stop(h)==0 {let _stopped=recording_stop(mut state);status=""}
+                    }else if state.phase==REC_REVIEW {
+                        if recording_save(mut state) {
+                            let out=Vec.filled<u8>(4096,0)
+                            let n=RecordingHost.save(h,mut out.view_of_mut())
+                            recording_saved(mut state,n>0)
+                            if n>0 {
+                                status="Saved to Videos/Sangui"
+                                let path=std.text.from_utf8_lossy(out.view_of()[0..n.to_u64()])
+                                try {std.sys.Stdio.write_out(std.bytes.of_str("${path}\n"))?} catch {std.sys.IoError{..}=>{status="Saved locally · path not printed"}}
+                            }
+                            else {status="Could not save · retry or discard"}
+                        }
+                    }else if !recording_active(state) {
+                        session=session+1
+                        if recording_start(mut state,session,true,RecordingHost.ready(h)!=0,RecordingHost.privacy()!=0) {
+                            if RecordingHost.arm(h)==0 {armed_at=ShmHost.now_ms();status=""}
+                            else {let _started=recording_started(mut state,session,false);status="Could not verify visible recording control"}
+                        }
+                    }
+                }
+            }
+            dirty=true;e=ShmHost.editor_input(h)
+        }
+    }
+    0u8
+}
+priv fn recording_run()->u8 needs {ShmHost,RecordingHost,NoticeBus,std.sys.Stdio} {
+    if RecordingHost.lock()!=0 {std.sys.Stdio.eprintln("sangui: recorder already open or runtime lock unavailable");return 2u8}
+    defer RecordingHost.unlock()
+    if NoticeBus.privacy_start()!=0||RecordingHost.privacy()==0 {NoticeBus.privacy_stop();std.sys.Stdio.eprintln("sangui: unlocked active session could not be verified");return 2u8}
+    defer NoticeBus.privacy_stop()
+    let c=recording_select()
+    if !c.confirmed {return 0u8}
+    recording_control(c)
+}
+priv fn recording_preview(path:str,phase:str,scale:i32)->u8 needs {ShmHost} {
+    let c=recording_choice();c.output=if phase=="empty" {""} else {"DP-2"}
+    let setup=phase=="setup"||phase=="empty"||phase=="dropdown"||phase=="selected"
+    let narrow=phase=="active-mic-compact"
+    if phase=="selected"||narrow {c.source="alsa_input.fixture";c.mic_label="USB microphone"}
+    let h=ShmHost.preview_scaled(if setup {540} else if narrow {280} else {500},if setup {410} else {160},if scale==2 {2} else {1})
+    if h==0 {return 2u8};defer ShmHost.close(h)
+    ShmHost.mode(h,if setup {170} else {171})
+    let s=recording_state();s.phase=if phase=="active"||narrow {REC_RECORDING} else if phase=="review" {REC_REVIEW} else if phase=="error" {REC_ERROR} else {REC_READY}
+    let hint=if phase=="empty" {"No compatible output could be verified"} else {"Choose an output, then start on that screen"}
+    let status=if phase=="error" {"Could not start · check backend, output or microphone"} else {""}
+    let options:Vec<RecordingOption>=[RecordingOption{label:"Off",value:"",number:0},RecordingOption{label:"USB microphone",value:"alsa_input.fixture",number:0},RecordingOption{label:"Bluetooth headset",value:"bluez_input.fixture",number:0}]
+    let result=if setup {recording_select_draw(h,c,if phase=="empty" {38} else {63},hint,if phase=="dropdown" {4} else {1},if phase=="dropdown" {4} else {0},options.view_of(),0)} else {recording_indicator_draw(h,c,s,42u64,true,status)}
+    if result!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
+    0u8
+}

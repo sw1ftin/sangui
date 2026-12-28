@@ -1,6 +1,6 @@
 namespace sangui
 
-priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost, ShortcutHost } {
+priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost, ShortcutHost, RecordingHost } {
     if args.len()==1&&args[0]=="--desktop-widget-history-lifecycle" {return desktop_history_lifecycle_fixture()}
     if args.len()==1&&args[0]=="--desktop-widget-protocol" {return desktop_protocol_fixture()}
     if args.len()==5&&args[0]=="--preview-desktop-widget" {return desktop_preview_state(args[4],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])))}
@@ -83,6 +83,9 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
     if args.len()==1&&args[0]=="shortcuts" {return shortcuts_run()}
     if args.len()==2&&args[0]=="--preview-shortcuts" {return shortcuts_preview(args[1],"")}
     if args.len()==3&&args[0]=="--preview-shortcuts-search" {return shortcuts_preview(args[2],args[1])}
+    if args.len()==1&&args[0]=="record" {return recording_run()}
+    if args.len()==3&&args[0]=="--preview-recording" {return recording_preview(args[2],args[1],1)}
+    if args.len()==4&&args[0]=="--preview-recording" {return recording_preview(args[3],args[1],ShmHost.parse_int(std.bytes.of_str(args[2])))}
     if args.len()==1&&args[0]=="overview" {return overview_run(false)}
     if args.len()==2&&args[0]=="overview"&&args[1]=="--thumbnails" {return overview_run(true)}
     if args.len()==2&&args[0]=="--preview-overview" {return overview_preview(args[1])}
@@ -247,6 +250,13 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
             std.sys.Stdio.eprintln("sangui: could not write preview PNG")
             return 2u8
         }
+        return 0u8
+    }
+    if args.len()>=2&&args[0]=="theme"&&args[1]=="export-apps" {
+        let mask=if args.len()==2 {31} else if args.len()==3 {app_theme_mask(args[2])} else {0}
+        if mask==0 {std.sys.Stdio.eprintln("usage: sangui theme export-apps [gtk|qt|kitty|wezterm|ghostty|all]");return 2u8}
+        if app_theme_export(mask)!=0 {std.sys.Stdio.eprintln("sangui: could not safely export one or more application palettes");return 2u8}
+        std.sys.Stdio.eprintln("Generated application palette(s) in sangui/generated/. Include manually.")
         return 0u8
     }
     if args.len() == 2 && args[0] == "theme" && args[1] == "export" {
