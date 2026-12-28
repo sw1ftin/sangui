@@ -129,6 +129,7 @@ static const struct sg_item sg_items[]={
  {SG_STYLE,20,"Theme color animation","palette transitions smooth duration"},
  {SG_LOCK,10,"Hide password field when idle","empty password idle lockscreen clock animation"},
  {SG_LOCK,11,"Idle delay","idle hide password seconds milliseconds lockscreen"},
+ {SG_SERVICES,4,"Audio mixer","per app audio playback volume mute input output sound device"},
  {SG_LAUNCHER,3,"Calculator","quick run arithmetic math calc"},
  {SG_LAUNCHER,4,"Unit converter","quick run measurement conversion"},
  {SG_LAUNCHER,5,"Emoji picker","quick run emoji smile"},

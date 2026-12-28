@@ -1,0 +1,234 @@
+namespace sangui
+
+@derive(Copy, Eq)
+priv struct OverviewSlice {ws:i32,offset:i32,count:i32,total:i32}
+priv fn overview_cards(slots:i32)->Vec<OverviewSlice> needs {OverviewHost} {
+    let slices:Vec<OverviewSlice>=[]
+    let w=0i32
+    while w<OverviewHost.count() {
+        let n=0i32
+        let i=0i32
+        while i<OverviewHost.tasks() {
+            if OverviewHost.workspace(i)==OverviewHost.id(w) {n=n+1}
+            i=i+1
+        }
+        let j=0i32
+        while j<overview_slice_count(n,slots) {
+            slices.push(OverviewSlice{ws:w,offset:j*slots,count:std.num.max(0,std.num.min(slots,n-j*slots)),total:n})
+            j=j+1
+        }
+        w=w+1
+    }
+    slices
+}
+priv fn overview_task(ws:i64,offset:i32)->i32 needs {OverviewHost} {
+    let n=offset
+    let i=0i32
+    while i<OverviewHost.tasks() {
+        if OverviewHost.workspace(i)==ws {
+            if n==0 {return i}
+            n=n-1
+        }
+        i=i+1
+    }
+    -1
+}
+priv fn overview_draw(h:u64,l:OverviewLayout,cards:[OverviewSlice],images:[u64],drag:OverviewDrag,hot:i32,status:str,thumbs:bool)->i32 needs {ShmHost,OverviewHost} {
+    let result=ShmHost.begin(h)
+    if result<=0 {return result}
+    let w=ShmHost.width(h)
+    let height=ShmHost.height(h)
+    ShmHost.fill(h,ShmHost.color(1))
+    ShmHost.text(h,std.bytes.of_str("Workspace overview"),16,9,29,23,1,ShmHost.color(4))
+    let hint=if thumbs {"Window previews · available only for visible windows"} else {"Window icons · previews off"}
+    ShmHost.text(h,std.bytes.of_str(hint),16,39,19,12,0,ShmHost.color(5))
+    let j=0i32
+    while j<l.count {
+        let s=cards[(l.first+j).to_u64()]
+        let r=overview_cell(l,j)
+        let id=OverviewHost.id(s.ws)
+        let highlight=drag.dragging&&hot==l.first+j&&drag.source!=id
+        ShmHost.home_round(h,r.x,r.y,r.w,r.h,11,2,0)
+        ShmHost.home_round(h,r.x,r.y,r.w,r.h,11,if highlight||OverviewHost.active(s.ws)!=0 {3} else {6},1)
+        let label=group_preview_fit_text(h,"Workspace ${id} · ${overview_text(s.ws,0)}",r.w-18)
+        ShmHost.text(h,std.bytes.of_str(label),r.x+9,r.y+4,22,12,1,ShmHost.color(4))
+        let detail=if s.total==0 {"Empty"} else {"${s.offset+1}–${s.offset+s.count} of ${s.total} windows"}
+        ShmHost.text(h,std.bytes.of_str(detail),r.x+9,r.y+24,14,10,0,ShmHost.color(5))
+        if s.count==0 {
+            ShmHost.home_center(h,std.bytes.of_str("Drop a window here"),r.x+8,r.y+40,r.w-16,r.h-48,12,5)
+        }
+        let k=0i32
+        while k<s.count {
+            let i=overview_task(id,s.offset+k)
+            if i>=0 {
+                let t=overview_tile(r,std.num.max(1,s.count),k)
+                ShmHost.group_card(h,t.x,t.y,t.w,t.h,if drag.window==i {2} else {0},0)
+                let title=group_preview_fit_text(h,if overview_text(i,1)=="" {overview_text(i,2)} else {overview_text(i,1)},t.w-32)
+                OverviewHost.icon(h,i,t.x+5,t.y+5,17)
+                ShmHost.text(h,std.bytes.of_str(title),t.x+26,t.y+1,26,12,1,ShmHost.color(4))
+                if t.h>42 {
+                    let image=images[i.to_u64()]
+                    if image!=0 {ShmHost.group_thumbnail(h,image,t.x+5,t.y+28,t.w-10,t.h-33)}
+                    else {
+                        let size=std.num.min(42,t.h-32)
+                        OverviewHost.icon(h,i,t.x+(t.w-size)/2,t.y+27+(t.h-30-size)/2,size)
+                    }
+                }
+                ShmHost.cursor_region(h,t.x,t.y,t.w,t.h,CURSOR_HAND)
+            }
+            k=k+1
+        }
+        j=j+1
+    }
+    if l.count==0 {ShmHost.text(h,std.bytes.of_str("No regular workspaces fit this view"),16,80,40,16,1,ShmHost.color(5))}
+    ShmHost.text(h,std.bytes.of_str(if status!="" {status} else {"Drag a window to another workspace · Esc closes"}),16,height-37,28,12,0,ShmHost.color(5))
+    let pages=std.num.max(1,l.pages)
+    ShmHost.text(h,std.bytes.of_str("‹   ${l.page+1} / ${pages}   ›"),std.num.max(16,w-145),height-39,32,14,1,ShmHost.color(4))
+    if ShmHost.present(h)<0 {return -1}
+    1
+}
+priv fn overview_clear_images(mut images:Vec<u64>) needs {ShmHost} {
+    let i=0u64
+    while i<images.len() {
+        if images[i]!=0 {ShmHost.editor_free(images[i]);images[i]=0}
+        i=i+1
+    }
+}
+priv fn overview_preview(path:str)->u8 needs {ShmHost,OverviewHost} {
+    OverviewHost.fixture()
+    defer ShmHost.ipc_close()
+    let h=ShmHost.preview(1040,640)
+    if h==0 {return 2u8}
+    defer ShmHost.close(h)
+    ShmHost.mode(h,85)
+    let a=overview_layout(1040,640,0,0)
+    let cards=overview_cards(a.slots)
+    let l=overview_layout(1040,640,cards.len().to_i32(),0)
+    let images=Vec.filled<u64>(64,0)
+    defer overview_clear_images(mut images)
+    images[0]=ShmHost.group_fixture_image(0)
+    images[1]=ShmHost.group_fixture_image(1)
+    if overview_draw(h,l,cards.view_of(),images.view_of(),overview_drag(),-1,"Synthetic preview · no screen capture",true)!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
+    0u8
+}
+priv fn overview_run(thumbnails:bool)->u8 needs {ShmHost,OverviewHost,NoticeBus,std.sys.Stdio} {
+    if ShmHost.ipc_open()<0 {std.sys.Stdio.eprintln("Workspace overview requires Hyprland IPC");return 2u8}
+    defer ShmHost.ipc_close()
+    let h=OverviewHost.open()
+    if h==0 {std.sys.Stdio.eprintln("Workspace overview requires Hyprland layer-shell");return 2u8}
+    defer ShmHost.close(h)
+    let enabled=thumbnails&&NoticeBus.privacy_start()==0&&OverviewHost.gate()!=0
+    defer NoticeBus.privacy_stop()
+    defer OverviewHost.capture_stop()
+    let images=Vec.filled<u64>(64,0)
+    defer overview_clear_images(mut images)
+    let rev=OverviewHost.revision()
+    let page=0i32
+    let drag=overview_drag()
+    let address=""
+    let hot=-1i32
+    let status=""
+    let dirty=true
+    let next=0i32
+    let budget=4i32
+    let job=-1i32
+    loop {
+        if enabled&&OverviewHost.gate()==0 {
+            OverviewHost.capture_stop();overview_clear_images(mut images);return 0u8
+        }
+        let revision=OverviewHost.revision()
+        if rev!=revision {
+            OverviewHost.capture_stop();overview_clear_images(mut images)
+            overview_cancel(mut drag);address="";hot=-1;job=-1;budget=0;rev=revision;dirty=true
+        }
+        if job>=0&&OverviewHost.capture_ready()!=0 {
+            let image=OverviewHost.capture_take()
+            if OverviewHost.capture_accept(job,rev)!=0 {
+                images[job.to_u64()]=image
+            } else {
+                if image!=0 {ShmHost.editor_free(image)}
+                // Failed fresh visibility also invalidates earlier images
+                // without relying on compositor event delivery.
+                overview_clear_images(mut images);budget=0
+            }
+            job=-1;dirty=true
+        }
+        if enabled&&job<0&&budget>0&&ShmHost.width(h)>0&&ShmHost.height(h)>0 {
+            while next<OverviewHost.tasks()&&budget>0 {
+                let i=next;next=next+1
+                if OverviewHost.visible(i)!=0 {
+                    budget=budget-1
+                    if OverviewHost.capture(i,rev)!=0 {job=i;break}
+                }
+            }
+        }
+        // The fresh validation drains compositor events. Never paint a
+        // previous epoch's images or drag coordinates after that drain.
+        if rev!=OverviewHost.revision() {continue}
+        if enabled&&OverviewHost.gate()==0 {
+            OverviewHost.capture_stop();overview_clear_images(mut images);return 0u8
+        }
+        let w=ShmHost.width(h)
+        let height=ShmHost.height(h)
+        let shape=overview_layout(w,height,0,page)
+        let cards=overview_cards(shape.slots)
+        let l=overview_layout(w,height,cards.len().to_i32(),page)
+        page=l.page
+        if dirty {
+            if overview_draw(h,l,cards.view_of(),images.view_of(),drag,hot,status,enabled)<0 {return 2u8}
+            dirty=false
+        }
+        let event=ShmHost.poll(h,-1)
+        if event&1!=0 {return 0u8}
+        if event&2!=0 {dirty=true}
+        let input=ShmHost.editor_input(h)
+        // Do not interpret coordinates under a newer snapshot or surface size.
+        if rev!=OverviewHost.revision()||w!=ShmHost.width(h)||height!=ShmHost.height(h) {
+            overview_cancel(mut drag);address="";hot=-1;dirty=true
+            while input!=0 {input=ShmHost.editor_input(h)}
+            continue
+        }
+        let page_pending=false
+        while input!=0 {
+            let kind=(input>>32).to_i32()
+            let x=((input>>16)&65535).to_i16().to_i32()
+            let y=(input&65535).to_i16().to_i32()
+            let card=overview_card_at(l,x,y)
+            if kind==1 {
+                overview_cancel(mut drag);address="";status=""
+                if !page_pending&&rev==OverviewHost.revision()&&card>=0 {
+                    let s=cards[card.to_u64()]
+                    let id=OverviewHost.id(s.ws)
+                    let k=0i32
+                    while k<s.count {
+                        if hit(overview_tile(overview_cell(l,card-l.first),std.num.max(1,s.count),k),x,y) {
+                            let index=overview_task(id,s.offset+k)
+                            overview_press(mut drag,index,id,rev,x,y)
+                            if index>=0 {address=overview_text(index,3)}
+                            break
+                        }
+                        k=k+1
+                    }
+                }
+            } else if kind==2 {
+                overview_motion(mut drag,x,y);hot=card
+            } else if kind==3 {
+                let source=drag.source
+                let target=if !page_pending&&card>=0 {OverviewHost.id(cards[card.to_u64()].ws)} else {0}
+                let index=overview_release(mut drag,target,OverviewHost.revision())
+                if index>=0&&address!="" {
+                    status=if OverviewHost.move_window(h,std.bytes.of_str(address),source,target,rev)==0 {"Window moved"} else {"Workspace changed · try again"}
+                } else if y>=height-44&&x>=w-150 {
+                    page=page+(if x<w-74 {-1} else {1});page_pending=true
+                }
+                address="";hot=-1
+            } else if kind==4 {
+                overview_cancel(mut drag);address="";hot=-1
+            } else if kind==5 {page=page-1;hot=-1;page_pending=true}
+            else if kind==6 {page=page+1;hot=-1;page_pending=true}
+            dirty=true
+            input=ShmHost.editor_input(h)
+        }
+    }
+    0u8
+}

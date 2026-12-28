@@ -1,6 +1,6 @@
 namespace sangui
 
-priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost } {
+priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost } {
     if args.len()==1&&(args[0]=="agent-hub-window"||args[0]=="agent-hub") {return run_agent_hub(0)}
     if args.len()==2&&args[0]=="agent-hub-drawer" {return run_agent_hub(ShmHost.parse_int(std.bytes.of_str(args[1])))}
     if args.len()==3&&args[0]=="--preview-palette-motion" {return preview_palette_motion(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))}
@@ -39,6 +39,7 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
     if args.len()==2&&args[0]=="--preview-control-strip" {return cc_strip_preview(args[1])}
     if args.len()==2&&args[0]=="--preview-control-osd" {return cc_osd_preview(args[1])}
     if args.len()==3&&args[0]=="--control-pointer-fixture" {return cc_pointer_fixture(ShmHost.parse_int(std.bytes.of_str(args[1])),args[2])}
+    if args.len()==3&&args[0]=="--preview-audio-mixer" {return mixer_preview(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))}
     if args.len()==3&&args[0]=="--preview-control-center" {return cc_preview(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))}
     if args.len()==2&&args[0]=="--preview-video-wallpaper" {return preview_video_wallpaper(args[1])}
     if args.len()==5&&args[0]=="--start-drag-fixture" {return home_drag_fixture_live(args[4],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])))}
@@ -74,6 +75,9 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
     }
     if args.len()==1&&args[0]=="lock" {return ShmHost.lock_cli(0).to_u8()}
     if args.len()==2&&args[0]=="lock"&&args[1]=="--check" {return ShmHost.lock_cli(1).to_u8()}
+    if args.len()==1&&args[0]=="overview" {return overview_run(false)}
+    if args.len()==2&&args[0]=="overview"&&args[1]=="--thumbnails" {return overview_run(true)}
+    if args.len()==2&&args[0]=="--preview-overview" {return overview_preview(args[1])}
     if args.len()==1&&args[0]=="--pulse-breaker" {return run_breaker()}
     if args.len()==3&&args[0]=="--preview-breaker" {return preview_breaker(args[2],args[1]=="playing")}
     if args.len()==4&&args[0]=="--preview-caret" {

@@ -29,6 +29,8 @@ priv extern service ShmHost {
     fn cc_osd_track(h:u64) = "sangui_shm_cc_osd_track"
     fn cc_osd_enabled()->i32 = "sangui_shm_cc_osd_enabled"
     fn cc_panel_hit(h:u64)->u64 = "sangui_shm_cc_panel_hit"
+    fn cc_render_token(h:u64,token:u64) = "sangui_shm_cc_render_token"
+    fn cc_mixer_enabled()->i32 = "sangui_shm_cc_mixer_enabled"
     fn cc_pointer(h:u64,mut out:[i32])->i32 = "sangui_shm_cc_pointer"
     fn cc_pointer_fixture(h:u64,scenario:i32) = "sangui_shm_cc_pointer_fixture"
     fn home_drag_fixture(h:u64,phase:i32)->i32 = "sangui_shm_home_drag_fixture"

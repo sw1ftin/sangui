@@ -34,6 +34,8 @@ int cfg_set_instance_gap(int id,int value);
 int cfg_set_instance_align(int id,int value);
 int cfg_set_instance_option(int id,int value);
 int cfg_cc_osd(void);
+int cfg_cc_mixer(void);
+int cfg_set_cc_mixer(int enabled);
 int cfg_set_cc_osd(int enabled);
 int cfg_module(int index);
 int cfg_zone(int module);

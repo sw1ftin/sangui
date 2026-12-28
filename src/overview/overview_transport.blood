@@ -1,0 +1,26 @@
+namespace sangui
+priv extern service OverviewHost {
+    fn open()->u64 = "sangui_shm_overview_open"
+    fn count()->i32 = "sangui_shm_overview_count"
+    fn tasks()->i32 = "sangui_shm_overview_tasks"
+    fn id(i:i32)->i64 = "sangui_shm_overview_id"
+    fn workspace(i:i32)->i64 = "sangui_shm_overview_workspace"
+    fn visible(i:i32)->i32 = "sangui_shm_overview_visible"
+    fn active(i:i32)->i32 = "sangui_shm_overview_active"
+    fn revision()->u64 = "sangui_shm_overview_revision"
+    fn fixture() = "sangui_shm_overview_fixture"
+    fn text(i:i32,field:i32,mut out:[u8])->i32 = "sangui_shm_overview_text"
+    fn icon(h:u64,i:i32,x:i32,y:i32,size:i32) = "sangui_shm_overview_icon"
+    fn move_window(h:u64,address:[u8],source:i64,target:i64,revision:u64)->i32 = "sangui_shm_overview_move"
+    fn gate()->i32 = "sangui_shm_overview_gate"
+    fn capture(i:i32,revision:u64)->i32 = "sangui_shm_overview_capture"
+    fn capture_accept(i:i32,revision:u64)->i32 = "sangui_shm_overview_capture_accept"
+    fn capture_ready()->i32 = "sangui_shm_overview_capture_ready"
+    fn capture_take()->u64 = "sangui_shm_overview_capture_take"
+    fn capture_stop() = "sangui_shm_overview_capture_stop"
+}
+priv fn overview_text(i:i32,field:i32)->str needs {OverviewHost} {
+    let buf=Vec.filled<u8>(512,0)
+    let n=std.num.max(0,std.num.min(512,OverviewHost.text(i,field,mut buf.view_of_mut())))
+    std.text.from_utf8_lossy(buf.view_of()[0..n.to_u64()])
+}

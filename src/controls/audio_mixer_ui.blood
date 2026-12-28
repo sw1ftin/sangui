@@ -1,0 +1,90 @@
+namespace sangui
+
+priv fn mixer_draw(h:u64,s:[i32;12],ui:MixerUi,rows:[MixerRow],status:i32,failed:bool)->i32 needs {ShmHost} {
+    let ready=ShmHost.begin(h);if ready<=0 {return ready}
+    ShmHost.fill(h,ShmHost.color(1))
+    let fg=ShmHost.color(4);let muted=ShmHost.color(5);let accent=ShmHost.color(3)
+    let n=s[CC_AUDIO.to_u64()];let m=s[CC_MUTE.to_u64()]
+    cc_icon(h,CC_AUDIO,16,15,n>0&&m!=1);cc_label(h,"Audio",44,8,36,19,1,fg)
+    if failed||status==3 {cc_label(h,"Unavailable",208,12,26,10,0,muted)}
+    ShmHost.rect(h,16,48,268,1,ShmHost.color(6))
+    cc_label(h,if n<0 {"Master · N/A"} else {"Master · ${n}%"},16,51,28,14,1,fg)
+    ShmHost.home_round(h,16,85,268,5,3,6,0)
+    if n>=0 {
+        if n>0 {ShmHost.home_round(h,16,85,268*n/100,5,3,3,0)}
+        ShmHost.home_round(h,16+std.num.max(0,std.num.min(258,268*n/100-5)),82,10,10,5,3,0)
+        ShmHost.cursor_region(h,16,57,268,38,CURSOR_HAND)
+    }
+    cc_button(h,if m==1 {"Unmute"} else {"Mute"},16,108,268,m==1,m>=0)
+    let tabs:[str;3]=["Apps","Output","Input"]
+    for i in 0..3i32 {cc_button(h,tabs[i.to_u64()],16+i*90,152,88,ui.tab==i,true)}
+    let count=rows.len().to_i32();let page=mixer_page(count,ui.page);let active=status==2||status==3
+    if count==0 {
+        let detail=if status==1 {"Loading audio devices…"} else if status==4||status==0 {"Audio mixer unavailable"} else if ui.tab==0 {"No playing applications"} else {"No audio devices"}
+        panel_center(h,detail,Rect{x:16,y:208,w:268,h:114},13,0,muted)
+    }
+    for i in 0..MIXER_ROWS {
+        let index=page*MIXER_ROWS+i
+        if index>=count {break}
+        let row=rows[index.to_u64()];let y=192+i*52
+        let box=Rect{x:16,y:y,w:268,h:48}
+        if ui.tab!=0&&active&&row.selected==0 {notice_hover_surface(h,box,ShmHost.color(2))}
+        else {notice_round(h,box,ShmHost.color(2))}
+        if ui.focus==index {ShmHost.home_round(h,16,y,268,48,6,10,1)}
+        if ui.tab==0 {
+            paint_fit(h,row.label,Rect{x:22,y:y+1,w:190,h:23},12,1,fg)
+            let label=if row.volume<0 {"N/A"} else {"${row.volume}%"}
+            paint_fit(h,label,Rect{x:221,y:y+1,w:57,h:23},11,0,muted)
+            ShmHost.home_round(h,22,y+34,207,4,2,6,0)
+            if row.volume>=0 {
+                if row.volume>0 {ShmHost.home_round(h,22,y+34,207*row.volume/100,4,2,if row.mute==1 {5} else {3},0)}
+                ShmHost.home_round(h,22+std.num.max(0,std.num.min(199,207*row.volume/100-4)),y+32,8,8,4,if row.mute==1 {5} else {3},0)
+                if active {ShmHost.cursor_region(h,16,y+22,220,26,CURSOR_HAND)}
+            }
+            if row.mute>=0 {
+                let b=Rect{x:244,y:y+22,w:40,h:26}
+                if active {notice_hover_surface(h,b,ShmHost.color(7));ShmHost.cursor_region(h,b.x,b.y,b.w,b.h,CURSOR_HAND)}
+                let role=if row.mute==1 {"volume-muted"} else {"volume"}
+                let _icon=ShmHost.semantic_icon(h,std.bytes.of_str(role),254,y+25,20,if row.mute==1 {muted} else {fg})
+            }
+        } else {
+            paint_fit(h,row.label,Rect{x:27,y:y+3,w:221,h:23},13,1,fg)
+            paint_fit(h,if row.selected==1 {"Default device"} else if row.selected<0 {"Default unavailable"} else {"Select device"},Rect{x:27,y:y+25,w:220,h:19},11,0,muted)
+            if row.selected==1 {ShmHost.home_round(h,258,y+18,12,12,6,3,0)}
+            else if active&&row.selected==0 {ShmHost.home_round(h,258,y+18,12,12,6,6,1);ShmHost.cursor_region(h,16,y,268,48,CURSOR_HAND)}
+        }
+        if !active {ShmHost.rect(h,16,y+47,268,1,muted)}
+    }
+    let footer=Rect{x:16,y:350,w:88,h:24}
+    notice_hover_surface(h,footer,ShmHost.color(2));panel_center(h,if status==1 {"Working…"} else {"Refresh"},footer,11,0,if status==1 {muted} else {fg})
+    if status!=1 {ShmHost.cursor_region(h,16,350,88,24,CURSOR_HAND)}
+    panel_center(h,"${page+1} / ${std.num.max(1,(count+MIXER_ROWS-1)/MIXER_ROWS)}",Rect{x:107,y:350,w:89,h:24},11,0,muted)
+    for i in 0..2i32 {
+        let enabled=if i==0 {page>0} else {(page+1)*MIXER_ROWS<count}
+        let box=Rect{x:202+i*44,y:350,w:38,h:24}
+        if enabled {notice_hover_surface(h,box,ShmHost.color(2));ShmHost.cursor_region(h,box.x,box.y,box.w,box.h,CURSOR_HAND)}
+        panel_center(h,if i==0 {"‹"} else {"›"},box,18,1,if enabled {accent} else {muted})
+    }
+    if ShmHost.present(h)<0 {return -1}
+    1
+}
+priv fn mixer_live_draw(h:u64,s:[i32;12],mut ui:MixerUi,failed:bool)->i32 needs {ShmHost,CcHost} {
+    let rows=mixer_rows(ui.tab);ui.page=mixer_page(rows.len().to_i32(),ui.page);ui.focus=mixer_focus(rows.len().to_i32(),ui.focus)
+    let rev=CcHost.mixer_revision()
+    let result=mixer_draw(h,s,ui,rows.view_of(),CcHost.mixer_status(),failed)
+    if result==1 {ui.painted=rev;ShmHost.cc_render_token(h,(rev.to_u64()<<16)|(ui.tab.to_u64()<<8)|ui.page.to_u64())}
+    result
+}
+priv fn mixer_preview(path:str,tab:i32)->u8 needs {ShmHost} {
+    if tab<0||tab>2 {return 2u8}
+    let h=ShmHost.preview(CC_WIDTH,MIXER_HEIGHT);if h==0 {return 2u8};defer ShmHost.close(h)
+    ShmHost.mode(h,CC_POPUP)
+    let ui=mixer_new();ui.tab=tab
+    let rows:Vec<MixerRow>=if tab==0 {
+        [MixerRow{label:"Firefox",volume:72,mute:0,selected:-1},MixerRow{label:"Spotify",volume:44,mute:0,selected:-1},MixerRow{label:"Discord",volume:35,mute:1,selected:-1}]
+    } else if tab==1 {
+        [MixerRow{label:"Built-in Audio Speakers",volume:58,mute:0,selected:1},MixerRow{label:"Sony ULT WEAR",volume:67,mute:0,selected:0},MixerRow{label:"HDMI / DisplayPort",volume:73,mute:0,selected:0}]
+    } else {[MixerRow{label:"Built-in Microphone",volume:78,mute:0,selected:1},MixerRow{label:"Maono PD200XS",volume:68,mute:0,selected:0}]}
+    if mixer_draw(h,cc_fixture(),ui,rows.view_of(),2,false)!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
+    0u8
+}
