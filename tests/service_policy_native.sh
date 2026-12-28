@@ -81,3 +81,6 @@ if [ "${WORKSPACE:-}" = "$root" ]; then
         python3 tests/mock_palette_wallpaper.py "$daemon"
     fi
 fi
+
+# Verify opaque lock surfaces, output identity/focus and hotplug with fixture-only authentication.
+python3 lockscreen/tests/multi_output_protocol.py "$(command -v blood)"

@@ -9,6 +9,10 @@ int main(void){
  g_setenv("XDG_CONFIG_HOME",root,1);cfg_load();
  char*dir=g_build_filename(root,"sangui",NULL);char*path=g_build_filename(dir,"config.ini",NULL);
  assert(setting_value(SET_IDLE_ENABLED,0)==0);
+ assert(setting_value(SET_LOCK_OUTPUT_MODE,0)==0&&setting_value(SET_LOCK_SECONDARY_OUTPUT,0)==0);
+ assert(setting_options(SET_LOCK_OUTPUT_MODE)==2&&setting_options(SET_LOCK_SECONDARY_OUTPUT)==2);
+ assert(!setting_write(SET_LOCK_OUTPUT_MODE,0,1,1)&&!setting_write(SET_LOCK_SECONDARY_OUTPUT,0,1,1));
+ assert(setting_write(SET_LOCK_OUTPUT_MODE,0,2,1)!=0);
  assert(setting_value(SET_IDLE_AC_LOCK,0)==300&&setting_value(SET_IDLE_AC_DISPLAY,0)==600);
  assert(setting_value(SET_IDLE_BATTERY_LOCK,0)==180&&setting_value(SET_IDLE_BATTERY_DISPLAY,0)==300);
  assert(setting_value(SET_IDLE_AC_SUSPEND,0)==0&&setting_value(SET_IDLE_BATTERY_SUSPEND,0)==0);
@@ -19,7 +23,7 @@ int main(void){
  assert(setting_write(SET_IDLE_AC_LOCK,0,45,1)==0);
  assert(setting_write(SET_IDLE_BATTERY_DISPLAY,0,0,1)==0);
  assert(setting_write(SET_IDLE_AC_LOCK,0,86401,1)!=0);
- cfg_close();cfg_load();assert(setting_value(SET_IDLE_ENABLED,0)==1&&setting_value(SET_IDLE_AC_LOCK,0)==45&&setting_value(SET_IDLE_BATTERY_DISPLAY,0)==0);
+ cfg_close();cfg_load();assert(setting_value(SET_LOCK_OUTPUT_MODE,0)==1&&setting_value(SET_LOCK_SECONDARY_OUTPUT,0)==1);assert(setting_value(SET_IDLE_ENABLED,0)==1&&setting_value(SET_IDLE_AC_LOCK,0)==45&&setting_value(SET_IDLE_BATTERY_DISPLAY,0)==0);
  cfg_close();
  const char*invalid="[idle]\nenabled=invalid\nac_lock=-1\nac_display=broken\nac_suspend=86401\n";
  assert(g_file_set_contents(path,invalid,-1,NULL));cfg_load();

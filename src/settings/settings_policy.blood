@@ -6,7 +6,7 @@ namespace sangui
 priv enum SettingOptionSet {
     NoOptions, Zones, Positions, Presets, Align, LockBackground, ColorSources,
     CaptureBehavior, Keyboard, ClockFormat, WidgetClock, WidgetLanguage,
-    WidgetMetric, WidgetMedia, FileChooser, StartRows, NoticeBell
+    WidgetMetric, WidgetMedia, FileChooser, StartRows, NoticeBell, LockOutput, LockSecondary
 }
 @derive(Copy, Eq)
 priv enum SettingUnit { None, Milliseconds, Percent, Pixels, Seconds }
@@ -29,6 +29,8 @@ priv fn setting_option_set(code:i32)->SettingOptionSet {
         74 => .StartRows,
         78 => .FileChooser,
         81 => .NoticeBell,
+        88 => .LockOutput,
+        89 => .LockSecondary,
         _ => .NoOptions
     }
 }
@@ -63,6 +65,8 @@ priv fn setting_fixed_label(code:i32,option:i32)->str {
         .FileChooser => ["System file dialog","Sangui file picker"][i].clone(),
         .StartRows => ["3 rows","4 rows"][i].clone(),
         .NoticeBell => ["Left of clock","Right of clock"][i].clone(),
+        .LockOutput => ["Mirror on all","Primary only"][i].clone(),
+        .LockSecondary => ["Clock & wallpaper","Wallpaper only"][i].clone(),
         .NoOptions => ""
     }
 }

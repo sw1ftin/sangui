@@ -34,3 +34,13 @@ test "lockscreen idle controls fit in the compact page" {
     assert setting_policy_step(87,60000,1)==60000
     assert setting_policy_unit(87)=="ms"
 }
+
+
+test "multi-monitor lock presentation dropdowns fit Displays settings" {
+    let controls=setting_slots(11,0,0,0)
+    assert controls.len()==4&&controls[2].code==88&&controls[3].code==89
+    assert controls[2].kind==KIND_SELECT&&controls[3].kind==KIND_SELECT
+    assert controls[3].rect.y+controls[3].rect.h<430
+    assert setting_fixed_options(88)==2&&setting_fixed_options(89)==2
+    assert setting_fixed_label(88,0)=="Mirror on all"&&setting_fixed_label(89,1)=="Wallpaper only"
+}
