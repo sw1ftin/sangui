@@ -34,10 +34,13 @@ int main(void){
  assert(sangui_shm_brightness_row(2,row,5)==1&&row[0]==2&&row[1]==50&&row[2]==100&&row[3]==1);
  uint8_t reply[128];int n=sangui_shm_brightness_reply(2,reply,sizeof reply);assert(n==strlen("VCP 10 C 50 100\n")&&!memcmp(reply,"VCP 10 C 50 100\n",(size_t)n));
  assert(!sangui_shm_brightness_action(2,row[4],60,sangui_shm_brightness_revision()));ready();assert(sangui_shm_brightness_row(2,row,5)==1&&row[1]==60);
- edid(ed,2);assert(!sangui_shm_brightness_action(2,row[4],40,sangui_shm_brightness_revision()));ready_status(3);
+ edid(ed,2);assert(!sangui_shm_brightness_action(2,row[4],40,sangui_shm_brightness_revision()));ready_status(3);assert(sangui_shm_brightness_error()==BRIGHT_ERROR_CHANGED);
+ file(tool,"#!/bin/sh\nprintf 'Permission denied\\n' >&2\nexit 1\n",0700);
+ assert(sangui_shm_brightness_row(0,row,5)==1&&row[1]==1);assert(!sangui_shm_brightness_action(0,row[4],2,sangui_shm_brightness_revision()));ready_status(3);assert(sangui_shm_brightness_error()==BRIGHT_ERROR_ACCESS&&sangui_shm_brightness_row(0,row,5)==1&&row[1]==1);
+ unlink(tool);assert(!sangui_shm_brightness_action(0,row[4],2,sangui_shm_brightness_revision()));ready_status(3);assert(sangui_shm_brightness_error()==BRIGHT_ERROR_NO_BRIGHTNESSCTL);
  sangui_shm_brightness_enable(0);assert(!sangui_shm_brightness_count()&&sangui_shm_brightness_action(0,1,1,sangui_shm_brightness_revision())<0);char*text=NULL;assert(g_file_get_contents(log,&text,NULL,NULL)&&!strcmp(text,"backlight intel_backlight 1\nleds platform::kbd_backlight 0\nddcutil 7 60\n"));g_free(text);
  unlink(ddc);unlink(tool);g_setenv("PATH",bin,TRUE);sangui_shm_brightness_enable(1);ready();assert(sangui_shm_brightness_count()==3);
- for(int i=0;i<3;i++){assert(sangui_shm_brightness_row(i,row,5)==1&&!row[3]);if(row[0]==2)assert(row[1]==-1&&row[2]==-1);}
+ for(int i=0;i<3;i++){int32_t fields[6];assert(sangui_shm_brightness_row(i,fields,6)==1&&!fields[3]);if(fields[0]==2)assert(fields[1]==-1&&fields[2]==-1&&fields[5]==BRIGHT_ERROR_NO_DDCUTIL);else assert(fields[5]==BRIGHT_ERROR_NO_BRIGHTNESSCTL);}
  assert(sangui_shm_brightness_action(0,1,1,sangui_shm_brightness_revision())<0);sangui_shm_brightness_enable(0);
  unlink(value);unlink(status);unlink(ed);unlink(link);rmdir(connector);rmdir(bus);g_free(ddc);g_free(value);g_free(status);g_free(ed);g_free(link);g_free(connector);g_free(bus);
  unlink(tool);unlink(log);unlink(kb);unlink(km);unlink(bb);unlink(bm);rmdir(k);rmdir(b);char*cp=g_build_filename(cls,"leds",NULL);rmdir(cp);g_free(cp);cp=g_build_filename(cls,"backlight",NULL);rmdir(cp);g_free(cp);rmdir(cls);rmdir(drm);rmdir(bin);rmdir(root);

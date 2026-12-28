@@ -42,6 +42,7 @@ priv extern service CcHost {
     fn brightness_refresh() = "sangui_shm_brightness_refresh"
     fn brightness_revision()->u32 = "sangui_shm_brightness_revision"
     fn brightness_status()->i32 = "sangui_shm_brightness_status"
+    fn brightness_error()->i32 = "sangui_shm_brightness_error"
     fn brightness_count()->i32 = "sangui_shm_brightness_count"
     fn brightness_row(index:i32,mut out:[i32])->i32 = "sangui_shm_brightness_row"
     fn brightness_label(index:i32,mut out:[u8])->i32 = "sangui_shm_brightness_label"
