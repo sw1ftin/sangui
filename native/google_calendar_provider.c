@@ -14,6 +14,7 @@ typedef struct {
  int (*exchange)(int,const uint8_t*,size_t,GCancellable*,GoogleHttpResponse*);
  int (*store)(const char*,const uint8_t*,size_t,gboolean,GCancellable*);
  int (*load)(const char*,gboolean,GCancellable*,GoogleSecret*);
+ int (*get)(int,const char*,const char*,const char*,const char*,const char*,const char*,GCancellable*,GoogleHttpResponse*);
 } GoogleProviderOps;
 static void provider_wipe(void *p,size_t n){volatile uint8_t *q=p;while(n--)*q++=0;}
 void google_provider_session_clear(GoogleProviderSession *s){if(s)provider_wipe(s,sizeof *s);}
@@ -107,11 +108,32 @@ static int provider_refresh_with(const GoogleProviderOps *ops,gboolean enabled,c
  done:google_secret_clear_value(&packed);google_secret_clear_value(&form);google_http_response_clear(&response);google_oauth_token_clear(&token);provider_wipe(&credential,sizeof credential);provider_wipe(id,sizeof id);
  return outcome(result,status,retry);
 }
+static int provider_read_with(const GoogleProviderOps *ops,gboolean enabled,gboolean approved_demand,const GoogleProviderSession *session,int operation,const char *source,const char *page,const char *cursor,const char *min,const char *max,GCancellable *cancel,GooglePage *rows,GoogleSourcePage *sources,GoogleProviderResult *result){
+ if(rows)google_page_clear(rows);if(sources)google_sources_clear(sources);
+ if(!enabled||!approved_demand)return outcome(result,GOOGLE_PROVIDER_DISABLED,0);
+ if(!ops||!session||!connection_valid(session->connection)||operation<GOOGLE_HTTP_CALENDAR_LIST||operation>GOOGLE_HTTP_TASKS)return outcome(result,GOOGLE_PROVIDER_ERROR,0);
+ gboolean list=operation==GOOGLE_HTTP_CALENDAR_LIST||operation==GOOGLE_HTTP_TASK_LIST;
+ int provider=operation<=GOOGLE_HTTP_EVENTS?1:2;
+ if(list?(!sources||rows||source||cursor||min||max):(!rows||sources||!source))return outcome(result,GOOGLE_PROVIDER_ERROR,0);
+ if(provider_cancelled(cancel))return outcome(result,GOOGLE_PROVIDER_CANCELLED,0);
+ if(session->expires_at<=g_get_monotonic_time()+15*G_USEC_PER_SEC||!session->token.access[0]||!(session->token.scopes&provider))return outcome(result,GOOGLE_PROVIDER_REAUTHORIZE,0);
+ if(!ops->http_available()||!ops->get)return outcome(result,GOOGLE_PROVIDER_UNAVAILABLE,0);
+ GoogleHttpResponse response={0};uint32_t retry=0;int status=GOOGLE_PROVIDER_ERROR;
+ if(ops->get(operation,source,page,cursor,min,max,session->token.access,cancel,&response)){status=provider_cancelled(cancel)?GOOGLE_PROVIDER_CANCELLED:GOOGLE_PROVIDER_RETRY;retry=30;goto done;}
+ if(provider_cancelled(cancel)){status=GOOGLE_PROVIDER_CANCELLED;goto done;}
+ if(operation==GOOGLE_HTTP_EVENTS&&cursor&&response.status==410){status=GOOGLE_PROVIDER_CURSOR_EXPIRED;goto done;}
+ status=token_result(&response,result);if(status!=GOOGLE_PROVIDER_OK){retry=result?result->retry_after:response.retry_after;goto done;}
+ status=(list?google_sources_parse(response.body->data,response.body->len,provider,sources):google_page_parse(response.body->data,response.body->len,provider,rows))==0?GOOGLE_PROVIDER_OK:GOOGLE_PROVIDER_ERROR;
+ done:google_http_response_clear(&response);return outcome(result,status,retry);
+}
 static gboolean launch_browser(const char *url){return g_app_info_launch_default_for_uri(url,NULL,NULL);}
-static const GoogleProviderOps production_ops={google_http_available,google_secret_available,google_oauth_listener_open,google_oauth_listener_close,google_oauth_listener_receive,launch_browser,google_http_oauth,google_secret_store,google_secret_load};
+static const GoogleProviderOps production_ops={google_http_available,google_secret_available,google_oauth_listener_open,google_oauth_listener_close,google_oauth_listener_receive,launch_browser,google_http_oauth,google_secret_store,google_secret_load,google_http_get};
 int google_provider_connect(gboolean explicit_action,const GoogleOAuthClient *client,int scopes,GCancellable *cancel,GoogleProviderSession *session,GoogleProviderResult *result){
  return provider_connect_with(&production_ops,explicit_action,client,scopes,cancel,session,result);
 }
 int google_provider_refresh(gboolean enabled,const char *connection,int scopes,gboolean unlock,GCancellable *cancel,GoogleProviderSession *session,GoogleProviderResult *result){
  return provider_refresh_with(&production_ops,enabled,connection,scopes,unlock,cancel,session,result);
+}
+int google_provider_read(gboolean enabled,gboolean approved_demand,const GoogleProviderSession *session,int operation,const char *source,const char *page,const char *cursor,const char *min,const char *max,GCancellable *cancel,GooglePage *rows,GoogleSourcePage *sources,GoogleProviderResult *result){
+ return provider_read_with(&production_ops,enabled,approved_demand,session,operation,source,page,cursor,min,max,cancel,rows,sources,result);
 }

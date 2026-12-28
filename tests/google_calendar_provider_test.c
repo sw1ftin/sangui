@@ -2,7 +2,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-static int scenario,opened,launched,received,exchanges,stored,loads;
+static int scenario,opened,launched,received,exchanges,stored,loads,reads;
 static GoogleSecret saved;
 static gboolean available(void){return scenario!=1;}
 static int listener_open(gboolean explicit_action,GoogleOAuthListener *l){assert(explicit_action);opened++;l->fd=99;l->port=43210;return 0;}
@@ -30,8 +30,14 @@ static int load(const char *id,gboolean explicit_unlock,GCancellable *cancel,Goo
  if(!saved.data)return GOOGLE_SECRET_MISSING;
  value->data=g_malloc(saved.length+1);memcpy(value->data,saved.data,saved.length+1);value->length=saved.length;return GOOGLE_SECRET_OK;
 }
+static int read_page(int op,const char *source,const char *page,const char *cursor,const char *min,const char *max,const char *bearer,GCancellable *cancel,GoogleHttpResponse *r){
+ (void)cancel;(void)page;(void)min;(void)max;assert(!strcmp(bearer,"new-access"));reads++;
+ if(op==GOOGLE_HTTP_CALENDAR_LIST){assert(!source&&!cursor);const char *v="{\"kind\":\"calendar#calendarList\",\"items\":[{\"id\":\"fixture\",\"summary\":\"Test calendar\",\"accessRole\":\"owner\"}]}";r->status=200;r->body=g_byte_array_new();g_byte_array_append(r->body,(const uint8_t*)v,strlen(v));}
+ else {assert(op==GOOGLE_HTTP_EVENTS&&!strcmp(source,"fixture"));if(scenario==6){assert(cursor);r->status=410;}else{const char *v="{\"kind\":\"calendar#events\",\"items\":[],\"nextSyncToken\":\"next-fixture\"}";r->status=200;r->body=g_byte_array_new();g_byte_array_append(r->body,(const uint8_t*)v,strlen(v));}}
+ return 0;
+}
 int main(void){
- GoogleProviderOps ops={available,available,listener_open,listener_close,listener_receive,launch,exchange,store,load};
+ GoogleProviderOps ops={available,available,listener_open,listener_close,listener_receive,launch,exchange,store,load,read_page};
  GoogleOAuthClient c={0};strcpy(c.id,"123-fixture.apps.googleusercontent.com");strcpy(c.secret,"inert-secret");
  GoogleProviderSession session={0};GoogleProviderResult result={0};GCancellable *cancel=g_cancellable_new();
  assert(provider_connect_with(&ops,FALSE,&c,1,cancel,&session,&result)==GOOGLE_PROVIDER_DISABLED&&!opened&&!exchanges);
@@ -44,6 +50,13 @@ int main(void){
  int before=loads;assert(provider_refresh_with(&ops,FALSE,id,1,FALSE,cancel,&session,&result)==GOOGLE_PROVIDER_DISABLED&&loads==before);
  assert(provider_refresh_with(&ops,TRUE,id,1,FALSE,cancel,&session,&result)==GOOGLE_PROVIDER_OK&&!strcmp(session.token.access,"new-access"));
  scenario=5;assert(provider_refresh_with(&ops,TRUE,id,1,FALSE,cancel,&session,&result)==GOOGLE_PROVIDER_REAUTHORIZE&&!strcmp(session.token.access,"new-access")&&!strstr((const char*)saved.data,"rotated-refresh"));
+ scenario=0;GooglePage page={0};GoogleSourcePage sources={0};
+ assert(provider_read_with(&ops,TRUE,FALSE,&session,GOOGLE_HTTP_CALENDAR_LIST,NULL,NULL,NULL,NULL,NULL,cancel,NULL,&sources,&result)==GOOGLE_PROVIDER_DISABLED&&!reads);
+ assert(provider_read_with(&ops,TRUE,TRUE,&session,GOOGLE_HTTP_TASK_LIST,NULL,NULL,NULL,NULL,NULL,cancel,NULL,&sources,&result)==GOOGLE_PROVIDER_REAUTHORIZE&&!reads);
+ assert(provider_read_with(&ops,TRUE,TRUE,&session,GOOGLE_HTTP_CALENDAR_LIST,NULL,NULL,NULL,NULL,NULL,cancel,NULL,&sources,&result)==GOOGLE_PROVIDER_OK&&sources.rows->len==1);google_sources_clear(&sources);
+ assert(provider_read_with(&ops,TRUE,TRUE,&session,GOOGLE_HTTP_EVENTS,"fixture",NULL,NULL,NULL,NULL,cancel,&page,NULL,&result)==GOOGLE_PROVIDER_OK&&!strcmp(page.cursor,"next-fixture"));google_page_clear(&page);
+ scenario=6;assert(provider_read_with(&ops,TRUE,TRUE,&session,GOOGLE_HTTP_EVENTS,"fixture",NULL,"stale",NULL,NULL,cancel,&page,NULL,&result)==GOOGLE_PROVIDER_CURSOR_EXPIRED&&!page.rows);
+ session.expires_at=0;before=reads;assert(provider_read_with(&ops,TRUE,TRUE,&session,GOOGLE_HTTP_EVENTS,"fixture",NULL,NULL,NULL,NULL,cancel,&page,NULL,&result)==GOOGLE_PROVIDER_REAUTHORIZE&&reads==before);
  google_provider_session_clear(&session);assert(!session.token.access[0]&&!session.connection[0]);google_oauth_client_clear(&c);google_secret_clear_value(&saved);g_object_unref(cancel);
  puts("PASS: optional Google connect/refresh orchestration uses explicit consent, no disabled access, durable keyring only, bounded retry and rotation recovery");
 }
