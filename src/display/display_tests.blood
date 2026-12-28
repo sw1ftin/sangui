@@ -1,0 +1,43 @@
+namespace sangui
+
+test "display logical geometry retains negative location and rotates exact advertised mode" {
+    let a=display_geometry(-1920,80,1920,1080,256,0)
+    assert a.w==1920&&a.h==1080&&a.x == -1920&&a.y==80
+    let b=display_geometry(0,0,2560,1440,320,1)
+    assert b.w==1152&&b.h==2048
+    let c=display_geometry(0,0,2560,1440,320,5)
+    assert c.w==1152&&c.h==2048
+}
+
+test "display invalid scale or mode never becomes editable geometry" {
+    assert display_geometry(0,0,1920,1080,0,0).w==0
+    assert display_geometry(0,0,0,1080,256,0).w==0
+    assert display_geometry(0,0,1920,1080,256,8).w==0
+    assert display_geometry(2147483640,0,1920,1080,256,0).w==0
+}
+
+test "display arrangement fits all real outputs including negative origins" {
+    let input=[Rect{x:-1920,y:0,w:1920,h:1080},Rect{x:0,y:-240,w:2560,h:1440}]
+    let bounds=display_bounds(input)
+    assert bounds.x == -1920&&bounds.y == -240&&bounds.w==4480&&bounds.h==1440
+    let frame=Rect{x:16,y:70,w:800,h:240}
+    let left=display_project(input[0],bounds,frame)
+    let right=display_project(input[1],bounds,frame)
+    assert left.x>=16&&left.y>=70&&right.x+right.w<=816&&right.y+right.h<=310
+    assert left.x+left.w<=right.x+1
+}
+
+test "display drops incomplete geometry instead of inventing a layout" {
+    let a=[Rect{x:0,y:0,w:100,h:100},Rect{x:10,y:20,w:0,h:0}]
+    assert display_bounds(a).w==0
+    let empty:Vec<Rect>=[]
+    assert display_bounds(empty.view_of()).w==0
+}
+
+test "display protocol scale and refresh preserve fractional values" {
+    assert display_scale_label(320)=="125%"
+    assert display_scale_label(384)=="150%"
+    assert display_refresh_label(59940)=="59.940 Hz"
+    assert display_refresh_label(60000)=="60 Hz"
+    assert display_refresh_label(0)=="Variable / unknown"
+}
