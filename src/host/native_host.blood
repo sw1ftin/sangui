@@ -33,6 +33,7 @@ priv extern service ShmHost {
     fn cc_mixer_enabled()->i32 = "sangui_shm_cc_mixer_enabled"
     fn cc_connections_enabled()->i32 = "sangui_shm_cc_connections_enabled"
     fn cc_pointer(h:u64,mut out:[i32])->i32 = "sangui_shm_cc_pointer"
+    fn cc_gesture_fixture(h:u64,phase:i32,x:i32,y:i32) = "sangui_shm_cc_gesture_fixture"
     fn cc_pointer_fixture(h:u64,scenario:i32) = "sangui_shm_cc_pointer_fixture"
     fn home_drag_fixture(h:u64,phase:i32)->i32 = "sangui_shm_home_drag_fixture"
     fn home_drag_reset(h:u64) = "sangui_shm_home_drag_reset"

@@ -47,3 +47,24 @@ test "power popup preserves only advertised profiles and works without battery" 
     s[CC_CAFFEINE.to_u64()]=-1
     let c=power_caffeine_rect(pc);assert power_hit(s,pc,c.x+1,c.y+1).field==-1
 }
+
+test "pulse controls select by explicit variant never surface height" {
+    assert pulse_control_variant(CC_WIFI,true,true)==2&&pulse_control_variant(CC_BLUETOOTH,true,true)==2
+    assert pulse_control_variant(CC_WIFI,true,false)==0&&pulse_control_variant(CC_AUDIO,true,true)==1
+    assert pulse_control_variant(CC_BATTERY,false,false)==3
+    assert pulse_geometry_ready(324,300,324,300)&&!pulse_geometry_ready(324,300,324,280)
+}
+test "network keyboard navigates original backend row index across pages" {
+    let l=network_layout(0,20,true,-1,-1,1,320,280);let u=conn_new()
+    for i in 0..8i32 {let _=pulse_network_key(mut u,l,20,3)}
+    assert u.focus==5&&u.page==network_page(l,20,(5-l.first)/l.capacity)
+    assert pulse_network_key(mut u,l,20,1)==ConnHit{op:0,row:5}
+}
+test "power keyboard skips unadvertised profile" {
+    let s=cc_fixture();s[CC_PROFILES.to_u64()]=5;let u=pulse_control_new()
+    let _=pulse_power_key(s,mut u,3);assert u.focus==0
+    let _=pulse_power_key(s,mut u,3);assert u.focus==2
+    assert pulse_power_key(s,mut u,1)==CcAction{field:CC_PROFILE,value:2}
+    let _=pulse_power_key(s,mut u,3);assert u.focus==3
+    assert pulse_power_key(s,mut u,1)==CcAction{field:CC_CAFFEINE,value:1}
+}

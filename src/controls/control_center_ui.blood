@@ -127,7 +127,7 @@ priv fn cc_draw_osd(h:u64,osd:CcOsd)->i32 needs {ShmHost} {
     1
 }
 
-priv fn cc_draw_strip(h:u64,s:[i32;12],x:i32,w:i32,height:i32) needs {ShmHost} {
+priv fn cc_draw_strip(h:u64,s:[i32;12],x:i32,w:i32,height:i32,network_type:i32) needs {ShmHost} {
     let i=0i32
     while i<6 {
         let start=if i==0 {0} else {54+(i-1)*32}
@@ -135,10 +135,13 @@ priv fn cc_draw_strip(h:u64,s:[i32;12],x:i32,w:i32,height:i32) needs {ShmHost} {
         if start+cell<=w {
             let kind=CC_STRIP_KINDS[i.to_u64()]
             let n=s[kind.to_u64()]
-            cc_icon(h,kind,x+start+6,std.num.max(0,(height-20)/2),n>0)
+            let y=std.num.max(0,(height-20)/2)
+            if kind==CC_WIFI&&network_type==1 {pulse_wired_icon(h,x+start+6,y,20,ShmHost.color(3))}
+            else if kind==CC_BATTERY&&s[CC_CHARGING.to_u64()]==1 {if ShmHost.semantic_icon(h,std.bytes.of_str("battery-charging"),x+start+6,y,20,ShmHost.color(3))==0 {cc_icon(h,kind,x+start+6,y,n>0)}}
+            else {cc_icon(h,kind,x+start+6,y,n>0)}
             if i==0 {cc_label(h,if n<0 {"N/A"} else {"${n}%"},x+start+29,0,height,11,1,ShmHost.color(4))}
-            else if n<0 {ShmHost.rect(h,x+start+7,height-4,18,1,ShmHost.color(5))}
-            else if n>0 {ShmHost.rect(h,x+start+13,height-4,6,2,ShmHost.color(3))}
+            else if n<0&&!(kind==CC_WIFI&&network_type==1) {ShmHost.rect(h,x+start+7,height-4,18,1,ShmHost.color(5))}
+            else if n>0||kind==CC_WIFI&&network_type==1 {ShmHost.rect(h,x+start+13,height-4,6,2,ShmHost.color(3))}
             ShmHost.cursor_region(h,x+start,0,cell,height,CURSOR_HAND)
         }
         i=i+1
@@ -158,7 +161,7 @@ priv fn cc_strip_preview(path:str)->u8 needs {ShmHost} {
     defer ShmHost.close(h)
     if ShmHost.begin(h)!=1 {return 2u8}
     ShmHost.fill(h,ShmHost.color(1))
-    cc_draw_strip(h,cc_fixture(),0,CC_STRIP_WIDTH,40)
+    cc_draw_strip(h,cc_fixture(),0,CC_STRIP_WIDTH,40,-1)
     if ShmHost.present(h)<0||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
     0u8
 }

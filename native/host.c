@@ -2970,11 +2970,16 @@ uint64_t sangui_shm_cc_panel_hit(uint64_t h){
    if(s->click_button==0x110&&abs(s->press_x-s->click_x)<=6&&abs(s->press_y-s->click_y)<=6)return ((uint64_t)(uint32_t)s->module_w[i]<<32)|(uint32_t)(s->click_x-s->module_x[i]);}
  return 0;
 }
-void sangui_shm_cc_render_token(uint64_t h,uint64_t token){struct host*s=host(h);if(s)s->cc_render_token=token;}
+void sangui_shm_cc_render_token(uint64_t h,uint64_t token){struct host*s=host(h);if(s&&s->cc_render_token!=token){s->cc_render_token=token;s->cc_click_valid=false;s->cc_pressed=false;}}
 int32_t sangui_shm_cc_mixer_enabled(void){return cfg_cc_mixer();}
 int32_t sangui_shm_cc_pointer(uint64_t h,int32_t*out,uint64_t len){
  struct host*s=host(h);if(!s||s->mode!=83||!s->cc_click_valid||len<4)return 0;
  s->cc_click_valid=false;out[0]=s->press_x;out[1]=s->press_y;out[2]=s->click_x;out[3]=s->click_y;return 1;
+}
+void sangui_shm_cc_gesture_fixture(uint64_t h,int32_t phase,int32_t x,int32_t y){
+ struct host*s=host(h);if(!s||s->display||s->mode!=83||phase<1||phase>2)return;
+ s->inside=true;s->px=x;s->py=y;
+ pointer_button(s,NULL,0,0,0x110,phase==1?WL_POINTER_BUTTON_STATE_PRESSED:WL_POINTER_BUTTON_STATE_RELEASED);
 }
 void sangui_shm_cc_pointer_fixture(uint64_t h,int32_t scenario){
  struct host*s=host(h);if(!s||s->display||s->mode!=83)return;

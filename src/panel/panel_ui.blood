@@ -14,9 +14,9 @@ priv fn draw(h:u64,compositor:Compositor,clock:str)->i32 needs {ShmHost} {
 priv fn draw_panel(h:u64,compositor:Compositor,clock:str,mut drag:TaskDragMotion,now:u64)->i32 needs {ShmHost} {
     let demand=WidgetDemand{metrics:0,media:false}
     let date=std.time.at_offset(std.time.Timestamp{ns:1798372800000000000},0)
-    draw_panel_widgets(h,compositor,clock,date,widget_resources_new(),0,"","",mut demand,mut drag,now,cc_empty())
+    draw_panel_widgets(h,compositor,clock,date,widget_resources_new(),0,"","",mut demand,mut drag,now,cc_empty(),-1)
 }
-priv fn draw_panel_widgets(h:u64,_compositor:Compositor,clock:str,date:std.time.DateTime,resources:WidgetResources,media:i32,media_title:str,media_artist:str,mut demand:WidgetDemand,mut drag:TaskDragMotion,now:u64,controls:[i32;12])->i32 needs {ShmHost} {
+priv fn draw_panel_widgets(h:u64,_compositor:Compositor,clock:str,date:std.time.DateTime,resources:WidgetResources,media:i32,media_title:str,media_artist:str,mut demand:WidgetDemand,mut drag:TaskDragMotion,now:u64,controls:[i32;12],network_type:i32)->i32 needs {ShmHost} {
     let ready = ShmHost.begin(h)
     if ready <= 0 { return ready }
     let w = ShmHost.width(h)
@@ -86,7 +86,7 @@ priv fn draw_panel_widgets(h:u64,_compositor:Compositor,clock:str,date:std.time.
                         }
                         ShmHost.widget_unclip(h)
                     }
-                    if kind==CC_MODULE {cc_draw_strip(h,controls,draw_x,width,ShmHost.height(h))}
+                    if kind==CC_MODULE {cc_draw_strip(h,controls,draw_x,width,ShmHost.height(h),network_type)}
                     x = x + slot_width + slot.gap
                 }
             }

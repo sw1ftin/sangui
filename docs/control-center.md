@@ -14,16 +14,16 @@ Open Settings → Panel layout → Widget library, select **Controls**, and
 add or drag it to the panel. This opt-in strip is off by default; the
 clock remains a separate widget. Its 214 logical pixels contain six
 independent controls in order: battery/power profiles, audio,
-brightness, Wi-Fi radio, Bluetooth and caffeine. Click one icon for
+brightness, network, Bluetooth and caffeine. Click one icon for
 its compact, separate popup; click it again or press Escape to close.
 Clipped icons do not accept actions. An unavailable device or backend
 is indicated in grey, with an explicit unavailable state in its popup.
 The controls never request credentials or change device settings until
 a valid left-button press/release or explicit keyboard action on the relevant control.
 
-The battery shows the observed charge and state plus advertised profiles.
+The adaptive Power popup shows the observed charge, state, and positive compatible time estimate (only when provided by UPower), the actually advertised power profiles, and the Keep awake session inhibitor. On a desktop without a battery, battery details are omitted.
 Audio has a master volume slider and mute/unmute, plus compact Apps, Output and Input tabs. Apps list observed playback streams with independent volume and mute. Device tabs select the default playback/recording device (existing streams may stay routed by their audio server). Tab switches tabs, Up/Down focuses rows, Left/Right adjusts app volume, Enter toggles mute or selects a device. Mouse volume changes commit once at release. The mixer is enabled by default when Controls is present; disable it in Settings → Tools & Services → System services → Audio mixer, or set `[controls] mixer=false`. Brightness is bounded to
-1–100%. Wi-Fi and Bluetooth retain their radio toggle and add cached network/device lists. Scan is explicit; known Wi-Fi profiles and paired Bluetooth devices are actionable. Unconfigured secured Wi-Fi and unpaired Bluetooth say to configure/pair in system settings; Sangui does not handle credentials. Set `[controls] connections=false` or switch off the Connection picker in Settings → Tools & Services → System services for the original radio-only popup.
+1–100%. Network and Bluetooth menus grow with their observed cached network/device rows, within the output work area, and page only beyond capacity. Network distinguishes observed Ethernet state, link speed and NetworkManager primary connection, including when Wi-Fi radio is off. Wi-Fi and Bluetooth retain their radio toggle. Bluetooth device symbols and battery values use reported device properties. Scan is explicit; known Wi-Fi profiles and paired Bluetooth devices are actionable. Unconfigured secured Wi-Fi and unpaired Bluetooth say to configure/pair in system settings; Sangui does not handle credentials. Set `[controls] connections=false` or switch off the Connection picker in Settings → Tools & Services → System services for the original radio-only popup.
 Caffeine is a session-only inhibitor, not a persisted setting.
 If caffeine is on, removing the strip does not silently cancel the
 user's inhibitor: add the strip again and toggle caffeine off, or

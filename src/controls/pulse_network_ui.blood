@@ -117,6 +117,7 @@ priv fn pulse_network_draw(h:u64,l:NetworkLayout,kind:i32,ui:ConnUi,rows:[ConnRo
     let refresh=network_refresh_rect(kind,l)
     pulse_clickable(h,refresh,ShmHost.color(1),interactive&&status!=1,"Refresh")
     pulse_icon(h,"redo",refresh.x+7,refresh.y+7,18,muted)
+    if ui.focus==-1 {ShmHost.paint_outline(h,refresh.x+1,refresh.y+1,refresh.w-2,refresh.h-2,12,10,ShmHost.color(6))}
     if l.hero==1 {pulse_wired_card(h,network_hero_rect(l),net,true,l.compact)}
     else if l.hero_row>=0&&rows.len()>0 {
         pulse_connected_card(h,l,kind,rows[0],kind==0&&net.wifi_primary==1,interactive&&(status==2||status==3)&&radio==1,ui.focus==0)
@@ -126,10 +127,14 @@ priv fn pulse_network_draw(h:u64,l:NetworkLayout,kind:i32,ui:ConnUi,rows:[ConnRo
         pulse_icon(h,"wifi",17,l.radio_y+6,18,muted)
         pulse_text(h,"Wi-Fi",42,l.radio_y,if l.compact {52} else {106},32,13,1,fg)
     }
-    pulse_toggle(h,network_radio_rect(kind,l),radio,interactive&&radio>=0)
+    let radio_r=network_radio_rect(kind,l)
+    pulse_toggle(h,radio_r,radio,interactive&&radio>=0)
+    if ui.focus==-3 {ShmHost.paint_outline(h,radio_r.x+1,radio_r.y+1,radio_r.w-2,radio_r.h-2,12,10,ShmHost.color(6))}
     if kind==1||!l.compact {pulse_text(h,if kind==0 {"Nearby networks"} else {"Devices"},16,l.section_y,l.w-120,28,13,1,fg)}
     let can_scan=interactive&&(discovering||radio==1&&(status==2||status==3))
-    pulse_button(h,network_scan_rect(kind,l),if discovering {"Stop"} else {"Scan"},can_scan,discovering)
+    let scan_r=network_scan_rect(kind,l)
+    pulse_button(h,scan_r,if discovering {"Stop"} else {"Scan"},can_scan,discovering)
+    if ui.focus==-2 {ShmHost.paint_outline(h,scan_r.x+1,scan_r.y+1,scan_r.w-2,scan_r.h-2,12,10,ShmHost.color(6))}
     let count=rows.len().to_i32();let page=network_page(l,count,ui.page);let active=interactive&&(status==2||status==3)&&radio==1
     let shown=std.num.max(0,std.num.min(l.capacity,count-l.first-page*l.capacity))
     if shown==0 {
