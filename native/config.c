@@ -468,10 +468,10 @@ static int bounded_option(const char*keyname,int def,int max){if(!g_key_file_has
 int cfg_padding(void){return bounded_option("padding",4,24);}
 int cfg_gap(void){return bounded_option("gap",2,12);}
 
-static const char*lock_names[]={"clock","date","alignment","background","dim","blur","motion","duration","start-action","keyboard_layout"};
-static bool lock_integer(int i){return i==4||i==5||i==7;}
+static const char*lock_names[]={"clock","date","alignment","background","dim","blur","motion","duration","start-action","keyboard_layout","idle_hide","idle_delay_ms"};
+static bool lock_integer(int i){return i==4||i==5||i==7||i==11;}
 int cfg_lock_setting(int i){
- if(i<0||i>9)return 0;const char*n=lock_names[i];
+ if(i<0||i>11)return 0;const char*n=lock_names[i];
  if(i==2||i==3||i==9){char*v=g_key_file_get_string(key,"lockscreen",n,NULL);int result=sangui_shm_cfg_lock_text(i,(const uint8_t*)v,v?strlen(v):0);g_free(v);return result;}
  GError*err=NULL;int v=lock_integer(i)?g_key_file_get_integer(key,"lockscreen",n,&err):g_key_file_get_boolean(key,"lockscreen",n,&err);
  int result=sangui_shm_cfg_lock_numeric(i,err==NULL,v);g_clear_error(&err);return result;

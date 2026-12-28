@@ -69,3 +69,30 @@ test "greeting never invents account names" {
     assert profile_greeting("")==""
     assert profile_greeting("Jake")=="Welcome, Jake!"
 }
+
+test "idle hides only empty ready fields when a visible clock exists" {
+    assert lock_idle_eligible(true,true,0,0,false)
+    assert !lock_idle_eligible(false,true,0,0,false)
+    assert !lock_idle_eligible(true,false,0,0,false)
+    assert !lock_idle_eligible(true,true,1,1,false)
+    assert !lock_idle_eligible(true,true,0,1,false)
+    assert !lock_idle_eligible(true,true,2,0,false)
+    assert !lock_idle_eligible(true,true,3,0,false)
+    assert !lock_idle_eligible(true,true,4,0,false)
+    assert !lock_idle_eligible(true,true,0,0,true)
+}
+test "idle clock transition eases, reverses and respects reduced motion" {
+    assert lock_idle_progress(0,1000,0,true)==0
+    assert lock_idle_progress(0,1000,120,true)==500
+    assert lock_idle_progress(0,1000,240,true)==1000
+    assert lock_idle_progress(500,0,0,true)==500
+    assert lock_idle_progress(500,0,120,true)==250
+    assert lock_idle_progress(0,1000,0,false)==1000
+    let r=lock_layout_profile(1920,1080,0,true,true,false)
+    let idle=lock_idle_layout(r,1920,1080,1000)
+    assert idle.clock_size>r.clock_size
+    assert idle.x==(1920-idle.w)/2
+    assert idle.clock_y+idle.clock_h/2>r.clock_y+r.clock_h/2
+    let tiny=lock_idle_layout(lock_layout(120,180,0,true,true),120,180,1000)
+    assert tiny.x>=0&&tiny.x+tiny.w<=120
+}

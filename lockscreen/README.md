@@ -101,3 +101,26 @@ python3 tests/mock_protocol.py "$(command -v blood)"
 The package test stages files in a temporary directory instead of installing them. The PTY test checks echo restoration, a single correct/incorrect fixture password, cancellation and non-TTY refusal without Wayland. The final protocol test builds a temporary fixture with a test-only auth source instead of PAM, then invokes the real Blood entry point against a private socketpair mock Wayland server. It validates `--check`, rejection, pre-lock input ignored, real SHM buffers and 2x hotplug, auth failure and worker loss holding lock, authenticated unlock and sync, and active/reduced motion callbacks. The test binary never appears in the production package or connects to an actual session.
 
 Protocol header and C binding are generated from official wayland-protocols 1.44 `staging/ext-session-lock/ext-session-lock-v1.xml`, with wayland-scanner 1.23.1. Copyright 2021 Isaac Freund, MIT notice retained verbatim in both generated files. All project-specific implementation is original Sangui code.
+
+
+### Idle clock
+
+By default, after five seconds with an empty password and no active authentication or
+error, the password controls disappear and the larger clock moves toward the center.
+The active keyboard language remains visible. Mouse movement, a key press or touch
+reveals the controls; typing is handled immediately. Caps Lock, nonempty input,
+checking and authentication errors keep the controls visible. Disabling clock
+display also disables idle hiding. Motion follows the existing global and locker
+motion preferences.
+
+The settings are stored in the shared configuration:
+
+```ini
+[lockscreen]
+idle_hide=true
+idle_delay_ms=5000
+```
+
+The delay is bounded to 1000–60000 ms. No authentication or session-lock policy
+is changed. `--preview ... idle-hidden PATH` renders the idle endpoint without
+locking; `idle-mid` renders a representative transition frame.

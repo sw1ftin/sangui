@@ -15,7 +15,7 @@
 #include "paint.h"
 #include "profile.h"
 static char *wall;
-static int conf[10]; // indices 0..7 visual settings; 9 keyboard layout
+static int conf[12]; // indices 0..7 visual settings; 9 keyboard layout
 extern int32_t pulse_lock_preview_valid(int32_t,int32_t,int32_t);
 extern int32_t pulse_lock_blur_size(int32_t,int32_t);
 extern int32_t pulse_lock_blur_rgb24(uint32_t*,uint64_t,uint32_t*,uint64_t,int32_t,int32_t,int32_t);
@@ -23,11 +23,11 @@ void pulse_lock_config_open(void){
  cfg_load();
  conf[0]=cfg_lock_setting(0);conf[1]=cfg_lock_setting(1);conf[2]=cfg_lock_setting(2);conf[3]=!cfg_lock_setting(3);
  conf[4]=cfg_lock_setting(4);conf[5]=cfg_lock_setting(5);conf[6]=cfg_motion()&&cfg_lock_setting(6);conf[7]=conf[6]?cfg_lock_setting(7):0;
- conf[9]=cfg_lock_setting(9);
+ conf[9]=cfg_lock_setting(9);conf[10]=cfg_lock_setting(10);conf[11]=cfg_lock_setting(11);
  wall=cfg_wallpaper_path();pulse_lock_profile_open();
 }
 void pulse_lock_config_close(void){pulse_lock_profile_close();g_clear_pointer(&wall,g_free);wallpaper_clear();cfg_close();}
-int pulse_lock_setting(int i){return i>=0&&i<10?conf[i]:0;}
+int pulse_lock_setting(int i){return i>=0&&i<12?conf[i]:0;}
 uint32_t pulse_lock_color(int i){return i>=0&&i<10?cfg_color(i):0;}
 int pulse_lock_samples(uint32_t *p,uint64_t n){return cfg_auto_palette()?wallpaper_samples(wall,p,n):0;}
 void pulse_lock_set_palette(const uint32_t*p,uint64_t n){if(n==8)cfg_set_palette(p,8);}
@@ -71,3 +71,6 @@ void pulse_lock_field_unclip(uint64_t h){cairo_restore(canvas(h)->cr);}
 void pulse_lock_field_arrow(uint64_t h,int xx,double yy,uint32_t ink){
  cairo_t*c=canvas(h)->cr;rgb(c,ink);cairo_set_line_width(c,1.5);cairo_set_line_cap(c,CAIRO_LINE_CAP_ROUND);cairo_set_line_join(c,CAIRO_LINE_JOIN_ROUND);cairo_move_to(c,xx-6,yy);cairo_line_to(c,xx+5,yy);cairo_move_to(c,xx+1,yy-4);cairo_line_to(c,xx+5,yy);cairo_line_to(c,xx+1,yy+4);cairo_stroke(c);
 }
+
+void pulse_lock_group_begin(uint64_t h){cairo_push_group(canvas(h)->cr);}
+void pulse_lock_group_end(uint64_t h,int32_t opacity){cairo_t *cr=canvas(h)->cr;cairo_pop_group_to_source(cr);cairo_paint_with_alpha(cr,fmax(0,fmin(1000,opacity))/1000.);}
