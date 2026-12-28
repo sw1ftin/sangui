@@ -1,0 +1,38 @@
+namespace sangui
+
+test "Quick Run calculator evaluates bounded arithmetic without commands" {
+    assert local_calc("2 + 3*4") == .Some(14.0)
+    assert local_calc("-(2+3) * .5") == .Some(-2.5)
+    assert local_calc("(1+2)/4") == .Some(0.75)
+    assert local_calc("1/0") == .None
+    assert local_calc("1;echo hi") == .None
+    assert local_calc("2*(3+4") == .None
+    assert local_calc("1e5") == .None
+    assert local_calc("1000000000000*1000000000000") == .None
+    assert local_calc("") == .None
+    assert local_calc("((((((((((((((((((((((((1))))))))))))))))))))))))") == .None
+}
+
+test "Quick Run converts compatible units including signed temperatures" {
+    assert local_convert("1 km to m") == .Some("1000 m")
+    assert local_convert("32 F to C") == .Some("0 C")
+    assert local_convert("-40 C to F") == .Some("-40 F")
+    assert local_convert("1 kg to g") == .Some("1000 g")
+    assert local_convert("2 h to min") == .Some("120 min")
+    assert local_convert("1 ft to cm") == .Some("30.48 cm")
+    assert local_convert("1 km to kg") == .None
+    assert local_convert("-1 K to C") == .None
+    assert local_convert("1 m to unknown") == .None
+    assert local_convert("1 m to cm ; echo hi") == .None
+}
+
+test "Quick Run emoji picker gives bounded curated results" {
+    let rows=local_emoji("heart")
+    assert rows.len()>0&&rows[0].value=="❤️"
+    let ru=local_emoji("сердце")
+    assert ru.len()>0&&ru[0].value=="❤️"
+    assert local_emoji("zzzzzz").len()==0
+    assert local_emoji("").len()==7
+    assert local_kind(">calc 1+1")==0&&local_kind("calculator")==0
+    assert local_kind("calc 1+1")==1&&local_kind("unit 1 m to cm")==2&&local_kind("emoji")==3
+}
