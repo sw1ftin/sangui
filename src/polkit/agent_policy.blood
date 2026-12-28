@@ -1,0 +1,42 @@
+namespace sangui
+
+priv const POLKIT_REQUEST_MAX_MS:u64=180000u64
+@derive(Copy, Eq)
+priv enum PolkitPhase {Idle, AwaitChallenge, Challenge, AwaitAuthority, Cancelling}
+@derive(Copy, Eq)
+priv struct PolkitState {phase:PolkitPhase,id:u64,challenge:u64,deadline:u64,echo:bool}
+priv fn polkit_state()->PolkitState {PolkitState{phase:.Idle,id:0,challenge:0,deadline:0,echo:false}}
+
+// The native authority transport owns every identity, cookie and response.
+// This UI lifecycle contains no credential and cannot authorize an action.
+priv fn polkit_begin(mut s:PolkitState,id:u64,now:u64,enabled:bool,registered:bool,active:bool,identities:i32)->bool {
+    if s.phase!=.Idle||id<=s.id||!enabled||!registered||!active||identities<1||now>18446744073709551615u64-POLKIT_REQUEST_MAX_MS {return false}
+    s.phase=.AwaitChallenge;s.id=id;s.challenge=0;s.deadline=now+POLKIT_REQUEST_MAX_MS;s.echo=false
+    true
+}
+priv fn polkit_challenge(mut s:PolkitState,id:u64,now:u64,echo:bool)->bool {
+    if id!=s.id||now>=s.deadline||(s.phase!=.AwaitChallenge&&s.phase!=.AwaitAuthority)||s.challenge==18446744073709551615u64 {return false}
+    s.challenge=s.challenge+1;s.phase=.Challenge;s.echo=echo
+    true
+}
+priv fn polkit_submit(mut s:PolkitState,id:u64,challenge:u64,now:u64)->bool {
+    if s.phase!=.Challenge||id!=s.id||challenge!=s.challenge||now>=s.deadline {return false}
+    s.phase=.AwaitAuthority;s.echo=false;true
+}
+priv fn polkit_cancel(mut s:PolkitState,id:u64)->bool {
+    if s.id!=id||s.phase==.Idle||s.phase==.Cancelling {return false}
+    s.phase=.Cancelling;s.echo=false;true
+}
+priv fn polkit_timeout(mut s:PolkitState,now:u64)->bool {
+    if s.phase==.Idle||now<s.deadline {return false}
+    polkit_cancel(mut s,s.id)
+}
+priv fn polkit_finished(mut s:PolkitState,id:u64)->bool {
+    if s.phase==.Idle||s.id!=id {return false}
+    s.phase=.Idle;s.challenge=0;s.deadline=0;s.echo=false;true
+}
+priv fn polkit_echo(s:PolkitState)->bool {s.phase==.Challenge&&s.echo}
+priv fn polkit_revalidate(mut s:PolkitState,enabled:bool,registered:bool,active:bool)->bool {
+    if enabled&&registered&&active {return false}
+    polkit_cancel(mut s,s.id)
+}

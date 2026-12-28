@@ -1,0 +1,79 @@
+namespace sangui
+
+test "polkit lifecycle does not open without opt-in real registration and an eligible session" {
+    let state=polkit_state()
+    assert !polkit_begin(mut state,1,100,false,true,true,1)
+    assert !polkit_begin(mut state,1,100,true,false,true,1)
+    assert !polkit_begin(mut state,1,100,true,true,false,1)
+    assert !polkit_begin(mut state,1,100,true,true,true,0)
+    assert polkit_begin(mut state,1,100,true,true,true,1)
+    assert !polkit_begin(mut state,2,100,true,true,true,1)
+    assert state.phase==.AwaitChallenge&&!polkit_echo(state)
+}
+
+test "polkit submission is scoped to the current authority challenge and never repeats" {
+    let state=polkit_state();assert polkit_begin(mut state,8,100,true,true,true,2)
+    assert !polkit_submit(mut state,8,1,110)
+    assert !polkit_challenge(mut state,7,110,true)
+    assert polkit_challenge(mut state,8,110,false)
+    assert state.challenge==1&&!polkit_echo(state)
+    assert !polkit_challenge(mut state,8,111,true)
+    assert !polkit_submit(mut state,7,1,112)
+    assert !polkit_submit(mut state,8,2,112)
+    assert polkit_submit(mut state,8,1,112)
+    assert state.phase==.AwaitAuthority&&!polkit_echo(state)
+    assert !polkit_submit(mut state,8,1,113)
+    assert polkit_challenge(mut state,8,120,true)
+    assert state.challenge==2&&polkit_echo(state)
+    assert !polkit_submit(mut state,8,1,121)
+    assert polkit_submit(mut state,8,2,121)
+}
+
+test "polkit cancellation immediately revokes prompt interaction and ignores stale callbacks" {
+    let state=polkit_state();assert polkit_begin(mut state,10,100,true,true,true,1)
+    assert polkit_challenge(mut state,10,110,true)
+    assert !polkit_cancel(mut state,11)
+    assert polkit_cancel(mut state,10)
+    assert state.phase==.Cancelling&&!polkit_echo(state)
+    assert !polkit_submit(mut state,10,1,111)
+    assert !polkit_challenge(mut state,10,111,false)
+    assert !polkit_cancel(mut state,10)
+    assert !polkit_finished(mut state,9)
+    assert polkit_finished(mut state,10)&&state.phase==.Idle
+    assert !polkit_begin(mut state,10,200,true,true,true,1)
+    assert polkit_begin(mut state,11,200,true,true,true,1)
+    assert !polkit_finished(mut state,10)
+}
+
+test "polkit absolute request deadline fails closed even when a challenge arrives early" {
+    let state=polkit_state();assert polkit_begin(mut state,1,100,true,true,true,1)
+    assert polkit_challenge(mut state,1,110,false)
+    assert !polkit_timeout(mut state,179999)
+    assert !polkit_submit(mut state,1,1,180100)
+    assert polkit_timeout(mut state,180100)&&state.phase==.Cancelling
+    assert !polkit_timeout(mut state,180101)
+    assert polkit_finished(mut state,1)
+}
+
+test "polkit completion needs matching active authority generation and no password knowledge" {
+    let state=polkit_state();assert !polkit_finished(mut state,1)
+    assert polkit_begin(mut state,1,0,true,true,true,1)
+    assert !polkit_finished(mut state,2)
+    assert polkit_finished(mut state,1)&&state.phase==.Idle
+    assert !polkit_finished(mut state,1)
+}
+
+test "polkit lifecycle cancels once if session or authority ceases to be eligible" {
+    let state=polkit_state();assert polkit_begin(mut state,5,100,true,true,true,1)
+    assert polkit_challenge(mut state,5,110,true)
+    assert !polkit_revalidate(mut state,true,true,true)&&polkit_echo(state)
+    assert polkit_revalidate(mut state,true,false,true)&&state.phase==.Cancelling
+    assert !polkit_echo(state)&&!polkit_submit(mut state,5,1,112)
+    assert !polkit_revalidate(mut state,true,false,false)
+    assert polkit_finished(mut state,5)
+    assert polkit_begin(mut state,6,200,true,true,true,1)
+    assert polkit_revalidate(mut state,true,true,false)
+    assert polkit_finished(mut state,6)
+    assert polkit_begin(mut state,7,300,true,true,true,1)
+    assert polkit_revalidate(mut state,false,true,true)
+}
