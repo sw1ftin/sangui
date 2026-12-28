@@ -19,6 +19,8 @@ test "agenda titles are bounded and single-line, with genuine UTF-8 allowed" {
     assert !agenda_title_valid("   ")
     assert !agenda_title_valid("one\ntwo")
     assert !agenda_title_valid("one\ttwo")
+    assert !agenda_title_valid("one two")
+    assert !agenda_title_valid("one two")
     let title=""
     for i in 0..160 {title="${title}a"}
     assert agenda_title_valid(title)

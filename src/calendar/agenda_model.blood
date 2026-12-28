@@ -23,6 +23,7 @@ priv fn agenda_title_valid(title:str)->bool {
         if b<32||b==127 {return false}
         // UTF-8 C1 control code points are also not visible titles.
         if b==194&&i+1<bytes.len()&&bytes[i+1]>=128&&bytes[i+1]<=159 {return false}
+        if b==226&&i+2<bytes.len()&&bytes[i+1]==128&&(bytes[i+2]==168||bytes[i+2]==169) {return false}
         if b!=32 {visible=true}
     }
     visible
