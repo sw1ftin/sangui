@@ -155,7 +155,7 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
         let h=ShmHost.preview(580,362);if h==0 {return 2u8};defer ShmHost.close(h)
         ShmHost.mode(h,2);ShmHost.query(h,std.bytes.of_str(args[1]));ShmHost.local_window_fixture_guard(h,0);ShmHost.runner_frame(h,362,0)
         if draw_menu(h,2)!=1 {return 2u8}
-        if args.len()==3&&args[2]=="refresh" {ShmHost.local_window_fixture_guard(h,1);refresh_app_catalog(h)}
+        if args.len()==3&&(args[2]=="refresh"||args[2]=="refresh-paint") {ShmHost.local_window_fixture_guard(h,1);refresh_app_catalog(h);if args[2]=="refresh-paint"&&draw_menu(h,2)!=1 {return 2u8}}
         return if ShmHost.local_provider_kind(h)==4&&ShmHost.provider_fixture_click(h)==4&&run_provider_action(h)==1 {0u8} else {2u8}
     }
     if (args.len()==2&&(args[0]=="--local-provider-fixture"||args[0]=="--local-window-fixture"))||(args.len()==3&&args[0]=="--local-provider-pick-fixture") {

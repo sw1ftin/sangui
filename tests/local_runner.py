@@ -70,7 +70,7 @@ print('PASS: bounded scoped file names, hidden/symlink/executable exclusion, act
 
 if os.environ.get('SANGUI_TEST_SOCKET') == '1':
     import socket, threading, json
-    def window_socket(stale=False,refresh=False):
+    def window_socket(stale=False,refresh=False,failed=False,repaint=False):
         with tempfile.TemporaryDirectory() as tmp:
             root=pathlib.Path(tmp);cfg=root/'config'/'sangui';cfg.mkdir(parents=True)
             (cfg/'config.ini').write_text('[runner-providers]\nwindows=true\n')
@@ -95,14 +95,14 @@ if os.environ.get('SANGUI_TEST_SOCKET') == '1':
                                     c.sendall(json.dumps(replies[q]).encode())
                                     if stale and q=='j/devices':
                                         replies['j/activewindow']={'address':'0xbeef','title':'Example Window'}
-                                        replies['j/clients']=[{'address':'0xbeef','mapped':True,'class':'fixture','title':'Example Window'}]
+                                        replies['j/clients']=None if failed else [{'address':'0xbeef','mapped':True,'class':'fixture','title':'Example Window'}]
                                         event.sendall(b'closewindow>>cafe\n')
                 except BaseException as e:state['error']=e
             thread=threading.Thread(target=serve);thread.start()
             env=dict(os.environ,XDG_CONFIG_HOME=str(cfg.parent),XDG_RUNTIME_DIR=tmp,HOME=tmp,HYPRLAND_INSTANCE_SIGNATURE='fixture');env.pop('NIRI_SOCKET',None)
             try:
                 args=[binary,'--local-window-action-fixture','win Example']
-                if refresh:args.append('refresh')
+                if refresh:args.append('refresh-paint' if repaint else 'refresh')
                 result=subprocess.run(args,env=env,timeout=12)
                 assert result.returncode==(2 if stale else 0),state
                 assert state['actions']==([] if stale else ['/dispatch hl.dsp.focus({ window = "address:0xcafe" })']),state
@@ -110,4 +110,5 @@ if os.environ.get('SANGUI_TEST_SOCKET') == '1':
                 state['done']=True;thread.join(2);command.close();events.close()
             assert state['error'] is None
     window_socket();window_socket(stale=True);window_socket(stale=True,refresh=True)
-    print('PASS: actual Hyprland mock focus only for painted window, rejects stale replacement before or during activation')
+    window_socket(stale=True,failed=True);window_socket(stale=True,refresh=True,failed=True,repaint=True)
+    print('PASS: actual Hyprland mock focus only for painted window, rejects stale replacement and failed snapshots before or during activation')

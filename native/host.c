@@ -2004,7 +2004,7 @@ static void region_rounded(struct wl_region*region,int x,int y,int w,int h,int r
  for(int j=0;j<r;j++){int dx=(int)ceil(r-sqrt(r*r-(r-j-.5)*(r-j-.5)));if(w>2*dx){wl_region_add(region,x+dx,y+j,w-2*dx,1);wl_region_add(region,x+dx,y+h-j-1,w-2*dx,1);}}
 }
 static void local_window_capture_painted(struct host*s){
- if(s->mode!=2||s->local_provider_kind!=4||s->local_window_revision!=ipc_task_revision()){s->local_window_painted_valid=false;return;}
+ if(s->mode!=2||s->local_provider_kind!=4||!ipc_task_snapshot_valid()||s->local_window_revision!=ipc_task_revision()){s->local_window_painted_valid=false;return;}
  s->local_window_painted_revision=s->local_window_revision;s->local_window_painted_selected=s->selected;
  g_strlcpy(s->local_window_painted_query,s->query,sizeof s->local_window_painted_query);memset(s->local_window_painted_value,0,sizeof s->local_window_painted_value);
  for(int j=0;j<s->runner_hit_count;j++){
@@ -2015,7 +2015,7 @@ static void local_window_capture_painted(struct host*s){
 }
 static bool local_window_pick_valid(struct host*s,int i,bool keyboard){
  if(!s->display&&!s->local_window_fixture_guard)return true;
- return s->local_window_painted_valid&&s->local_window_painted_revision==ipc_task_revision()&&s->local_window_revision==s->local_window_painted_revision
+ return ipc_task_snapshot_valid()&&s->local_window_painted_valid&&s->local_window_painted_revision==ipc_task_revision()&&s->local_window_revision==s->local_window_painted_revision
   &&!strcmp(s->local_window_painted_query,s->query)&&i>=0&&i<s->local_provider_count&&i<7&&s->local_window_painted_value[i][0]
   &&(!keyboard||s->local_window_painted_selected==i)&&!strcmp(s->local_window_painted_value[i],s->local_provider_rows[i].value);
 }
@@ -2170,7 +2170,7 @@ static int local_file_scan(struct host*s){
 }
 int32_t sangui_shm_local_candidate_count(uint64_t h,int32_t kind){
  struct host*s=host(h);if(!s||s->local_provider_kind!=kind)return 0;
- return kind==4?MIN(256,ipc_task_count()):kind==5?local_file_scan(s):0;
+ return kind==4?(ipc_task_snapshot_valid()?MIN(256,ipc_task_count()):0):kind==5?local_file_scan(s):0;
 }
 int32_t sangui_shm_local_candidate(uint64_t h,int32_t kind,int32_t i,int32_t field,uint8_t*out,uint64_t cap){
  struct host*s=host(h);if(!s||s->local_provider_kind!=kind||i<0)return -1;

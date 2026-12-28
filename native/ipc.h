@@ -32,6 +32,7 @@ int ipc_task_index(const char*address);
 const char *ipc_task_address(int i);
 const char *ipc_task_initial_class(int i);
 unsigned ipc_task_revision(void);
+int ipc_task_snapshot_valid(void);
 void ipc_preview(void);
 void ipc_preview_group(void);
 void ipc_preview_count(int count);
