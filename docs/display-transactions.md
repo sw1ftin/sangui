@@ -6,9 +6,9 @@ show older protocol versions and disabled heads, but never sends a
 configuration request.
 
 The separately tested transaction controller is **mock-only**. Its native
-guardian is not in the production package source list and has no compositor
-backend. Its state tests are intended to establish the following contract
-before adding any live apply path:
+guardian and protocol adapter are not in the production package source list.
+The adapter is exercised only against an inherited synthetic Wayland socket.
+Its tests establish the following contract before adding any live apply path:
 
 - An explicit edit action opens a dedicated guardian-owned connection.
   Read-only snapshots are not transferable authority. The guardian assigns
@@ -31,14 +31,19 @@ before adding any live apply path:
 - Revert, timeout, UI disconnect or malformed confirmation restores the
   immutable original when the same head identities and modes are still
   available. Restoration is tested and verified against actual state using
-  a separate bounded I/O budget. Unexpected hotplug or unavailable state
-  must be reported as unknown, not as successful rollback.
+  a separate bounded I/O budget. A timed-out apply remains unresolved until
+  its terminal protocol result: a fresh sync alone cannot rule out a late
+  mutation. No second configuration may race an unresolved apply. Unexpected
+  hotplug or unavailable state must be reported as unknown, not as successful
+  rollback.
 - An independent guardian can survive UI death; system crash, guardian
   crash, compositor crash or physical plug changes may prevent restoration.
   No design promises rollback in these cases. No configuration file is
   rewritten or persisted.
 
 Tests use an inert child process and a private local socketpair; all
-configuration callbacks operate only on synthetic memory. The actual
-Wayland transport fixture emits read-only events through a synthetic
-compositor connection. Physical display changes are not exercised.
+configuration callbacks operate only on synthetic memory or the actual
+protocol request tables of a synthetic compositor. Tests verify complete
+configuration of every head, preservation of disabled heads and adaptive
+sync, exact test serial, withheld and delayed terminal results, stale identity,
+partial revisions and rollback on UI disconnect. Physical display changes are not exercised.
