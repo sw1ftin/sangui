@@ -1,0 +1,45 @@
+#include "../native/google_calendar_jobs.c"
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+static int reads,refreshes,connects;
+static gint slow_read;
+static int fake_connect(gboolean action,const GoogleOAuthClient*c,const char*id,int scopes,GCancellable*cancel,GoogleProviderSession*s,GoogleProviderResult*r){
+ (void)cancel;assert(action&&c&&scopes==1&&!strcmp(c->secret,"inert-secret"));connects++;g_strlcpy(s->connection,id,33);g_strlcpy(s->token.access,"inert-access",sizeof s->token.access);s->token.scopes=scopes;s->expires_at=g_get_monotonic_time()+60000000;return r->status=0;
+}
+static int fake_refresh(gboolean enabled,const char*id,int scopes,gboolean unlock,GCancellable*cancel,GoogleProviderSession*s,GoogleProviderResult*r){
+ (void)cancel;assert(enabled&&!unlock);refreshes++;g_strlcpy(s->connection,id,33);s->token.scopes=scopes;g_strlcpy(s->token.access,"inert-access",sizeof s->token.access);s->expires_at=g_get_monotonic_time()+60000000;return r->status=0;
+}
+static int fake_read(gboolean enabled,gboolean demand,const GoogleProviderSession*s,int op,const char*source,const char*page,const char*cursor,const char*min,const char*max,GCancellable*cancel,GooglePage*rows,GoogleSourcePage*sources,GoogleProviderResult*r){
+ (void)page;(void)cursor;(void)min;(void)max;assert(enabled&&demand&&s->token.access[0]&&op==GOOGLE_HTTP_EVENTS&&!strcmp(source,"fixture")&&rows&&!sources);reads++;
+ if(g_atomic_int_get(&slow_read)){for(int i=0;i<500&&!g_cancellable_is_cancelled(cancel);i++)g_usleep(1000);}
+ if(g_cancellable_is_cancelled(cancel))return r->status=GOOGLE_PROVIDER_CANCELLED;
+ const char*json="{\"kind\":\"calendar#events\",\"items\":[{\"id\":\"event\",\"etag\":\"revision\",\"summary\":\"Inert event\",\"status\":\"confirmed\",\"start\":{\"date\":\"2026-12-28\"},\"end\":{\"date\":\"2026-12-29\"}}],\"nextSyncToken\":\"fixture-cursor\"}";
+ assert(!google_page_parse((const uint8_t*)json,strlen(json),1,rows));return r->status=0;
+}
+static int fake_erase(const char*connection,gboolean action,GCancellable*cancel){(void)cancel;assert(strlen(connection)==32&&action);return GOOGLE_SECRET_OK;}
+static void wait_done(GoogleJobs*j,uint64_t id,GoogleJobInfo *info){
+ for(int i=0;i<200;i++){assert(google_jobs_info(j,id,info)==0);if(info->phase==2)return;g_usleep(1000);}assert(!"worker did not finish");
+}
+int main(void){
+ GoogleJobOps ops={fake_connect,fake_refresh,fake_read,fake_erase};
+ GoogleJobs*j=jobs_new_with(&ops);assert(j);GoogleJobRequest q={0};GoogleJobInfo info={0};
+ q.kind=GOOGLE_JOB_EVENTS;q.scopes=1;strcpy(q.connection,"00112233445566778899aabbccddeeff");strcpy(q.source,"fixture");
+ assert(!google_jobs_start(j,&q)&&!reads&&!refreshes);
+ q.enabled=TRUE;q.demand=TRUE;uint64_t id=google_jobs_start(j,&q);assert(id);wait_done(j,id,&info);assert(info.status==0&&info.count==1&&reads==1&&refreshes==1);
+ char out[64];assert(google_jobs_text(j,id,0,GOOGLE_JOB_TITLE,out,sizeof out)==(int)strlen("Inert event")&&!strcmp(out,"Inert event"));
+ assert(google_jobs_text(j,id,-1,GOOGLE_JOB_CURSOR,out,sizeof out)==(int)strlen("fixture-cursor")&&!strcmp(out,"fixture-cursor"));
+ int64_t facts[8];assert(google_jobs_facts(j,id,0,facts,8)==0&&facts[0]==1&&facts[2]>facts[1]);
+ assert(!google_jobs_start(j,&q));assert(google_jobs_consume(j,id)==0);
+ id=google_jobs_start(j,&q);assert(id);wait_done(j,id,&info);assert(info.status==0&&reads==2&&refreshes==1);assert(!google_jobs_consume(j,id));
+ google_jobs_forget(j);id=google_jobs_start(j,&q);assert(id);wait_done(j,id,&info);assert(info.status==0&&reads==3&&refreshes==2);assert(!google_jobs_consume(j,id));
+ g_atomic_int_set(&slow_read,1);id=google_jobs_start(j,&q);assert(id);google_jobs_cancel(j,id);wait_done(j,id,&info);assert(info.status==GOOGLE_PROVIDER_CANCELLED&&info.count==0);assert(!google_jobs_consume(j,id));g_atomic_int_set(&slow_read,0);
+ char *root=g_dir_make_tmp("sangui-google-client-XXXXXX",NULL);assert(root);char *file=g_build_filename(root,"client.json",NULL),*link=g_build_filename(root,"link.json",NULL);
+ assert(g_file_set_contents(file,"{\"installed\":{\"client_id\":\"123-fixture.apps.googleusercontent.com\",\"client_secret\":\"inert-secret\"}}",-1,NULL));assert(!symlink(file,link));
+ q.kind=GOOGLE_JOB_CONNECT;q.explicit_action=FALSE;g_strlcpy(q.client_file,file,sizeof q.client_file);assert(!google_jobs_start(j,&q)&&!connects);
+ q.explicit_action=TRUE;g_strlcpy(q.client_file,link,sizeof q.client_file);id=google_jobs_start(j,&q);assert(id);wait_done(j,id,&info);assert(info.status==GOOGLE_PROVIDER_ERROR&&!connects);assert(!google_jobs_consume(j,id));
+ g_strlcpy(q.client_file,file,sizeof q.client_file);id=google_jobs_start(j,&q);assert(id);wait_done(j,id,&info);assert(info.status==0&&connects==1&&info.scopes==1);assert(!google_jobs_consume(j,id));
+ assert(!unlink(link)&&!unlink(file)&&!rmdir(root));g_free(link);g_free(file);g_free(root);
+ q.kind=GOOGLE_JOB_DISCONNECT;q.demand=FALSE;q.explicit_action=FALSE;assert(!google_jobs_start(j,&q));q.explicit_action=TRUE;id=google_jobs_start(j,&q);assert(id);wait_done(j,id,&info);assert(info.status==0);assert(!google_jobs_consume(j,id));
+ google_jobs_close(j);puts("PASS: actual async job transport stays idle until demand, reuses only native access token, exposes bounded nonsecret rows, and clears session explicitly");
+}
