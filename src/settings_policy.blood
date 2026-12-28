@@ -6,7 +6,7 @@ namespace sangui
 priv enum SettingOptionSet {
     NoOptions, Zones, Positions, Presets, Align, LockBackground, ColorSources,
     CaptureBehavior, Keyboard, ClockFormat, WidgetClock, WidgetLanguage,
-    WidgetMetric, WidgetMedia, FileChooser, StartRows
+    WidgetMetric, WidgetMedia, FileChooser, StartRows, NoticeBell
 }
 @derive(Copy, Eq)
 priv enum SettingUnit { None, Milliseconds, Percent, Pixels }
@@ -28,6 +28,7 @@ priv fn setting_option_set(code:i32)->SettingOptionSet {
         49 => .WidgetMedia,
         74 => .StartRows,
         78 => .FileChooser,
+        81 => .NoticeBell,
         _ => .NoOptions
     }
 }
@@ -61,13 +62,14 @@ priv fn setting_fixed_label(code:i32,option:i32)->str {
         .WidgetMedia => ["Title","Artist and title","Controls only","Status only"][i].clone(),
         .FileChooser => ["System file dialog","Sangui file picker"][i].clone(),
         .StartRows => ["3 rows","4 rows"][i].clone(),
+        .NoticeBell => ["Left of clock","Right of clock"][i].clone(),
         .NoOptions => ""
     }
 }
 priv fn setting_policy_unit_kind(code:i32)->SettingUnit {
     if code>=140&&code<149||code==8||code==23 {return .Milliseconds}
     if code==20 {return .Percent}
-    if code==6||code==7||code==21||code==26||code==43||code==44 {return .Pixels}
+    if code==6||code==7||code==21||code==26||code==43||code==44||code==83||code==84 {return .Pixels}
     .None
 }
 priv fn setting_policy_unit(code:i32)->str {
@@ -75,6 +77,7 @@ priv fn setting_policy_unit(code:i32)->str {
 }
 priv fn setting_policy_step(code:i32,value:i32,direction:i32)->i32 {
     if code==26&&direction<0&&value<=32 {return 0}
+    if code==83||code==84 {return std.num.max(0i64,std.num.min(96i64,value.to_i64()+4i64*direction.to_i64())).to_i32()}
     let motion=code>=140&&code<149
     let increment:i32=if motion {10} else if code==8 {50} else if code==23 {5} else if code==26 {8} else {1}
     // Wider arithmetic preserves ordinary control behavior and prevents
@@ -126,4 +129,10 @@ test "settings numeric stepping and units preserve native behavior and boundarie
     assert setting_policy_step(6,4,1)==5&&setting_policy_step(999,2147483647,1)==2147483647
     assert setting_policy_unit(8)=="ms"&&setting_policy_unit(148)=="ms"&&setting_policy_unit(149)==""
     assert setting_policy_unit(20)=="%"&&setting_policy_unit(43)=="px"&&setting_policy_unit(74)==""
+}
+
+test "notification placement has bounded pixel stepping" {
+    assert setting_fixed_options(81)==2&&setting_fixed_label(81,0)=="Left of clock"
+    assert setting_policy_unit(83)=="px"&&setting_policy_unit(84)=="px"
+    assert setting_policy_step(83,0,-1)==0&&setting_policy_step(84,94,1)==96&&setting_policy_step(83,12,1)==16
 }

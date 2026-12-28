@@ -14,38 +14,43 @@ static char*search_dir(const char*dir,const char*name){
  const char*ext[]={".png",".svg",".xpm"};
  for(int i=0;i<3;i++){char*p=g_strdup_printf("%s/%s%s",dir,name,ext[i]);if(g_file_test(p,G_FILE_TEST_IS_REGULAR))return p;g_free(p);}return NULL;
 }
+static bool index_read(GKeyFile*k,const char*index){struct stat st;return !stat(index,&st)&&S_ISREG(st.st_mode)&&st.st_size>0&&st.st_size<=1024*1024&&g_key_file_load_from_file(k,index,G_KEY_FILE_NONE,NULL);}
 static char*theme_search(const char*root,const char*theme,const char*name,int depth){
  if(depth>4||!theme||!*theme||strchr(theme,'/'))return NULL;
  char*dir=g_build_filename(root,theme,NULL),*index=g_build_filename(dir,"index.theme",NULL);GKeyFile*k=g_key_file_new();char*result=NULL;
  const char*preferred[]={"scalable/apps","48x48/apps","64x64/apps","128x128/apps","256x256/apps","32x32/apps"};
  for(int i=0;i<6&&!result;i++){char*p=g_build_filename(dir,preferred[i],NULL);result=search_dir(p,name);g_free(p);}
- if(!result&&g_key_file_load_from_file(k,index,G_KEY_FILE_NONE,NULL)){
+ if(!result&&index_read(k,index)){
     char*dirs=g_key_file_get_string(k,"Icon Theme","Directories",NULL);if(dirs){
       char**items=g_strsplit(dirs,",",-1);
       // Prefer normal application contexts; do not allow directory traversal from manifest.
-      for(int pass=0;pass<2&&!result;pass++)for(int i=0;items[i]&&!result;i++){
+      for(int pass=0;pass<2&&!result;pass++)for(int i=0;items[i]&&i<512&&!result;i++){
         if(strstr(items[i],"..")||items[i][0]=='/'||(!pass&&!strstr(items[i],"apps")))continue;
         char*p=g_build_filename(dir,items[i],NULL);result=search_dir(p,name);g_free(p);
       }
       g_strfreev(items);g_free(dirs);
     }
-    if(!result){char*inh=g_key_file_get_string(k,"Icon Theme","Inherits",NULL);if(inh){char**items=g_strsplit(inh,",",-1);for(int i=0;items[i]&&!result;i++)result=theme_search(root,items[i],name,depth+1);g_strfreev(items);g_free(inh);}}
  }
  if(!result){const char*sub[]={"48x48/apps","scalable/apps","32x32/apps","64x64/apps","256x256/apps","128x128/apps","24x24/apps","16x16/apps","symbolic/apps","apps"};
  for(int i=0;i<10&&!result;i++){char*p=g_build_filename(dir,sub[i],NULL);result=search_dir(p,name);g_free(p);}}
  g_key_file_unref(k);g_free(index);g_free(dir);return result;
 }
+static char*theme_all_roots(const char*theme,const char*name,int depth,GHashTable*seen){
+ if(depth>4||!theme||!*theme||strchr(theme,'/')||strstr(theme,"..")||g_hash_table_contains(seen,theme)||g_hash_table_size(seen)>=64)return NULL;
+ g_hash_table_add(seen,g_strdup(theme));const char*const*sys=g_get_system_data_dirs();GPtrArray*roots=g_ptr_array_new_with_free_func(g_free);
+ g_ptr_array_add(roots,g_build_filename(g_get_user_data_dir(),"icons",NULL));g_ptr_array_add(roots,g_build_filename(g_get_home_dir(),".icons",NULL));
+ for(int i=0;sys[i];i++)g_ptr_array_add(roots,g_build_filename(sys[i],"icons",NULL));
+ char*result=NULL;for(guint i=0;i<roots->len&&!result;i++)result=theme_search(g_ptr_array_index(roots,i),theme,name,depth);
+ for(guint i=0;i<roots->len&&!result;i++){GKeyFile*k=g_key_file_new();char*index=g_build_filename(g_ptr_array_index(roots,i),theme,"index.theme",NULL);if(index_read(k,index)){
+    char*inh=g_key_file_get_string(k,"Icon Theme","Inherits",NULL);if(inh){char**items=g_strsplit(inh,",",-1);for(int j=0;items[j]&&j<32&&!result;j++)result=theme_all_roots(g_strstrip(items[j]),name,depth+1,seen);g_strfreev(items);g_free(inh);}
+ }g_free(index);g_key_file_unref(k);}
+ g_ptr_array_unref(roots);return result;
+}
 static char*resolve_uncached(const char*name){
  if(!name||!*name||strchr(name,'/')||strstr(name,".."))return NULL;
- const char*themes[]={cfg_icon_theme(),"hicolor","Adwaita","breeze"};
- const char*const*sys=g_get_system_data_dirs();char*root=g_build_filename(g_get_user_data_dir(),"icons",NULL);
- char*legacy=g_build_filename(g_get_home_dir(),".icons",NULL);char*result=NULL;
- for(int t=0;t<4&&!result;t++){
-   result=theme_search(root,themes[t],name,0);if(!result)result=theme_search(legacy,themes[t],name,0);
-   for(int i=0;sys[i]&&!result;i++){char*d=g_build_filename(sys[i],"icons",NULL);result=theme_search(d,themes[t],name,0);g_free(d);}
- }
- for(int i=0;sys[i]&&!result;i++){char*d=g_build_filename(sys[i],"pixmaps",NULL);result=search_dir(d,name);g_free(d);}
- g_free(root);g_free(legacy);return result;
+ const char*themes[]={cfg_icon_theme(),"hicolor","Adwaita","breeze"};const char*const*sys=g_get_system_data_dirs();char*result=NULL;GHashTable*seen=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
+ for(int t=0;t<4&&!result;t++)result=theme_all_roots(themes[t],name,0,seen);
+ for(int i=0;sys[i]&&!result;i++){char*d=g_build_filename(sys[i],"pixmaps",NULL);result=search_dir(d,name);g_free(d);}g_hash_table_unref(seen);return result;
 }
 static char*resolve(const char*name){
  if(!name||!*name)return NULL;

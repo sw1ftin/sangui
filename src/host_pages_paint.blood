@@ -48,7 +48,7 @@ priv fn host_notice_label(enabled:bool,status:i32)->str {
     else if status == 1 {"Active · history stays in RAM"}
     else {"Unavailable · toggle off/on to retry"}
 }
-priv fn host_page_painted(page:i32)->bool {page==2||page==3||page==4||page==6||page==8||page==9||page==11||page==12||page==13||page==14||page==15||page==17}
+priv fn host_page_painted(page:i32)->bool {page==2||page==3||page==4||page==6||page==8||page==9||page==11||page==12||page==13||page==14||page==15||page==17||page==20||page==21}
 @derive(Copy)
 priv struct HostPageState {
     selected:i32,advanced:bool,height:i32,notifications:bool,notice_status:i32,language:i32,
@@ -78,6 +78,19 @@ priv fn hp_body(h:u64,page:i32,s:HostPageState) needs {HostPagePaint} {
         hp_row(h,"Notification daemon",host_notice_label(s.notifications,s.notice_status),268,56,2)
         hp_row(h,"Clipboard history","RAM only · unmarked secrets possible",336,56,3)
         hp_fit(h,"Disabling clipboard history clears stored entries. No remote collection.",20,406,560,26,12,0,5)
+    } else if page==20 {
+        hp_row(h,"Application icon theme","Independent of Sangui shell icons",128,48,0)
+        hp_text(h,"Preview",20,198,28,14,1,4)
+        hp_fill(h,20,232,560,96,10,2)
+        for i in 0..5i32 {HostPagePaint.dynamic_icon(h,6,i,50+i*108,254,HostPagePaint.color(5))}
+        hp_fit(h,"Installed themes only. Type to filter the dropdown.",20,346,560,28,12,0,5)
+        hp_fit(h,"Missing icons use inherited icons or default fallback.",20,376,560,28,12,0,5)
+    } else if page==21 {
+        hp_row(h,"Bell position","Relative to the panel clock",128,48,0)
+        hp_row(h,"Notification display","Automatic uses an available display",184,48,1)
+        hp_row(h,"Top margin","",240,48,2)
+        hp_row(h,"Right margin","",296,48,3)
+        hp_fit(h,"Spacing applies to notification popups.",20,366,560,28,12,0,5)
     } else if page==11 {
         hp_fill(h,20,128,560,48,8,2);hp_text(h,"Primary display",36,128,48,14,1,4)
         hp_fill(h,20,184,560,48,8,2);hp_text(h,"Panel on all displays",36,184,48,14,1,4)

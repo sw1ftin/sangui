@@ -56,15 +56,22 @@ priv fn paint_setting(h:u64,s:SettingSlot) needs {ShmHost} {
 priv fn paint_setting_popup(h:u64,r:Rect) needs {ShmHost} {
     let a:[i32;5]=[0;5];if ShmHost.setting_popup_register(h,r.x,r.y,r.w,r.h,mut a)==0 {return}
     let code=a[0];let count=a[1];let offset=a[2];let selected=a[3];let current=a[4]
-    let rows=std.num.max(1,(r.h-8)/28);let x=r.x;let y=r.y;let w=r.w;let ht=r.h
+    let header=if code==80 {28} else {0};let rows=std.num.max(1,(r.h-8-header)/28);let x=r.x;let y=r.y;let w=r.w;let ht=r.h
     ShmHost.paint_unclip(h);ShmHost.paint_round(h,x,y,w,ht,18,ShmHost.color(1));ShmHost.paint_outline(h,x,y,w,ht,18,12,ShmHost.color(6))
+    if code==80 {
+        let b:[u8;128]=[0;128];let n=ShmHost.setting_popup_query(h,mut b)
+        let q=if n>0&&n<=128 {std.text.from_utf8_lossy(b[0..n.to_u64()])} else {""}
+        ShmHost.paint_round(h,x+5,y+4,w-10,24,8,ShmHost.color(2))
+        paint_fit(h,if q=="" {"Type to search…"} else {q},Rect{x:x+12,y:y+4,w:w-24,h:24},12,0,ShmHost.color(if q=="" {5} else {4}))
+    }
+    if count==0 {paint_fit(h,"No matching themes",Rect{x:x+12,y:y+header+4,w:w-24,h:28},12,0,ShmHost.color(5))}
     let j=0i32;while j<rows&&j+offset<count {
-        let i=j+offset;let yy=y+4+j*28
+        let i=j+offset;let option=ShmHost.setting_popup_option(h,i);let yy=y+4+header+j*28
         if i==selected||panel_hot(h,x+4,yy,w-8,28) {ShmHost.paint_round(h,x+4,yy,w-8,28,10,ShmHost.color(7))}
-        paint_fit(h,setting_text_value(code,i,0),Rect{x:x+12,y:yy,w:w-36,h:28},13,0,ShmHost.color(4))
-        if i==current {ShmHost.setting_mark(h,2,x,yy,w,28,ShmHost.color(3))}
+        paint_fit(h,setting_text_value(code,option,0),Rect{x:x+12,y:yy,w:w-36,h:28},13,0,ShmHost.color(4))
+        if option==current {ShmHost.setting_mark(h,2,x,yy,w,28,ShmHost.color(3))}
         j=j+1
     }
-    if count>rows {let th=std.num.max(10,(ht-12)*rows/count);let ty=y+6+(ht-12-th)*offset/std.num.max(1,count-rows);ShmHost.paint_round(h,x+w-5,ty,2,th,2,ShmHost.color(5))}
+    if count>rows {let th=std.num.max(10,(ht-12-header)*rows/count);let ty=y+6+header+(ht-12-header-th)*offset/std.num.max(1,count-rows);ShmHost.paint_round(h,x+w-5,ty,2,th,2,ShmHost.color(5))}
     ShmHost.editor_restore(h)
 }
