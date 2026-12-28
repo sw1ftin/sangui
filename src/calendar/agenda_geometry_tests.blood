@@ -22,6 +22,7 @@ test "agenda compact switch never creates overlapping active calendar and list" 
     let small=agenda_geometry(300,220,true)
     assert small.rows==3&&small.add_event.y+small.add_event.h<=220
     assert agenda_geometry(200,100,true).list.w==0
+    assert agenda_geometry(280,304,false).calendar.w==0
 }
 
 test "agenda calendar day hit respects locale offset and blank cells" {
@@ -81,4 +82,14 @@ test "agenda add editor isolates explicit save and cancellation from row actions
     assert agenda_hit(s,v,g,WidgetMonth{year:2026,month:12},1,true,320,278).kind==AGENDA_HIT_CANCEL
     assert agenda_hit(s,v,g,WidgetMonth{year:2026,month:12},1,true,485,278).kind==AGENDA_HIT_SAVE
     assert agenda_hit(s,v,g,WidgetMonth{year:2026,month:12},1,false,485,278).kind==0
+}
+
+
+test "agenda exhausted record capacity does not present active add hit targets" {
+    let selected=AgendaDate{year:2026,month:12,day:28}
+    let s=agenda_state()
+    for i in 0..128u32 {assert agenda_add(mut s,AGENDA_TASK,selected,-1,"Fixture")==i+1}
+    let g=agenda_geometry(580,304,false);let v=agenda_view(selected)
+    assert agenda_hit(s,v,g,WidgetMonth{year:2026,month:12},1,true,320,278).kind==0
+    assert agenda_hit(s,v,g,WidgetMonth{year:2026,month:12},1,true,485,278).kind==0
 }

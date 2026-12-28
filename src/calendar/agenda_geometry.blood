@@ -25,7 +25,7 @@ priv fn agenda_hit_kind(kind:i32)->AgendaHit {AgendaHit{kind:kind,id:0,day:0}}
 priv fn agenda_geometry(w:i32,h:i32,compact_list:bool)->AgendaGeometry {
     let empty=agenda_empty_rect()
     let g=AgendaGeometry{calendar:empty,list:empty,switcher:empty,add_event:empty,add_task:empty,prev:empty,next:empty,rows:0}
-    if w<260||h<220 {return g}
+    if w<300||h<220 {return g}
     let wide=w>=560
     if wide||!compact_list {g.calendar=Rect{x:0,y:0,w:300,h:std.num.min(304,h)}}
     if wide {g.list=Rect{x:300,y:0,w:w-300,h:h}}
@@ -70,8 +70,9 @@ priv fn agenda_hit(s:AgendaState,v:AgendaView,g:AgendaGeometry,month:WidgetMonth
         if d>0 {return AgendaHit{kind:AGENDA_HIT_DAY,id:0,day:d}}
     }
     if !valid||g.list.w==0 {return none}
-    if hit(g.add_event,x,y) {return agenda_hit_kind(AGENDA_HIT_ADD_EVENT)}
-    if hit(g.add_task,x,y) {return agenda_hit_kind(AGENDA_HIT_ADD_TASK)}
+    let can_add=s.items.len()<AGENDA_LIMIT&&s.next_id<4294967295u32
+    if can_add&&hit(g.add_event,x,y) {return agenda_hit_kind(AGENDA_HIT_ADD_EVENT)}
+    if can_add&&hit(g.add_task,x,y) {return agenda_hit_kind(AGENDA_HIT_ADD_TASK)}
     let ids=agenda_day(s,v.selected);let count=ids.len().to_i32()
     let offset=agenda_offset(v.offset,count,g.rows)
     if hit(g.prev,x,y)&&offset>0 {return agenda_hit_kind(AGENDA_HIT_PREV)}
