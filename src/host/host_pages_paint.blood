@@ -48,17 +48,17 @@ priv fn host_notice_label(enabled:bool,status:i32)->str {
     else if status == 1 {"Active · history stays in RAM"}
     else {"Unavailable · toggle off/on to retry"}
 }
-priv fn host_page_painted(page:i32)->bool {page==2||page==3||page==4||page==6||page==8||page==9||page==11||page==12||page==13||page==14||page==15||page==17||page==20||page==21||page==22}
+priv fn host_page_painted(page:i32)->bool {page==2||page==3||page==4||page==6||page==8||page==9||page==11||page==12||page==13||page==14||page==15||page==17||page==20||page==21||page==22||page==23}
 @derive(Copy)
 priv struct HostPageState {
     selected:i32,advanced:bool,height:i32,notifications:bool,notice_status:i32,language:i32,
     tray_visible:i32,tray_hidden:i32,display_unavailable:bool,lock_solid:bool,lock_motion:bool,
-    video_phase:i32,video_outputs:i32,wallpaper_managed:bool,idle_status:i32
+    video_phase:i32,video_outputs:i32,wallpaper_managed:bool,idle_status:i32,clock_custom_status:i32,clock_instance:bool,clock_mode:i32
 }
 priv fn hp_body(h:u64,page:i32,s:HostPageState) needs {HostPagePaint} {
     if page==12 {
         hp_row(h,"Menu background","Start and launcher appearance",128,48,0)
-        hp_row(h,"Animations","Off makes transitions immediate",184,48,1)
+        hp_row(h,"Motion scheme","Off overrides component preferences",184,48,1)
         let names=["Start opening","Quick Run opening","Quick Run results","Popup opening","Hover feedback","Drag settle","Start folders","Notifications","Agent drawer","Theme colors"]
         for i in 0..names.len() {hp_row(h,names[i],"",240+i.to_i32()*34,30,2+2*i.to_i32())}
     } else if page==13 {
@@ -85,7 +85,8 @@ priv fn hp_body(h:u64,page:i32,s:HostPageState) needs {HostPagePaint} {
         hp_row(h,"Clipboard history","RAM only · unmarked secrets possible",336,56,3)
         hp_fit(h,"Disabling clipboard history clears stored entries. No remote collection.",20,406,560,26,12,0,5)
         hp_row(h,"Audio mixer","Apps, output and input device controls",444,48,4)
-        hp_row(h,"Connection picker","Wi-Fi networks and Bluetooth devices",500,48,5)
+        hp_row(h,"Mixer layout","Vertical faders or horizontal channel rack",500,48,6)
+        hp_row(h,"Connection picker","Wi-Fi networks and Bluetooth devices",556,48,5)
     } else if page==20 {
         hp_row(h,"Application icon theme","Independent of Sangui shell icons",128,48,0)
         hp_text(h,"Preview",20,198,28,14,1,4)
@@ -105,6 +106,14 @@ priv fn hp_body(h:u64,page:i32,s:HostPageState) needs {HostPagePaint} {
             hp_row(h,names[i.to_u64()],"",418+i*42,38,4+i)
         }
         hp_fit(h,"0 s disables an action. Display off and suspend require confirmed Pulse Lock.",20,552,560,36,11,0,5)
+    } else if page==23 {
+        hp_row(h,"Clock","Choose a widget or defaults for new clocks",128,48,0)
+        hp_row(h,"Date display","Time only, numeric or localized date",184,48,1)
+        hp_row(h,"Time format",if s.clock_mode==3 {"No time in date-only mode"} else {"24-hour or 12-hour time"},240,48,2)
+        hp_row(h,"Seconds",if s.clock_mode==1 {"Always shown by this date display"} else if s.clock_mode==3 {"No seconds in date-only mode"} else {"Update only clocks that show them"},296,48,3)
+        hp_row(h,"Date locale",if s.idle_status<0 {"Unavailable · English fallback"} else {"en / ru / system or installed locale"},352,48,4)
+        hp_row(h,"Custom date",if s.clock_custom_status<0 {"Invalid · short date fallback"} else {"Date tokens, for Custom mode"},408,48,5)
+        hp_row(h,"Reset overrides",if s.clock_instance {"Inherit locale, time and custom format"} else {"Select an installed clock widget"},464,48,6)
     } else if page==21 {
         hp_row(h,"Bell position","Relative to the panel clock",128,48,0)
         hp_row(h,"Notification display","Automatic uses an available display",184,48,1)
@@ -114,7 +123,11 @@ priv fn hp_body(h:u64,page:i32,s:HostPageState) needs {HostPagePaint} {
     } else if page==11 {
         hp_fill(h,20,128,560,48,8,2);hp_text(h,"Primary display",36,128,48,14,1,4)
         hp_fill(h,20,184,560,48,8,2);hp_text(h,"Panel on all displays",36,184,48,14,1,4)
-        hp_fit(h,if s.display_unavailable {"Saved display unavailable; using an available output."} else {"Each display keeps its own workspace and task view."},20,250,560,30,12,0,5)
+        hp_fit(h,if s.display_unavailable {"Saved display unavailable; using an available output."} else {"Each display keeps its own workspace and task view."},20,242,560,26,12,0,5)
+        hp_text(h,"Desktop widgets",24,269,28,16,1,4)
+        let titles=["Enable desktop widgets","Clock","Media controls","CPU and memory graphs","On all displays","Edit widget layout"]
+        for j in 0..titles.len() {let i=j.to_i32();hp_fill(h,20,300+i*40,560,36,8,2);hp_text(h,titles[j],36,300+i*40,36,13,1,4)}
+        hp_fit(h,"Edit: drag a card to move it. Positions are saved per display.",20,542,560,18,11,0,5)
     } else if page==2 {
         let titles=["Menu background","Panel labels","Animations","App dock alignment","Quick run position","Panel padding","Widget gap","Window preview delay","Clipboard history","Notification daemon"]
         for j in 0..titles.len() {
@@ -185,7 +198,7 @@ priv fn hp_body(h:u64,page:i32,s:HostPageState) needs {HostPagePaint} {
 @c_fn("sangui_shm_host_paint_settings")
 priv fn host_paint_settings_abi(h:u64,page:i32,raw:[i32])->i32 needs {HostPagePaint} {
     if raw.len()<14||!host_page_painted(page) {return 0}
-    let s=HostPageState{selected:raw[0],advanced:raw[1]!=0,height:raw[2],notifications:raw[3]!=0,notice_status:raw[4],language:raw[5],tray_visible:raw[6],tray_hidden:raw[7],display_unavailable:raw[8]!=0,lock_solid:raw[9]!=0,lock_motion:raw[10]!=0,video_phase:raw[11],video_outputs:raw[12],wallpaper_managed:raw[13]!=0,idle_status:if raw.len()>14 {raw[14]}else{0}}
+    let s=HostPageState{selected:raw[0],advanced:raw[1]!=0,height:raw[2],notifications:raw[3]!=0,notice_status:raw[4],language:raw[5],tray_visible:raw[6],tray_hidden:raw[7],display_unavailable:raw[8]!=0,lock_solid:raw[9]!=0,lock_motion:raw[10]!=0,video_phase:raw[11],video_outputs:raw[12],wallpaper_managed:raw[13]!=0,idle_status:if raw.len()>14 {raw[14]}else{0},clock_custom_status:if raw.len()>15 {raw[15]}else{0},clock_instance:raw.len()>16&&raw[16]!=0,clock_mode:if raw.len()>17 {raw[17]}else{0}}
     hp_body(h,page,s);1
 }
 

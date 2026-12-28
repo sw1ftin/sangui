@@ -6,14 +6,14 @@
 /* Stable internal page IDs shared with the existing controls and CLI routing. */
 enum { SG_PANEL=0, SG_THEMES, SG_LEGACY, SG_LANGUAGE, SG_TRAY, SG_PLUGINS,
  SG_TRANSPARENCY, SG_WALLPAPER, SG_LOCK, SG_SCREENSHOT, SG_PROFILE, SG_DISPLAYS,
- SG_STYLE, SG_PANEL_BEHAVIOR, SG_LAUNCHER, SG_SERVICES, SG_PLACES, SG_VIDEO, SG_ICONS, SG_UPDATES, SG_APP_ICONS, SG_NOTIFICATIONS, SG_IDLE };
+ SG_STYLE, SG_PANEL_BEHAVIOR, SG_LAUNCHER, SG_SERVICES, SG_PLACES, SG_VIDEO, SG_ICONS, SG_UPDATES, SG_APP_ICONS, SG_NOTIFICATIONS, SG_IDLE, SG_CLOCK };
 enum { SG_PROFILE_GROUP, SG_APPEARANCE_GROUP, SG_PANEL_GROUP, SG_LAUNCHER_GROUP,
  SG_TOOLS_GROUP, SG_SECURITY_GROUP };
 struct sg_group {const char*name;int pages[6];};
 static const struct sg_group sg_groups[]={
  {"Profile",{SG_PROFILE,-1}},
  {"Appearance",{SG_THEMES,SG_STYLE,SG_TRANSPARENCY,SG_WALLPAPER,SG_ICONS,SG_APP_ICONS}},
- {"Panel & Displays",{SG_PANEL,SG_PANEL_BEHAVIOR,SG_LANGUAGE,SG_TRAY,SG_DISPLAYS,-1}},
+ {"Panel & Displays",{SG_PANEL,SG_PANEL_BEHAVIOR,SG_LANGUAGE,SG_TRAY,SG_DISPLAYS,SG_CLOCK}},
  {"Launcher",{SG_LAUNCHER,SG_PLACES,-1}},
  {"Tools & Services",{SG_SERVICES,SG_NOTIFICATIONS,SG_SCREENSHOT,SG_UPDATES,-1}},
  {"Security & Plugins",{SG_LOCK,SG_IDLE,SG_PLUGINS,-1}},
@@ -43,6 +43,7 @@ static const struct sg_page sg_pages[]={
  [SG_APP_ICONS]={SG_APPEARANCE_GROUP,"Application icons","Use installed XDG icon themes for applications","App icons"},
  [SG_NOTIFICATIONS]={SG_TOOLS_GROUP,"Notification placement","Choose position and spacing for notifications","Notices"},
  [SG_IDLE]={SG_SECURITY_GROUP,"Idle manager","Automatic lock, display power and sleep","Idle manager"},
+ [SG_CLOCK]={SG_PANEL_GROUP,"Clock","Date, time and locale for each clock","Clock"},
 };
 static inline int settings_group_count(void){return (int)G_N_ELEMENTS(sg_groups);}
 static inline int settings_group_for_page(int page){return page>=0&&page<(int)G_N_ELEMENTS(sg_pages)?sg_pages[page].group:-1;}
@@ -58,7 +59,7 @@ static const struct sg_item sg_items[]={
  {SG_THEMES,0,"Color source","theme wallpaper palette adaptive"},
  {SG_THEMES,-1,"Themes","color dark light theme"},
  {SG_STYLE,0,"Menu background","start image backdrop"},
- {SG_STYLE,1,"Animations","motion reduced motion accessibility"},
+ {SG_STYLE,1,"Animations","motion scheme expressive standard reduced off accessibility"},
  {SG_STYLE,2,"Start animation","start opening slide fade"},
  {SG_STYLE,4,"Quick Run opening animation","runner opening fade"},
  {SG_STYLE,6,"Quick Run results animation","expand collapse"},
@@ -145,6 +146,14 @@ static const struct sg_item sg_items[]={
  {SG_LAUNCHER,7,"Local files","runner scoped file search"},
  {SG_LAUNCHER,8,"File search folder","runner local directory scope"},
  {SG_SERVICES,5,"Connection picker","wifi wireless bluetooth scan networks paired battery device"},
+ {SG_DISPLAYS,2,"Desktop widgets","clock media resource graphs drag edit layout desktop widgets"},
+ {SG_SERVICES,6,"Mixer layout","sound mixing desk vertical faders horizontal channel rack"},
+ {SG_CLOCK,0,"Clock instance","panel clock defaults widgets"},
+ {SG_CLOCK,1,"Clock date format","date day month year iso custom calendar"},
+ {SG_CLOCK,2,"Clock time format","12-hour 24-hour AM PM"},
+ {SG_CLOCK,3,"Clock seconds","show time ticks"},
+ {SG_CLOCK,4,"Clock locale","date language calendar region weekday"},
+ {SG_CLOCK,5,"Custom date format","clock pattern format tokens"},
 };
 static inline int settings_search_page(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].page:-1;}
 static inline int settings_search_row(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].row:-1;}

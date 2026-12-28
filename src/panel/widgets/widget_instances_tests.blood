@@ -82,7 +82,7 @@ test "widget inspector offers typed controls and edits by selected id" {
     let b=sangui_config.widget_add(mut p,"language",2,0)
     assert a>0&&b>a
     let controls=widget_inspector(p.items[0],320,260)
-    assert controls.len()==5&&controls[4].high==5
+    assert controls.len()==5&&controls[4].high==11
     assert controls[4].rect.x+controls[4].rect.w<=320
     assert widget_change(mut p,b,5,2)
     assert p.items[0].option==0&&p.items[1].option==2

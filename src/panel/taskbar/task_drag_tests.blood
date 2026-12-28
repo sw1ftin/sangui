@@ -35,3 +35,15 @@ test "drag settles using identities across reordered list and cancels without an
     assert task_drag_target(100,40,42,3,224)==-1
     assert task_drag_target(100,40,42,3,99)==-1
 }
+
+test "taskbar neighbors retain momentum on drag reversal and settle to exact slots" {
+    let st=task_drag_new();let ids:[u64;3]=[1,2,3];let p:[i32;3]=[0;3]
+    let g=TaskDragGeometry{x:100,tile:40,stride:42,source:0,target:2,ghost:176}
+    assert task_drag_step(mut st,ids,g,0,true,mut p)
+    assert task_drag_step(mut st,ids,g,35,true,mut p)
+    let before=p[1]
+    let reverse=TaskDragGeometry{x:100,tile:40,stride:42,source:0,target:0,ghost:100}
+    assert task_drag_step(mut st,ids,reverse,35,true,mut p)&&p[1]==before
+    assert task_drag_step(mut st,ids,reverse,39,true,mut p)&&p[1]<before&&p[0]==100
+    assert !task_drag_step(mut st,ids,reverse,155,true,mut p)&&p==[100,142,184]
+}

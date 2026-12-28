@@ -1,0 +1,16 @@
+namespace sangui
+
+priv struct PulseResize {width:SpringState,height:SpringState,initial:bool}
+@derive(Copy,Eq)
+priv struct PulseSize {w:i32,h:i32,ready:bool}
+priv fn pulse_resize_new()->PulseResize {PulseResize{width:spring_state(0.0,0),height:spring_state(0.0,0),initial:false}}
+priv fn pulse_resize_active(r:PulseResize)->bool {spring_active(r.width)||spring_active(r.height)}
+priv fn pulse_resize_step(mut r:PulseResize,w:i32,h:i32,goal_w:i32,goal_h:i32,limit_w:i32,limit_h:i32,min_h:i32,spec:SpringSpec,now:u64)->PulseSize {
+    if w<=0||h<=0||goal_w<=0||goal_h<=0||limit_w<goal_w||limit_h<goal_h {return PulseSize{w:w,h:h,ready:false}}
+    if !r.initial {r.width=spring_state(w.to_f64(),now);r.height=spring_state(h.to_f64(),now);r.initial=true}
+    let _=spring_retarget(mut r.width,goal_w.to_f64(),now,spec);let _=spring_retarget(mut r.height,goal_h.to_f64(),now,spec)
+    let _=spring_step(mut r.width,now);let _=spring_step(mut r.height,now)
+    PulseSize{w:std.num.max(220,std.num.min(limit_w,(r.width.value+0.5).to_i32())),h:std.num.max(min_h,std.num.min(limit_h,(r.height.value+0.5).to_i32())),
+        ready:w==goal_w&&h==goal_h&&!pulse_resize_active(r)}
+}
+priv fn pulse_shape_spec()->SpringSpec needs {ShmHost} {spring_spec(mixer_scheme(ShmHost.animation_scheme(),ShmHost.animation_enabled(4)!=0),.Default,.Spatial,ShmHost.animation_ms(4).to_u64(),2.0)}

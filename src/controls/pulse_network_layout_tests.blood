@@ -49,9 +49,9 @@ test "power popup preserves only advertised profiles and works without battery" 
 }
 
 test "pulse controls select by explicit variant never surface height" {
-    assert pulse_control_variant(CC_WIFI,true,true)==2&&pulse_control_variant(CC_BLUETOOTH,true,true)==2
-    assert pulse_control_variant(CC_WIFI,true,false)==0&&pulse_control_variant(CC_AUDIO,true,true)==1
-    assert pulse_control_variant(CC_BATTERY,false,false)==3
+    assert cc_control_variant(CC_WIFI,true,true)==2&&cc_control_variant(CC_BLUETOOTH,true,true)==2
+    assert cc_control_variant(CC_WIFI,true,false)==0&&cc_control_variant(CC_AUDIO,true,true)==1
+    assert cc_control_variant(CC_BATTERY,false,false)==3
     assert pulse_geometry_ready(324,300,324,300)&&!pulse_geometry_ready(324,300,324,280)
 }
 test "network keyboard navigates original backend row index across pages" {
@@ -67,4 +67,17 @@ test "power keyboard skips unadvertised profile" {
     assert pulse_power_key(s,mut u,1)==CcAction{field:CC_PROFILE,value:2}
     let _=pulse_power_key(s,mut u,3);assert u.focus==3
     assert pulse_power_key(s,mut u,1)==CcAction{field:CC_CAFFEINE,value:1}
+}
+
+test "shared pulse resize requires compositor geometry and settles without exceeding work area" {
+    let r=pulse_resize_new();let spec=spring_spec(.Expressive,.Default,.Spatial,100,2.0)
+    let first=pulse_resize_step(mut r,324,160,324,420,324,420,100,spec,0)
+    assert !first.ready&&pulse_resize_active(r)&&first.h==160
+    let middle=pulse_resize_step(mut r,324,160,324,420,324,420,100,spec,50000)
+    assert !middle.ready&&middle.h>160&&middle.h<=420
+    let done=pulse_resize_step(mut r,324,420,324,420,324,420,100,spec,200000)
+    assert done.ready&&!pulse_resize_active(r)&&done.h==420
+    let snap=pulse_resize_step(mut r,324,420,296,210,296,256,100,spring_spec(.Reduced,.Default,.Spatial,100,2.0),210000)
+    assert !snap.ready&&snap.w==296&&snap.h==210&&!pulse_resize_active(r)
+    assert pulse_resize_step(mut r,296,210,296,210,296,256,100,spring_spec(.Off,.Default,.Spatial,100,2.0),220000).ready
 }

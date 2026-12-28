@@ -354,7 +354,7 @@ priv fn recording_control(c:RecordingChoice)->u8 needs {ShmHost,RecordingHost,st
                             if n>0 {
                                 status="Saved to Videos/Sangui"
                                 let path=std.text.from_utf8_lossy(out.view_of()[0..n.to_u64()])
-                                try {std.sys.Stdio.write_out(std.bytes.of_str("${path}\n"))?} catch {std.sys.IoError{..}=>()}
+                                try {std.sys.Stdio.write_out(std.bytes.of_str("${path}\n"))?} catch {std.sys.IoError{..}=>{status="Saved locally · path not printed"}}
                             }
                             else {status="Could not save · retry or discard"}
                         }

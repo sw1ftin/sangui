@@ -25,7 +25,7 @@ elif args==['--format=json','list','sink-inputs']:
   delay.unlink()
   pathlib.Path(os.environ['MIXER_CAPTURED']).write_text('captured')
   time.sleep(0.25)
- print(json.dumps([{'index':42,'client':5,'volume':volume(s['volume']),'mute':s['mute'],'properties':{'application.name':'Browser','object.serial':'99' if pathlib.Path(os.environ['MIXER_STALE']).exists() else '11'}},{'index':43,'client':6,'volume':volume(40),'mute':False,'properties':{'application.name':'Music'}},{'index':-1,'client':7}]))
+ print(json.dumps([{'index':42,'client':5,'volume':volume(s['volume']),'mute':s['mute'],'properties':{'application.name':'Browser','application.icon_name':'chromium','object.serial':'99' if pathlib.Path(os.environ['MIXER_STALE']).exists() else '11'}},{'index':43,'client':6,'volume':volume(40),'mute':False,'properties':{'application.name':'Music','application.icon_name':'/tmp/not-an-icon'}},{'index':-1,'client':7}]))
 elif args==['--format=json','list','sinks']:
  print(json.dumps([{'index':9,'name':'speaker','description':'Speakers','volume':volume(58),'mute':False},{'index':10,'name':'headphones','description':'Headphones','volume':volume(72),'mute':False}]))
 elif args==['--format=json','list','sources']:
