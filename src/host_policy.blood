@@ -90,7 +90,7 @@ priv fn host_settings_body(page:i32,advanced:bool,y:i32)->i32 {
 @c_fn("sangui_shm_host_settings_body")
 priv fn host_settings_body_abi(page:i32,advanced:i32,y:i32)->i32 {host_settings_body(page,advanced!=0,y)}
 priv fn host_settings_advanced(page:i32,row:i32)->bool {
-    (page==13&&row>=2)||(page==8&&row>=4&&row<=7)||(page==17&&row>=3&&row<=5)
+    (page==7&&row==6)||(page==13&&row>=2)||(page==8&&row>=4&&row<=7)||(page==17&&row>=3&&row<=5)
 }
 @c_fn("sangui_shm_host_settings_advanced")
 priv fn host_settings_advanced_abi(page:i32,row:i32)->i32 {if host_settings_advanced(page,row) {1} else {0}}
@@ -99,7 +99,7 @@ priv fn host_settings_rows_abi(page:i32,h:i32)->i32 {host_settings_rows(page,h)}
 priv fn host_settings_rows(page:i32,h:i32)->i32 {host_clamp((h-(if page==1 {202} else {164})-56)/40,1,16)}
 priv fn host_settings_total(page:i32,advanced:bool,plugins:i32,themes:i32)->i32 {
     match page {
-        11=>2,10=>3,20=>1,21=>4,12=>20,13=>if advanced {5} else {2},14=>3,15=>4,
+        11=>2,10=>3,20=>1,21=>4,7=>if advanced {7} else {6},12=>20,13=>if advanced {5} else {2},14=>3,15=>4,
         0=>19+plugins,1=>themes+1,2=>10,3=>3,4=>1,5=>1+plugins,6=>6,8=>10,9=>4,17=>7,_=>6
     }
 }
@@ -272,7 +272,7 @@ priv fn host_ordered_selection(order:[i32],n:i32,selected:i32,delta:i32)->i32 {
 priv fn host_settings_selection(page:i32,advanced:bool,index:i32,total:i32,rows:i32,scroll:i32,delta:i32)->HostSelection {
     if page==8 {return HostSelection{selected:host_ordered_selection([8,9,0,1,2,3,4,5,6,7],if advanced {10} else {6},index,delta),scroll:scroll}}
     if page==17 {return HostSelection{selected:host_ordered_selection([0,2,1,6,3,4,5],if advanced {7} else {4},index,delta),scroll:scroll}}
-    if page==7 {return HostSelection{selected:host_ordered_selection([0,1,2,5,3,4],if advanced {6} else {4},index,delta),scroll:scroll}}
+    if page==7 {return HostSelection{selected:host_ordered_selection([0,1,2,5,3,4,6],if advanced {7} else {4},index,delta),scroll:scroll}}
     if total<1 {return HostSelection{selected:0,scroll:scroll}}
     let next=host_clamp(index+delta,0,total-1);let actual=next-(if page==1||page==5 {1} else {0})
     HostSelection{selected:next,scroll:host_visible_scroll(actual,scroll,rows)}

@@ -31,6 +31,7 @@ for name in bus mutes privacy; do run "notice-$name" "tests/notifications_${name
 run notice-peer tests/notifications_peer_test.c $gio
 run tray tests/tray_test.c native/config.c native/icons.c $img
 run app-icons tests/app_icon_theme_test.c native/config.c native/icons.c native/settings_controls.c $img
+"$work/app-icons" --no-mime
 lib="$work/clipboard-ui.a"
 sh tests/build_blood_test_abi.sh "$lib" --clipboard
 run clip-panel clipboard/tests/panel_test.c $clip_sources $clip

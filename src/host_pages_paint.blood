@@ -394,6 +394,7 @@ priv fn hp_wallpaper(h:u64,a:[i32]) needs {HostPagePaint} {
         hp_toggle(h,26,537+dy,a[4]!=0);hp_text(h,"Auto-export compositor theme",78,532+dy,34,13,0,4)
         hp_fill(h,20,572+dy,280,32,8,2);hp_center(h,"Export compositor theme now",20,572+dy,280,32,12,1,4)
         hp_fit(h,if a[5]>0 {"Exported to sangui/generated/"} else if a[5]<0 {"Theme export failed"} else {"Generated files are separate from compositor config."},310,572+dy,270,32,11,0,5)
+        hp_row(h,"Active window border","Optional Hyprland export color",608+dy,36,6)
     }
 }
 @c_fn("sangui_shm_host_paint_dynamic")

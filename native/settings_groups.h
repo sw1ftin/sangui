@@ -125,6 +125,7 @@ static const struct sg_item sg_items[]={
  {SG_NOTIFICATIONS,1,"Notification screen","monitor connector output"},
  {SG_NOTIFICATIONS,2,"Notification top margin","toast padding distance"},
  {SG_NOTIFICATIONS,3,"Notification right margin","toast padding distance"},
+ {SG_WALLPAPER,6,"Active window border override","Hyprland export advanced color hex"},
 };
 static inline int settings_search_page(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].page:-1;}
 static inline int settings_search_row(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].row:-1;}

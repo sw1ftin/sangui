@@ -2918,7 +2918,7 @@ int32_t sangui_shm_setting_state(uint64_t h,int32_t code,int32_t row,int32_t x,i
  out[0]=setting_value(code,s->widget_selected);out[1]=(enabled?1:0)|(hot?2:0)|(hot&&s->settings_press_active&&s->settings_pressed==22000+code?4:0)|(s->setting_dropdown==code?8:0)|(s->setting_edit==code?16:0)|(s->selected==row?32:0);return 1;
 }
 int32_t sangui_shm_setting_string(int32_t code,int32_t value,int32_t kind,uint8_t*out,uint64_t cap){
- char*t=kind==0?(code==SET_VIDEO_OUTPUT&&!cfg_video_output_count()?g_strdup("No named output"):setting_option_label(code,value)):kind==1?g_strdup(setting_unit(code)):code==SET_PROFILE_NAME?cfg_profile_name():code==SET_PROFILE_AVATAR?cfg_profile_avatar():code==SET_VIDEO_FILE||code==SET_VIDEO_POSTER?cfg_video_path(cfg_video_selected(),code==SET_VIDEO_POSTER):cfg_screenshot_directory();
+ char*t=kind==0?(code==SET_VIDEO_OUTPUT&&!cfg_video_output_count()?g_strdup("No named output"):setting_option_label(code,value)):kind==1?g_strdup(setting_unit(code)):code==SET_PROFILE_NAME?cfg_profile_name():code==SET_PROFILE_AVATAR?cfg_profile_avatar():code==SET_VIDEO_FILE||code==SET_VIDEO_POSTER?cfg_video_path(cfg_video_selected(),code==SET_VIDEO_POSTER):code==SET_THEME_BORDER?cfg_theme_border_text():cfg_screenshot_directory();
  size_t n=t?strlen(t):0;if(n>cap||!g_utf8_validate(t?t:"",n,NULL))n=0;if(n)memcpy(out,t,n);g_free(t);return (int32_t)n;
 }
 void sangui_shm_paint_fit(uint64_t h,const uint8_t*t,uint64_t n,int32_t x,int32_t y,int32_t w,int32_t height,int32_t size,int32_t bold,uint32_t fg){
@@ -2947,7 +2947,7 @@ static void settings_navigate(struct host*s,int page,int row){
  s->settings_tab=page==SG_VIDEO?SG_WALLPAPER:page;s->video_settings=page==SG_VIDEO;
  s->settings_group_menu=s->settings_search_focus=false;s->query[0]=0;s->cursor[0]=s->anchor[0]=0;s->settings_search_index=s->settings_search_scroll=0;
  s->settings_scroll=0;s->selected=MAX(0,row);s->settings_place_form=false;s->settings_place_scroll=0;
- s->settings_advanced=(page==SG_PANEL_BEHAVIOR&&row>=2)||(page==SG_LOCK&&row>=4&&row<=7)||(page==SG_WALLPAPER&&(row==3||row==4))||(page==SG_VIDEO&&row>=3&&row<=5);if(page==SG_LOCK&&row<0)s->selected=8;if(page==SG_PLUGINS&&row<0&&cfg_plugin_count()>0)s->selected=1;
+ s->settings_advanced=(page==SG_PANEL_BEHAVIOR&&row>=2)||(page==SG_LOCK&&row>=4&&row<=7)||(page==SG_WALLPAPER&&(row==3||row==4||row==6))||(page==SG_VIDEO&&row>=3&&row<=5);if(page==SG_LOCK&&row<0)s->selected=8;if(page==SG_PLUGINS&&row<0&&cfg_plugin_count()>0)s->selected=1;
  s->setting_dropdown=s->setting_edit=0;s->setting_hit_count=0;s->widget_hits_count=0;s->notice[0]=0;
  paste_cancel(s);transition(s);s->pending|=REDRAW;
 }
@@ -3151,6 +3151,7 @@ static void setting_edit_begin(struct host*s,int code){
  s->setting_edit=code;s->input_shift=0;
  if(code==SET_PROFILE_NAME||code==SET_PROFILE_AVATAR){char*p=code==SET_PROFILE_NAME?cfg_profile_name():cfg_profile_avatar();snprintf(s->edit_value,sizeof s->edit_value,"%s",p);g_free(p);}
  else if(code==SET_CAPTURE_DIRECTORY||code==SET_VIDEO_FILE||code==SET_VIDEO_POSTER){char*p=code==SET_CAPTURE_DIRECTORY?cfg_screenshot_directory():cfg_video_path(cfg_video_selected(),code==SET_VIDEO_POSTER);snprintf(s->edit_value,sizeof s->edit_value,"%s",p?p:"");g_free(p);}
+ else if(code==SET_THEME_BORDER){char*p=cfg_theme_border_text();g_strlcpy(s->edit_value,p,sizeof s->edit_value);g_free(p);}
  else snprintf(s->edit_value,sizeof s->edit_value,"%d",setting_value(code,s->widget_selected));
  s->cursor[1]=strlen(s->edit_value);s->anchor[1]=0;caret_reset(s);
 }
@@ -3163,10 +3164,11 @@ static int setting_edit_commit(struct host*s){
  }
  else if(code==SET_PROFILE_NAME)result=cfg_set_profile_name(s->edit_value)==0;
  else if(code==SET_PROFILE_AVATAR)result=cfg_set_profile_avatar(s->edit_value)==0;
+ else if(code==SET_THEME_BORDER)result=cfg_set_theme_border(s->edit_value)==0;
  else if(code==SET_CAPTURE_DIRECTORY)result=cfg_set_screenshot_directory(s->edit_value)==0?1:0;
  else if(code==SET_VIDEO_FILE||code==SET_VIDEO_POSTER)result=cfg_video_set_path(cfg_video_selected(),code==SET_VIDEO_POSTER,s->edit_value)==0?1:0;
  else {char*end=NULL;errno=0;long v=strtol(s->edit_value,&end,10);if(end!=s->edit_value&&!*end&&!errno&&v>=-1000000&&v<=1000000)result=setting_apply(s,code,(int)v,1);}
- if(result){if(code==SET_PROFILE_AVATAR)profile_avatar_clear();s->setting_edit=0;s->setting_visual=true;s->notice[0]=0;}else if(code==SET_PROFILE_NAME||code==SET_PROFILE_AVATAR)snprintf(s->notice,sizeof s->notice,"%s",code==SET_PROFILE_NAME?"Use a display name up to 64 characters, without control characters.":"Choose a local PNG/JPEG (≤8 MiB / 2048 px) or leave blank.");else snprintf(s->notice,sizeof s->notice,"Enter a valid %s, or Esc to cancel.",code==SET_CAPTURE_DIRECTORY||code==SET_VIDEO_FILE||code==SET_VIDEO_POSTER?"absolute local path":"number");
+ if(result){if(code==SET_PROFILE_AVATAR)profile_avatar_clear();s->setting_edit=0;s->setting_visual=true;s->notice[0]=0;}else if(code==SET_THEME_BORDER)snprintf(s->notice,sizeof s->notice,"Use #RRGGBB or leave blank for theme color.");else if(code==SET_PROFILE_NAME||code==SET_PROFILE_AVATAR)snprintf(s->notice,sizeof s->notice,"%s",code==SET_PROFILE_NAME?"Use a display name up to 64 characters, without control characters.":"Choose a local PNG/JPEG (≤8 MiB / 2048 px) or leave blank.");else snprintf(s->notice,sizeof s->notice,"Enter a valid %s, or Esc to cancel.",code==SET_CAPTURE_DIRECTORY||code==SET_VIDEO_FILE||code==SET_VIDEO_POSTER?"absolute local path":"number");
  s->pending|=REDRAW;return result;
 }
 static int setting_activate(struct host*s,struct setting_hit*r,int x,bool key){

@@ -644,6 +644,8 @@ void cfg_toggle_auto_palette(void){cfg_set_color_source(!cfg_auto_palette());}
 void cfg_set_palette(const uint32_t*p,int count){if(count==8){for(int i=0;i<7;i++)colors[i]=p[i]&0xffffff;on_accent=p[7]&0xffffff;on_accent_valid=true;}}
 void cfg_set_focus_color(uint32_t color){focus_color=color&0xffffff;}
 uint32_t cfg_theme_border(void){char*v=g_key_file_get_string(key,"theme_export","active_border",NULL);uint32_t c=parse_color(v,cfg_color(C_FOCUS));g_free(v);return c;}
+char*cfg_theme_border_text(void){char*v=key?g_key_file_get_string(key,"theme_export","active_border",NULL):NULL;if(!v||parse_color(v,0x1000000)>0xffffff){g_free(v);return g_strdup("");}return v;}
+int cfg_set_theme_border(const char*text){if(!key||!text||(*text&&parse_color(text,0x1000000)>0xffffff))return -1;char*old=g_key_file_get_string(key,"theme_export","active_border",NULL);if(*text)g_key_file_set_string(key,"theme_export","active_border",text);else g_key_file_remove_key(key,"theme_export","active_border",NULL);int rc=cfg_save();if(rc){if(old)g_key_file_set_string(key,"theme_export","active_border",old);else g_key_file_remove_key(key,"theme_export","active_border",NULL);}else palette_rev++;g_free(old);return rc;}
 int cfg_theme_export_enabled(void){return g_key_file_get_boolean(key,"theme_export","hyprland",NULL);}
 void cfg_toggle_theme_export(void){g_key_file_set_boolean(key,"theme_export","hyprland",!cfg_theme_export_enabled());palette_rev++;cfg_save();}
 int cfg_write_theme_export(const char*legacy,const char*lua){

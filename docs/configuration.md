@@ -117,7 +117,9 @@ Manual config edits remain supported: reload with `sangui reload` after changing
 | `lockscreen`, `profile` | Security & Plugins / Lock screen; Profile |
 | semantic icon overrides, plugin configuration and grants | Appearance / Shell icons; Security & Plugins / Plugins |
 | Agent Hub local agent/provider/profile and settings | Agent Hub own preferences; secrets are not duplicated |
-| `theme_export.active_border`, custom theme color files | Advanced manual config (the UI can export the active theme) |
+| `theme_export.active_border`, custom theme color files | Wallpaper / Advanced border override; custom palette definitions remain theme files |
 | legacy module/zones IDs, migrations, stored app history and internal stable IDs | Generated or edited through the corresponding normal UI; no raw list editor |
 
 Provider manifests and arbitrary commands are not exposed as generic Settings controls. This avoids changing or activating unreviewed executables when adjusting appearance.
+
+Wallpaper → Advanced allows `theme_export.active_border` as `#RRGGBB`; leave blank to follow the active theme. This affects the generated Hyprland border only.

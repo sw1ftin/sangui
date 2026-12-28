@@ -8,6 +8,9 @@
 #include <gdk-pixbuf/gdk-pixbuf.h>
 #include <glib/gstdio.h>
 #include <string.h>
+#include <stdio.h>
+#include <fcntl.h>
+#include <unistd.h>
 static GHashTable*cache,*paths;
 static cairo_surface_t*background_cache;static char*background_key;static struct stat background_stamp;
 static char*search_dir(const char*dir,const char*name){
@@ -60,9 +63,24 @@ static char*resolve(const char*name){
  if(g_hash_table_size(paths)>=192)g_hash_table_remove_all(paths);
  char*p=resolve_uncached(name);g_hash_table_insert(paths,key,g_strdup(p?p:""));return p;
 }
+/* A native PNG decoder is already available through Cairo. Some desktop
+ * loader packages require a sandbox or shared MIME database unavailable in
+ * headless sessions; retain real PNG icons without a new runtime dependency. */
+static cairo_status_t png_read(void*closure,unsigned char*data,unsigned int length){return fread(data,1,length,closure)==length?CAIRO_STATUS_SUCCESS:CAIRO_STATUS_READ_ERROR;}
+static cairo_surface_t*png_fallback(const char*path,int w,int h){
+ if(!g_str_has_suffix(path,".png"))return NULL;int fd=g_open(path,O_RDONLY|O_NONBLOCK|O_CLOEXEC,0);if(fd<0)return NULL;FILE*f=fdopen(fd,"rb");if(!f){close(fd);return NULL;}struct stat st;unsigned char hdr[24];cairo_surface_t*input=NULL,*output=NULL;
+ if(fstat(fileno(f),&st)||!S_ISREG(st.st_mode)||st.st_size<24||st.st_size>64*1024*1024||fread(hdr,1,sizeof hdr,f)!=sizeof hdr||memcmp(hdr,"\x89PNG\r\n\x1a\n\0\0\0\rIHDR",16))goto done;
+ uint32_t iw=((uint32_t)hdr[16]<<24)|((uint32_t)hdr[17]<<16)|((uint32_t)hdr[18]<<8)|hdr[19],ih=((uint32_t)hdr[20]<<24)|((uint32_t)hdr[21]<<16)|((uint32_t)hdr[22]<<8)|hdr[23];
+ if(!iw||!ih||iw>4096||ih>4096||(uint64_t)iw*ih>16777216||fseek(f,0,SEEK_SET))goto done;
+ input=cairo_image_surface_create_from_png_stream(png_read,f);if(cairo_surface_status(input)!=CAIRO_STATUS_SUCCESS)goto done;
+ double scale=MIN((double)w/iw,(double)h/ih);int pw=MAX(1,(int)round(iw*scale)),ph=MAX(1,(int)round(ih*scale));
+ output=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,pw,ph);cairo_t*ctx=cairo_create(output);cairo_scale(ctx,(double)pw/iw,(double)ph/ih);cairo_set_source_surface(ctx,input,0,0);cairo_pattern_set_filter(cairo_get_source(ctx),CAIRO_FILTER_BILINEAR);cairo_paint(ctx);cairo_destroy(ctx);
+ if(cairo_surface_status(output)!=CAIRO_STATUS_SUCCESS){cairo_surface_destroy(output);output=NULL;}
+ done:if(input)cairo_surface_destroy(input);fclose(f);return output;
+}
 static cairo_surface_t*load_image(const char*path,int w,int h){
  if(!path||!*path||w<=0||h<=0||w>2048||h>2048)return NULL;
- GdkPixbuf*p=gdk_pixbuf_new_from_file_at_scale(path,w,h,TRUE,NULL);if(!p)return NULL;
+ GdkPixbuf*p=gdk_pixbuf_new_from_file_at_scale(path,w,h,TRUE,NULL);if(!p)return png_fallback(path,w,h);
  int pw=gdk_pixbuf_get_width(p),ph=gdk_pixbuf_get_height(p),n=gdk_pixbuf_get_n_channels(p),stride=gdk_pixbuf_get_rowstride(p);const guchar*src=gdk_pixbuf_get_pixels(p);
  cairo_surface_t*s=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,pw,ph);
  if(cairo_surface_status(s)!=CAIRO_STATUS_SUCCESS){g_object_unref(p);cairo_surface_destroy(s);return NULL;}
