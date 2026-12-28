@@ -47,3 +47,16 @@ test "night light only requests valid supported gamma outputs" {
     assert !night_gamma_allowed(true,256,2999)
     assert !night_gamma_allowed(true,256,6501)
 }
+
+test "DDC brightness accepts only observed continuous luminance response" {
+    assert ddc_brightness_value("VCP 10 C 50 100\n")==[50,100]
+    assert ddc_brightness_value("VCP 10 C 0 65535") == [0,65535]
+    assert ddc_brightness_value("VCP 10 ERR") == [-1,-1]
+    assert ddc_brightness_value("VCP 12 C 50 100") == [-1,-1]
+    assert ddc_brightness_value("VCP 10 SNC x03") == [-1,-1]
+    assert ddc_brightness_value("VCP 10 C 101 100") == [-1,-1]
+    assert ddc_brightness_value("VCP 10 C 1 0") == [-1,-1]
+    assert ddc_brightness_value("VCP 10 C 1 65536") == [-1,-1]
+    assert ddc_brightness_value("VCP 10 C +1 100") == [-1,-1]
+    assert ddc_brightness_value("VCP 10 C 50 100\nVCP 10 C 60 100") == [-1,-1]
+}

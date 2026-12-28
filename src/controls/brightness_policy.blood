@@ -23,3 +23,17 @@ priv fn night_active(mode:i32,start:i32,end:i32,minute:i32)->bool {
 priv fn night_gamma_allowed(supported:bool,size:i32,kelvin:i32)->bool {
     supported&&size>=2&&size<=65536&&kelvin>=3000&&kelvin<=6500
 }
+
+priv fn ddc_decimal(text:str)->i32 {
+    let b=std.bytes.of_str(text);if b.len()==0||b.len()>5 {return -1}
+    let value=0i32
+    for n in b {if n<48u8||n>57u8 {return -1};value=value*10+(n-48u8).to_i32()}
+    if value>65535 {-1} else {value}
+}
+priv fn ddc_brightness_value(text:str)->[i32;2] {
+    if std.bytes.of_str(text).len()>128 {return [-1;2]}
+    let f=std.text.split_whitespace(text)
+    if f.len()!=5||f[0]!="VCP"||f[1]!="10"||f[2]!="C" {return [-1;2]}
+    let value=ddc_decimal(f[3]);let max=ddc_decimal(f[4])
+    if value<0||max<=0||value>max {[-1;2]} else {[value,max]}
+}

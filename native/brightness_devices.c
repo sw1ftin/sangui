@@ -54,3 +54,51 @@ int brightness_device_apply(const char*root,const struct brightness_device*targe
  struct brightness_device current;if(!read_device(root,target->kind,target->name,&current)||current.device!=target->device||current.inode!=target->inode||current.max!=target->max)return -1;
  char value[16];snprintf(value,sizeof value,"%d",raw);const char*const argv[]={"brightnessctl","-c",class_for(current.kind),"-d",current.name,"set",value,NULL};return dispatch(argv,user);
 }
+
+static ssize_t bytes_at(int dir,const char*name,uint8_t*out,size_t limit){
+ int fd=openat(dir,name,O_RDONLY|O_CLOEXEC|O_NOFOLLOW);if(fd<0)return -1;size_t total=0;
+ while(total<limit){ssize_t n=read(fd,out+total,limit-total);if(n<0&&errno==EINTR)continue;if(n<0){close(fd);return -1;}if(n==0)break;total+=(size_t)n;}
+ close(fd);return total==limit?-1:(ssize_t)total;
+}
+static bool drm_connector_name(const char*n){
+ if(!name_valid(n)||strncmp(n,"card",4))return false;const char*p=n+4;if(!g_ascii_isdigit(*p))return false;
+ while(g_ascii_isdigit(*p))p++;if(*p++!='-'||!*p)return false;
+ if(g_str_has_prefix(p,"eDP-")||g_str_has_prefix(p,"LVDS-")||g_str_has_prefix(p,"DSI-"))return false;
+ return true;
+}
+static int ddc_bus_number(const char*path){
+ const char*n=strrchr(path,'/');n=n?n+1:path;if(strncmp(n,"i2c-",4))return -1;n+=4;if(!*n)return -1;int bus=0;
+ for(;*n;n++){if(!g_ascii_isdigit(*n)||bus>6553)return -1;bus=bus*10+(*n-'0');}return bus<=65535?bus:-1;
+}
+static bool valid_edid(const uint8_t*data,ssize_t n){
+ static const uint8_t header[]={0,255,255,255,255,255,255,0};
+ if(n<128||n>1024||n%128||memcmp(data,header,sizeof header)||data[126]!=(uint8_t)(n/128-1))return false;
+ for(ssize_t p=0;p<n;p+=128){unsigned sum=0;for(int i=0;i<128;i++)sum+=data[p+i];if(sum&255)return false;}return true;
+}
+static bool read_ddc(const char*root,const char*name,struct brightness_ddc*out){
+ if(!root||!drm_connector_name(name))return false;
+ char*path=g_build_filename(root,name,NULL);int fd=open(path,O_RDONLY|O_DIRECTORY|O_CLOEXEC);g_free(path);if(fd<0)return false;
+ uint8_t status[32],edid[1025];ssize_t ns=bytes_at(fd,"status",status,sizeof status),ne=bytes_at(fd,"edid",edid,sizeof edid);
+ if(ns!=9&&ns!=10){close(fd);return false;}if(memcmp(status,"connected",9)||(ns==10&&status[9]!='\n')||!valid_edid(edid,ne)){close(fd);return false;}
+ char link[4096],again[4096];ssize_t n=readlinkat(fd,"ddc",link,sizeof link-1);if(n<=0||n==(ssize_t)sizeof link-1){close(fd);return false;}link[n]=0;
+ int bus=ddc_bus_number(link);if(bus<0){close(fd);return false;}int b=openat(fd,"ddc",O_RDONLY|O_DIRECTORY|O_CLOEXEC);if(b<0){close(fd);return false;}
+ struct stat cst,bst;bool valid=fstat(fd,&cst)==0&&fstat(b,&bst)==0;ssize_t second=readlinkat(fd,"ddc",again,sizeof again-1);valid=valid&&second==n&&!memcmp(link,again,(size_t)n);
+ close(b);close(fd);if(!valid)return false;
+ char*hash=g_compute_checksum_for_data(G_CHECKSUM_SHA256,edid,(gsize)ne);if(!hash)return false;
+ *out=(struct brightness_ddc){.bus=(uint32_t)bus,.connector_device=(uint64_t)cst.st_dev,.connector_inode=(uint64_t)cst.st_ino,.bus_device=(uint64_t)bst.st_dev,.bus_inode=(uint64_t)bst.st_ino};
+ g_strlcpy(out->connector,name,sizeof out->connector);g_strlcpy(out->edid_sha256,hash,sizeof out->edid_sha256);g_free(hash);return true;
+}
+static int compare_ddc(const void*a,const void*b){const struct brightness_ddc*x=a,*y=b;return strcmp(x->connector,y->connector);}
+int brightness_ddc_read(const char*root,struct brightness_ddc_list*out){
+ if(!root||!out)return -1;memset(out,0,sizeof *out);GDir*d=g_dir_open(root,0,NULL);if(!d)return 0;
+ struct brightness_ddc candidates[SANGUI_BRIGHTNESS_LIMIT];int count=0,seen=0;const char*n;
+ while((n=g_dir_read_name(d))){if(++seen>128){g_dir_close(d);return 0;}struct brightness_ddc row;if(read_ddc(root,n,&row)){if(count>=SANGUI_BRIGHTNESS_LIMIT){g_dir_close(d);return 0;}candidates[count++]=row;}}g_dir_close(d);
+ for(int i=0;i<count;i++){bool ambiguous=false;for(int j=0;j<count;j++)if(i!=j&&(candidates[i].bus==candidates[j].bus||(candidates[i].bus_device==candidates[j].bus_device&&candidates[i].bus_inode==candidates[j].bus_inode))){ambiguous=true;break;}if(!ambiguous)out->rows[out->count++]=candidates[i];}
+ qsort(out->rows,(size_t)out->count,sizeof out->rows[0],compare_ddc);return out->count;
+}
+int brightness_ddc_matches(const char*root,const struct brightness_ddc*target){
+ if(!target||strnlen(target->edid_sha256,sizeof target->edid_sha256)!=64)return 0;
+ struct brightness_ddc_list list;if(brightness_ddc_read(root,&list)<0)return 0;
+ for(int i=0;i<list.count;i++){const struct brightness_ddc*r=&list.rows[i];if(name_valid(target->connector)&&!strcmp(r->connector,target->connector)&&r->bus==target->bus&&r->connector_device==target->connector_device&&r->connector_inode==target->connector_inode&&r->bus_device==target->bus_device&&r->bus_inode==target->bus_inode&&!strcmp(r->edid_sha256,target->edid_sha256))return 1;}
+ return 0;
+}
