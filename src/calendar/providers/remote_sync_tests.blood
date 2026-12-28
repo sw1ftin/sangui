@@ -1,0 +1,134 @@
+namespace sangui
+
+priv fn sync_source(provider:i32)->RemoteSource {
+    RemoteSource{provider:provider,connection:"fixture-account",source:"fixture-source"}
+}
+priv fn sync_event(id:str,revision:str,start:i64,end:i64)->RemoteEntry {
+    RemoteEntry{id:id.clone(),revision:revision.clone(),title:"Fixture event",updated:100,kind:1,start:start,end:end,completed:false,deleted:false}
+}
+priv fn sync_task(id:str,revision:str,due:i64)->RemoteEntry {
+    RemoteEntry{id:id.clone(),revision:revision.clone(),title:"Fixture task",updated:101,kind:3,start:due,end:0,completed:false,deleted:false}
+}
+priv fn sync_tombstone(id:str)->RemoteEntry {
+    RemoteEntry{id:id.clone(),revision:"",title:"",updated:102,kind:0,start:0,end:0,completed:false,deleted:true}
+}
+
+test "remote calendar projection preserves all-day exclusive end and actual timed intersection" {
+    let d=AgendaDate{year:2027,month:1,day:1}
+    let n=agenda_ordinal(d).to_i64()
+    let a=sync_event("a","r1",n,n+2)
+    assert remote_entry_valid(a,1)
+    assert remote_entry_visible(a,d,0,86400)
+    assert remote_entry_visible(a,AgendaDate{year:2027,month:1,day:2},0,86400)
+    assert !remote_entry_visible(a,AgendaDate{year:2027,month:1,day:3},0,86400)
+    let timed=RemoteEntry{id:"time",revision:"r1",title:"Across midnight",updated:100,kind:2,start:86300,end:86500,completed:false,deleted:false}
+    assert remote_entry_visible(timed,d,0,86400)&&remote_entry_visible(timed,d,86400,172800)
+    assert !remote_entry_visible(timed,d,86500,172800)
+    let task=sync_task("task","r1",n)
+    assert remote_entry_valid(task,2)&&remote_entry_visible(task,d,86400,172800)
+    assert !remote_entry_visible(sync_task("unscheduled","r1",0),d,0,86400)
+}
+
+test "remote sync commits complete pagination atomically and rejects stale generations" {
+    let source=sync_source(1)
+    let current=remote_snapshot(source)
+    let batch=remote_begin(current,10,false,true)
+    let a=sync_event("one","r1",100,101)
+    assert remote_accept_page(mut batch,source,10,"",[a],"next","",100)
+    assert !remote_commit(mut current,batch,10)&&current.rows.len()==0
+    assert !remote_accept_page(mut batch,source,9,"next",[],"","sync",100)
+    assert remote_accept_page(mut batch,source,10,"next",[sync_event("two","r1",100,101)],"","sync",100)
+    assert remote_commit(mut current,batch,10)&&current.rows.len()==2&&current.cursor=="sync"
+    assert current.rows[0].id=="one"&&current.rows[1].id=="two"
+}
+
+test "remote refresh preserves old rows for failed pagination and applies tombstones by identity" {
+    let source=sync_source(1)
+    let current=remote_snapshot(source)
+    let initial=remote_begin(current,1,false,true)
+    assert remote_accept_page(mut initial,source,1,"",[sync_event("one","r1",100,101),sync_event("two","r1",100,101)],"","s1",100)
+    assert remote_commit(mut current,initial,1)
+    let broken=remote_begin(current,2,false,true)
+    assert remote_accept_page(mut broken,source,2,"",[sync_event("duplicate","r1",100,101)],"p","",100)
+    assert !remote_accept_page(mut broken,source,2,"p",[sync_event("duplicate","r2",100,101)],"p","",100)
+    assert !remote_commit(mut current,broken,2)&&current.rows.len()==2&&current.cursor=="s1"
+    let delta=remote_begin(current,3,true,true)
+    assert remote_accept_page(mut delta,source,3,"",[sync_tombstone("one"),sync_event("two","r2",102,103)],"","s2",102)
+    assert remote_commit(mut current,delta,3)&&current.rows.len()==1&&current.rows[0].id=="two"&&current.rows[0].revision=="r2"
+}
+
+test "remote provider remains off by default and rejects callbacks after disable" {
+    let g=remote_gate()
+    assert !remote_demand(mut g,100,true)
+    remote_enable(mut g,true)
+    assert !remote_demand(mut g,100,true)
+    let generation=g.generation
+    assert remote_authorize(mut g,generation,1)
+    assert remote_demand(mut g,100,true)&&!remote_demand(mut g,101,true)
+    remote_enable(mut g,false)
+    assert !remote_finish(mut g,generation,102,0,0)&&!remote_demand(mut g,103,true)
+    assert !remote_authorize(mut g,generation,1)
+}
+
+test "remote mutation requires explicit write scope and matching remote revision" {
+    let source=sync_source(1);let current=remote_snapshot(source)
+    let b=remote_begin(current,1,false,true)
+    assert remote_accept_page(mut b,source,1,"",[sync_event("event","r1",100,101)],"","sync",100)
+    assert remote_commit(mut current,b,1)
+    let g=remote_gate();remote_enable(mut g,true)
+    assert remote_authorize(mut g,g.generation,1)
+    assert remote_write_plan(g,current,"event","r1",2,true,true)==0
+    assert remote_authorize(mut g,g.generation,5)
+    assert remote_write_plan(g,current,"event","r1",2,false,true)==0
+    assert remote_write_plan(g,current,"event","old",2,true,true)==2
+    assert remote_write_plan(g,current,"missing","r1",3,true,true)==2
+    assert remote_write_plan(g,current,"event","r1",2,true,true)==1
+}
+
+test "remote sync refuses older completed snapshot and foreign source without replacing cache" {
+    let source=sync_source(1);let current=remote_snapshot(source)
+    let fresh=remote_begin(current,1,false,true)
+    assert remote_accept_page(mut fresh,source,1,"",[sync_event("stable","r2",100,101)],"","s2",200)
+    assert remote_commit(mut current,fresh,1)
+    let old=remote_begin(current,1,false,true)
+    let foreign=RemoteSource{provider:1,connection:"other-account",source:"fixture-source"}
+    assert !remote_accept_page(mut old,foreign,1,"",[sync_event("wrong","r1",100,101)],"","s1",100)
+    assert remote_accept_page(mut old,source,1,"",[sync_event("stable","r1",100,101)],"","s1",100)
+    assert !remote_commit(mut current,old,1)&&current.rows[0].revision=="r2"
+}
+
+test "remote provider source change invalidates pending requests and enforces backoff" {
+    let g=remote_gate();remote_enable(mut g,true)
+    assert remote_authorize(mut g,g.generation,3)
+    let before=g.generation
+    assert remote_demand(mut g,100,true)
+    remote_invalidate(mut g)
+    assert g.generation!=before&&!g.inflight&&g.authorized
+    assert !remote_finish(mut g,before,101,0,0)
+    assert remote_demand(mut g,102,true)
+    assert remote_finish(mut g,g.generation,103,429,900000)
+    assert !remote_demand(mut g,104,true)&&!remote_demand(mut g,600102,true)
+    assert remote_demand(mut g,600103,true)
+    assert remote_finish(mut g,g.generation,600104,0,0)
+    assert !remote_demand(mut g,600105,false)&&remote_demand(mut g,720104,false)
+}
+
+test "remote entry rejects directional controls and malformed record times" {
+    let row=sync_event("id","r1",100,101)
+    row.title="Invisible ​ text"
+    assert remote_entry_valid(row,1)
+    row.title="Bad ‮ title"
+    assert !remote_entry_valid(row,1)
+    row.title="Good"
+    row.end=99
+    assert !remote_entry_valid(row,1)
+}
+
+test "remote cache commit is compare-and-swap even for equal server timestamps" {
+    let source=sync_source(1);let current=remote_snapshot(source)
+    let first=remote_begin(current,1,false,true);let second=remote_begin(current,1,false,true)
+    assert remote_accept_page(mut first,source,1,"",[sync_event("stable","r1",100,101)],"","s1",100)
+    assert remote_accept_page(mut second,source,1,"",[sync_event("stable","r2",100,101)],"","s2",100)
+    assert remote_commit(mut current,first,1)
+    assert !remote_commit(mut current,second,1)&&current.rows[0].revision=="r1"
+}
