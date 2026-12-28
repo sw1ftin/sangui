@@ -88,7 +88,7 @@ if args.len()==3&&args[0]=="--preview-system-widget" {
 The preview uses actual Blood/native Cairo drawing, not static mock images.
 The renderer uses inert fixtures; `sangui --preview-widget-bar bar.png` also
 shows the configured panel with static fixture metrics and media. Neither
-preview opens a player or samples the system. Run `python3 tests/widget_preview.py ./sangui`
+preview opens a player or samples the system. Run `sh tests/blood_cli_fixtures.sh ./sangui`
 for an actual native preview regression.
 
 Run `blood check` and `blood test --engine vm`; on normal Linux dev hosts:

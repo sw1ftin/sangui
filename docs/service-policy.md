@@ -44,7 +44,7 @@ blood build --release -o sangui
 sh tests/service_policy_native.sh
 python3 tests/semantic_icons_visual.py ./sangui
 python3 tests/clipboard_preview.py ./sangui
-python3 tests/widget_preview.py ./sangui
+sh tests/blood_cli_fixtures.sh ./sangui
 python3 tests/tray_visual.py ./sangui
 python3 tests/agent_hub.py ./sangui
 # A private disposable bus only, when the kernel permits AF_UNIX bind:
