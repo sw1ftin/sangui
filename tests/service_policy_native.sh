@@ -35,7 +35,11 @@ run shortcuts tests/shortcuts_test.c native/shortcuts.c $json $gio
 "$CC" $flags tests/display_protocol_wire_test.c native/display_guardian.c native/display_protocol_backend.c native/display_snapshot.c native/wlr-output-management-unstable-v1-protocol.c $(pkg-config --cflags --libs wayland-client wayland-server glib-2.0) -o "$work/display-wire"
 "$work/display-wire"
 "$CC" $flags tests/display_process_test.c native/display_process.c native/display_guardian.c native/display_protocol_backend.c native/display_snapshot.c native/wlr-output-management-unstable-v1-protocol.c $(pkg-config --cflags --libs wayland-client glib-2.0) -o "$work/display-process"
+"$CC" $flags tests/display_bridge_test.c native/display_process.c native/display_guardian.c native/display_protocol_backend.c native/display_snapshot.c native/wlr-output-management-unstable-v1-protocol.c $(pkg-config --cflags --libs wayland-client glib-2.0) -o "$work/display-bridge"
+"$work/display-bridge"
 "$work/display-process"
+"$CC" $flags tests/display_bridge_test.c native/display_process.c native/display_guardian.c native/display_protocol_backend.c native/display_snapshot.c native/wlr-output-management-unstable-v1-protocol.c $(pkg-config --cflags --libs wayland-client glib-2.0) -o "$work/display-bridge"
+"$work/display-bridge"
 run paste-policy tests/paste_transport_test.c native/paste_transport.c $clip
 run paste-host -ffunction-sections -fdata-sections -Wl,--gc-sections -Wno-unused-function tests/paste_host_test.c native/config.c native/paste_transport.c $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-server wayland-client)
 

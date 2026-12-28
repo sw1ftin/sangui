@@ -1,10 +1,11 @@
 namespace sangui
 
 priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost, ShortcutHost, RecordingHost, DisplayHost } {
+    let args = std.os.args()
+    if args.len()==2&&args[0]=="--display-guardian-fd"&&args[1]=="3" {return DisplayHost.guardian_child(3).to_u8()}
     ShmHost.cfg_open()
     defer ShmHost.cfg_close()
     refresh_palette()
-    let args = std.os.args()
     if args.len()!=0 {return run_command(args.view_of())}
     if (std.sys.Env.var("WAYLAND_DISPLAY") ?? "") == "" {
         std.sys.Stdio.eprintln("sangui: a Wayland session is required")

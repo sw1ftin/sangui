@@ -1,9 +1,13 @@
 #include "display_snapshot.h"
+#include "display_process.h"
+#include "display_session_internal.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
 static DisplaySnapshot current;
+static DisplayProcess process={.fd=-1};
 int32_t sangui_shm_display_load(void){
+    if(process.fd>=0)return -1;
     memset(&current,0,sizeof current);
     /* Never consume an inherited single-use Wayland fd for a second connection. */
     if(getenv("WAYLAND_SOCKET"))return -1;
@@ -49,3 +53,39 @@ int32_t sangui_shm_display_mode(int32_t i,int32_t m,int32_t field){
     DisplayMode*v=&current.heads[i].modes[m];
     switch(field){case 0:return v->width;case 1:return v->height;case 2:return v->mhz;case 3:return v->preferred;default:return -1;}
 }
+
+/* A one-shot snapshot is advisory only. Real authority belongs to the fresh,
+ * persistent guardian handshake and its object-generation tokens. */
+int32_t sangui_shm_display_edit_capable(void){
+    if(getenv("WAYLAND_SOCKET")||process.fd>=0)return 0;
+    DisplaySnapshot advisory=current;
+    if(advisory.count<1||advisory.count>DISPLAY_HEAD_LIMIT)return 0;
+    for(int i=0;i<advisory.count;i++)advisory.heads[i].token=(uint64_t)i+1;
+    return display_guard_can_edit(&advisory);
+}
+int32_t sangui_shm_display_edit_open(void){
+    if(!sangui_shm_display_edit_capable())return -1;
+    DisplaySnapshot fresh;
+    if(display_process_start(&process,&fresh))return -1;
+    current=fresh;return 0;
+}
+int32_t sangui_shm_display_edit_valid(int32_t head,int32_t mode,int32_t scale,int32_t transform,int32_t x,int32_t y){
+    if(process.fd<0||process.submitted||head<0||head>=current.count)return 0;
+    const DisplayHead*h=&current.heads[head];
+    if(mode<0||mode>=h->mode_count||!h->enabled)return 0;
+    DisplayMode m=h->modes[mode];
+    DisplayEdit e={.width=m.width,.height=m.height,.mhz=m.mhz,.scale=scale,.transform=transform,.x=x,.y=y};
+    snprintf(e.connector,sizeof e.connector,"%s",h->name);
+    DisplaySnapshot desired;
+    return !display_guard_plan(&current,&e,&desired)&&!display_guard_same(&current,&desired);
+}
+int32_t sangui_shm_display_edit_submit(int32_t head,int32_t mode,int32_t scale,int32_t transform,int32_t x,int32_t y){
+    return display_process_submit(&process,&current,head,mode,scale,transform,x,y);
+}
+int32_t sangui_shm_display_edit_status(void){return display_process_event(&process);}
+uint64_t sangui_shm_display_edit_token(void){return process.token;}
+uint64_t sangui_shm_display_edit_deadline(void){return process.deadline;}
+uint64_t sangui_shm_display_edit_now(void){int64_t n=display_session_now();return n<0?UINT64_MAX:(uint64_t)n;}
+int32_t sangui_shm_display_edit_decide(int32_t keep){return display_process_decide(&process,keep==1);}
+void sangui_shm_display_edit_close(void){display_process_close(&process);}
+int32_t sangui_shm_display_guardian_child(int32_t fd){return display_process_child(fd);}
