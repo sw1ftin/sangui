@@ -106,10 +106,7 @@ blood build --release -o ./sangui
 ./sangui --preview-control-center 5 audio.png
 ./sangui --preview-control-osd osd.png
 python3 tests/control_center_integration.py ./sangui
-sh tests/build_blood_test_abi.sh /tmp/libsangui-blood-abi.a
-cc -std=c17 native/config.c native/settings_controls.c tests/control_center_config_test.c \
-  /tmp/libsangui-blood-abi.a $(pkg-config --cflags --libs glib-2.0) -lm -pthread -ldl -o /tmp/cc-config
-/tmp/cc-config
+sh tests/blood_config_fixture.sh
 ```
 
 The native fixture exercises real press/release dispatch, rejects a right

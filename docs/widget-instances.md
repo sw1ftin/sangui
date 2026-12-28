@@ -93,7 +93,7 @@ native drag ownership and hit-target registry are single-panel interaction
 state; all other existing panel types can repeat, without creating additional
 service instances. Plugin manager/service lifetimes are not tied to placement.
 
-`tests/config_blood_native_test.c`, `tests/widget_instances_config.c`, `tests/widget_instances_ui.c`, and
+`tests/config_blood_native_test.c`, `tests/blood_config_fixture.sh`, `tests/widget_instances_ui.c`, and
 `tests/widget_instances_visual.py` cover migrated preferences, persisted undo,
 1×/2× native pointer add/move/cancel and independent clock rendering under
 narrow overflow. The fixture tests use isolated XDG configuration directories.

@@ -4,9 +4,9 @@ Package {
     toolchain: "0.0.25"
     caps: []
     ffi: .Some { value: Ffi {
-        symbols: ["cfg_*", "fixture_*", "sangui_shm_cfg_*"]
+        symbols: ["cfg_*", "fixture_*", "sangui_shm_cfg_*", "setting_*", "sangui_shm_settings_policy_*"]
         linux: Link {
-            c_sources: ["native/config.c", "native/fixture.c"]
+            c_sources: ["native/config.c", "native/fixture.c", "native/settings_controls.c"]
             c_flags: ["-std=c17", "-I/usr/include/glib-2.0", "-I/usr/lib/glib-2.0/include"]
             libs: ["glib-2.0", "m"]
         }

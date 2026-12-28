@@ -1,0 +1,186 @@
+namespace config_fixture_more
+
+priv extern service Native {
+    fn open()->i32 = "fixture_open"
+    fn close()->i32 = "fixture_close"
+    fn load() = "cfg_load"
+    fn unload() = "cfg_close"
+    fn seed(text:[u8])->i32 = "fixture_seed_ini"
+    fn root(mut out:[u8])->i32 = "fixture_root"
+    fn nmodules()->i32 = "cfg_nmodules"
+    fn module(index:i32)->i32 = "cfg_module"
+    fn name(id:i32,mut out:[u8])->i32 = "fixture_module_name"
+    fn instance(index:i32)->i32 = "cfg_instance"
+    fn kind(id:i32)->i32 = "cfg_instance_kind"
+    fn zone(id:i32)->i32 = "cfg_zone"
+    fn width(id:i32)->i32 = "cfg_widget_width"
+    fn min_width(id:i32)->i32 = "cfg_instance_min_width"
+    fn gap(id:i32)->i32 = "cfg_instance_gap"
+    fn align(id:i32)->i32 = "cfg_instance_align"
+    fn option(id:i32)->i32 = "cfg_instance_option"
+    fn add(kind:i32,zone:i32,before:i32)->i32 = "cfg_add_instance"
+    fn set_option(id:i32,value:i32)->i32 = "cfg_set_instance_option"
+    fn set_gap(id:i32,value:i32)->i32 = "cfg_set_instance_gap"
+    fn set_align(id:i32,value:i32)->i32 = "cfg_set_instance_align"
+    fn place(id:i32,zone:i32,before:i32)->i32 = "cfg_place_widget"
+    fn undo()->i32 = "cfg_panel_undo"
+    fn remove(id:i32)->i32 = "cfg_remove_widget"
+    fn toggle(kind:i32)->i32 = "cfg_toggle"
+    fn osd()->i32 = "cfg_cc_osd"
+    fn setting_write(code:i32,widget:i32,value:i32,persist:i32)->i32 = "setting_write"
+    fn setting_value(code:i32,widget:i32)->i32 = "setting_value"
+    fn clock_date()->i32 = "cfg_clock_date"
+    fn clock_format()->i32 = "cfg_clock_date_format"
+    fn set_clock_format(value:i32)->i32 = "cfg_set_clock_date_format"
+    fn places_enabled()->i32 = "cfg_start_places_enabled"
+    fn places_set_enabled(enabled:i32)->i32 = "cfg_start_places_set_enabled"
+    fn rows()->i32 = "cfg_start_grid_rows"
+    fn set_rows(rows:i32)->i32 = "cfg_set_start_grid_rows"
+    fn place_count()->i32 = "fixture_place_count"
+    fn place_id(index:i32,mut out:[u8])->i32 = "fixture_place_id"
+    fn place_set(id:std.ffi.CStr,label:std.ffi.CStr,path:[u8],icon:std.ffi.CStr)->i32 = "fixture_place_set"
+    fn place_path(id:std.ffi.CStr,mut out:[u8])->i32 = "fixture_place_path"
+    fn place_order(ids:[u8])->i32 = "fixture_place_order"
+    fn place_remove(id:std.ffi.CStr)->i32 = "cfg_start_place_remove"
+    fn plugin_count()->i32 = "cfg_plugin_count"
+    fn plugin_pin(id:std.ffi.CStr,name:std.ffi.CStr,text:std.ffi.CStr)->i32 = "cfg_sdk_plugin_pin"
+    fn plugin_text(kind:i32,mut out:[u8])->i32 = "fixture_plugin_text"
+    fn plugin_update(id:std.ffi.CStr,text:std.ffi.CStr)->i32 = "cfg_sdk_plugin_update"
+    fn plugin_revoke(id:std.ffi.CStr) = "cfg_sdk_plugin_revoke"
+}
+
+priv fn name_is(id:i32,want:str)->bool needs {Native} {
+    let buf:[u8;256]=[0;256];let n=Native.name(id,mut buf)
+    n>=0&&n<=256&&std.text.from_utf8_lossy(buf[0..n.to_u64()])==want
+}
+priv fn place_id_is(i:i32,want:str)->bool needs {Native} {
+    let buf:[u8;256]=[0;256];let n=Native.place_id(i,mut buf)
+    n>=0&&n<=256&&std.text.from_utf8_lossy(buf[0..n.to_u64()])==want
+}
+priv fn plugin_text_is(id:i32,want:str)->bool needs {Native} {
+    let buf:[u8;256]=[0;256];let n=Native.plugin_text(id,mut buf)
+    n>=0&&n<=256&&std.text.from_utf8_lossy(buf[0..n.to_u64()])==want
+}
+priv fn contains_module(id:i32)->bool needs {Native} {
+    for i in 0..Native.nmodules() {if Native.module(i)==id {return true}}
+    false
+}
+
+test "legacy widget instances migrate and retain independent settings and persisted undo" {
+    provide { Native } {
+        assert Native.open()==0
+        defer Native.close()
+        assert Native.seed(std.bytes.of_str("[panel]\nmodules=clock;language;\ngap=7\nlanguage=2\n[zones]\nclock=0\n[widget-width]\nclock=88\n[clock]\nshow_date=true\ndate_format=2\n"))==0
+        assert Native.nmodules()==2
+        let a=Native.instance(0);let lang=Native.instance(1)
+        assert a!=lang&&Native.zone(a)==0&&Native.width(a)==0&&Native.min_width(a)==88&&Native.gap(a)==7&&Native.option(a)==5&&Native.option(lang)==2
+        let b=Native.add(6,2,0)
+        assert b>a&&b!=lang
+        assert Native.kind(b)==6&&Native.option(b)==5
+        assert Native.set_option(b,1)==0&&Native.option(a)==5
+        assert Native.set_gap(b,3)==0&&Native.set_align(b,2)==0
+        assert Native.place(a,2,b)==0&&Native.zone(a)==2
+        Native.unload();Native.load()
+        assert Native.option(a)==5&&Native.option(b)==1&&Native.gap(b)==3&&Native.align(b)==2
+        assert Native.undo()==0&&Native.zone(a)==0
+        assert Native.remove(a)==0
+        assert Native.undo()==0&&Native.kind(a)==6
+        assert Native.add(6,0,0)>b
+        assert Native.close()==0
+    }
+}
+
+test "Control Center and OSD stay optional through actual Settings writes and reload" {
+    provide { Native } {
+        assert Native.open()==0
+        defer Native.close()
+        assert !contains_module(31)&&Native.osd()==0&&name_is(31,"controls")
+        assert Native.toggle(31)==0
+        assert Native.module(Native.nmodules()-1)==31&&Native.zone(31)==2
+        assert Native.setting_write(42,31,2,1)==-1&&Native.osd()==0
+        assert Native.setting_write(42,31,1,1)==0&&Native.setting_value(42,31)==1
+        Native.unload();Native.load()
+        assert Native.module(Native.nmodules()-1)==31&&Native.osd()==1
+        assert Native.toggle(31)==0
+        assert Native.setting_write(42,31,0,1)==0&&Native.osd()==0
+        Native.unload();Native.load()
+        assert Native.osd()==0&&!contains_module(31)
+        assert Native.close()==0
+    }
+}
+
+test "optional panel widgets and clock date settings persist and validate widget kind" {
+    provide { Native } {
+        assert Native.open()==0
+        defer Native.close()
+        assert Native.nmodules()==8
+        assert Native.clock_date()==1&&Native.clock_format()==0
+        assert name_is(14,"cpu")&&name_is(15,"memory")&&name_is(16,"gpu")
+        assert name_is(17,"disk")&&name_is(18,"network")&&name_is(19,"media")
+        assert Native.place(14,0,0)==0&&Native.zone(14)==0
+        assert Native.place(19,1,0)==0&&Native.zone(19)==1
+        assert Native.setting_write(40,6,0,1)==0
+        assert Native.setting_write(41,6,2,1)==0
+        assert Native.setting_write(41,14,1,1)==-1
+        assert Native.set_clock_format(7)==-1
+        Native.unload();Native.load()
+        assert Native.clock_date()==0&&Native.clock_format()==2
+        assert contains_module(14)&&contains_module(19)&&Native.zone(14)==0&&Native.zone(19)==1
+        assert Native.remove(14)==0&&Native.remove(19)==0
+        assert Native.close()==0
+    }
+}
+
+test "Start Places validate paths and icons and preserve explicit order and enabled state" {
+    provide { Native } {
+        assert Native.open()==0
+        defer Native.close()
+        assert Native.places_enabled()==1&&Native.rows()==3
+        assert Native.set_rows(5)<0&&Native.set_rows(4)==0
+        assert Native.place_count()==3&&place_id_is(0,"home")
+        let path:[u8;4096]=[0;4096];let pn=Native.root(mut path)
+        assert pn>0&&pn<=4096
+        let local=path[0..pn.to_u64()]
+        assert Native.place_set(c"custom-bad",c"Bad",std.bytes.of_str("https://example.com"),c"folder")<0
+        assert Native.place_set(c"custom-bad",c"Bad",std.bytes.of_str("relative"),c"folder")<0
+        assert Native.place_set(c"custom-bad",c"Bad",local,c"/tmp/unsafe.svg")<0
+        assert Native.place_set(c"custom-project",c"Project",local,c"folder")==0
+        assert Native.place_count()==4&&place_id_is(3,"custom-project")
+        let returned:[u8;4096]=[0;4096];let rn=Native.place_path(c"custom-project",mut returned)
+        assert rn==pn&&returned[0..rn.to_u64()]==local
+        assert Native.place_order(std.bytes.of_str("custom-project\ndocuments\nhome"))==0
+        assert Native.places_set_enabled(0)==0
+        Native.unload();Native.load()
+        assert Native.places_enabled()==0&&Native.rows()==4
+        assert Native.place_count()==3&&place_id_is(0,"custom-project")&&place_id_is(1,"documents")
+        assert Native.place_remove(c"custom-project")==0&&Native.place_count()==2
+        assert Native.place_path(c"custom-project",mut returned)==-1
+        assert Native.close()==0
+    }
+}
+
+test "plugin widgets preserve stable instance IDs and disabled state after reload" {
+    provide { Native } {
+        assert Native.open()==0
+        defer Native.close()
+        let before=Native.nmodules()
+        assert Native.plugin_count()==0
+        assert Native.plugin_pin(c"../bad",c"hello",c"hello")==0
+        assert Native.plugin_pin(c"hello",c"hello",c"\x1bevil")==0
+        let instance=Native.plugin_pin(c"hello",c"Hello panel",c"Sample widget")
+        assert instance>=10000&&Native.nmodules()==before+1
+        let kind=Native.kind(instance)
+        assert kind>=100&&plugin_text_is(kind,"Sample widget")
+        assert Native.plugin_update(c"hello",c"Clicked: Sample widget")!=0
+        assert plugin_text_is(kind,"Clicked: Sample widget")
+        Native.plugin_revoke(c"hello")
+        assert Native.plugin_count()==0&&Native.kind(instance)==0
+        Native.unload();Native.load()
+        assert Native.plugin_count()==0&&Native.kind(instance)==0
+        assert Native.plugin_pin(c"hello",c"Hello panel",c"Sample widget")==instance
+        assert Native.remove(instance)==0&&Native.plugin_update(c"hello",c"late click")==0
+        let collision=Native.plugin_pin(c"clock",c"Plugin clock",c"Own text")
+        assert collision>=10000&&Native.kind(collision)>=100
+        assert Native.close()==0
+    }
+}
