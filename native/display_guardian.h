@@ -14,6 +14,7 @@ typedef struct {
 typedef struct {uint64_t token;int64_t deadline_ms;uint32_t version;int32_t status;} DisplayGuardEvent;
 typedef struct {uint64_t token;uint32_t version;int32_t action;} DisplayGuardCommand;
 enum {DISPLAY_GUARD_READY='A',DISPLAY_GUARD_KEEP='K',DISPLAY_GUARD_REVERT='R',DISPLAY_GUARD_RESTORED='S',DISPLAY_GUARD_UNKNOWN='U',DISPLAY_GUARD_REJECTED='X',DISPLAY_GUARD_UNCHANGED='N'};
+bool display_guard_can_edit(const DisplaySnapshot*);
 int display_guard_plan(const DisplaySnapshot*,const DisplayEdit*,DisplaySnapshot*);
 bool display_guard_topology_same(const DisplaySnapshot*,const DisplaySnapshot*);
 bool display_guard_same(const DisplaySnapshot*,const DisplaySnapshot*);

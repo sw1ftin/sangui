@@ -67,6 +67,11 @@ static bool disjoint(const DisplaySnapshot*s){
  }
  return true;
 }
+bool display_guard_can_edit(const DisplaySnapshot*s){
+ if(!snapshot_valid(s)||!disjoint(s))return false;
+ for(int i=0;i<s->count;i++)if(s->heads[i].enabled)return true;
+ return false;
+}
 int display_guard_plan(const DisplaySnapshot*original,const DisplayEdit*e,DisplaySnapshot*out){
  if(!out)return -1;memset(out,0,sizeof *out);
  if(!snapshot_valid(original)||!disjoint(original)||!e||!valid_text(e->connector,sizeof e->connector)||e->scale<128||e->scale>1024||e->transform<0||e->transform>3||e->x< -32768||e->x>32768||e->y< -32768||e->y>32768)return -1;
