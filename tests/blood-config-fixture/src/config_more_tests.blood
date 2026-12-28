@@ -95,6 +95,10 @@ test "Control Center and OSD stay optional through actual Settings writes and re
         assert Native.open()==0
         defer Native.close()
         assert !contains_module(31)&&Native.osd()==0&&name_is(31,"controls")
+        assert Native.setting_value(110,31)==1
+        assert Native.setting_write(110,31,2,1)==-1&&Native.setting_value(110,31)==1
+        assert Native.setting_write(110,31,0,1)==0
+        Native.unload();Native.load();assert Native.setting_value(110,31)==0
         assert Native.toggle(31)==0
         assert Native.module(Native.nmodules()-1)==31&&Native.zone(31)==2
         assert Native.setting_write(42,31,2,1)==-1&&Native.osd()==0
