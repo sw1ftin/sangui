@@ -72,7 +72,9 @@ priv fn cc_draw(h:u64,s:[i32;12],kind:i32,failed:bool)->i32 needs {ShmHost} {
     let muted=ShmHost.color(5)
     let accent=ShmHost.color(3)
     let edge=ShmHost.color(6)
-    let n=s[kind.to_u64()]
+    let observed=s[kind.to_u64()];let n=observed
+    let drag:[i32;4]=[0;4]
+    if (kind==CC_AUDIO||kind==CC_BRIGHTNESS)&&ShmHost.cc_drag_state(h,mut drag)!=0 {let hit=cc_pointer_action(s,kind,drag[0],drag[1],drag[2],drag[3]);if hit.field==kind {n=hit.value}}
     if kind!=CC_BATTERY||s[CC_CHARGING.to_u64()]!=1||ShmHost.semantic_icon(h,std.bytes.of_str("battery-charging"),16,15,20,accent)==0 {cc_icon(h,kind,16,15,n>0)}
     cc_label(h,cc_title(kind),44,8,36,19,1,fg)
     ShmHost.rect(h,16,48,268,1,edge)
@@ -89,7 +91,7 @@ priv fn cc_draw(h:u64,s:[i32;12],kind:i32,failed:bool)->i32 needs {ShmHost} {
             i=i+1
         }
     } else if kind==CC_AUDIO||kind==CC_BRIGHTNESS {
-        cc_label(h,cc_status(s,kind),16,51,28,16,1,fg)
+        cc_label(h,if n<0 {"Unavailable"} else {"${n}%"},16,51,28,16,1,fg)
         ShmHost.home_round(h,16,85,268,5,3,6,0)
         if n>=0 {
             if n>0 {ShmHost.home_round(h,16,85,268*n/100,5,3,3,0)}

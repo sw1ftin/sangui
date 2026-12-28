@@ -1,0 +1,198 @@
+namespace sangui
+priv const DISPLAY_MODE:i32=210
+priv struct DisplayRow {name:str,description:str,enabled:bool,geometry:Rect,scale:i32,rotation:i32,current:i32,modes:i32,adaptive:i32}
+priv fn display_rows()->Vec<DisplayRow> needs {DisplayHost} {
+    let v:Vec<DisplayRow>=[]
+    let i=0i32
+    while i<std.num.min(16,DisplayHost.count()) {
+        let enabled=DisplayHost.number(i,0)==1
+        let mode=DisplayHost.number(i,5)
+        let n=std.num.max(0,std.num.min(128,DisplayHost.number(i,6)))
+        let scale=DisplayHost.number(i,3);let rotation=DisplayHost.number(i,4)
+        let r=if enabled&&mode>=0&&mode<n {
+            display_geometry(DisplayHost.number(i,1),DisplayHost.number(i,2),DisplayHost.mode(i,mode,0),DisplayHost.mode(i,mode,1),scale,rotation)
+        } else {display_empty_rect()}
+        v.push(DisplayRow{name:display_text(i,0),description:display_text(i,1),enabled:enabled,geometry:r,scale:scale,rotation:rotation,current:mode,modes:n,adaptive:DisplayHost.number(i,7)})
+        i=i+1
+    }
+    v
+}
+priv fn display_mode_label(i:i32,m:i32)->str needs {DisplayHost} {
+    if m<0 {return "Unknown"}
+    let w=DisplayHost.mode(i,m,0);let h=DisplayHost.mode(i,m,1)
+    if w<=0||h<=0 {return "Unknown"}
+    "${w} × ${h}   ·   ${display_refresh_label(DisplayHost.mode(i,m,2))}"
+}
+priv fn display_map_bounds(rows:[DisplayRow])->Rect {
+    let active:Vec<Rect>=[]
+    for row in rows {if row.enabled {active.push(row.geometry)}}
+    display_bounds(active.view_of())
+}
+priv fn display_map_hit(rows:[DisplayRow],frame:Rect,x:i32,y:i32)->i32 {
+    let b=display_map_bounds(rows)
+    let i=0i32
+    while i<rows.len().to_i32() {
+        let row=rows[i.to_u64()]
+        if row.enabled&&hit(display_project(row.geometry,b,frame),x,y) {return i}
+        i=i+1
+    }
+    -1
+}
+priv fn display_button(h:u64,r:Rect,label:str,enabled:bool)->() needs {ShmHost} {
+    ShmHost.home_round(h,r.x,r.y,r.w,r.h,7,2,0)
+    ShmHost.home_center(h,std.bytes.of_str(label),r.x,r.y,r.w,r.h,13,if enabled {4} else {5})
+    if enabled {ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)}
+}
+priv fn display_hit(rows:[DisplayRow],w:i32,height:i32,x:i32,y:i32)->i32 {
+    if w>=220&&hit(Rect{x:w-112,y:12,w:96,h:32},x,y) {return 100}
+    if rows.len()==0 {return -1}
+    let l=display_layout(w,height)
+    if rows.len()>1 {
+       if hit(Rect{x:16,y:l.nav_y,w:34,h:30},x,y) {return 101}
+       if hit(Rect{x:w-50,y:l.nav_y,w:34,h:30},x,y) {return 102}
+    }
+    if l.map.h>0 {
+       let frame=Rect{x:l.map.x+8,y:l.map.y+8,w:l.map.w-16,h:l.map.h-16}
+       let index=display_map_hit(rows,frame,x,y)
+       if index>=0 {return index}
+    }
+    -1
+}
+priv fn display_draw(h:u64,rows:[DisplayRow],selected:i32,offset:i32,available:bool)->i32 needs {ShmHost,DisplayHost} {
+    let ready=ShmHost.begin(h);if ready<=0 {return ready}
+    let w=ShmHost.width(h);let height=ShmHost.height(h)
+    ShmHost.fill(h,ShmHost.color(1))
+    ShmHost.text(h,std.bytes.of_str("Displays"),16,8,29,23,1,ShmHost.color(4))
+    if w>=220 {display_button(h,Rect{x:w-112,y:12,w:96,h:32},"Refresh",true)}
+    ShmHost.text(h,std.bytes.of_str(group_preview_fit_text(h,"Observed session state · Read-only",w-32)),16,36,19,12,0,ShmHost.color(5))
+    if rows.len()==0 {
+        let msg=if available {"No outputs in the current snapshot"} else {"Output management unavailable"}
+        let detail=if available {"Connect an output, then refresh."} else {"The compositor did not provide a complete snapshot."}
+        ShmHost.home_center(h,std.bytes.of_str(msg),16,65,w-32,32,14,4)
+        ShmHost.home_center(h,std.bytes.of_str(group_preview_fit_text(h,detail,w-32)),16,100,w-32,29,12,5)
+    }else if w<220||height<184 {
+        ShmHost.home_center(h,std.bytes.of_str("Display area too small"),12,70,w-24,std.num.max(20,height-96),13,5)
+    }else {
+        let l=display_layout(w,height)
+        if l.map.h>0 {
+            ShmHost.home_round(h,l.map.x,l.map.y,l.map.w,l.map.h,8,0,0)
+            let b=display_map_bounds(rows)
+            if b.w<=0 {ShmHost.home_center(h,std.bytes.of_str("No enabled output geometry"),l.map.x,l.map.y,l.map.w,l.map.h,13,5)}
+            else {
+                let frame=Rect{x:l.map.x+8,y:l.map.y+8,w:l.map.w-16,h:l.map.h-16}
+                let i=0i32
+                while i<rows.len().to_i32() {
+                    let row=rows[i.to_u64()]
+                    if row.enabled {
+                        let r=display_project(row.geometry,b,frame)
+                        if r.w>0&&r.h>0 {
+                            ShmHost.home_round(h,r.x,r.y,r.w,r.h,5,if selected==i {7} else {2},0)
+                            ShmHost.home_round(h,r.x,r.y,r.w,r.h,5,if selected==i {3} else {6},1)
+                            if r.w>=55&&r.h>=20 {ShmHost.home_center(h,std.bytes.of_str(group_preview_fit_text(h,row.name,r.w-8)),r.x+4,r.y,r.w-8,r.h,12,4)}
+                            ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)
+                        }
+                    }
+                    i=i+1
+                }
+            }
+        }
+        let row=rows[selected.to_u64()]
+        let label=group_preview_fit_text(h,"${row.name}  ·  ${row.description}",w-120)
+        if rows.len()>1 {
+            display_button(h,Rect{x:16,y:l.nav_y,w:34,h:30},"‹",selected>0)
+            display_button(h,Rect{x:w-50,y:l.nav_y,w:34,h:30},"›",selected+1<rows.len().to_i32())
+            ShmHost.home_center(h,std.bytes.of_str(label),56,l.nav_y,w-112,30,14,4)
+        }else {ShmHost.text(h,std.bytes.of_str(label),16,l.nav_y,29,15,1,ShmHost.color(4))}
+        if l.info_y+25<height-29 {
+            let state=if row.enabled {display_mode_label(selected,row.current)} else {"Disabled"}
+            ShmHost.text(h,std.bytes.of_str(group_preview_fit_text(h,state,w-32)),16,l.info_y,24,16,1,ShmHost.color(4))
+        }
+        if row.enabled&&l.info_y+46<height-29 {
+            let tag="${display_scale_label(row.scale)}  ·  ${display_rotation_label(row.rotation)}  ·  Position ${row.geometry.x}, ${row.geometry.y}"
+            ShmHost.text(h,std.bytes.of_str(group_preview_fit_text(h,tag,w-32)),16,l.info_y+27,20,12,0,ShmHost.color(5))
+        }
+        if l.info_y+69<height-29 {
+            let adaptive=if !row.enabled {""} else if row.adaptive<0 {" · Adaptive sync unknown"} else if row.adaptive==1 {" · Adaptive sync on"} else {" · Adaptive sync off"}
+            ShmHost.text(h,std.bytes.of_str(group_preview_fit_text(h,"Available modes: ${row.modes}${adaptive}",w-32)),16,l.info_y+50,21,12,1,ShmHost.color(5))
+        }
+        let n=std.num.min(l.visible,std.num.max(0,row.modes-offset))
+        let j=0i32
+        while j<n {
+            let m=offset+j;let y=l.modes_y+j*27
+            ShmHost.home_round(h,16,y,w-32,24,5,if row.current==m {7} else {2},0)
+            if m==row.current {ShmHost.home_round(h,16,y,w-32,24,5,3,1)}
+            let mark=if row.current==m {" · Current"} else if DisplayHost.mode(selected,m,3)==1 {" · Preferred"} else {""}
+            let mode=group_preview_fit_text(h,"${display_mode_label(selected,m)}${mark}",w-52)
+            ShmHost.text(h,std.bytes.of_str(mode),24,y,24,12,if row.current==m {1} else {0},ShmHost.color(4))
+            j=j+1
+        }
+        if height>=184 {
+            let msg=if l.visible>0&&row.modes>l.visible {"${offset+1}–${offset+n} / ${row.modes} modes · Scroll for more"} else {"Changes are not applied by this view"}
+            ShmHost.text(h,std.bytes.of_str(group_preview_fit_text(h,msg,w-32)),16,height-26,21,11,0,ShmHost.color(5))
+        }
+    }
+    if ShmHost.present(h)<0 {return -1};1
+}
+priv fn display_select_index(rows:[DisplayRow],name:str)->i32 {
+    for i in 0..rows.len() {if rows[i].name==name {return i.to_i32()}}
+    for i in 0..rows.len() {if rows[i].enabled {return i.to_i32()}}
+    0
+}
+priv fn display_run()->u8 needs {ShmHost,DisplayHost,std.sys.Stdio} {
+    let available=DisplayHost.load()==0
+    let rows=display_rows()
+    let selected=display_select_index(rows.view_of(),"")
+    let wanted=display_wanted_height(rows.len().to_i32(),if rows.len()>0 {rows[selected.to_u64()].modes} else {0})
+    let h=DisplayHost.open(wanted)
+    if h==0 {std.sys.Stdio.eprintln("sangui: cannot open display settings");return 2u8}
+    defer ShmHost.close(h)
+    let dirty=true;let offset=0i32;let pressed = -1i32
+    loop {
+        if dirty {
+            let n=if rows.len()>0 {rows[selected.to_u64()].modes} else {0}
+            let l=display_layout(ShmHost.width(h),ShmHost.height(h))
+            offset=std.num.max(0,std.num.min(offset,std.num.max(0,n-l.visible)))
+            if display_draw(h,rows.view_of(),selected,offset,available)<0 {return 2u8}
+            dirty=false
+        }
+        let event=ShmHost.poll(h,-1)
+        if event&1!=0 {return 0u8}
+        if event&2!=0||event&4!=0 {dirty=true}
+        let input=ShmHost.editor_input(h)
+        while input!=0 {
+            let kind=(input>>32).to_i32();let x=((input>>16)&65535).to_i16().to_i32();let y=(input&65535).to_i16().to_i32()
+            let id=display_hit(rows.view_of(),ShmHost.width(h),ShmHost.height(h),x,y)
+            let action=if kind==3&&id==pressed {id} else if kind==8 {101} else if kind==9 {102} else if kind==10 {100} else {-1}
+            if kind==1 {pressed=id}
+            if kind==3||kind==4 {pressed = -1}
+            if kind==5 {offset=offset-1}
+            if kind==6 {offset=offset+1}
+            let old=selected
+            if action==100 {
+                let name=if rows.len()>0 {rows[selected.to_u64()].name.clone()} else {""}
+                available=DisplayHost.load()==0;rows=display_rows();selected=display_select_index(rows.view_of(),name);offset=0
+            }else if rows.len()>0 {
+                if action==101 {selected=std.num.max(0,selected-1)}
+                else if action==102 {selected=std.num.min(rows.len().to_i32()-1,selected+1)}
+                else if action>=0&&action<rows.len().to_i32() {selected=action}
+            }
+            if selected!=old {offset=0}
+            if action>=0 {
+                let target=display_wanted_height(rows.len().to_i32(),if rows.len()>0 {rows[selected.to_u64()].modes} else {0})
+                if target!=wanted {wanted=target;DisplayHost.resize(h,wanted)}
+            }
+            dirty=true;input=ShmHost.editor_input(h)
+        }
+    }
+}
+priv fn display_preview(path:str,scenario:str,scale:i32)->u8 needs {ShmHost,DisplayHost} {
+    let code=if scenario=="single" {1} else if scenario=="unavailable" {2} else if scenario=="empty" {3} else {0}
+    let available=DisplayHost.fixture(code)==0
+    let rows=display_rows();let selected=if scenario=="disabled" {2} else if scenario=="external" {1} else {0}
+    let height=display_wanted_height(rows.len().to_i32(),if rows.len()>0 {rows[selected.to_u64()].modes} else {0})
+    let h=ShmHost.preview_scaled(720,height,if scale==2 {2} else {1})
+    if h==0 {return 2u8};defer ShmHost.close(h)
+    ShmHost.mode(h,DISPLAY_MODE)
+    if display_draw(h,rows.view_of(),selected,0,available)!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
+    0u8
+}

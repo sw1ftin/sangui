@@ -83,7 +83,7 @@ install -Dm644 assets/pulse.jpg "$HOME/.local/share/sangui/wallpapers/pulse.jpg"
 install -Dm644 assets/pulse-angular.jpg "$HOME/.local/share/sangui/wallpapers/pulse-angular.jpg"
 ```
 
-Optional extras: `grim`, `slurp`, `wl-clipboard` for capture; an app icon theme such as Breeze; `wpctl`, `pactl`, `brightnessctl` for device controls; `mpvpaper` for video wallpaper. Install only what you use.
+Optional extras: `grim`, `slurp`, `wl-clipboard` for capture; an app icon theme such as Breeze; `wpctl`, `pactl`, `brightnessctl` for device controls; `ddcutil` for displays with DDC/CI; `mpvpaper` for video wallpaper. Install only what you use.
 
 ## Quick start
 
@@ -230,6 +230,16 @@ is executed and no compositor configuration is loaded or changed.
 
 Example manual bind (choose a free key):
 `bind = SUPER, F1, exec, sangui shortcuts`.
+
+### Physical displays (read-only)
+
+Open Settings → Displays → Monitor arrangement (or run `sangui display`) to inspect the compositor's advertised output arrangement,
+current resolution, exact refresh rate, scale, transform and available modes.
+Choose a display in the map or with the arrow controls; use Refresh (or R) for a
+fresh atomic snapshot. Disabled heads stay visible in the selector. Esc closes.
+The view requires the optional wlr-output-management Wayland protocol and
+reports unavailable when no complete snapshot can be obtained. It sends no
+configuration requests, changes no display state and writes no compositor files.
 
 ### Input devices (read-only)
 

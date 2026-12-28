@@ -1,0 +1,17 @@
+namespace sangui
+priv extern service DisplayHost {
+    fn load()->i32 = "sangui_shm_display_load"
+    fn fixture(scenario:i32)->i32 = "sangui_shm_display_fixture"
+    fn count()->i32 = "sangui_shm_display_count"
+    fn version()->i32 = "sangui_shm_display_version"
+    fn number(i:i32,field:i32)->i32 = "sangui_shm_display_number"
+    fn text(i:i32,field:i32,mut out:[u8])->i32 = "sangui_shm_display_text"
+    fn mode(i:i32,m:i32,field:i32)->i32 = "sangui_shm_display_mode"
+    fn open(height:i32)->u64 = "sangui_shm_display_open"
+    fn resize(h:u64,height:i32) = "sangui_shm_display_resize"
+}
+priv fn display_text(i:i32,field:i32)->str needs {DisplayHost} {
+    let b=Vec.filled<u8>(256,0)
+    let n=std.num.max(0,std.num.min(256,DisplayHost.text(i,field,mut b.view_of_mut())))
+    std.text.from_utf8_lossy(b.view_of()[0..n.to_u64()])
+}
