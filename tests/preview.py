@@ -117,6 +117,14 @@ def main():
             selected=render(["--preview-recording","selected",str(scale)],f"recording-selected-{scale}.png",(540*scale,410*scale))
             narrow=render(["--preview-recording","active-mic-compact",str(scale)],f"recording-compact-{scale}.png",(280*scale,160*scale))
             assert rec!=empty_rec and active!=review and review!=error and options!=rec and selected!=rec and len(narrow)>0, "recording control states must render differently"
+        for scale in (1,2):
+            multi=render(["--preview-display","multi",str(scale)],f"display-multi-{scale}.png",(720*scale,461*scale))
+            single=render(["--preview-display","single",str(scale)],f"display-single-{scale}.png",(720*scale,461*scale))
+            external=render(["--preview-display","external",str(scale)],f"display-external-{scale}.png",(720*scale,434*scale))
+            disabled=render(["--preview-display","disabled",str(scale)],f"display-disabled-{scale}.png",(720*scale,380*scale))
+            empty=render(["--preview-display","empty",str(scale)],f"display-empty-{scale}.png",(720*scale,164*scale))
+            absent=render(["--preview-display","unavailable",str(scale)],f"display-unavailable-{scale}.png",(720*scale,164*scale))
+            assert multi!=single and multi!=external and empty!=absent and disabled!=external, "display inspector native states must render differently"
         # Controlled config must affect actual native rendering.
         root=Path(env["XDG_CONFIG_HOME"])/"sangui";root.mkdir(parents=True)
         (root/"config.ini").write_text("[appearance]\ntheme=Paper\n[panel]\nmodules=start;clock;settings;\n[folders]\nWork=Telegram.desktop;\n")

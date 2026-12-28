@@ -200,6 +200,16 @@ is executed and no compositor configuration is loaded or changed.
 Example manual bind (choose a free key):
 `bind = SUPER, F1, exec, sangui shortcuts`.
 
+### Physical displays (read-only)
+
+Run `sangui display` to inspect the compositor's advertised output arrangement,
+current resolution, exact refresh rate, scale, transform and available modes.
+Choose a display in the map or with the arrow controls; use Refresh (or R) for a
+fresh atomic snapshot. Disabled heads stay visible in the selector. Esc closes.
+The view requires the optional wlr-output-management Wayland protocol and
+reports unavailable when no complete snapshot can be obtained. It sends no
+configuration requests, changes no display state and writes no compositor files.
+
 ### Screen recording (optional)
 
 Run `sangui record`. Choose an exact output, 15/30/60 FPS and MP4 or MKV,

@@ -55,3 +55,22 @@ priv fn display_refresh_label(mhz:i32)->str {
     let pad=if part<10 {"00"} else if part<100 {"0"} else {""}
     "${hz}.${pad}${part} Hz"
 }
+priv fn display_rotation_label(t:i32)->str {
+    match t {
+      0=>"Landscape",1=>"90°",2=>"180°",3=>"270°",4=>"Flipped",5=>"Flipped 90°",6=>"Flipped 180°",7=>"Flipped 270°",_=>"Unknown"
+    }
+}
+priv fn display_wanted_height(n:i32,modes:i32)->i32 {
+    if n<=0 {return 164}
+    353+std.num.min(5,std.num.max(0,modes))*27
+}
+@derive(Copy, Eq)
+priv struct DisplayLayout {map:Rect,nav_y:i32,info_y:i32,modes_y:i32,visible:i32}
+priv fn display_layout(w:i32,h:i32)->DisplayLayout {
+    let mh=if h>=320 {std.num.min(128,std.num.max(76,h-245))} else {0}
+    let nav=if mh>0 {62+mh+8} else {62}
+    let info=nav+38
+    let list=info+86
+    let count=std.num.max(0,(h-31-list)/27)
+    DisplayLayout{map:Rect{x:16,y:62,w:std.num.max(0,w-32),h:mh},nav_y:nav,info_y:info,modes_y:list,visible:count}
+}
