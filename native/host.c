@@ -1494,6 +1494,13 @@ static void layer_initial_commit(struct host*s){
     if(notice_mode(s))notice_surfaces[mode-80]=s;
     wl_surface_commit(s->surface); /* initial commit must have no buffer */
  }
+static struct wl_output*notice_output_choose(struct host*s,struct wl_output*preferred,const char*connector){
+ struct wl_output*first=NULL,*fallback=NULL,*match=NULL;
+ for(int i=0;i<OUTPUT_COUNT;i++){struct output*o=&s->outputs[i];if(!o->wl)continue;if(!first)first=o->wl;if(o->wl==preferred)fallback=o->wl;if(connector&&*connector&&!strcmp(o->connector,connector))match=o->wl;}
+ struct wl_output*target=s->mode==81?(match?match:fallback?fallback:first):fallback;
+ for(int i=0;i<OUTPUT_COUNT;i++)s->outputs[i].entered=target&&s->outputs[i].wl==target;
+ recompute_scale(s);return target;
+}
 static uint64_t open_layer_for(int32_t height,int mode,struct host*parent,int left,int width,uint32_t output_id,const char*connector,bool agent_left) {
     bool menu=mode!=0&&mode!=9;
     if (height <= 0 || height > 1024) return 0;
@@ -1539,15 +1546,13 @@ static uint64_t open_layer_for(int32_t height,int mode,struct host*parent,int le
       for(int i=0;i<OUTPUT_COUNT&&!target;i++)if(parent->outputs[i].wl&&parent->outputs[i].entered){
         known=true;for(int j=0;j<OUTPUT_COUNT;j++)if(s->outputs[j].wl&&s->outputs[j].name==parent->outputs[i].name){target=s->outputs[j].wl;s->outputs[j].entered=true;break;}
       }
-      if(known&&!target){destroy(s);return 0;}
+      if(known&&!target&&mode!=81){destroy(s);return 0;}
       if(target){if(wl_display_roundtrip(s->display)<0){destroy(s);return 0;}recompute_scale(s);}
     }
     if(notice_mode(s)){
       if(wl_display_roundtrip(s->display)<0){destroy(s);return 0;}
       char*connector=s->mode==81?cfg_notification_output():NULL;
-      if(connector&&*connector){
-        target=NULL;for(int j=0;j<OUTPUT_COUNT;j++)if(s->outputs[j].wl&&!strcmp(s->outputs[j].connector,connector)){target=s->outputs[j].wl;break;}
-      }
+      target=notice_output_choose(s,target,connector);
       g_free(connector);
       if(!target){destroy(s);return 0;}
       for(int j=0;j<OUTPUT_COUNT;j++)if(s->outputs[j].wl==target){
