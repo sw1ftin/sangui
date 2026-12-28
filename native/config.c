@@ -635,23 +635,36 @@ void cfg_cycle_gap(void){cfg_set_gap((cfg_gap()+2)%14);}
 
 int cfg_swap_zones(int from,int to){return wi_apply(10,from,to,0,NULL,0,false)<0?-1:cfg_save();}
 
-static const char*effect_names[]={"Soft","Opaque"};
+static const char*effect_names[]={"Soft","Opaque",NULL,"Medium","Strong","Custom"};
 static const char*opacity_keys[]={"panel","start","runner","settings","tray"};
 static int opacity_group(int mode){return sangui_shm_cfg_opacity_group(mode);}
-int cfg_effect_preset(void){char*p=g_key_file_get_string(key,"effects","preset",NULL);int n=effect_text(p);g_free(p);return n==1;}
+int cfg_effect_preset(void){char*p=key?g_key_file_get_string(key,"effects","preset",NULL):NULL;int n=effect_text(p);g_free(p);return n==2?0:n;}
 int cfg_surface_opacity(int mode){
- const char*n=opacity_keys[opacity_group(mode)];int have=key&&g_key_file_has_key(key,"effects",n,NULL);int value=have?g_key_file_get_integer(key,"effects",n,NULL):0;
- return sangui_shm_cfg_opacity_read(mode,key?cfg_effect_preset():0,have,value);
+ const char*n=opacity_keys[opacity_group(mode)];int have=key&&g_key_file_has_key(key,"effects",n,NULL);GError*err=NULL;int value=have?g_key_file_get_integer(key,"effects",n,&err):0;
+ if(err){have=0;g_clear_error(&err);}return sangui_shm_cfg_opacity_read(mode,key?cfg_effect_preset():0,have,value);
+}
+int cfg_effect_choice(void){
+ int preset=cfg_effect_preset(),custom=0;
+ for(int i=0;i<5;i++)if(cfg_surface_opacity(i)!=sangui_shm_cfg_opacity_read(i,preset,0,0)){custom=1;break;}
+ return sangui_shm_cfg_effect_choice(preset,custom);
 }
 int cfg_set_effect_preset(int value){
- if(value<0||value>1)return -1;
- if(value==cfg_effect_preset())return 0;
+ if(!key||value<0||value>5||!effect_names[value])return -1;
+ char*before[6];before[0]=g_key_file_get_value(key,"effects","preset",NULL);
+ int opacity[5];
+ for(int i=0;i<5;i++){before[i+1]=g_key_file_get_value(key,"effects",opacity_keys[i],NULL);opacity[i]=cfg_surface_opacity(i);}
  g_key_file_set_string(key,"effects","preset",effect_names[value]);
- for(int i=0;i<5;i++)g_key_file_remove_key(key,"effects",opacity_keys[i],NULL);return cfg_save();
+ for(int i=0;i<5;i++){if(value==5)g_key_file_set_integer(key,"effects",opacity_keys[i],opacity[i]);else g_key_file_remove_key(key,"effects",opacity_keys[i],NULL);}
+ int rc=cfg_save();
+ if(rc)for(int i=0;i<6;i++){const char*n=i?opacity_keys[i-1]:"preset";if(before[i])g_key_file_set_value(key,"effects",n,before[i]);else g_key_file_remove_key(key,"effects",n,NULL);}
+ for(int i=0;i<6;i++)g_free(before[i]);return rc;
 }
-void cfg_cycle_effect_preset(void){cfg_set_effect_preset((cfg_effect_preset()+1)%2);}
+int cfg_set_effect_choice(int value){return cfg_set_effect_preset(sangui_shm_cfg_effect_preset_for_choice(value));}
+void cfg_cycle_effect_preset(void){int p=cfg_effect_preset();cfg_set_effect_preset(p==0?1:p==1?3:p==3?4:0);}
 int cfg_set_surface_opacity(int mode,int value,int persist){
- if(mode<0||mode>4)return -1;g_key_file_set_integer(key,"effects",opacity_keys[mode],CLAMP(value,65,100));return persist?cfg_save():0;
+ if(!key||mode<0||mode>4)return -1;const char*n=opacity_keys[mode];char*old=persist?g_key_file_get_value(key,"effects",n,NULL):NULL;
+ g_key_file_set_integer(key,"effects",n,CLAMP(value,65,100));if(!persist)return 0;
+ int rc=cfg_save();if(rc){if(old)g_key_file_set_value(key,"effects",n,old);else g_key_file_remove_key(key,"effects",n,NULL);}g_free(old);return rc;
 }
 void cfg_change_opacity(int mode,int delta){cfg_set_surface_opacity(opacity_group(mode),cfg_surface_opacity(mode)+delta,1);}
 

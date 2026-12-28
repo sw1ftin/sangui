@@ -41,6 +41,7 @@ priv fn setting_option_set_count(set:SettingOptionSet)->i32 {
     match set {
         .NoOptions => 0,
         .WidgetClock => 12,
+        .Presets => 5,
         .WidgetMedia|.MotionScheme => 4,
         .Zones|.Positions|.Align|.ClockFormat|.WidgetLanguage => 3,
         _ => 2
@@ -54,7 +55,7 @@ priv fn setting_fixed_label(code:i32,option:i32)->str {
     match set {
         .Zones => ["Left","Center","Right"][i].clone(),
         .Positions => ["Center","Bottom","Top"][i].clone(),
-        .Presets => ["Soft","Opaque"][i].clone(),
+        .Presets => ["Subtle","Medium","Strong","Opaque","Custom"][i].clone(),
         .Align => ["Center","Left","Right"][i].clone(),
         .LockBackground => ["Wallpaper","Solid"][i].clone(),
         .ColorSources => ["Theme","Wallpaper"][i].clone(),
@@ -125,7 +126,7 @@ priv fn setting_policy_step_abi(code:i32,value:i32,direction:i32)->i32 {setting_
 
 test "settings fixed option labels and counts match the stable control ABI" {
     let codes:[i32;17]=[4,5,9,18,19,25,27,29,32,41,45,46,47,48,49,74,78]
-    let counts:[i32;17]=[3,3,2,3,2,3,2,2,2,3,3,12,3,2,4,2,2]
+    let counts:[i32;17]=[3,3,5,3,2,3,2,2,2,3,3,12,3,2,4,2,2]
     for i in 0..codes.len() {
         let c=codes[i];let count=setting_fixed_options(c)
         assert count==counts[i]
@@ -155,4 +156,8 @@ test "notification placement has bounded pixel stepping" {
     assert setting_fixed_options(81)==2&&setting_fixed_label(81,0)=="Left of clock"
     assert setting_policy_unit(83)=="px"&&setting_policy_unit(84)=="px"
     assert setting_policy_step(83,0,-1)==0&&setting_policy_step(84,94,1)==96&&setting_policy_step(83,12,1)==16
+}
+
+test "opacity shows four named levels and a custom choice" {
+    assert setting_fixed_options(9)==5&&setting_fixed_label(9,0)=="Subtle"&&setting_fixed_label(9,4)=="Custom"
 }

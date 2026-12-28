@@ -29,7 +29,7 @@ int setting_value(int code,int widget){
  case SET_VIDEO_OUTPUT:return cfg_video_selected_index();case SET_VIDEO_MODE:return cfg_video_enabled(cfg_video_selected());case SET_VIDEO_HWDEC:return cfg_video_hwdec(cfg_video_selected());
  case SET_BG:return cfg_bg_index();case SET_LABELS:return cfg_labels();case SET_MOTION:return cfg_motion();case SET_MOTION_SCHEME:return cfg_animation_scheme();
  case SET_DOCK:return cfg_dock_zone();case SET_RUNNER:return cfg_runner_position();
- case SET_PADDING:return cfg_padding();case SET_GAP:return cfg_gap();case SET_DELAY:return cfg_preview_delay();case SET_PRESET:return cfg_effect_preset();
+ case SET_PADDING:return cfg_padding();case SET_GAP:return cfg_gap();case SET_DELAY:return cfg_preview_delay();case SET_PRESET:return cfg_effect_choice();
  case SET_WALLPAPER:return cfg_wallpaper_index();case SET_WIDGET_ZONE:return cfg_zone(widget);case SET_WIDGET_WIDTH:return cfg_widget_width(widget);
  case SET_LOCK_KEYBOARD:return cfg_lock_setting(9);case SET_LOCK_IDLE_HIDE:return cfg_lock_setting(10);case SET_LOCK_IDLE_DELAY:return cfg_lock_setting(11);case SET_LOCK_OUTPUT_MODE:return cfg_lock_setting(12);case SET_LOCK_SECONDARY_OUTPUT:return cfg_lock_setting(13);case SET_COLOR_SOURCE:return cfg_auto_palette();case SET_CAPTURE_CURSOR:return cfg_screenshot_option(0);case SET_CAPTURE_BEHAVIOR:return cfg_screenshot_option(1);case SET_CAPTURE_COPY:return cfg_screenshot_option(2);
  default:if(code>=SET_OPACITY_PANEL&&code<=SET_OPACITY_TRAY)return cfg_surface_opacity(code-SET_OPACITY_PANEL);
@@ -91,7 +91,7 @@ int setting_write(int code,int widget,int value,int persist){
  case SET_MOTION_SCHEME:return cfg_set_animation_scheme(value);
  case SET_DOCK:return cfg_set_dock_zone(value);case SET_RUNNER:return cfg_set_runner_position(value);
  case SET_PADDING:return cfg_set_padding(value);case SET_GAP:return cfg_set_gap(value);case SET_DELAY:return cfg_set_preview_delay(value);
- case SET_PRESET:return cfg_set_effect_preset(value);case SET_WALLPAPER:return cfg_set_wallpaper(value);
+ case SET_PRESET:return cfg_set_effect_choice(value);case SET_WALLPAPER:return cfg_set_wallpaper(value);
  case SET_WIDGET_ZONE:return cfg_set_zone(widget,value);case SET_WIDGET_WIDTH:return cfg_set_widget_width(widget,value);case SET_WIDGET_MIN:return cfg_set_instance_min_width(widget,value);case SET_WIDGET_GAP:return cfg_set_instance_gap(widget,value);case SET_WIDGET_ALIGN:return cfg_set_instance_align(widget,value);case SET_WIDGET_CLOCK:case SET_WIDGET_LANGUAGE:case SET_WIDGET_METRIC:case SET_WIDGET_MEDIA:return cfg_set_instance_option(widget,value);
  case SET_LOCK_KEYBOARD:return cfg_set_lock_setting(9,value);case SET_LOCK_IDLE_HIDE:return cfg_set_lock_setting(10,value);case SET_LOCK_IDLE_DELAY:return cfg_set_lock_setting(11,value);case SET_LOCK_OUTPUT_MODE:return cfg_set_lock_setting(12,value);case SET_LOCK_SECONDARY_OUTPUT:return cfg_set_lock_setting(13,value);case SET_COLOR_SOURCE:return cfg_set_color_source(value);case SET_CAPTURE_CURSOR:return cfg_set_screenshot_option(0,value);case SET_CAPTURE_BEHAVIOR:return cfg_set_screenshot_option(1,value);case SET_CAPTURE_COPY:return cfg_set_screenshot_option(2,value);
  }return -1;

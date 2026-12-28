@@ -27,6 +27,8 @@ int32_t sangui_shm_cfg_lock_write(int32_t,int32_t);
 int32_t sangui_shm_cfg_lock_cycle(int32_t,int32_t);
 int32_t sangui_shm_cfg_lock_text(int32_t,const uint8_t*,uint64_t);
 int32_t sangui_shm_cfg_effect_text(const uint8_t*,uint64_t);
+int32_t sangui_shm_cfg_effect_choice(int32_t,int32_t);
+int32_t sangui_shm_cfg_effect_preset_for_choice(int32_t);
 int32_t sangui_shm_cfg_opacity_group(int32_t);
 int32_t sangui_shm_cfg_opacity_read(int32_t,int32_t,int32_t,int32_t);
 int32_t sangui_shm_cfg_runner_position(const uint8_t*,uint64_t,int32_t);

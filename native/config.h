@@ -65,6 +65,8 @@ int cfg_set_padding(int value);
 void cfg_cycle_gap(void);
 int cfg_set_gap(int value);
 int cfg_effect_preset(void);
+int cfg_effect_choice(void);
+int cfg_set_effect_choice(int value);
 int cfg_surface_opacity(int mode);
 void cfg_cycle_effect_preset(void);
 int cfg_set_effect_preset(int value);
