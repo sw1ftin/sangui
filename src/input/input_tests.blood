@@ -15,6 +15,8 @@ test "input compact content height and scroll cap" {
     assert input_height(0,false,false)==164
     assert input_height(3,false,true)<input_height(12,true,true)
     assert input_height(100,true,true)==496
+    assert input_height_for_width(9,true,true,320)==550
+    assert input_layout(320,550,true).visible==9
     let a=input_layout(680,496,true);assert a.visible>0&&a.first_y+a.visible*a.row_h<=467
     let b=input_layout(300,220,true);assert b.visible==1
 }

@@ -46,7 +46,7 @@ priv fn input_tab_rect(w:i32,index:i32)->Rect {
     Rect{x:16+index*span,y:59,w:span-3,h:31}
 }
 priv fn input_hit(w:i32,selector:bool,x:i32,y:i32)->i32 {
-    if w>=240&&hit(Rect{x:w-112,y:12,w:96,h:32},x,y) {return 100}
+    if w>=320&&hit(Rect{x:w-112,y:12,w:96,h:32},x,y) {return 100}
     if w>=240 {for i in 0..3i32 {if hit(input_tab_rect(w,i),x,y) {return i}}}
     if selector {
         if hit(Rect{x:16,y:98,w:34,h:30},x,y) {return 101}
@@ -57,16 +57,16 @@ priv fn input_hit(w:i32,selector:bool,x:i32,y:i32)->i32 {
 priv fn input_button(h:u64,r:Rect,label:str,active:bool,accent:bool) needs {ShmHost} {
     ShmHost.home_round(h,r.x,r.y,r.w,r.h,7,if accent {7} else {2},0)
     if accent {ShmHost.home_round(h,r.x,r.y,r.w,r.h,7,3,1)}
-    ShmHost.home_center(h,std.bytes.of_str(label),r.x,r.y,r.w,r.h,12,if active {4} else {5})
+    ShmHost.home_center(h,std.bytes.of_str(group_preview_fit_text(h,label,r.w-6)),r.x,r.y,r.w,r.h,12,if active {4} else {5})
     if active {ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)}
 }
 priv fn input_draw(h:u64,tab:i32,indices:[i32],selected:i32,rows:[InputRow],offset:i32,available:bool)->i32 needs {ShmHost,InputHost} {
     let ready=ShmHost.begin(h);if ready<=0 {return ready}
     let w=ShmHost.width(h);let height=ShmHost.height(h)
     ShmHost.fill(h,ShmHost.color(1))
-    ShmHost.text(h,std.bytes.of_str("Input devices"),16,8,29,23,1,ShmHost.color(4))
-    if w>=240 {input_button(h,Rect{x:w-112,y:12,w:96,h:32},"Refresh",true,false)}
-    ShmHost.text(h,std.bytes.of_str(group_preview_fit_text(h,"Hyprland session snapshot · Read-only",w-32)),16,36,19,12,0,ShmHost.color(5))
+    ShmHost.text(h,std.bytes.of_str(if w<240 {"Input"} else {"Input devices"}),16,8,29,23,1,ShmHost.color(4))
+    if w>=320 {input_button(h,Rect{x:w-112,y:12,w:96,h:32},"Refresh",true,false)}
+    ShmHost.text(h,std.bytes.of_str(group_preview_fit_text(h,if w<240 {"Read-only"} else {"Hyprland session snapshot · Read-only"},w-32)),16,36,19,12,0,ShmHost.color(5))
     if !available {
         ShmHost.home_center(h,std.bytes.of_str("Device metadata unavailable"),16,65,w-32,32,14,4)
         ShmHost.home_center(h,std.bytes.of_str(group_preview_fit_text(h,"Requires a complete Hyprland devices reply.",w-32)),16,101,w-32,29,12,5)
@@ -101,8 +101,11 @@ priv fn input_draw(h:u64,tab:i32,indices:[i32],selected:i32,rows:[InputRow],offs
             }
             j=j+1
         }
-        let footer=if rows.len().to_i32()>l.visible {"${offset+1}–${offset+n} / ${rows.len()} rows · Scroll"} else if InputHost.omitted()>0 {"Bounded snapshot · incomplete device rows omitted"} else if tab==1 {"Per-device touchpad capability is not reported"} else {"Global values may be overridden per device"}
+        let footer=if l.visible<=0 {"Area too small to show rows"} else if rows.len().to_i32()>l.visible {"${offset+1}–${offset+n} / ${rows.len()} rows · Scroll"} else if InputHost.omitted()>0 {"Bounded snapshot · incomplete device rows omitted"} else if tab==1 {"Per-device touchpad capability is not reported"} else {"Global values may be overridden per device"}
         ShmHost.text(h,std.bytes.of_str(group_preview_fit_text(h,footer,w-32)),16,height-26,21,11,0,ShmHost.color(5))
+    }else if height>=100 {
+        ShmHost.home_center(h,std.bytes.of_str(group_preview_fit_text(h,"Not enough display space",w-24)),12,62,w-24,28,12,5)
+        if height>=132 {ShmHost.home_center(h,std.bytes.of_str("Esc to close"),12,92,w-24,24,11,5)}
     }
     if ShmHost.present(h)<0 {return -1};1
 }
@@ -116,7 +119,10 @@ priv fn input_run()->u8 needs {ShmHost,InputHost,std.sys.Stdio} {
     let dirty=true;let pressed = -1i32
     loop {
         if dirty {
-            let l=input_layout(ShmHost.width(h),ShmHost.height(h),indices.len()>0)
+            let w=ShmHost.width(h)
+            let target=input_height_for_width(rows.len().to_i32(),indices.len()>0,available,w)
+            if w>0&&target!=wanted {wanted=target;InputHost.resize(h,wanted)}
+            let l=input_layout(w,ShmHost.height(h),indices.len()>0)
             offset=std.num.max(0,std.num.min(offset,std.num.max(0,rows.len().to_i32()-l.visible)))
             if input_draw(h,tab,indices.view_of(),selected,rows.view_of(),offset,available)<0 {return 2u8};dirty=false
         }
@@ -137,7 +143,7 @@ priv fn input_run()->u8 needs {ShmHost,InputHost,std.sys.Stdio} {
             else if action==102&&selected+1<indices.len().to_i32() {selected=selected+1;offset=0}
             if action>=0 {
                 rows=input_rows(tab,input_selected(indices.view_of(),selected))
-                let target=input_height(rows.len().to_i32(),indices.len()>0,available)
+                let target=input_height_for_width(rows.len().to_i32(),indices.len()>0,available,ShmHost.width(h))
                 if target!=wanted {wanted=target;InputHost.resize(h,wanted)}
             }
             dirty=true;input=ShmHost.editor_input(h)
@@ -149,8 +155,9 @@ priv fn input_preview(path:str,scenario:str,scale:i32)->u8 needs {ShmHost,InputH
     let available=InputHost.fixture(code)==0
     let tab=if scenario=="touchpad"||scenario=="partial" {1} else if scenario=="keyboards" {2} else {0}
     let indices=input_indices(tab);let rows=input_rows(tab,input_selected(indices.view_of(),0))
-    let height=input_height(rows.len().to_i32(),indices.len()>0,available)
-    let h=ShmHost.preview_scaled(680,height,if scale==2 {2} else {1})
+    let width=if scenario=="compact" {320} else if scenario=="tiny" {220} else {680}
+    let height=if scenario=="compact" {280} else if scenario=="tiny" {150} else {input_height(rows.len().to_i32(),indices.len()>0,available)}
+    let h=ShmHost.preview_scaled(width,height,if scale==2 {2} else {1})
     if h==0 {return 2u8};defer ShmHost.close(h)
     ShmHost.mode(h,INPUT_MODE)
     if input_draw(h,tab,indices.view_of(),0,rows.view_of(),0,available)!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}

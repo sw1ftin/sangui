@@ -125,6 +125,9 @@ def main():
             empty_input=render(["--preview-input","empty",str(scale)],f"input-empty-{scale}.png",(680*scale,350*scale))
             absent=render(["--preview-input","unavailable",str(scale)],f"input-unavailable-{scale}.png",(680*scale,164*scale))
             assert pointers!=keyboards and touchpad!=partial and empty_input!=touchpad and empty_input!=absent, "input inspector states must render differently"
+            compact=render(["--preview-input","compact",str(scale)],f"input-compact-{scale}.png",(320*scale,280*scale))
+            tiny=render(["--preview-input","tiny",str(scale)],f"input-tiny-{scale}.png",(220*scale,150*scale))
+            assert compact!=tiny
         # Controlled config must affect actual native rendering.
         root=Path(env["XDG_CONFIG_HOME"])/"sangui";root.mkdir(parents=True)
         (root/"config.ini").write_text("[appearance]\ntheme=Paper\n[panel]\nmodules=start;clock;settings;\n[folders]\nWork=Telegram.desktop;\n")

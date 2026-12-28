@@ -1734,10 +1734,10 @@ static uint64_t open_layer_for(int32_t height,int mode,struct host*parent,int le
     layer_initial_commit(s);
     return (uint64_t)(uintptr_t)s;
 }
-uint64_t sangui_shm_input_open(int32_t height){return open_layer_for(CLAMP(height,160,520),220,NULL,0,680,0,NULL,false,0);}
+uint64_t sangui_shm_input_open(int32_t height){return open_layer_for(CLAMP(height,160,560),220,NULL,0,680,0,NULL,false,0);}
 void sangui_shm_input_resize(uint64_t h,int32_t height){
  struct host*s=host(h);if(!s||s->mode!=220||!s->layer||!s->surface)return;
- height=CLAMP(height,160,520);bool entered=false;
+ height=CLAMP(height,160,560);bool entered=false;
  for(int i=0;i<OUTPUT_COUNT;i++)if(s->outputs[i].wl&&s->outputs[i].entered)entered=true;
  for(int i=0;i<OUTPUT_COUNT;i++)if(s->outputs[i].wl&&(!entered||s->outputs[i].entered)){
     int oh=logical_height(&s->outputs[i]);if(oh>0)height=MIN(height,MAX(1,oh-24));

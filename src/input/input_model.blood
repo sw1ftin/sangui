@@ -12,10 +12,12 @@ priv fn input_option_display(id:i32,kind:i32,raw:str)->str {
 }
 priv fn input_bool_display(v:i32)->str {if v==1 {"On"} else if v==0 {"Off"} else {"Unavailable"}}
 priv fn input_layout_index(index:i32)->str {if index>=0 {"Layout ${index+1}"} else {"Index unavailable"}}
-priv fn input_height(rows:i32,selector:bool,available:bool)->i32 {
+priv fn input_height_for_width(rows:i32,selector:bool,available:bool,width:i32)->i32 {
     if !available {return 164}
-    134+(if selector {38} else {0})+std.num.min(9,std.num.max(0,rows))*36
+    let row=if width>0&&width<440 {42} else {36}
+    134+(if selector {38} else {0})+std.num.min(9,std.num.max(0,rows))*row
 }
+priv fn input_height(rows:i32,selector:bool,available:bool)->i32 {input_height_for_width(rows,selector,available,680)}
 @derive(Copy, Eq)
 priv struct InputLayout {first_y:i32,row_h:i32,visible:i32}
 priv fn input_layout(w:i32,height:i32,selector:bool)->InputLayout {
