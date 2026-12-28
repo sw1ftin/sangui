@@ -43,4 +43,6 @@ test "Display staged options and map drag never mutate the original" {
     assert x==200&&y== -100
     assert display_edit_rect(280,340,3).y+32<display_edit_rect(280,340,10).y
     assert display_edit_supported(280,340)&&!display_edit_supported(220,300)
+    assert display_header_button(280,true).x>=100&&display_header_button(280,true).x+display_header_button(280,true).w<display_header_button(280,false).x
+    assert display_edit_choices_height(4)==250&&display_edit_choices_height(128)==442
 }

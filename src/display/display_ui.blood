@@ -43,9 +43,13 @@ priv fn display_button(h:u64,r:Rect,label:str,enabled:bool)->() needs {ShmHost} 
     ShmHost.home_center(h,std.bytes.of_str(label),r.x,r.y,r.w,r.h,13,if enabled {4} else {5})
     if enabled {ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)}
 }
+priv fn display_header_button(w:i32,edit:bool)->Rect {
+    if edit {if w>=420 {Rect{x:w-216,y:12,w:96,h:32}}else{Rect{x:w-172,y:12,w:70,h:32}}}
+    else if w>=420 {Rect{x:w-112,y:12,w:96,h:32}}else{Rect{x:w-96,y:12,w:80,h:32}}
+}
 priv fn display_hit(rows:[DisplayRow],w:i32,height:i32,x:i32,y:i32)->i32 {
-    if w>=220&&hit(Rect{x:w-112,y:12,w:96,h:32},x,y) {return 100}
-    if w>=420&&hit(Rect{x:w-216,y:12,w:96,h:32},x,y) {return 103}
+    if w>=220&&hit(display_header_button(w,false),x,y) {return 100}
+    if w>=280&&rows.len()>0&&hit(display_header_button(w,true),x,y) {return 103}
     if rows.len()==0 {return -1}
     let l=display_layout(w,height)
     if rows.len()>1 {
@@ -64,8 +68,8 @@ priv fn display_draw(h:u64,rows:[DisplayRow],selected:i32,offset:i32,available:b
     let w=ShmHost.width(h);let height=ShmHost.height(h)
     ShmHost.fill(h,ShmHost.color(1))
     ShmHost.text(h,std.bytes.of_str("Displays"),16,8,29,23,1,ShmHost.color(4))
-    if w>=220 {display_button(h,Rect{x:w-112,y:12,w:96,h:32},"Refresh",true)}
-    if w>=420&&rows.len()>0 {display_button(h,Rect{x:w-216,y:12,w:96,h:32},"Edit",rows[selected.to_u64()].enabled&&DisplayHost.edit_capable()==1)}
+    if w>=220 {display_button(h,display_header_button(w,false),"Refresh",true)}
+    if w>=280&&rows.len()>0 {display_button(h,display_header_button(w,true),"Edit",rows[selected.to_u64()].enabled&&DisplayHost.edit_capable()==1)}
     ShmHost.text(h,std.bytes.of_str(group_preview_fit_text(h,"Observed session state · Read-only",w-32)),16,36,19,12,0,ShmHost.color(5))
     if rows.len()==0 {
         let msg=if available {"No outputs in the current snapshot"} else {"Output management unavailable"}
