@@ -3141,6 +3141,7 @@ void sangui_shm_cc_pointer_fixture(uint64_t h,int32_t scenario){
  pointer_button(s,NULL,0,0,button,WL_POINTER_BUTTON_STATE_RELEASED);
 }
 int32_t sangui_shm_clock_origin(uint64_t h){struct host*s=host(h);return s?s->popup_clock_id:0;}
+int32_t sangui_shm_agent_button_edges_fixture(uint64_t h,int32_t*out,uint64_t cap){struct host*s=host(h);if(!s||s->display||s->mode!=0||!out)return -1;int n=0;for(int i=0;i<s->module_count;i++)if(s->module_id[i]==M_AGENT_HUB){if((uint64_t)n>=cap)return -1;out[n++]=sangui_shm_agent_button_edge(s->module_x[i],s->module_w[i],s->width);}return n;}
 int32_t sangui_shm_panel_click(uint64_t h){
  struct host*s=host(h);select_output_view(s);int x=s->click_x;s->popup_x=-1;
  if(s->click_button==0x110&&s->pressed_tray){
@@ -3187,7 +3188,7 @@ int32_t sangui_shm_panel_click(uint64_t h){
    if(s->click_button!=0x110)return 0;
    if(id==M_START)return 1;if(id==M_RUNNER)return 2;if(id==M_SETTINGS)return 3;
    if(id==M_CLOCK&&w>=72&&(cfg_notification_bell_left()?dx<36:dx>=w-36)){s->popup_x=s->module_x[i]+(cfg_notification_bell_left()?18:w-18);return 80;}
-   if(id==M_AGENT_HUB){char output[24]="0";for(int j=0;j<OUTPUT_COUNT;j++)if(s->outputs[j].wl&&s->outputs[j].entered){snprintf(output,sizeof output,"%u",s->outputs[j].name);break;}char*args[]={"/proc/self/exe","agent-hub-drawer",output,NULL};g_spawn_async(NULL,args,NULL,0,NULL,NULL,NULL,NULL);return 0;}
+   if(id==M_AGENT_HUB){char output[24]="0";for(int j=0;j<OUTPUT_COUNT;j++)if(s->outputs[j].wl&&s->outputs[j].entered){snprintf(output,sizeof output,"%u",s->outputs[j].name);break;}const char*edge=sangui_shm_agent_button_edge(s->module_x[i],w,s->width)?"left":"right";char*args[]={"/proc/self/exe","agent-hub-drawer",output,(char*)edge,NULL};g_spawn_async(NULL,args,NULL,0,NULL,NULL,NULL,NULL);return 0;}
    if(id==M_CLOCK||(id>=M_CPU&&id<=M_MEDIA)){
      s->popup_x=s->module_x[i]+(id==M_CLOCK&&w>=72?(cfg_notification_bell_left()?36:0)+(w-36)/2:w/2);
      if(id==M_CLOCK)s->popup_clock_id=s->module_instance[i];

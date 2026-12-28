@@ -125,9 +125,9 @@ priv fn draw_agent_hub(h:u64,s:AgentState,mut f:AgentForm,shift:i32)->i32 needs 
         ah_button(h,"Browse",w-92,234,76,true,false)
         ah_field(h,f.argv.clone(),"Executable + argv (JSON array)",285,f.field==1,0)
         ah_text(h,"Store launch metadata only. No tokens or passwords.",16,356,11,0,ShmHost.color(5))
-        ah_text(h,"Drawer edge",16,389,12,1,ShmHost.color(5))
+        ah_text(h,"Standalone edge",16,389,12,1,ShmHost.color(5))
         let half=(content-8)/2;ah_button(h,"Left",16,416,half,true,f.side==1);ah_button(h,"Right",24+half,416,half,true,f.side==0)
-        ah_text(h,"Edge changes apply next time you open the drawer.",16,453,11,0,ShmHost.color(5))
+        ah_text(h,"Panel openings follow the button position.",16,453,11,0,ShmHost.color(5))
         let rows=ah_wrap(h,f.notice.clone(),content);let j=0i32;while j<3&&j.to_u64()<rows.len(){ah_text(h,rows[j.to_u64()].clone(),16,480+j*20,13,0,ShmHost.color(4));j=j+1}
         ah_button(h,if connected {"Save & disconnect"} else {"Save profile"},16,height-57,content,f.cwd.starts_with("/")&&f.argv!="",true)
     } else if f.view==2||f.view==3||f.view==4 {
@@ -178,9 +178,17 @@ priv fn draw_agent_hub(h:u64,s:AgentState,mut f:AgentForm,shift:i32)->i32 needs 
 }
 priv fn agent_poll_timeout(deadline:u64,now:u64)->i32 {if deadline==0 {return -1};if deadline<=now {return 0};std.num.min(2147483647u64,deadline-now).to_i32()}
 priv fn agent_input_active(s:AgentState,f:AgentForm)->bool {s.permission_id==""&&(f.view==1||f.view==3||f.view==5||f.view==0&&s.phase==ACP_READY&&s.session!="")}
-priv fn run_agent_hub(origin:i32)->u8 needs {ShmHost,AcpPipe} {
+// A tile within one half-width of the visual midpoint uses the right drawer.
+priv fn agent_button_edge(x:i32,w:i32,width:i32)->i32 {
+    if width<=0||width>32768||x<0||w<=0||x>width||w>width-x {return 0}
+    if x+w/2<width/2-std.num.max(4,w/4) {1} else {0}
+}
+@c_fn("sangui_shm_agent_button_edge")
+priv fn agent_button_edge_abi(x:i32,w:i32,width:i32)->i32 {agent_button_edge(x,w,width)}
+priv fn run_agent_hub(origin:i32,requested_edge:i32)->u8 needs {ShmHost,AcpPipe} {
     let f=agent_form();f.side=AcpPipe.profile_side(-1);agent_profile_read(mut f,AcpPipe.profile_selected())
-    let h=ShmHost.agent_drawer(origin,f.side);if h==0 {return 2u8};defer ShmHost.close(h)
+    let side=if requested_edge==0||requested_edge==1 {requested_edge} else {f.side}
+    let h=ShmHost.agent_drawer(origin,side);if h==0 {return 2u8};defer ShmHost.close(h)
     let proc=0u64;let s=agent_state();let dirty=true;let animation=0u64;let motion=ShmHost.agent_motion()!=0;let duration=ShmHost.animation_ms(8).to_u64()
     loop {
         let now=ShmHost.now_ms();let height=ShmHost.height(h);let w=ShmHost.width(h)

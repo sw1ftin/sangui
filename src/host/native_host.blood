@@ -114,6 +114,7 @@ priv extern service ShmHost {
     fn start_code_pop(h:u64)->u64 = "sangui_shm_start_code_pop"
     fn breaker_spawn()->i32 = "sangui_shm_breaker_spawn"
     fn cursor_region(h:u64,x:i32,y:i32,w:i32,height:i32,role:i32) = "sangui_shm_cursor_region"
+    fn agent_button_edges_fixture(h:u64,mut out:[i32])->i32 = "sangui_shm_agent_button_edges_fixture"
     fn agent_drawer(origin:i32,side:i32)->u64 = "sangui_shm_agent_drawer"
     fn agent_choose(h:u64,path:[u8])->i32 = "sangui_shm_agent_choose"
     fn agent_choose_state(h:u64)->i32 = "sangui_shm_agent_choose_state"

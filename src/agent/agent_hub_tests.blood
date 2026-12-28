@@ -33,3 +33,12 @@ test "model filter matches advertised IDs and names without invented values" {
     let matches=ah_model_matches(s,"FAST");assert matches.len()==1&&matches[0]==1
     let empty=ah_model_matches(s,"missing");assert empty.len()==0
 }
+
+
+test "agent button follows local output edge and center ties choose right" {
+    assert agent_button_edge(0,40,1920)==1
+    assert agent_button_edge(1800,40,1920)==0
+    assert agent_button_edge(939,40,1920)==0
+    assert agent_button_edge(400,40,960)==1
+    assert agent_button_edge(-1,40,960)==0&&agent_button_edge(940,40,960)==0
+}
