@@ -1,0 +1,89 @@
+namespace sangui
+
+priv extern service WorkspacePaint {
+    fn color(role:i32)->u32 = "sangui_shm_color"
+    fn fill(h:u64,x:i32,y:i32,w:i32,ht:i32,r2:i32,color:u32) = "sangui_shm_paint_round"
+    fn outline(h:u64,x:i32,y:i32,w:i32,ht:i32,r2:i32,line10:i32,color:u32) = "sangui_shm_paint_outline"
+    fn fit(h:u64,t:[u8],x:i32,y:i32,w:i32,ht:i32,size:i32,bold:i32,col:u32) = "sangui_shm_paint_fit"
+    fn center(h:u64,t:[u8],x:i32,y:i32,w:i32,ht:i32,size:i32,bold:i32,col:u32) = "sangui_shm_paint_center"
+}
+priv fn wp_fill(h:u64,x:i32,y:i32,w:i32,ht:i32,r:i32,role:i32) needs {WorkspacePaint} {WorkspacePaint.fill(h,x,y,w,ht,r*2,WorkspacePaint.color(role))}
+priv fn wp_outline(h:u64,x:i32,y:i32,w:i32,ht:i32,r:i32,role:i32) needs {WorkspacePaint} {WorkspacePaint.outline(h,x,y,w,ht,r*2,10,WorkspacePaint.color(role))}
+priv fn wp_text(h:u64,t:str,x:i32,y:i32,w:i32,ht:i32,size:i32,bold:i32,role:i32) needs {WorkspacePaint} {WorkspacePaint.fit(h,std.bytes.of_str(t),x,y,w,ht,size,bold,WorkspacePaint.color(role))}
+priv fn wp_center(h:u64,t:str,x:i32,y:i32,w:i32,ht:i32,size:i32,bold:i32,role:i32) needs {WorkspacePaint} {WorkspacePaint.center(h,std.bytes.of_str(t),x,y,w,ht,size,bold,WorkspacePaint.color(role))}
+priv fn wp_button(h:u64,label:str,x:i32,y:i32,w:i32,ht:i32,enabled:bool,primary:bool,hot:bool) needs {WorkspacePaint} {
+    wp_fill(h,x,y,w,ht,7,if enabled&&primary {3} else if hot&&enabled {7} else {2})
+    wp_center(h,label,x,y,w,ht,13,if primary {1}else{0},if !enabled {5}else if primary {9}else{4})
+}
+priv fn wp_zone_label(panel:str,zone:i32)->str {
+    let labels=""
+    if sangui_config.workspace_panel_preview(panel) is .Some(p) {
+        for item in p.items {
+            if item.zone==zone {
+                if labels!="" {labels.push("  ·  ")}
+                labels.push(match item.kind {"workspaces"=>"Workspaces","start"=>"Start","tasks"=>"Apps","media"=>"Media","gpu"=>"GPU","network"=>"Network","controls"=>"Controls","tray"=>"Tray","clock"=>"Clock",_=>item.kind.clone()})
+            }
+        }
+    }
+    if labels=="" {"None"} else {labels}
+}
+@c_fn("sangui_shm_workspace_ui_paint")
+priv fn workspace_ui_paint(h:u64,raw:[u8],width:i32,height:i32,scroll:i32,selection:i32,px:i32,py:i32) needs {WorkspacePaint} {
+    if width<560||height<430||raw.len()>524288 {return}
+    let decoded=sangui_config.workspace_decode(std.text.from_utf8_lossy(raw))
+    if decoded is .None {wp_text(h,"Profiles unavailable · invalid saved data",20,112,width-40,34,14,1,4);return}
+    if decoded is .Some(state) {
+        let active=sangui_config.workspace_index(state,state.active)+1
+        let v=workspace_ui(width,height,state.items.len().to_i32(),scroll,selection,active)
+        let hot=workspace_ui_hit(v,px,py)
+        wp_text(h,"Workspace profiles",20,104,width-40,28,17,1,4)
+        wp_text(h,"Switch panel layout, wallpaper and notification preferences.",20,130,width-40,18,11,0,5)
+        for j in 0..v.visible {
+            let at=j+v.scroll;let item=state.items[at.to_u64()];let y=v.list_y+j*54
+            let selected=v.selected==at+1
+            wp_fill(h,20,y,v.list_w,48,8,if selected {8}else if hot==101+at {7}else{2})
+            if selected {wp_outline(h,20,y,v.list_w,48,8,10)}
+            wp_text(h,item.name,32,y+4,v.list_w-24,24,14,1,4)
+            wp_text(h,if active==at+1 {"Active profile"} else {"Saved profile"},32,y+25,v.list_w-24,18,11,0,5)
+        }
+        if v.count==0 {
+            let names=["Work","Gaming","Laptop"]
+            for i in 0..3i32 {
+                wp_button(h,names[i.to_u64()],20,v.list_y+i*54,v.list_w,48,true,false,hot==6+i)
+            }
+        }
+        wp_button(h,"+  Add profile",20,v.create_y,v.list_w,38,v.count<16,false,hot==5)
+        if v.selected==0 {
+            wp_text(h,if v.count==0 {"Create a profile"}else{"Choose a profile"},v.apply_x,150,v.apply_w,34,16,1,4)
+            wp_text(h,if v.count==0 {"Use an optional preset or your current layout."}else{"Preview its appearance before applying."},v.apply_x,187,v.apply_w,24,12,0,5)
+            if v.count==0 {wp_text(h,"Nothing changes until you choose Apply.",v.apply_x,215,v.apply_w,24,12,0,5)}
+            return
+        }
+        let p=state.items[(v.selected-1).to_u64()];let x=v.apply_x;let w=v.apply_w
+        wp_text(h,p.name,x,150,w,28,17,1,4)
+        wp_text(h,if v.selected==v.active {"Currently applied"} else {"Preview · not applied"},x,179,w,24,12,0,5)
+        wp_fill(h,x,208,w,94,9,2)
+        wp_text(h,"Panel arrangement",x+12,211,w-24,22,12,1,4)
+        let zone=["Left","Center","Right"]
+        for z in 0..3i32 {
+            wp_text(h,zone[z.to_u64()],x+12,234+z*20,54,18,11,0,5)
+            wp_text(h,wp_zone_label(p.value.panel,z),x+70,234+z*20,w-82,18,11,0,4)
+        }
+        let dense=height<510
+        if !dense {
+            wp_fill(h,x,311,w,112,9,2)
+            wp_text(h,"Wallpaper",x+12,315,w/2-12,32,12,0,5)
+            wp_text(h,p.value.wallpaper,x+w/2,315,w/2-12,32,13,1,4)
+            wp_text(h,"Panel spacing",x+12,351,w/2-12,30,12,0,5)
+            wp_text(h,"${p.value.padding}px padding · ${p.value.gap}px gap",x+w/2,351,w/2-12,30,12,0,4)
+            wp_text(h,"Do Not Disturb",x+12,386,w/2-12,30,12,0,5)
+            wp_text(h,if p.value.dnd {"On"}else{"Off"},x+w/2,386,w/2-12,30,13,1,4)
+        } else {
+            wp_text(h,"${p.value.wallpaper} · ${p.value.padding}px/${p.value.gap}px · DND ${if p.value.dnd {"on"}else{"off"}}",x,303,w,24,11,0,5)
+        }
+        wp_button(h,"Rename",v.apply_x,v.actions_y,v.action_w,32,true,false,hot==2)
+        wp_button(h,"Clone",v.clone_x,v.actions_y,v.action_w,32,v.count<16,false,hot==3)
+        wp_button(h,"Delete",v.delete_x,v.actions_y,v.action_w,32,v.selected!=v.active,false,hot==4)
+        wp_button(h,if v.selected==v.active {"Already active"}else{"Apply profile"},v.apply_x,v.apply_y,v.apply_w,38,v.selected!=v.active,true,hot==1)
+    }
+}

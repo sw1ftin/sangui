@@ -1,0 +1,145 @@
+namespace sangui_config
+
+pub struct WorkspaceAppearance {panel:str,padding:i32,gap:i32,wallpaper:str,dnd:bool}
+pub struct WorkspaceProfile {id:i32,name:str,value:WorkspaceAppearance}
+pub struct WorkspaceProfiles {items:Vec<WorkspaceProfile>,active:i32,next:i32}
+pub struct WorkspaceSwitch {state:WorkspaceProfiles,apply:WorkspaceAppearance}
+
+pub fn workspace_profiles()->WorkspaceProfiles {WorkspaceProfiles{items:[],active:0,next:1}}
+priv fn workspace_text(s:str,max:u64)->bool {
+    if s.len()==0||s.len()>max||s.trim()!=s {return false}
+    for i in 0..s.len() {if s.byte(i)<32||s.byte(i)==127 {return false}}
+    true
+}
+priv fn workspace_copy_value(v:WorkspaceAppearance)->WorkspaceAppearance {
+    WorkspaceAppearance{panel:v.panel.clone(),padding:v.padding,gap:v.gap,wallpaper:v.wallpaper.clone(),dnd:v.dnd}
+}
+priv fn workspace_copy(s:WorkspaceProfiles)->WorkspaceProfiles {
+    let r=WorkspaceProfiles{items:[],active:s.active,next:s.next}
+    for item in s.items {r.items.push(WorkspaceProfile{id:item.id,name:item.name.clone(),value:workspace_copy_value(item.value)})}
+    r
+}
+pub fn workspace_snapshot(v:WorkspaceAppearance)->Option<WorkspaceAppearance> {
+    if v.padding<0||v.padding>24||v.gap<0||v.gap>12 {return .None}
+    if v.wallpaper!="Pulse"&&v.wallpaper!="Pulse Angular"&&(!workspace_text(v.wallpaper,4095)||!v.wallpaper.starts_with("/")||v.wallpaper=="/") {return .None}
+    if widget_decode_live(v.panel) is .Some(p) {
+        let tray=false;let tasks=false
+        for w in p.items {
+            if w.kind.starts_with("plugin:") {return .None}
+            if w.kind=="tray" {if tray {return .None};tray=true}
+            if w.kind=="tasks" {if tasks {return .None};tasks=true}
+        }
+        p.has_undo=false;p.undo=[]
+        let result=workspace_copy_value(v);result.panel=widget_encode(p)
+        return .Some(result)
+    }
+    .None
+}
+pub fn workspace_index(s:WorkspaceProfiles,id:i32)->i32 {
+    for i in 0..s.items.len() {if s.items[i].id==id {return i.to_i32()}}
+    -1
+}
+priv fn workspace_name_available(s:WorkspaceProfiles,name:str,except:i32)->bool {
+    if !workspace_text(name,128) {return false}
+    let folded=std.text.ascii_lower_str(name)
+    for p in s.items {if p.id!=except&&std.text.ascii_lower_str(p.name)==folded {return false}}
+    true
+}
+pub fn workspace_create(mut s:WorkspaceProfiles,name:str,value:WorkspaceAppearance)->i32 {
+    if s.items.len()>=16||s.next>=WIDGET_ID_MAX||!workspace_name_available(s,name,0) {return 0}
+    if workspace_snapshot(value) is .Some(valid) {
+        let id=s.next;s.items.push(WorkspaceProfile{id:id,name:name.clone(),value:valid});s.next=id+1;return id
+    }
+    0
+}
+pub fn workspace_clone(mut s:WorkspaceProfiles,id:i32,name:str)->i32 {
+    let at=workspace_index(s,id)
+    if at<0 {return 0}
+    let value=workspace_copy_value(s.items[at.to_u64()].value)
+    workspace_create(mut s,name,value)
+}
+pub fn workspace_rename(mut s:WorkspaceProfiles,id:i32,name:str)->bool {
+    let at=workspace_index(s,id)
+    if at<0||!workspace_name_available(s,name,id) {return false}
+    s.items[at.to_u64()].name=name.clone();true
+}
+pub fn workspace_edit(mut s:WorkspaceProfiles,id:i32,value:WorkspaceAppearance)->bool {
+    let at=workspace_index(s,id)
+    if at<0 {return false}
+    if workspace_snapshot(value) is .Some(valid) {s.items[at.to_u64()].value=valid;return true}
+    false
+}
+pub fn workspace_delete(mut s:WorkspaceProfiles,id:i32)->bool {
+    let at=workspace_index(s,id)
+    if at<0||s.active==id {return false}
+    try {let _=s.items.remove(at.to_u64())?;true} catch {std.NotFound {}=>false}
+}
+pub fn workspace_prepare(s:WorkspaceProfiles,target:i32,current:WorkspaceAppearance)->Option<WorkspaceSwitch> {
+    let at=workspace_index(s,target)
+    if at<0 {return .None}
+    let next=workspace_copy(s)
+    if s.active!=0&&s.active!=target&&!workspace_edit(mut next,s.active,current) {return .None}
+    if workspace_snapshot(next.items[at.to_u64()].value) is .Some(valid) {
+        next.active=target
+        return .Some(WorkspaceSwitch{state:next,apply:valid})
+    }
+    .None
+}
+pub fn workspace_encode(s:WorkspaceProfiles)->str {
+    let out="SANGUI-WORKSPACES\t1\t${s.next}\t${s.active}\n"
+    for p in s.items {
+        let v=p.value
+        out.push("P\t${p.id}\t${std.json.encode(p.name)}\t${v.padding}\t${v.gap}\t${if v.dnd {1i32} else {0i32}}\t${std.json.encode(v.wallpaper)}\t${std.json.encode(v.panel)}\n")
+    }
+    out
+}
+priv fn workspace_unquote(raw:str)->Option<str> {
+    try {.Some(std.json.decode<str>(raw)?)} catch {std.json.Bad{..}=>.None}
+}
+pub fn workspace_decode(raw:str)->Option<WorkspaceProfiles> {
+    if raw.len()>524288 {return .None}
+    let lines=std.text.split(raw,"\n")
+    if lines.len()==0 {return .None}
+    let head=std.text.split(lines[0],"\t")
+    if head.len()!=4||head[0]!="SANGUI-WORKSPACES"||head[1]!="1" {return .None}
+    let next=widget_number(head[2]);let active=widget_number(head[3])
+    if next<1||active<0||active>=next {return .None}
+    let s=WorkspaceProfiles{items:[],active:active,next:next}
+    for i in 1..lines.len() {
+        if i==lines.len()-1&&lines[i]=="" {break}
+        if s.items.len()>=16 {return .None}
+        let f=std.text.split(lines[i],"\t")
+        if f.len()!=8||f[0]!="P" {return .None}
+        let id=widget_number(f[1]);let padding=widget_number(f[3]);let gap=widget_number(f[4]);let dnd=widget_number(f[5])
+        if id<1||id>=next||dnd<0||dnd>1||workspace_index(s,id)>=0 {return .None}
+        let name=workspace_unquote(f[2]);let wallpaper=workspace_unquote(f[6]);let panel=workspace_unquote(f[7])
+        if name is .Some(n)&&wallpaper is .Some(w)&&panel is .Some(p) {
+            if !workspace_name_available(s,n,0) {return .None}
+            let v=WorkspaceAppearance{panel:p,padding:padding,gap:gap,wallpaper:w,dnd:dnd==1}
+            if workspace_snapshot(v) is .Some(value) {s.items.push(WorkspaceProfile{id:id,name:n,value:value})}
+            else {return .None}
+        } else {return .None}
+    }
+    if active!=0&&workspace_index(s,active)<0 {return .None}
+    .Some(s)
+}
+pub fn workspace_preset(kind:i32)->Option<WorkspaceAppearance> {
+    if kind<0||kind>2 {return .None}
+    let p=widget_panel()
+    let _=widget_live_change(mut p,0,0,0,2,"workspaces",0)
+    let _=widget_live_change(mut p,0,1,0,2,"start",0)
+    let _=widget_live_change(mut p,0,1,0,2,"tasks",0)
+    if kind==0 {let _=widget_live_change(mut p,0,2,0,2,"media",0)}
+    if kind==1 {let _=widget_live_change(mut p,0,2,0,2,"gpu",0)}
+    if kind==2 {let _=widget_live_change(mut p,0,2,0,2,"network",0);let _=widget_live_change(mut p,0,2,0,2,"controls",0)}
+    let _=widget_live_change(mut p,0,2,0,2,"tray",0)
+    let _=widget_live_change(mut p,0,2,0,2,"clock",4)
+    workspace_snapshot(WorkspaceAppearance{panel:widget_encode(p),padding:if kind==1 {2} else {4},gap:2,wallpaper:if kind==1 {"Pulse Angular"} else {"Pulse"},dnd:kind==1})
+}
+
+pub fn workspace_panel_preview(panel:str)->Option<WidgetPanel> {
+    if workspace_snapshot(WorkspaceAppearance{panel:panel.clone(),padding:0,gap:0,wallpaper:"Pulse",dnd:false}) is .Some(valid) {
+        return widget_decode_live(valid.panel)
+    }
+    .None
+}

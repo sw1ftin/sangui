@@ -1,0 +1,16 @@
+namespace sangui
+@c_fn("sangui_shm_workspace_ui_fixture")
+priv fn workspace_ui_fixture(count:i32,mut out:[u8])->i32 {
+    let state=sangui_config.workspace_profiles()
+    let names=["Work","Gaming","Laptop"]
+    for i in 0..std.num.max(0,std.num.min(3,count)) {
+        if sangui_config.workspace_preset(i) is .Some(v) {
+            let _=sangui_config.workspace_create(mut state,names[i.to_u64()],v)
+        }
+    }
+    state.active=if count>0 {1}else{0}
+    let bytes=std.bytes.of_str(sangui_config.workspace_encode(state))
+    if bytes.len()>out.len(){return 0}
+    for i in 0..bytes.len(){out[i]=bytes[i]}
+    bytes.len().to_i32()
+}

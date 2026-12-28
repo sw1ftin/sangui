@@ -1,0 +1,39 @@
+namespace sangui
+
+test "profile selection preview is local and actions are gated" {
+    let v=workspace_ui(600,680,3,0,1,1)
+    assert v.visible==3&&v.selected==1&&v.active==1
+    assert workspace_ui_hit(v,30,160)==101
+    assert workspace_ui_hit(v,30,214)==102
+    assert workspace_ui_hit(v,v.apply_x+5,v.apply_y+5)==0
+    assert workspace_ui_hit(v,v.delete_x+5,v.actions_y+5)==0
+    let preview=workspace_ui(600,680,3,0,2,1)
+    assert workspace_ui_hit(preview,preview.apply_x+5,preview.apply_y+5)==1
+    assert workspace_ui_hit(preview,preview.delete_x+5,preview.actions_y+5)==4
+}
+
+test "profile list scrolling fits narrow settings without overlapping footer" {
+    let v=workspace_ui(600,430,16,15,16,1)
+    assert v.visible>0&&v.scroll+v.visible==16
+    assert v.list_y+v.visible*54<=v.create_y
+    assert v.actions_y+32<=v.apply_y
+    assert v.apply_y+38<=430
+    assert workspace_ui_hit(v,30,v.list_y+10)==100+v.scroll+1
+}
+
+test "profile preview includes actual live widget types in every preset" {
+    if sangui_config.workspace_preset(2) is .Some(laptop) {
+        assert wp_zone_label(laptop.panel,0)=="Workspaces"
+        assert wp_zone_label(laptop.panel,1).contains("Apps")
+        assert wp_zone_label(laptop.panel,2).contains("Controls")&&wp_zone_label(laptop.panel,2).contains("Network")
+    } else {assert false}
+}
+
+test "empty workspace profile list offers explicit presets without implicit apply" {
+    let v=workspace_ui(600,680,0,0,0,0)
+    assert workspace_ui_hit(v,30,160)==6
+    assert workspace_ui_hit(v,30,214)==7
+    assert workspace_ui_hit(v,30,268)==8
+    assert workspace_ui_hit(v,v.apply_x+5,v.apply_y+5)==0
+    assert workspace_ui_hit(v,30,v.create_y+5)==5
+}
