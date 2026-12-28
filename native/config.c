@@ -429,8 +429,8 @@ static const char*motion_labels[]={"None","Fade","Expand","Smooth","Slide"};
 int cfg_animation_options(int c){return sangui_shm_cfg_motion_options(c);}
 static const char*animation_style_key(int c,int option){return motion_keys[sangui_shm_cfg_motion_style(c,option)];}
 const char*cfg_animation_style_label(int c,int option){return motion_labels[sangui_shm_cfg_motion_style(c,option)];}
-static int animation_styles[MOTION_COUNT],animation_ms[MOTION_COUNT];static bool animation_loaded;
-static void animation_load(void){for(int c=0;c<MOTION_COUNT;c++){char*k=g_strdup_printf("%s-style",motion_names[c]);char*v=key?g_key_file_get_string(key,"animations",k,NULL):NULL;g_free(k);animation_styles[c]=sangui_shm_cfg_motion_default(c);for(int i=0;v&&i<cfg_animation_options(c);i++)if(!strcmp(v,animation_style_key(c,i)))animation_styles[c]=i;g_free(v);k=g_strdup_printf("%s-duration",motion_names[c]);GError*err=NULL;int n=key?g_key_file_get_integer(key,"animations",k,&err):-1;if(err){n=-1;g_error_free(err);}g_free(k);animation_ms[c]=sangui_shm_cfg_motion_read_duration(c,n);}animation_loaded=true;}
+static int animation_styles[MOTION_COUNT],animation_ms[MOTION_COUNT],animation_scheme;static bool animation_loaded;
+static void animation_load(void){char*scheme=key?g_key_file_get_string(key,"animations","scheme",NULL):NULL;animation_scheme=scheme&&!strcmp(scheme,"standard")?1:scheme&&!strcmp(scheme,"reduced")?2:scheme&&!strcmp(scheme,"off")?3:0;g_free(scheme);for(int c=0;c<MOTION_COUNT;c++){char*k=g_strdup_printf("%s-style",motion_names[c]);char*v=key?g_key_file_get_string(key,"animations",k,NULL):NULL;g_free(k);animation_styles[c]=sangui_shm_cfg_motion_default(c);for(int i=0;v&&i<cfg_animation_options(c);i++)if(!strcmp(v,animation_style_key(c,i)))animation_styles[c]=i;g_free(v);k=g_strdup_printf("%s-duration",motion_names[c]);GError*err=NULL;int n=key?g_key_file_get_integer(key,"animations",k,&err):-1;if(err){n=-1;g_error_free(err);}g_free(k);animation_ms[c]=sangui_shm_cfg_motion_read_duration(c,n);}animation_loaded=true;}
 int cfg_animation_style(int c){return c>=0&&c<MOTION_COUNT?(animation_loaded?animation_styles[c]:sangui_shm_cfg_motion_default(c)):0;}
 int cfg_animation_ms(int c){return c>=0&&c<MOTION_COUNT&&animation_loaded?animation_ms[c]:sangui_shm_cfg_motion_duration(c);}
 int cfg_animation_enabled(int c){return motion&&cfg_animation_style(c)!=0;}
@@ -438,6 +438,7 @@ static int motion_write(int c,const char*suffix,const char*value){char*k=g_strdu
 int cfg_set_animation_style(int c,int option){if(!key||option<0||option>=cfg_animation_options(c))return -1;int rc=motion_write(c,"style",animation_style_key(c,option));if(!rc)animation_styles[c]=option;return rc;}
 int cfg_set_animation_ms(int c,int duration){if(!key||c<0||c>=MOTION_COUNT)return -1;char n[16];duration=CLAMP(duration,c==MOTION_PALETTE?0:60,300);snprintf(n,sizeof n,"%d",duration);int rc=motion_write(c,"duration",n);if(!rc)animation_ms[c]=duration;return rc;}
 int cfg_motion(void){return motion;}
+int cfg_animation_scheme(void){return motion?animation_scheme:3;}
 void cfg_toggle_labels(void){labels=!labels;cfg_save();}
 void cfg_toggle_motion(void){motion=!motion;cfg_save();}
 

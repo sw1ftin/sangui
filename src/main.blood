@@ -55,9 +55,8 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     let hover_started=false
     let tooltip_dirty=false
     let mode: i32 = 1
-    let runner_from:i32=RUNNER_FIELD
+    let runner_motion=spring_state(RUNNER_FIELD.to_f64(),0)
     let runner_to:i32=RUNNER_FIELD
-    let runner_started:u64=0
     let code_state=empty_code()
     let menu_dirty = false
     let settings_dirty = false
@@ -241,23 +240,37 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                 }
             }
         } else if (toggle >= 1 && toggle <= 6) || toggle == 8 || toggle==72 || toggle>=WIDGET_CAL_MODE&&toggle<=WIDGET_MEDIA_MODE {
-            if menu != 0 && menu_parent==h && mode == toggle && toggle != 4 && toggle != 8 { ShmHost.close(menu); menu = 0u64 }
+            if menu != 0 && menu_parent==h && mode == toggle && toggle != 4 && toggle != 8 && ShmHost.launcher_closing(menu)==0 {
+                if ShmHost.launcher_dismiss(menu)!=0 {menu_dirty=true} else {ShmHost.close(menu);menu=0u64}
+            }
             else {
                 if menu != 0 { ShmHost.close(menu) }
                 mode = toggle
                 if mode==WIDGET_CAL_MODE {calendar=widget_month_today(date)}
                 menu = open_popup(h, mode);menu_parent=h
-                if mode==2 {runner_from=RUNNER_FIELD;runner_to=RUNNER_FIELD;runner_started=ShmHost.now_ms()}
+                if mode==2 {runner_motion=spring_state(RUNNER_FIELD.to_f64(),ShmHost.now_us());runner_to=RUNNER_FIELD}
                 menu_dirty = true
             }
         }
-        if menu!=0 {
+        if menu!=0&&ShmHost.launcher_closing(menu)!=0 {
+            h=menu_parent;ShmHost.panel_context(h)
+            if menu_dirty {
+                if draw_menu(menu,mode)<0 {ShmHost.close(menu);menu=0u64}
+                menu_dirty=false
+            }
+            if menu!=0 {
+                let me=ShmHost.poll(menu,0)
+                if (me&1)!=0||ShmHost.launcher_done(menu)!=0 {ShmHost.close(menu);menu=0u64;dirty=true}
+                else if (me&2)!=0 {menu_dirty=true}
+            }
+        } else if menu!=0 {
             h=menu_parent;ShmHost.panel_context(h)
             if menu_dirty {
                 if mode==2 {
-                    let visual=motion_value(runner_from,runner_to,ShmHost.now_ms()-runner_started,ShmHost.animation_ms(2).to_u64(),ShmHost.animation_enabled(2)!=0)
+                    let scheme=if ShmHost.animation_enabled(2)==0 {3} else {ShmHost.animation_scheme()}
+                    let visual=launcher_runner_step(mut runner_motion,runner_to,runner_limit(menu),scheme,ShmHost.animation_ms(2),ShmHost.now_us())
                     ShmHost.runner_set_capacity(menu,runner_capacity(runner_to))
-                    ShmHost.runner_frame(menu,visual,if visual!=runner_to {1} else {0})
+                    ShmHost.runner_frame(menu,visual,if spring_active(runner_motion) {1} else {0})
 
                 }
                 let result=if mode==CC_POPUP&&cc_kind==CC_AUDIO&&ShmHost.height(menu)==MIXER_HEIGHT {mixer_live_draw(menu,cc_state,mut mixer,cc_failed)}
@@ -272,6 +285,11 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             }
             if menu != 0 {
                 let me = ShmHost.poll(menu, 0)
+                if (me&16)!=0&&(me&1)==0 {
+                    if ShmHost.launcher_dismiss(menu)!=0 {menu_dirty=true} else {ShmHost.close(menu);menu=0u64}
+                    dirty=true
+                    continue
+                }
                 let secret=false
                 if mode==1&&(me&1)==0 {
                     let k=ShmHost.start_code_pop(menu)
@@ -334,7 +352,8 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                 if (mode==1||mode==2)&&outcome==1 {home_track_success(menu)}
                 if (me & 1) != 0 || (outcome == 1 && mode != 3) {
                     if mode == 4 { ShmHost.tray_menu_close() }
-                    ShmHost.close(menu); menu = 0u64; dirty = true
+                    if (me&1)==0&&ShmHost.launcher_dismiss(menu)!=0 {menu_dirty=true} else {ShmHost.close(menu);menu=0u64}
+                    dirty=true
                 } else if outcome == 6&&mode==1 {
                     ShmHost.close(menu);menu=0u64
                     if settings==0 {settings=open_popup(h,3)}
@@ -353,9 +372,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                     if mode==2 {
                         let desired=runner_desired(menu,runner_limit(menu))
                         if desired!=runner_to {
-                            let now=ShmHost.now_ms()
-                            runner_from=ShmHost.runner_visible(menu)
-                            runner_to=desired;runner_started=now
+                            runner_to=desired
                             menu_dirty=true
                         }
                     }

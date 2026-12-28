@@ -13,7 +13,7 @@ static int protocol_fixture(void){
 int main(int argc,char**argv){
  if(argc==2&&!strcmp(argv[1],"protocol"))return protocol_fixture();
  char*root=g_dir_make_tmp("sangui-motion-XXXXXX",NULL);assert(root);g_setenv("XDG_CONFIG_HOME",root,1);cfg_load();
- assert(cfg_animation_style(MOTION_START)==1&&cfg_animation_ms(MOTION_START)==110&&!cfg_animation_enabled(MOTION_RUNNER_OPEN));
+ assert(cfg_animation_style(MOTION_START)==1&&cfg_animation_ms(MOTION_START)==110&&cfg_animation_enabled(MOTION_RUNNER_OPEN));
  assert(cfg_animation_style(MOTION_RUNNER_RESULTS)==1&&cfg_animation_ms(MOTION_RUNNER_RESULTS)==120);
  assert(cfg_set_animation_style(MOTION_RUNNER_RESULTS,2)<0&&cfg_set_animation_style(-1,0)<0);
  assert(!cfg_set_animation_ms(MOTION_HOVER,999)&&cfg_animation_ms(MOTION_HOVER)==300);assert(!cfg_set_animation_ms(MOTION_HOVER,100));

@@ -158,6 +158,7 @@ int cfg_animation_enabled(int component);
 int cfg_set_animation_style(int component,int option);
 int cfg_set_animation_ms(int component,int duration);
 int cfg_motion(void);
+int cfg_animation_scheme(void);
 int cfg_notifications_enabled(void);
 int cfg_notifications_set(int enabled);
 int cfg_notification_margin(int axis);

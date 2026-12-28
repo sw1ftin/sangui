@@ -2,7 +2,7 @@
 #include <assert.h>
 #include <glib/gstdio.h>
 static int runner_protocol_fixture(void){
- cfg_load();struct host parent={.width=1920,.height=40};
+ cfg_load();assert(!cfg_set_animation_style(MOTION_RUNNER_OPEN,0));struct host parent={.width=1920,.height=40};
  parent.outputs[0]=(struct output){.wl=(struct wl_output*)1,.name=5,.entered=true,.scale=1,.logical_h=1080};
  uint64_t h=open_layer(362,2,&parent,670,580);assert(h);struct host*s=host(h);
  int32_t geometry[4];assert(sangui_shm_runner_geometry(h,geometry,4)==1&&geometry[0]==2&&geometry[1]==362&&geometry[2]==1080);
