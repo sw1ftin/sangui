@@ -1,6 +1,6 @@
 namespace sangui
 
-priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost } {
+priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost } {
     ShmHost.cfg_open()
     defer ShmHost.cfg_close()
     refresh_palette()
@@ -524,5 +524,5 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost } { run() }
+    provide { std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost } { run() }
 }

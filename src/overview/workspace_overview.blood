@@ -29,7 +29,7 @@ priv fn overview_slice_count(n:i32,slots:i32)->i32 {
     std.num.max(1,(std.num.max(0,n)+s-1)/s)
 }
 priv fn overview_tile(r:Rect,slots:i32,i:i32)->Rect {
-    let cols=if slots==4||(slots==2&&r.w>=240) {2} else {1}
+    let cols=if slots>=3||(slots==2&&r.w>=240) {2} else {1}
     let rows=std.num.max(1,(slots+cols-1)/cols)
     let w=(r.w-16-(cols-1)*6)/cols
     let h=(r.h-46-(rows-1)*6)/rows

@@ -104,5 +104,17 @@ int main(void){
   ipc_close();
  }
  check_niri_output_state();
+ ipc_overview_fixture();
+ assert(ipc_overview_count()==5&&ipc_task_count()==6);
+ assert(!strcmp(ipc_overview_focused_monitor(),"eDP-1"));
+ assert(!strcmp(ipc_overview_monitor(3),"DP-2"));
+ assert(ipc_overview_active(0)&&ipc_overview_active(3)&&!ipc_overview_active(1));
+ assert(ipc_overview_task_visible(0)&&!ipc_overview_task_visible(2)&&ipc_overview_task_visible(3));
+ unsigned rev=ipc_view_revision();
+ assert(overview_move_valid("0x1",1,2,rev));
+ assert(!overview_move_valid("0x1",2,3,rev)&&!overview_move_valid("0x1",1,1,rev));
+ assert(!overview_move_valid("0x1",1,99,rev)&&!overview_move_valid("0x1",1,2,rev+1));
+ assert(!overview_move_valid("0x7",1,2,rev)&&ipc_overview_move("0x1",1,2,rev)==-1);
+ ipc_close();
  puts("PASS: Niri events and Hyprland workspace/task snapshot parser");
 }
