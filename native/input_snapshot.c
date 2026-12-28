@@ -66,8 +66,8 @@ static struct json_object*parse(const char*wire,size_t len,bool repair){
  if(!ok||end!=len||!json_object_is_type(o,json_type_object)){if(o)json_object_put(o);return NULL;}
  return o;
 }
-static int layout_count(const char*s){
- if(!*s)return 0;int count=1;bool word=false;
+int input_layout_count(const char*s){
+ if(!s||!*s)return 0;int count=1;bool word=false;
  for(const char*p=s;*p;p++){if(*p==','){if(!word||count>=64)return 0;count++;word=false;}else if(!g_ascii_isspace(*p))word=true;}
  return word?count:0;
 }
@@ -80,7 +80,7 @@ static bool device(struct json_object*o,int kind,InputDevice*d){
  }else{
     text(d->layout,sizeof d->layout,field(o,"layout"));text(d->variant,sizeof d->variant,field(o,"variant"));
     text(d->options,sizeof d->options,field(o,"options"));text(d->active,sizeof d->active,field(o,"active_keymap"));
-    d->main=tri(field(o,"main"));int layouts=layout_count(d->layout);
+    d->main=tri(field(o,"main"));int layouts=input_layout_count(d->layout);
     int index;if(layouts>0&&integer(field(o,"active_layout_index"),0,layouts-1,&index))d->active_index=index;
  }
  return true;
@@ -134,11 +134,9 @@ static bool wait_io(int fd,short events,gint64 deadline){
    return (p.revents&(events|POLLHUP))!=0;
  }
 }
-int input_query_fd(int fd,int id,bool legacy,char*out,size_t cap,int timeout_ms){
- if(fd<0||!out||cap<2||cap>INPUT_REPLY_LIMIT+1||timeout_ms<=0||timeout_ms>2000||id< -1||id>=INPUT_OPTION_COUNT)return -1;
- out[0]=0;char cmd[128];
- if(id<0)snprintf(cmd,sizeof cmd,"j/devices");
- else {snprintf(cmd,sizeof cmd,"j/getoption %s",options[id].name);if(!legacy)for(char*p=cmd;*p;p++)if(*p==':')*p='.';}
+static int exchange_fd(int fd,const char*cmd,char*out,size_t cap,int timeout_ms){
+ if(fd<0||!cmd||!out||cap<2||cap>INPUT_REPLY_LIMIT+1||timeout_ms<=0||timeout_ms>2000)return -1;
+ out[0]=0;
  gint64 deadline=g_get_monotonic_time()+(gint64)timeout_ms*1000;
  size_t size=strlen(cmd),sent=0,used=0;
  while(sent<size){
@@ -156,6 +154,26 @@ int input_query_fd(int fd,int id,bool legacy,char*out,size_t cap,int timeout_ms)
  /* Never parse a reply that fills the entire limit without observed EOF. */
  return -1;
 }
+
+int input_query_fd(int fd,int id,bool legacy,char*out,size_t cap,int timeout_ms){
+ if(id< -1||id>=INPUT_OPTION_COUNT)return -1;
+ char cmd[128];
+ if(id<0)snprintf(cmd,sizeof cmd,"j/devices");
+ else {snprintf(cmd,sizeof cmd,"j/getoption %s",options[id].name);if(!legacy)for(char*p=cmd;*p;p++)if(*p==':')*p='.';}
+ return exchange_fd(fd,cmd,out,cap,timeout_ms);
+}
+bool input_layout_device_name(const char*name){
+ if(!name||!*name||strlen(name)>=192||!g_ascii_strcasecmp(name,"all")||!g_ascii_strcasecmp(name,"current"))return false;
+ for(const unsigned char*p=(const unsigned char*)name;*p;p++)if(!g_ascii_isalnum(*p)&&*p!='_'&&*p!='-'&&*p!='.')return false;
+ return true;
+}
+int input_layout_next_fd(int fd,const char*name,int timeout_ms){
+ if(!input_layout_device_name(name))return -1;
+ char cmd[240],reply[32];int n=snprintf(cmd,sizeof cmd,"/switchxkblayout %s next",name);
+ if(n<0||(size_t)n>=sizeof cmd)return -1;
+ n=exchange_fd(fd,cmd,reply,sizeof reply,timeout_ms);
+ return (n==2&&!memcmp(reply,"ok",2))||(n==3&&!memcmp(reply,"ok\n",3))?0:-1;
+}
 static int connect_hypr(const struct sockaddr_un*a,gint64 deadline){
  int fd=socket(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC|SOCK_NONBLOCK,0);if(fd<0)return -1;
  if(connect(fd,(const struct sockaddr*)a,sizeof *a)==0)return fd;
@@ -171,13 +189,34 @@ static int query(const struct sockaddr_un*a,int id,bool legacy,char*wire,size_t 
  left=time_left(request_end);int n=left>0?input_query_fd(fd,id,legacy,wire,cap,(int)((left+999)/1000)):-1;
  close(fd);return n;
 }
-int input_snapshot_load(InputSnapshot*out){
- if(!out)return -1;memset(out,0,sizeof *out);
+static int input_address(struct sockaddr_un*a){
  const char*sig=getenv("HYPRLAND_INSTANCE_SIGNATURE"),*runtime=getenv("XDG_RUNTIME_DIR"),*niri=getenv("NIRI_SOCKET");
  if(!sig||!*sig||!runtime||runtime[0]!='/'||(niri&&*niri)||!strcmp(sig,".")||!strcmp(sig,".."))return -1;
  for(const char*p=sig;*p;p++)if(!g_ascii_isalnum(*p)&&*p!='_'&&*p!='-'&&*p!='.')return -1;
- struct sockaddr_un a={.sun_family=AF_UNIX};int n=snprintf(a.sun_path,sizeof a.sun_path,"%s/hypr/%s/.socket.sock",runtime,sig);
- if(n<0||(size_t)n>=sizeof a.sun_path)return -1;
+ *a=(struct sockaddr_un){.sun_family=AF_UNIX};int n=snprintf(a->sun_path,sizeof a->sun_path,"%s/hypr/%s/.socket.sock",runtime,sig);
+ if(n<0||(size_t)n>=sizeof a->sun_path)return -1;
+ return 0;
+}
+int input_devices_load(InputSnapshot*out){
+ if(!out)return -1;memset(out,0,sizeof *out);
+ struct sockaddr_un a;if(input_address(&a))return -1;
+ char*wire=malloc(INPUT_REPLY_LIMIT+1);if(!wire)return -1;
+ gint64 deadline=g_get_monotonic_time()+500000;
+ int n=query(&a,-1,false,wire,INPUT_REPLY_LIMIT+1,deadline,500);
+ int result=n>0?input_devices_parse(wire,(size_t)n,out):-1;free(wire);return result;
+}
+int input_layout_next_device(const char*name){
+ if(!input_layout_device_name(name))return -1;
+ struct sockaddr_un a;if(input_address(&a))return -1;
+ gint64 deadline=g_get_monotonic_time()+500000;
+ int fd=connect_hypr(&a,deadline);if(fd<0)return -1;
+ gint64 left=time_left(deadline);int result=left>0?input_layout_next_fd(fd,name,(int)((left+999)/1000)):-1;
+ close(fd);return result;
+}
+int input_snapshot_load(InputSnapshot*out){
+ if(!out)return -1;memset(out,0,sizeof *out);
+ struct sockaddr_un a;if(input_address(&a))return -1;
+ int n;
  char*wire=malloc(INPUT_REPLY_LIMIT+1);if(!wire)return -1;
  gint64 deadline=g_get_monotonic_time()+1800000;
  n=query(&a,-1,false,wire,INPUT_REPLY_LIMIT+1,deadline,500);

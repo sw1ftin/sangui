@@ -1,0 +1,43 @@
+#define _POSIX_C_SOURCE 200809L
+#include "../native/input_layout_cycle.h"
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include <time.h>
+static InputSnapshot initial(void){
+ const char*wire="{\"mice\":[{\"name\":\"pointer\"}],\"keyboards\":[{\"name\":\"other-keyboard\",\"layout\":\"us,fr\",\"active_keymap\":\"French\",\"active_layout_index\":1,\"main\":false},{\"name\":\"main-keyboard\",\"layout\":\"us,ru\",\"active_keymap\":\"Russian\",\"active_layout_index\":1,\"main\":true}]}";
+ InputSnapshot s;assert(!input_devices_parse(wire,strlen(wire),&s));return s;
+}
+typedef struct {InputSnapshot before,after;int reads,requests,ack,fail_after;} Mock;
+static int read_snapshot(void*data,InputSnapshot*out){Mock*m=data;if(m->reads++==0){*out=m->before;return 0;}if(m->fail_after)return -1;*out=m->after;return 0;}
+static int next_device(void*data,const char*name){Mock*m=data;assert(!strcmp(name,"main-keyboard")&&m->reads==1);m->requests++;return m->ack;}
+static void scenarios(void){
+ InputSnapshot s=initial();InputCycleTarget t;assert(!input_cycle_target(&s,&t)&&!strcmp(t.name,"main-keyboard")&&t.index==1&&t.count==2);
+ s.devices[1].main=1;assert(input_cycle_target(&s,&t));s=initial();s.devices[2].active_index=-1;assert(input_cycle_target(&s,&t));
+ s=initial();strcpy(s.devices[2].name,"all");assert(input_cycle_target(&s,&t));strcpy(s.devices[2].name,"bad name");assert(input_cycle_target(&s,&t));
+ s=initial();s.truncated=true;assert(input_cycle_target(&s,&t));s=initial();s.omitted=1;assert(input_cycle_target(&s,&t));
+ Mock m={.before=initial(),.after=initial()};m.after.devices[2].active_index=0;strcpy(m.after.devices[2].active,"English (US)");
+ InputCycleBackend b={.context=&m,.read=read_snapshot,.next=next_device};
+ assert(input_cycle_session("main-keyboard",&t,&b)==1&&m.requests==1&&m.reads==2&&t.index==0&&!strcmp(t.active,"English (US)"));
+ m.reads=m.requests=0;assert(input_cycle_session("other-keyboard",&t,&b)==-1&&m.requests==0&&m.reads==1);
+ m.reads=m.requests=0;m.ack=-1;assert(input_cycle_session("main-keyboard",&t,&b)==0&&m.requests==1&&m.reads==2&&t.index==0);
+ m.reads=m.requests=0;m.ack=0;m.fail_after=1;assert(input_cycle_session("main-keyboard",&t,&b)==0&&m.requests==1&&m.reads==2&&!*t.active);
+ m.reads=m.requests=0;m.fail_after=0;m.after=m.before;assert(input_cycle_session("main-keyboard",&t,&b)==0&&m.requests==1&&t.index==1);
+}
+static void transport(const char*reply,bool expected){
+ int f[2];assert(!socketpair(AF_UNIX,SOCK_STREAM,0,f));pid_t child=fork();assert(child>=0);
+ if(!child){close(f[0]);char b[128]={0};ssize_t n=read(f[1],b,sizeof b-1);const char*cmd="/switchxkblayout main-keyboard next";
+   assert(n==(ssize_t)strlen(cmd)&&!memcmp(b,cmd,(size_t)n)&&read(f[1],b,1)==0);
+   assert(write(f[1],reply,strlen(reply))==(ssize_t)strlen(reply));close(f[1]);_exit(0);}
+ close(f[1]);assert((input_layout_next_fd(f[0],"main-keyboard",500)==0)==expected);close(f[0]);int status;assert(waitpid(child,&status,0)==child&&WIFEXITED(status)&&!WEXITSTATUS(status));
+}
+int main(void){
+ scenarios();transport("ok",true);transport("ok\n",true);transport("okay, maybe",false);transport("error",false);
+ int f[2];assert(!socketpair(AF_UNIX,SOCK_STREAM,0,f));
+ assert(input_layout_next_fd(f[0],"all",100)<0&&input_layout_next_fd(f[0],"current",100)<0&&input_layout_next_fd(f[0],"bad name",100)<0);
+ char c;assert(recv(f[1],&c,1,MSG_DONTWAIT)<0);close(f[0]);close(f[1]);
+ puts("input layout cycle: exact main device, observed next index, one command/no retries, fixed typed socket bytes passed (mock-only)");
+}
