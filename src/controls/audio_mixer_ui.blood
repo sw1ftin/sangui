@@ -182,6 +182,10 @@ priv fn mixer_geometry_fixture(path:str)->u8 needs {ShmHost} {
     if ShmHost.cc_pointer(h,mut xy)==0||ShmHost.cc_press_state(h,mut press)!=0 {return 4u8}
     let request=mixer_gesture_layout(0,b,0,2,xy)
     if request.op!=0||request.row!=0||request.value<50||!mixer_geometry_ready(b,ShmHost.width(h),ShmHost.height(h)) {return 5u8}
+    ShmHost.cc_gesture_fixture(h,1,v.x+v.w/3,v.y+v.h/2)
+    ShmHost.cc_gesture_fixture(h,2,v.x+v.w*2/3,v.y+v.h/2)
+    ShmHost.cc_render_token(h,3)
+    if ShmHost.cc_pointer(h,mut xy)!=0 {return 7u8}
     if ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
     0u8
 }

@@ -8,6 +8,7 @@ priv fn mixer_motion_new()->MixerMotion {
     MixerMotion{width:spring_state(0.0,0),height:spring_state(0.0,0),master:spring_state(0.0,0),
         fader:spring_state(0.0,0),press:spring_state(1.0,0),initial:false,master_seen:false,fader_id:-1,fader_identity:0,fader_index:-1,press_index:-1}
 }
+priv fn mixer_scheme(raw:i32,enabled:bool)->MotionScheme {if enabled {launcher_scheme(raw)} else {.Off}}
 priv fn mixer_motion_active(a:MixerMotion)->bool {spring_active(a.width)||spring_active(a.height)||spring_active(a.master)||spring_active(a.fader)||spring_active(a.press)}
 priv fn mixer_prepare(h:u64,parent:u64,s:[i32;12],mut ui:MixerUi,mut a:MixerMotion)->bool needs {ShmHost,CcHost} {
     let now=ShmHost.now_ms()*1000
@@ -15,7 +16,7 @@ priv fn mixer_prepare(h:u64,parent:u64,s:[i32;12],mut ui:MixerUi,mut a:MixerMoti
     let w=ShmHost.width(h);let height=ShmHost.height(h)
     if l.w<=0||l.h<=0 {ui.layout=l;ui.ready=false;ShmHost.cc_render_token(h,0);return false}
     if w<=0||height<=0 {ui.ready=false;ShmHost.cc_render_token(h,0);return true}
-    let shape=spring_spec(if ShmHost.animation_enabled(3)!=0 {.Expressive} else {.Off},.Default,.Spatial,ShmHost.animation_ms(3).to_u64(),2.0)
+    let shape=spring_spec(mixer_scheme(ShmHost.animation_scheme(),ShmHost.animation_enabled(3)!=0),.Default,.Spatial,ShmHost.animation_ms(3).to_u64(),2.0)
     if !a.initial {
         a.width=spring_state(w.to_f64(),now);a.height=spring_state(height.to_f64(),now);a.initial=true
     }
@@ -54,7 +55,7 @@ priv fn mixer_prepare(h:u64,parent:u64,s:[i32;12],mut ui:MixerUi,mut a:MixerMoti
     if !ui.ready {a.press=spring_state(1.0,now);a.press_index=-1}
     else {
         if pressed!=-1&&pressed!=a.press_index {a.press=spring_state(1.0,now);a.press_index=pressed}
-        let press_spec=spring_spec(if ShmHost.animation_enabled(4)!=0 {.Expressive} else {.Off},.Fast,.Spatial,0,0.01)
+        let press_spec=spring_spec(mixer_scheme(ShmHost.animation_scheme(),ShmHost.animation_enabled(4)!=0),.Fast,.Spatial,0,0.01)
         let _=spring_retarget(mut a.press,if pressed==-1 {1.0} else {0.96},now,press_spec)
         let _=spring_step(mut a.press,now)
         if pressed==-1&&!spring_active(a.press) {a.press_index=-1}

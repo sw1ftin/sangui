@@ -90,3 +90,10 @@ test "desk falls back before fader travel is too short to control" {
         }
     }
 }
+
+test "mixer honors global expressive standard reduced and off schemes" {
+    assert mixer_scheme(0,true)==.Expressive&&mixer_scheme(1,true)==.Standard
+    assert mixer_scheme(2,true)==.Reduced&&mixer_scheme(3,true)==.Off
+    assert mixer_scheme(0,false)==.Off&&mixer_scheme(1,false)==.Off
+    assert mixer_scheme(99,true)==.Off
+}

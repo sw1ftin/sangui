@@ -1,0 +1,88 @@
+namespace sangui
+
+test "recorder starts only after user selects valid capture and visible indicator" {
+    let s=recording_state()
+    assert s.phase==REC_READY
+    assert !recording_start(mut s,1u64,false,true,true)
+    assert !recording_start(mut s,1u64,true,false,true)
+    assert !recording_start(mut s,1u64,true,true,false)
+    assert recording_start(mut s,1u64,true,true,true)
+    assert s.phase==REC_STARTING
+    assert !recording_start(mut s,2u64,true,true,true)
+    assert !recording_started(mut s,2u64,true)
+    assert recording_started(mut s,1u64,true)
+    assert s.phase==REC_RECORDING
+}
+test "recorder stop requires matching session and explicit save" {
+    let s=recording_state()
+    assert recording_start(mut s,10u64,true,true,true)
+    assert recording_started(mut s,10u64,true)
+    assert !recording_save(mut s)
+    assert recording_stop(mut s)
+    assert s.phase==REC_STOPPING
+    assert !recording_finished(mut s,11u64,true)
+    assert recording_finished(mut s,10u64,true)
+    assert s.phase==REC_REVIEW
+    assert recording_save(mut s)
+    assert s.phase==REC_SAVING
+    recording_saved(mut s,false)
+    assert s.phase==REC_REVIEW
+    assert recording_save(mut s)
+    recording_saved(mut s,true)
+    assert s.phase==REC_DONE
+}
+test "recorder lock or indicator loss aborts recording and never saves" {
+    let s=recording_state()
+    assert recording_start(mut s,8u64,true,true,true)
+    assert recording_started(mut s,8u64,true)
+    assert recording_invalidate(mut s)
+    assert s.phase==REC_ABORTING
+    assert recording_finished(mut s,8u64,true)
+    assert s.phase==REC_READY
+    assert !recording_save(mut s)
+    assert recording_start(mut s,9u64,true,true,true)
+    assert recording_started(mut s,9u64,true)
+    assert recording_finished(mut s,9u64,true)
+    assert s.phase==REC_ERROR
+    assert !recording_save(mut s)
+}
+test "recorder region fits only one explicit output and finite allowed formats" {
+    let output=Rect{x:-1920,y:0,w:1920,h:1080}
+    assert recording_region_fits(output,Rect{x:-1900,y:20,w:200,h:100})
+    assert !recording_region_fits(output,Rect{x:-10,y:20,w:200,h:100})
+    assert !recording_region_fits(output,Rect{x:-1900,y:0,w:0,h:100})
+    assert !recording_region_fits(output,Rect{x:2147483640,y:0,w:200,h:50})
+    assert recording_options_valid(30,1,false,"")
+    assert recording_options_valid(60,2,true,"alsa_input.mic")
+    assert !recording_options_valid(240,1,false,"")
+    assert !recording_options_valid(30,1,true,"")
+    assert !recording_options_valid(30,1,true,"alsa_output.monitor")
+    assert !recording_options_valid(30,99,false,"")
+}
+
+test "recorder setup and compact indicator actions do not overlap" {
+    assert recording_hit(540,410,20,90,true)==1
+    assert recording_hit(540,410,20,350,true)==0
+    assert recording_hit(540,410,20,370,true)==5
+    assert recording_hit(540,410,300,370,true)==6
+    assert recording_hit(500,160,20,120,false)==1
+    assert recording_hit(500,160,300,120,false)==2
+    assert recording_hit(500,160,250,120,false)==0
+}
+
+test "recorder dropdown stays on screen, exposes all options by selection and skips disabled rows" {
+    let a=recording_drop_layout(540,410,4,16,15)
+    assert a.count>0&&a.first+a.count==16
+    assert a.box.x>=0&&a.box.y>=0&&a.box.x+a.box.w<=540&&a.box.y+a.box.h<=410
+    let row=recording_drop_item(a,a.count-1)
+    assert recording_drop_hit(a,row.x+1,row.y+1)==15
+    assert recording_drop_hit(a,0,0)==-1
+    assert recording_focus_next(1,1,38)==2
+    assert recording_focus_next(3,1,38)==6
+    assert recording_focus_next(6,-1,38)==3
+    assert recording_drop_nav(0,3,5)==0&&recording_drop_nav(0,3,6)==1
+    assert recording_drop_nav(2,3,9)==2&&recording_drop_nav(1,3,10)==0
+    assert recording_drop_nav(1,3,8)==1&&recording_drop_nav(0,0,8)==-1
+    assert recording_overlap(Rect{x:0,y:0,w:8,h:8},Rect{x:4,y:4,w:8,h:8})
+    assert !recording_overlap(Rect{x:0,y:0,w:8,h:8},Rect{x:8,y:4,w:8,h:8})
+}
