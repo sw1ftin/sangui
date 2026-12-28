@@ -1739,9 +1739,9 @@ static uint64_t open_layer_for(int32_t height,int mode,struct host*parent,int le
       zwlr_layer_surface_v1_set_anchor(s->layer,ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP|ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM|(agent_left?ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT:ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT));
       zwlr_layer_surface_v1_set_exclusive_zone(s->layer,0);
     }else if(mode==2){
-      int oh=output_height(parent);if(!oh&&wl_display_roundtrip(s->display)>=0)oh=output_height(s);
+      int oh=(output_id||connector)?output_height(s):output_height(parent);if(!oh&&wl_display_roundtrip(s->display)>=0)oh=output_height(s);
       s->runner_output_height=oh;
-      s->requested_w=parent?width:580;s->requested_h=height;
+      s->requested_w=width>0?width:580;s->requested_h=height;
       s->runner_prepared=true;
       return (uint64_t)(uintptr_t)s; /* No initial commit until Blood supplies geometry. */
     }else{
@@ -1910,6 +1910,29 @@ uint64_t sangui_shm_panel_probe(void){
 }
 uint32_t sangui_shm_panel_output_key(uint64_t h,int32_t i){
  struct host*s=host(h);return s&&i>=0&&i<OUTPUT_COUNT&&s->outputs[i].wl?s->outputs[i].panel_token:0;
+}
+extern int32_t sangui_shm_runner_target_pick(const int32_t*,uint64_t,int32_t,double,double,int32_t,int32_t);
+static int runner_target_for(struct host*s,bool cursor,double x,double y){
+ if(!s||s!=panel_probe_host)return -1;
+ int32_t rects[OUTPUT_COUNT*6]={0};int focused=-1,primary=-1;const char*focus=ipc_overview_focused_monitor();
+ for(int i=0;i<OUTPUT_COUNT;i++){struct output*o=&s->outputs[i];if(!o->wl||!o->panel_token)continue;
+   if(o->entered)primary=i;if(*focus&&!strcmp(o->connector,focus))focused=i;
+   int32_t *r=&rects[i*6];r[0]=1;r[1]=o->logical_x;r[2]=o->logical_y;r[3]=o->logical_w;r[4]=o->logical_h;r[5]=o->logical_position_known;
+ }
+ return sangui_shm_runner_target_pick(rects,OUTPUT_COUNT*6,cursor,x,y,focused,primary);
+}
+int32_t sangui_shm_runner_target(uint64_t h){
+ double x=0,y=0;bool known=ipc_cursor_position(&x,&y)!=0;
+ return runner_target_for(host(h),known,x,y);
+}
+int32_t sangui_shm_runner_target_geometry(uint64_t h,int32_t slot,int32_t*out,uint64_t cap){
+ struct host*s=host(h);if(s!=panel_probe_host||!out||cap<2||slot<0||slot>=OUTPUT_COUNT||!s->outputs[slot].wl)return 0;
+ struct output*o=&s->outputs[slot];out[0]=o->logical_w>0?o->logical_w:((o->transform&1)?o->mode_h:o->mode_w)/MAX(1,o->scale);out[1]=logical_height(o);
+ return out[0]>0&&out[1]>0;
+}
+uint64_t sangui_shm_runner_target_open(uint64_t h,int32_t slot,uint32_t token,int32_t height,int32_t width){
+ struct host*s=host(h);if(s!=panel_probe_host||slot<0||slot>=OUTPUT_COUNT||!s->outputs[slot].wl||s->outputs[slot].panel_token!=token||!token||width<=0||width>580)return 0;
+ return open_layer_target(height,2,NULL,0,width,s->outputs[slot].name);
 }
 int32_t sangui_shm_panel_preferred(uint8_t*out,uint64_t cap){
  char*p=cfg_panel_primary();size_t n=strlen(p);if(n>=cap)n=0;if(n)memcpy(out,p,n);g_free(p);return (int32_t)n;

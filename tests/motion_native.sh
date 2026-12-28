@@ -16,3 +16,5 @@ done
 python3 tests/mock_start_motion.py "$work/motion"
 
 python3 tests/mock_pulse_resize.py "$work/motion"
+"${CC:-cc}" -std=c17 -O0 -Inative -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,--wrap=wl_display_connect -Wl,--wrap=ipc_cursor_position tests/runner_target_test.c $sources "$work/host.a" $flags -lm -pthread -ldl -o "$work/runner-target"
+python3 tests/mock_runner_target.py "$work/runner-target"

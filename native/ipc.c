@@ -15,6 +15,7 @@
 #include <string.h>
 #include <errno.h>
 #include <time.h>
+#include <math.h>
 #define MAX_WS 32
 #define MAX_MONITORS 32
 #define CONNECTOR_LENGTH 128
@@ -436,6 +437,18 @@ long long ipc_overview_task_workspace(int i){
 int ipc_overview_task_visible(int i){
  int w=overview_ws_index(ipc_overview_task_workspace(i));
  return w>=0&&ipc_overview_active(w)&&task_monitor(i)==owner_monitor(&workspaces[w].owner);
+}
+static int cursor_coordinates(struct json_object*reply,double*x,double*y){
+ struct json_object*a=field(reply,"x"),*b=field(reply,"y");
+ if(!a||!b||!(json_object_is_type(a,json_type_int)||json_object_is_type(a,json_type_double))||!(json_object_is_type(b,json_type_int)||json_object_is_type(b,json_type_double)))return 0;
+ double xx=json_object_get_double(a),yy=json_object_get_double(b);
+ if(!isfinite(xx)||!isfinite(yy)||fabs(xx)>100000000.0||fabs(yy)>100000000.0)return 0;
+ *x=xx;*y=yy;return 1;
+}
+int ipc_cursor_position(double*x,double*y){
+ if(!x||!y||kind!=2||eventfd<0)return 0;
+ struct json_object*a=request(hyprpath,"j/cursorpos",false);if(!a)return 0;
+ int ok=cursor_coordinates(a,x,y);json_object_put(a);return ok;
 }
 const char *ipc_overview_focused_monitor(void){
  for(int i=0;i<monitor_count;i++)if(monitors[i].focused)return monitors[i].name;
