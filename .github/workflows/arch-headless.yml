@@ -5,6 +5,11 @@ name: Linux headless CI
     branches: [main, 'ci/**']
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      commit:
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -57,11 +62,13 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.commit || github.sha }}
           persist-credentials: false
 
       - name: Check, test and build as an unprivileged user
         env:
           DISTRO: ${{ matrix.distro }}
+          EXPECTED_COMMIT: ${{ inputs.commit || github.sha }}
         run: |
           set -euo pipefail
           useradd --create-home --shell /bin/bash sangui-ci
@@ -69,7 +76,7 @@ jobs:
           # Do not pass runner credentials or a desktop session into project code.
           setpriv --reuid="$(id -u sangui-ci)" --regid="$(id -g sangui-ci)" \
             --init-groups --no-new-privs env -i HOME=/home/sangui-ci USER=sangui-ci \
-            PATH=/usr/local/bin:/usr/bin WORKSPACE="$GITHUB_WORKSPACE" DISTRO="$DISTRO" bash -s <<'SCRIPT'
+            PATH=/usr/local/bin:/usr/bin WORKSPACE="$GITHUB_WORKSPACE" DISTRO="$DISTRO" EXPECTED_COMMIT="$EXPECTED_COMMIT" bash -s <<'SCRIPT'
           set -euo pipefail
           test "$(id -u)" -ne 0
           export TMPDIR="$HOME/tmp"
@@ -88,6 +95,7 @@ jobs:
           clang --version
 
           cd "$WORKSPACE"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
           git rev-parse HEAD
           cat /etc/os-release
           . /etc/os-release

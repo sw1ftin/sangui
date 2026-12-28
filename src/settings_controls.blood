@@ -40,6 +40,7 @@ priv fn setting_slots(tab:i32,ox:i32,delta:i32,widget:i32)->Vec<SettingSlot> {
     } else if tab==7 {
         a.push(slot(15,KIND_SELECT,0,x,380+delta,260,32))
         a.push(slot(27,KIND_SELECT,2,x,461+delta,260,32))
+        a.push(slot(85,KIND_TEXT,6,x,610+delta,260,30))
     } else if tab==17 {
         a.push(slot(50,KIND_SELECT,0,x,150,260,32))
         a.push(slot(51,KIND_TOGGLE,1,x,238,260,32))
@@ -87,6 +88,13 @@ priv fn setting_slots(tab:i32,ox:i32,delta:i32,widget:i32)->Vec<SettingSlot> {
         a.push(slot(78,KIND_SELECT,1,x,192,260,32))
         a.push(slot(33,KIND_TOGGLE,2,x,276,260,32))
         a.push(slot(34,KIND_TOGGLE,3,x,344,260,32))
+    } else if tab==20 {
+        a.push(slot(80,KIND_SELECT,0,x,136,260,32))
+    } else if tab==21 {
+        a.push(slot(81,KIND_SELECT,0,x,136,260,32))
+        a.push(slot(82,KIND_SELECT,1,x,192,260,32))
+        a.push(slot(83,KIND_NUMBER,2,ox+418,248,146,32))
+        a.push(slot(84,KIND_NUMBER,3,ox+418,304,146,32))
     } else if tab==9 {
         a.push(slot(28,KIND_TOGGLE,0,x,136,260,32))
         a.push(slot(29,KIND_SELECT,1,x,192,260,32))
@@ -113,7 +121,7 @@ priv fn draw_settings_controls(h:u64) needs {ShmHost} {
     if selected!=0 {
         for s in slots.view_of() {
             if s.code==selected {
-                let r=dropdown_rect(s.rect,ShmHost.setting_count(selected),ShmHost.width(h),ShmHost.height(h))
+                let r=dropdown_rect(s.rect,ShmHost.setting_count(selected)+(if selected==80 {1} else {0}),ShmHost.width(h),ShmHost.height(h))
                 paint_setting_popup(h,r)
             }
         }

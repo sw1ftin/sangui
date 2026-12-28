@@ -29,6 +29,19 @@ if [[ ${GITHUB_ACTIONS:-} == true ]]; then
         version=$tag
         origin=official-release
         official=1
+    elif [[ -n ${SANGUI_AUTORELEASE_TAG:-} ]]; then
+        # The approved main-only auto workflow builds with a local-only tag;
+        # its separate publisher creates the remote tag only after all gates.
+        [[ ${GITHUB_EVENT_NAME:-} == push && ${GITHUB_REF:-} == refs/heads/main &&
+           ${GITHUB_REPOSITORY:-} == sw1ftin/sangui &&
+           ${GITHUB_WORKFLOW_REF:-} == sw1ftin/sangui/.github/workflows/auto-release.yml@refs/heads/main &&
+           $SANGUI_AUTORELEASE_TAG == "$tag" && $tag == v0.* &&
+           ${GITHUB_SHA:-} == "$commit" && $tagged == "$commit" && -z $dirty ]] &&
+            git -C "$repo" merge-base --is-ancestor HEAD origin/main ||
+            { echo 'Automatic release requires its trusted workflow and local exact tag' >&2; exit 1; }
+        version=$tag
+        origin=official-release
+        official=1
     fi
 elif [[ $tagged == "$commit" && -z $dirty ]]; then
     version=$tag

@@ -28,6 +28,7 @@ with tempfile.TemporaryDirectory() as temp:
     command = ['bash', repo / 'scripts/package-release.sh']
     # Artifact staging fixtures must not impersonate an official tagged CI job.
     env = dict(os.environ, GITHUB_ACTIONS='true', GITHUB_EVENT_NAME='workflow_dispatch')
+    env.pop('SANGUI_AUTORELEASE_TAG',None)
     metadata = subprocess.check_output(['bash', repo / 'scripts/release-identity.sh', repo, 'v0.0.1'], env=env)
     marker = bins / 'RELEASE-METADATA.txt'; marker.write_bytes(metadata)
     def package(tag):
@@ -82,7 +83,7 @@ with tempfile.TemporaryDirectory() as temp:
         target=checkout/name;target.parent.mkdir(parents=True,exist_ok=True)
         shutil.copy2(repo/name,target)
     shutil.copytree(repo/'assets',checkout/'assets')
-    clean_env={k:v for k,v in os.environ.items() if not k.startswith('GITHUB_')}
+    clean_env={k:v for k,v in os.environ.items() if not k.startswith('GITHUB_') and k!='SANGUI_AUTORELEASE_TAG'}
     def git(*args):
         return subprocess.check_output(['git',*args],cwd=checkout,env=clean_env,
                                        stderr=subprocess.DEVNULL,text=True).strip()

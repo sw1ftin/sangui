@@ -1,0 +1,177 @@
+name: Automatic patch release
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+# Keep one active run and coalesce pending pushes. Never cancel an active
+# publication after its tag may have been created.
+concurrency:
+  group: sangui-automatic-patch-main
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.repository == 'sw1ftin/sangui' && github.ref == 'refs/heads/main' && github.event_name == 'push' && !github.event.deleted && !github.event.forced
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      eligible: ${{ steps.plan.outputs.eligible }}
+      tag: ${{ steps.plan.outputs.tag }}
+      commit: ${{ steps.plan.outputs.commit }}
+      state: ${{ steps.plan.outputs.state }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Plan automatic patch from current main and published versions
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          main=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)
+          gh api --paginate "repos/$GH_REPO/tags?per_page=100" --jq '.[] | [.name,.commit.sha] | @tsv' |
+            LC_ALL=C sort > "$RUNNER_TEMP/tags.tsv"
+          gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[] | [.tag_name,.draft,.prerelease] | @tsv' |
+            LC_ALL=C sort > "$RUNNER_TEMP/releases.tsv"
+          python3 scripts/auto-release-plan.py --repo . --head "$GITHUB_SHA" --main "$main" \
+            --tags "$RUNNER_TEMP/tags.tsv" --releases "$RUNNER_TEMP/releases.tsv" --output "$GITHUB_OUTPUT"
+
+  linux:
+    needs: plan
+    if: needs.plan.outputs.eligible == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/arch-headless.yml
+    with:
+      commit: ${{ needs.plan.outputs.commit }}
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.eligible == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Prepare local-only release identity
+        env:
+          VERSION: ${{ needs.plan.outputs.tag }}
+          BUILT_COMMIT: ${{ needs.plan.outputs.commit }}
+        run: |
+          set -euo pipefail
+          [[ $VERSION =~ ^v0\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$ ]]
+          [[ $BUILT_COMMIT == "$GITHUB_SHA" && $(git rev-parse HEAD) == "$BUILT_COMMIT" ]]
+          git merge-base --is-ancestor HEAD origin/main
+          # Never push from the read-only build job. A collision stops the build.
+          git tag "$VERSION" "$BUILT_COMMIT"
+
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang lld build-essential pkg-config libwayland-dev libcairo2-dev \
+            libxkbcommon-dev libglib2.0-dev libjson-c-dev libgdk-pixbuf-2.0-dev \
+            libpam0g-dev librsvg2-common fonts-dejavu-core fonts-dejavu-mono \
+            hicolor-icon-theme python3-pil shared-mime-info
+
+      - name: Download and verify pinned Blood compiler
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/blood"
+          curl --fail --location --silent --show-error --retry 3 \
+            https://github.com/anomalyco/blood/releases/download/v0.0.25/blood-0.0.25-linux-x86_64.tar.gz \
+            --output "$RUNNER_TEMP/blood.tar.gz"
+          printf '%s  %s\n' '0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84' "$RUNNER_TEMP/blood.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/blood.tar.gz" -C "$RUNNER_TEMP/blood"
+          "$RUNNER_TEMP/blood/blood" --version
+
+      - name: Build, test and package exact automatic release
+        env:
+          VERSION: ${{ needs.plan.outputs.tag }}
+          SANGUI_AUTORELEASE_TAG: ${{ needs.plan.outputs.tag }}
+          PYTHON: /usr/bin/python3
+        run: bash scripts/build-release.sh "$VERSION" "$RUNNER_TEMP/blood" "$RUNNER_TEMP/sangui-release"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sangui-auto-release
+          path: ${{ runner.temp }}/sangui-release/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [plan, linux, build]
+    if: needs.plan.outputs.eligible == 'true' && github.repository == 'sw1ftin/sangui' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      # No source checkout or artifact scripts are executed with the write token.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: sangui-auto-release
+          path: release-artifacts
+
+      - name: Publish newly allocated tag and prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.plan.outputs.tag }}
+          BUILT_COMMIT: ${{ needs.plan.outputs.commit }}
+          PLANNED_STATE: ${{ needs.plan.outputs.state }}
+        run: |
+          set -euo pipefail
+          [[ $VERSION =~ ^v0\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$ ]]
+          [[ $BUILT_COMMIT =~ ^[0-9a-f]{40}$ && $BUILT_COMMIT == "$GITHUB_SHA" ]]
+          [[ $PLANNED_STATE =~ ^[0-9a-f]{64}$ ]]
+          cd release-artifacts
+          archive="sangui-$VERSION-linux-x86_64.tar.gz"
+          test -f "$archive"
+          # Read only the exact expected archive, not arbitrary manifest paths.
+          [[ $(cat SHA256SUMS) == "$(sha256sum "$archive")" ]]
+          sha256sum --check SHA256SUMS
+          tar -xOf "$archive" "sangui-$VERSION-linux-x86_64/RELEASE-METADATA.txt" > "$RUNNER_TEMP/release-metadata"
+          printf 'artifact_tag=%s\nversion=%s\ncommit=%s\norigin=official-release\nofficial=1\n' "$VERSION" "$VERSION" "$BUILT_COMMIT" |
+            cmp - "$RUNNER_TEMP/release-metadata"
+
+          # A new main push or any version/release reservation invalidates the plan.
+          if [[ $(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha) != "$BUILT_COMMIT" ]]; then
+            echo 'Superseded main; newer pending run will replan'
+            exit 0
+          fi
+          gh api --paginate "repos/$GH_REPO/tags?per_page=100" --jq '.[] | [.name,.commit.sha] | @tsv' |
+            LC_ALL=C sort > "$RUNNER_TEMP/tags.tsv"
+          gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[] | [.tag_name,.draft,.prerelease] | @tsv' |
+            LC_ALL=C sort > "$RUNNER_TEMP/releases.tsv"
+          state=$({ cat "$RUNNER_TEMP/tags.tsv"; printf '\n-- releases --\n'; cat "$RUNNER_TEMP/releases.tsv"; } | sha256sum)
+          if [[ ${state%% *} != "$PLANNED_STATE" ]]; then
+            echo 'Remote tags/releases changed; auto allocation skipped'
+            exit 0
+          fi
+          if [[ $(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha) != "$BUILT_COMMIT" ]]; then
+            echo 'Superseded main; newer pending run will replan'
+            exit 0
+          fi
+          # Creation is non-force and fails on a concurrent allocation. A
+          # GITHUB_TOKEN tag push does not trigger the separate Release workflow.
+          gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$VERSION" -f sha="$BUILT_COMMIT" >/dev/null
+          [[ $(gh api "repos/$GH_REPO/commits/$VERSION" --jq .sha) == "$BUILT_COMMIT" ]]
+          # If this fails, retain the exact tag and fail loudly. The planner will
+          # pause at the unpublished reservation until a maintainer recovers it.
+          gh release create "$VERSION" --verify-tag --title "Sangui $VERSION" --prerelease --latest=false \
+            --notes-file RELEASE-NOTES.md "$archive" SHA256SUMS

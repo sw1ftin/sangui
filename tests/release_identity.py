@@ -8,7 +8,7 @@ import tempfile
 
 repo = pathlib.Path(__file__).resolve().parents[1]
 helper = repo / 'scripts/release-identity.sh'
-clean_env = {k: v for k, v in os.environ.items() if not k.startswith('GITHUB_')}
+clean_env = {k: v for k, v in os.environ.items() if not k.startswith('GITHUB_') and k!='SANGUI_AUTORELEASE_TAG'}
 with tempfile.TemporaryDirectory() as temp:
     root = pathlib.Path(temp)
     def git(*args):
@@ -32,6 +32,14 @@ with tempfile.TemporaryDirectory() as temp:
     event = {'GITHUB_ACTIONS': 'true', 'GITHUB_EVENT_NAME': 'push', 'GITHUB_REF': 'refs/tags/v0.0.1', 'GITHUB_REPOSITORY': 'sw1ftin/sangui', 'GITHUB_SHA': tag_object}
     check(identity(), 'v0.0.1', 'local-tag', '0')
     check(identity(**event), 'v0.0.1', 'official-release', '1')
+    auto=dict(event,GITHUB_REF='refs/heads/main',GITHUB_SHA=commit,
+              GITHUB_WORKFLOW_REF='sw1ftin/sangui/.github/workflows/auto-release.yml@refs/heads/main',
+              SANGUI_AUTORELEASE_TAG='v0.0.1')
+    check(identity(**auto),'v0.0.1','official-release','1')
+    assert isinstance(identity(**dict(auto,GITHUB_WORKFLOW_REF='sw1ftin/sangui/.github/workflows/release.yml@refs/heads/main')),tuple)
+    assert isinstance(identity(**dict(auto,GITHUB_EVENT_NAME='workflow_dispatch')),tuple)
+    assert isinstance(identity(**dict(auto,SANGUI_AUTORELEASE_TAG='v0.0.2')),tuple)
+    assert isinstance(identity(**dict(auto,GITHUB_SHA='0'*40)),tuple)
     check(identity('v0.0.2'), '', 'build-check', '0', tag='v0.0.2')
     check(identity(**dict(event, GITHUB_REF='refs/heads/main')), '', 'build-check', '0')
     check(identity(**dict(event, GITHUB_EVENT_NAME='workflow_dispatch')), '', 'build-check', '0')

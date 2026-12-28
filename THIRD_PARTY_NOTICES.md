@@ -150,3 +150,15 @@ WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN
 AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
 ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
+
+
+## Breeze icons in documentation screenshots
+
+Application icon artwork visible in the documentation gallery and desktop
+composite is from [KDE Breeze Icons](https://invent.kde.org/frameworks/breeze-icons),
+Copyright © 2014 Uri Herrera and contributors, distributed under the
+[GNU Lesser General Public License, version 3 or later](https://www.gnu.org/licenses/lgpl-3.0.html).
+The individual upstream SVG sources are available in that project and are
+not bundled here. See [the gallery generation script](docs/screenshots/render.py)
+for the exact icon names. Application names and logos belong to their
+respective owners.

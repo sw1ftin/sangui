@@ -296,6 +296,8 @@ priv extern service ShmHost {
     fn paint_fit(h:u64,t:[u8],x:i32,y:i32,w:i32,height:i32,size:i32,bold:i32,fg:u32) = "sangui_shm_paint_fit"
     fn setting_entry(h:u64,x:i32,y:i32,w:i32,height:i32,mono:i32,t:[u8]) = "sangui_shm_setting_entry"
     fn setting_mark(h:u64,kind:i32,x:i32,y:i32,w:i32,height:i32,fg:u32) = "sangui_shm_setting_mark"
+    fn setting_popup_option(h:u64,index:i32)->i32 = "sangui_shm_setting_popup_option"
+    fn setting_popup_query(h:u64,mut out:[u8])->i32 = "sangui_shm_setting_popup_query"
     fn setting_popup_register(h:u64,x:i32,y:i32,w:i32,height:i32,mut out:[i32])->i32 = "sangui_shm_setting_popup_register"
     fn paint_unclip(h:u64) = "sangui_shm_paint_unclip"
     fn preview_settings_tab(h:u64,tab:i32,dropdown:i32) = "sangui_shm_preview_settings_tab"

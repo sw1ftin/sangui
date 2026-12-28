@@ -37,7 +37,7 @@ Sangui combines *sanguis* (Latin for “blood”) and GUI. Built around Blood, W
 
 | Screenshot editor | Panel designer |
 | :---: | :---: |
-| <img src="docs/screenshots/editor.png" alt="Native screenshot editor with arrows, shapes and redaction" width="450" /> | <img src="docs/screenshots/settings.png" alt="Settings with drag-and-drop panel designer and widget library" width="450" /> |
+| <img src="docs/screenshots/editor.png" alt="Native screenshot editor highlighting the panel designer center zone" width="450" /> | <img src="docs/screenshots/settings.png" alt="Settings with drag-and-drop panel designer and widget library" width="450" /> |
 
 </details>
 
