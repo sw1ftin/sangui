@@ -21,11 +21,14 @@
 
 struct output;
 struct frame {struct frame*next;struct output*owner;struct wl_buffer*buffer;void*memory;size_t bytes;};
-struct output {struct output*next;struct wl_callback*animation;uint32_t id;struct wl_output*wl;struct wl_surface*surface;struct ext_session_lock_surface_v1*role;int w,h,scale,released;bool dirty;struct frame*frames;};
+struct output {struct output*next;struct wl_callback*animation;uint32_t id;char name[128];struct wl_output*wl;struct wl_surface*surface;struct ext_session_lock_surface_v1*role;int w,h,scale,released;bool dirty;struct frame*frames;};
 struct seat {struct seat*next;uint32_t id;struct wl_seat*wl;struct wl_keyboard*kbd;struct wl_pointer*pointer;struct wl_touch*touch;struct wl_surface*pointer_focus;bool touch_active;struct xkb_keymap*map;struct xkb_state*xkb;struct wl_surface*focus;struct lock_keyboard_group group;bool shown,focus_synced;};
 static struct {struct wl_display*d;struct wl_registry*r;struct wl_compositor*c;struct wl_shm*shm;struct ext_session_lock_manager_v1*m;struct ext_session_lock_v1*l;
  struct output*outputs,*painting;struct seat*seats,*active;struct xkb_context*xkb;struct lock_secret secret;struct lock_auth auth;bool secret_locked,locked,finished,accepted,auth_dead,current;int state;time_t minute;int64_t error_start,idle_activity,idle_started;int idle_from,idle_target,idle_progress;} L={.auth={.tx=-1,.rx=-1,.pid=-1}};
 int pulse_lock_setting(int);
+const char *pulse_lock_primary_output(void);
+extern uint32_t pulse_lock_output_primary(uint32_t,uint32_t,uint32_t);
+extern int32_t pulse_lock_output_role(int32_t,int32_t,int32_t);
 static int observer_fd=-1;
 int pulse_lock_live_observe(int fd){
  int type=0;socklen_t len=sizeof type;
@@ -69,11 +72,23 @@ static void choose_active(void){
  if(L.active&&L.active->focus&&L.active->xkb)return;
  L.active=NULL;for(struct seat*s=L.seats;s;s=s->next)if(s->focus&&s->xkb){L.active=s;s->shown=false;break;}
 }
+static uint32_t primary_output(void){
+ uint32_t focused=0,preferred=0,first=0;const char*configured=pulse_lock_primary_output();
+ for(struct output*o=L.outputs;o;o=o->next){
+   if(!o->role||o->w<=0||o->h<=0)continue;
+   if(!first||o->id<first)first=o->id;
+   if(*configured&&!strcmp(o->name,configured)&&(!preferred||o->id<preferred))preferred=o->id;
+   if(L.active&&L.active->focus==o->surface)focused=o->id;
+ }
+ return pulse_lock_output_primary(focused,preferred,first);
+}
+static int output_presentation(struct output*o){int mode=pulse_lock_setting(12);return mode==1?pulse_lock_output_role(mode,pulse_lock_setting(13),o&&o->id==primary_output()):0;}
+int pulse_lock_live_presentation(void){return L.painting?output_presentation(L.painting):0;}
 static void discard_frame(struct frame*f){if(f->buffer)wl_buffer_destroy(f->buffer);if(f->memory&&f->memory!=MAP_FAILED)munmap(f->memory,f->bytes);free(f);}
 static void buffer_release(void*data,struct wl_buffer*b){(void)b;struct frame*f=data;struct output*o=f->owner;struct frame**p=&o->frames;while(*p&&*p!=f)p=&(*p)->next;if(*p)*p=f->next;o->released--;discard_frame(f);}
 static const struct wl_buffer_listener buffer_listener={.release=buffer_release};
 static void configure(void*data,struct ext_session_lock_surface_v1*s,uint32_t serial,uint32_t w,uint32_t h){
- struct output*o=data;ext_session_lock_surface_v1_ack_configure(s,serial);o->w=w<=8192?(int)w:0;o->h=h<=8192?(int)h:0;o->dirty=true;
+ struct output*o=data;ext_session_lock_surface_v1_ack_configure(s,serial);o->w=w<=8192?(int)w:0;o->h=h<=8192?(int)h:0;dirty();
 }
 static const struct ext_session_lock_surface_v1_listener surface_listener={.configure=configure};
 static void add_surface(struct output*o){if(!L.l||L.finished||o->surface)return;o->surface=wl_compositor_create_surface(L.c);if(!o->surface)return;o->role=ext_session_lock_v1_get_lock_surface(L.l,o->surface,o->wl);if(!o->role){wl_surface_destroy(o->surface);o->surface=NULL;return;}ext_session_lock_surface_v1_add_listener(o->role,&surface_listener,o);}
@@ -82,7 +97,9 @@ static void out_geometry(void*d,struct wl_output*o,int32_t x,int32_t y,int32_t p
 static void out_mode(void*d,struct wl_output*o,uint32_t flags,int32_t w,int32_t h,int32_t r){(void)d;(void)o;(void)flags;(void)w;(void)h;(void)r;}
 static void out_done(void*d,struct wl_output*w){(void)w;add_surface(d);}
 static void out_scale(void*d,struct wl_output*w,int32_t scale){(void)w;struct output*o=d;if(scale>0&&scale<=3){o->scale=scale;o->dirty=true;}}
-static const struct wl_output_listener output_listener={.geometry=out_geometry,.mode=out_mode,.done=out_done,.scale=out_scale};
+static void out_name(void*d,struct wl_output*w,const char*name){(void)w;struct output*o=d;size_t n=strlen(name);if(n<sizeof o->name){memcpy(o->name,name,n+1);dirty();}}
+static void out_description(void*d,struct wl_output*w,const char*description){(void)d;(void)w;(void)description;}
+static const struct wl_output_listener output_listener={.geometry=out_geometry,.mode=out_mode,.done=out_done,.scale=out_scale,.name=out_name,.description=out_description};
 static void reset_keymap(struct seat*s){
  // A replacement keymap invalidates the previous translation immediately.
  // Do not accept secrets under a stale map when parsing the new map fails.
@@ -151,7 +168,7 @@ static void registry(void*d,struct wl_registry*r,uint32_t name,const char*iface,
  (void)d;if(!strcmp(iface,"wl_compositor")&&version>=4&&!L.c)L.c=wl_registry_bind(r,name,&wl_compositor_interface,4);
  else if(!strcmp(iface,"wl_shm")&&!L.shm){L.shm=wl_registry_bind(r,name,&wl_shm_interface,1);if(L.shm)wl_shm_add_listener(L.shm,&shm_listener,NULL);}
  else if(!strcmp(iface,"ext_session_lock_manager_v1")&&!L.m)L.m=wl_registry_bind(r,name,&ext_session_lock_manager_v1_interface,1);
- else if(!strcmp(iface,"wl_output")&&version>=2){struct output*o=calloc(1,sizeof *o);if(!o)return;o->id=name;o->scale=1;o->wl=wl_registry_bind(r,name,&wl_output_interface,2);if(!o->wl){free(o);return;}o->next=L.outputs;L.outputs=o;wl_output_add_listener(o->wl,&output_listener,o);add_surface(o);}
+ else if(!strcmp(iface,"wl_output")&&version>=2){struct output*o=calloc(1,sizeof *o);if(!o)return;o->id=name;o->scale=1;o->wl=wl_registry_bind(r,name,&wl_output_interface,version>=4?4:2);if(!o->wl){free(o);return;}o->next=L.outputs;L.outputs=o;wl_output_add_listener(o->wl,&output_listener,o);add_surface(o);}
  else if(!strcmp(iface,"wl_seat")){struct seat*s=calloc(1,sizeof *s);if(!s)return;s->id=name;s->wl=wl_registry_bind(r,name,&wl_seat_interface,1);if(!s->wl){free(s);return;}s->next=L.seats;L.seats=s;wl_seat_add_listener(s->wl,&seat_listener,s);}
 }
 static void remove_global(void*d,struct wl_registry*r,uint32_t id){(void)d;(void)r;struct output**o=&L.outputs;while(*o){if((*o)->id==id){struct output*old=*o;*o=old->next;for(struct seat*s=L.seats;s;s=s->next){if(s->pointer_focus==old->surface)s->pointer_focus=NULL;}for(struct seat*s=L.seats;s;s=s->next)if(s->focus==old->surface){s->focus=NULL;s->shown=false;s->focus_synced=false;clear_secret();}choose_active();remove_surface(old);dirty();return;}o=&(*o)->next;}
@@ -198,7 +215,7 @@ int pulse_lock_live_present(uint64_t canvas){
  struct wl_shm_pool*pool=wl_shm_create_pool(L.shm,fd,(int32_t)bytes);close(fd);if(!pool){discard_frame(f);return -1;}
  f->buffer=wl_shm_pool_create_buffer(pool,0,w,h,stride,WL_SHM_FORMAT_XRGB8888);wl_shm_pool_destroy(pool);if(!f->buffer){discard_frame(f);return -1;}
  f->next=o->frames;o->frames=f;o->released++;wl_buffer_add_listener(f->buffer,&buffer_listener,f);
- wl_surface_set_buffer_scale(o->surface,p->s);wl_surface_attach(o->surface,f->buffer,0,0);wl_surface_damage_buffer(o->surface,0,0,w,h);if(L.state==3&&pulse_lock_live_elapsed()<pulse_lock_setting(7)&&!o->animation){o->animation=wl_surface_frame(o->surface);if(o->animation)wl_callback_add_listener(o->animation,&animation_listener,o);}wl_surface_commit(o->surface);if(L.active&&L.active->focus==o->surface&&L.active->focus_synced&&lock_group_ready(&L.active->group,L.active->xkb))L.active->shown=true;return 0;
+ wl_surface_set_buffer_scale(o->surface,p->s);wl_surface_attach(o->surface,f->buffer,0,0);wl_surface_damage_buffer(o->surface,0,0,w,h);if(L.state==3&&pulse_lock_live_elapsed()<pulse_lock_setting(7)&&!o->animation){o->animation=wl_surface_frame(o->surface);if(o->animation)wl_callback_add_listener(o->animation,&animation_listener,o);}wl_surface_commit(o->surface);if(L.active&&L.active->focus==o->surface)L.active->shown=output_presentation(o)==0&&L.active->focus_synced&&lock_group_ready(&L.active->group,L.active->xkb);return 0;
 }
 int pulse_lock_live_locked(void){return L.locked;}
 int pulse_lock_live_accepted(void){return L.accepted;}
@@ -213,7 +230,7 @@ int pulse_lock_live_poll(void){
  while(wl_display_prepare_read(L.d)!=0){if(wl_display_dispatch_pending(L.d)<0)return -1;if(L.finished)return 1;}
  int wr=wl_display_flush(L.d);if(wr<0&&errno!=EAGAIN){wl_display_cancel_read(L.d);return -1;}
  struct pollfd fds[2]={{.fd=wl_display_get_fd(L.d),.events=POLLIN|(wr<0?POLLOUT:0)},{.fd=L.auth_dead?-1:L.auth.rx,.events=POLLIN}};
- int timeout=pulse_lock_setting(0)||pulse_lock_setting(1)?(60-(int)(time(NULL)%60))*1000:-1;
+ int timeout=pulse_lock_setting(0)||pulse_lock_setting(1)||(pulse_lock_setting(12)==1&&pulse_lock_setting(13)==0&&L.outputs&&L.outputs->next)?(60-(int)(time(NULL)%60))*1000:-1;
  timeout=idle_timeout(timeout,monotonic());
  int n=poll(fds,2,timeout);if(n<0){wl_display_cancel_read(L.d);if(errno==EINTR)return 0;return -1;}
  if(fds[0].revents&(POLLHUP|POLLERR|POLLNVAL)){wl_display_cancel_read(L.d);return -1;}

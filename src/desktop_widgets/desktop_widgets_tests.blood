@@ -42,11 +42,11 @@ test "resource history records actual fresh samples and preserves unavailable va
 }
 test "desktop widget Settings Controls are accessible in Displays" {
     let slots=setting_slots(11,180,0,0)
-    assert slots.len()==8
+    assert slots.len()==10
     for i in 0..6i32 {
         assert slots[(i+2).to_u64()].code==160+i
         assert slots[(i+2).to_u64()].kind==KIND_TOGGLE
-        assert host_settings_body(11,false,304+i*40)==i+2
+        assert host_settings_body(11,false,359+i*30)==i+2
     }
-    assert host_settings_total(11,false,0,0)==8
+    assert host_settings_total(11,false,0,0)==10
 }

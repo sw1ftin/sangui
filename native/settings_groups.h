@@ -31,7 +31,7 @@ static const struct sg_page sg_pages[]={
  [SG_LOCK]={SG_SECURITY_GROUP,"Lock screen","Configure the optional native secure locker","Lock screen"},
  [SG_SCREENSHOT]={SG_TOOLS_GROUP,"Screenshots","Capture, annotate and export preferences","Screenshots"},
  [SG_PROFILE]={SG_PROFILE_GROUP,"Your profile","Optional local appearance. Never changes your login or authentication.","Profile"},
- [SG_DISPLAYS]={SG_PANEL_GROUP,"Displays","Choose which outputs host the panel","Displays"},
+ [SG_DISPLAYS]={SG_PANEL_GROUP,"Displays","Choose panel and lock screen outputs","Displays"},
  [SG_STYLE]={SG_APPEARANCE_GROUP,"Visual style","Menu background and motion","Style"},
  [SG_PANEL_BEHAVIOR]={SG_PANEL_GROUP,"Panel behavior","Dock layout and interaction","Behavior"},
  [SG_LAUNCHER]={SG_LAUNCHER_GROUP,"Launcher","Start and Quick Run preferences","General"},
@@ -146,6 +146,8 @@ static const struct sg_item sg_items[]={
  {SG_LAUNCHER,8,"File search folder","runner local directory scope"},
  {SG_SERVICES,5,"Connection picker","wifi wireless bluetooth scan networks paired battery device"},
  {SG_DISPLAYS,2,"Desktop widgets","clock media resource graphs drag edit layout desktop widgets"},
+ {SG_DISPLAYS,8,"Lock display controls","pulse lock mirrored primary monitor output keyboard focus"},
+ {SG_DISPLAYS,9,"Lock secondary displays","pulse lock wallpaper clock secondary monitor"},
 };
 static inline int settings_search_page(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].page:-1;}
 static inline int settings_search_row(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].row:-1;}

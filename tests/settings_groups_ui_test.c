@@ -84,6 +84,19 @@ int main(int argc,char**argv){
  assert(sangui_shm_settings_event(handle,0)==4); /* consume pending visual update */
  s->selected=11;s->settings_advanced=true;s->keycode=3;assert(sangui_shm_settings_event(handle,KEY)==1&&s->selected==4);
  s->keycode=7;assert(sangui_shm_settings_event(handle,KEY)==1&&!s->settings_advanced&&s->selected==0);
+ // Both lock presentation selectors and desktop widget controls remain reachable after the compact Displays layout merge.
+ settings_navigate(s,SG_DISPLAYS,0);assert(sangui_shm_begin(handle)==1);sangui_shm_settings(handle);sangui_shm_setting_begin(handle);
+ origin=settings_origin(s);
+ sangui_shm_setting_register(handle,SET_LOCK_OUTPUT_MODE,SETTING_SELECT,8,origin+304,237,260,26);
+ sangui_shm_setting_register(handle,SET_LOCK_SECONDARY_OUTPUT,SETTING_SELECT,9,origin+304,273,260,26);
+ sangui_shm_setting_register(handle,SET_DESKTOP_ENABLED,SETTING_TOGGLE,2,origin+304,356,260,26);assert(sangui_shm_present(handle)==0);
+ assert(settings_body_row(s,240)==8&&settings_body_row(s,276)==9&&settings_body_row(s,361)==2);
+ click(s,origin+330,246);assert(s->setting_dropdown==SET_LOCK_OUTPUT_MODE);s->keycode=3;sangui_shm_settings_event(handle,KEY);s->keycode=1;
+ assert(sangui_shm_settings_event(handle,KEY)==1&&cfg_lock_setting(12)==1);
+ click(s,origin+330,282);assert(s->setting_dropdown==SET_LOCK_SECONDARY_OUTPUT);s->keycode=3;sangui_shm_settings_event(handle,KEY);s->keycode=1;
+ assert(sangui_shm_settings_event(handle,KEY)==1&&cfg_lock_setting(13)==1);
+ int desktop=cfg_desktop_flag(0);click(s,origin+550,366);assert(cfg_desktop_flag(0)!=desktop);click(s,origin+550,366);assert(cfg_desktop_flag(0)==desktop);
+ assert(!cfg_set_lock_setting(12,0)&&cfg_lock_setting(13)==1);assert(!cfg_set_lock_setting(13,0));
  settings_navigate(s,SG_WALLPAPER,0);click(s,settings_origin(s)+450,125);assert(s->video_settings&&s->selected==0);
  s->selected=6;s->keycode=1;assert(sangui_shm_settings_event(handle,KEY)==1&&!s->video_settings&&s->selected==5);
  s->keycode=1;assert(sangui_shm_settings_event(handle,KEY)==1&&s->video_settings&&s->selected==0);
