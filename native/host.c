@@ -249,6 +249,7 @@ struct host {
     char settings_place_ids[12][49],settings_pressed_place_id[49];int settings_place_count,settings_place_scroll;
     struct setting_hit {int code,kind,row,x,y,w,h;} setting_hits[24];
     int setting_hit_count,setting_dropdown,setting_dropdown_selected,setting_dropdown_scroll,setting_edit;
+    double settings_nav_values[16];uint64_t settings_nav_times[13],settings_nav_preview_us;bool settings_nav_frames,settings_nav_preview;
     char icon_theme_query[128];int icon_theme_hits[256],icon_theme_hit_count;
     int setting_popup_x,setting_popup_y,setting_popup_w,setting_popup_h;
     int opacity_drag,opacity_original;bool setting_visual;
@@ -468,7 +469,7 @@ static void frame_done(void*d,struct wl_callback*cb,uint32_t time){
  (void)time;struct host*s=d;wl_callback_destroy(cb);s->frame_callback=NULL;
  if(s->mode==171)recording_frame_observed_at(s,millis());
  if(s->mode==7&&s->shot_frame_waiting){s->shot_frame_waiting=false;s->pending|=REDRAW;}
- if(s->animating){if(motion_progress(s)>=1){s->animating=false;s->home_folder_anim_view=0;}s->pending|=REDRAW;}if(s->start_scroll_active||s->home_drag_time||s->feedback_animating||s->drag_visual_frames)s->pending|=REDRAW;if(s->open_animating||s->notice_frames||s->runner_frames||s->task_frames||s->agent_shift||s->cc_frames||s->mode==72)s->pending|=REDRAW;
+ if(s->animating){if(motion_progress(s)>=1){s->animating=false;s->home_folder_anim_view=0;}s->pending|=REDRAW;}if(s->start_scroll_active||s->home_drag_time||s->feedback_animating||s->drag_visual_frames)s->pending|=REDRAW;if(s->open_animating||s->notice_frames||s->runner_frames||s->task_frames||s->agent_shift||s->cc_frames||s->settings_nav_frames||s->mode==72)s->pending|=REDRAW;
 }
 static const struct wl_callback_listener frame_listener={.done=frame_done};
 static void recompute_scale(struct host *s) {
@@ -2067,6 +2068,7 @@ int32_t sangui_shm_begin(uint64_t h) {
     if(s->mode==7&&s->display&&s->frame_callback){s->shot_frame_waiting=true;return 0;}
     if(s->mode==81&&s->notice_frames&&s->display&&s->frame_callback)return 0;
     if(s->mode==83&&s->cc_frames&&s->display&&s->frame_callback)return 0;
+    if(s->mode==3&&s->settings_nav_frames&&s->display&&s->frame_callback)return 0;
     if (s->cr) return -1;
     int w = s->width * s->scale, height = s->height * s->scale;
     struct buffer *b = NULL;
@@ -2193,7 +2195,7 @@ int32_t sangui_shm_present(uint64_t h) {
     cursor_update(s);
     struct damage d=(s->mode==9||(s->mode==7&&!s->editor_entry_active))?(struct damage){0,0,b->w,b->h}:frame_damage(s->shown_scale==s->scale?s->shown:NULL,b);
     bool recording_frame=recording_frame_due(s,millis());
-    bool animate=recording_frame||(((s->animating&&cfg_animation_enabled(transition_component(s)))||s->start_scroll_active||s->home_drag_time||s->drag_visual_frames||feedback_frames(s)||s->open_animating||s->notice_frames||s->runner_frames||s->task_frames||s->agent_shift||s->cc_frames||clipboard_frames(s))&&!s->frame_callback);
+    bool animate=recording_frame||(((s->animating&&cfg_animation_enabled(transition_component(s)))||s->start_scroll_active||s->home_drag_time||s->drag_visual_frames||feedback_frames(s)||s->open_animating||s->notice_frames||s->runner_frames||s->task_frames||s->agent_shift||s->cc_frames||s->settings_nav_frames||clipboard_frames(s))&&!s->frame_callback);
     if(s->input_context!=s->app_context||s->input_context_x!=s->context_x||s->input_context_y!=s->context_y||s->input_context_w!=s->context_w||s->input_context_h!=s->context_h)s->input_dirty=true;
     if(s->mode==71&&s->agent_input_shift!=s->agent_shift)s->input_dirty=true;
     if(!d.w&&!animate&&!s->input_dirty){local_window_capture_painted(s);return 0;}
@@ -2225,7 +2227,7 @@ int32_t sangui_shm_present(uint64_t h) {
              (d.x+d.w+s->scale-1)/s->scale-d.x/s->scale,(d.y+d.h+s->scale-1)/s->scale-d.y/s->scale);
         s->shown=b;s->shown_scale=s->scale;b->busy=true;
     }
-    if((s->mode==7||recording_frame||(s->animating&&cfg_animation_enabled(transition_component(s)))||s->start_scroll_active||s->home_drag_time||s->drag_visual_frames||feedback_frames(s)||s->open_animating||s->notice_frames||s->runner_frames||s->task_frames||s->agent_shift||s->cc_frames||clipboard_frames(s))&&!s->frame_callback){
+    if((s->mode==7||recording_frame||(s->animating&&cfg_animation_enabled(transition_component(s)))||s->start_scroll_active||s->home_drag_time||s->drag_visual_frames||feedback_frames(s)||s->open_animating||s->notice_frames||s->runner_frames||s->task_frames||s->agent_shift||s->cc_frames||s->settings_nav_frames||clipboard_frames(s))&&!s->frame_callback){
       if(s->mode==171){s->recording_request_epoch=s->recording_arm_epoch;s->recording_frame_requested_at=millis();}
       s->frame_callback=wl_surface_frame(s->surface);if(s->frame_callback)wl_callback_add_listener(s->frame_callback,&frame_listener,s);
     }
@@ -3387,7 +3389,10 @@ void sangui_shm_host_nav_input(uint64_t h,int32_t x,int32_t y,int32_t w,int32_t 
 static void draw_settings_nav(struct host*s){
  int page=settings_page(s),group=settings_group(s),n=settings_search_refresh(s),visible=settings_search_visible(s);
  if(settings_content_hidden(s)&&!s->settings_group_menu){s->settings_search_index=CLAMP(s->settings_search_index,0,MAX(0,n-1));s->settings_search_scroll=CLAMP(s->settings_search_scroll,0,MAX(0,n-visible));}
- const int32_t state[]={s->width,s->height,page,group,settings_searching(s),s->settings_group_menu,settings_content_hidden(s),s->settings_search_focus,s->query[0]!=0,s->settings_search_index,s->settings_search_scroll,s->settings_pressed,s->settings_press_active,settings_group_count()};
+ int32_t selection[3]={-1,-1,0};int scheme=(s->display||s->settings_nav_preview)&&cfg_animation_enabled(MOTION_HOVER)?cfg_animation_scheme():3;
+ uint64_t now=s->settings_nav_preview?s->settings_nav_preview_us:(uint64_t)g_get_monotonic_time();
+ s->settings_nav_frames=sangui_shm_settings_nav_motion_frame(scheme,cfg_animation_effective_ms(MOTION_HOVER),now,s->width,group,page,settings_content_hidden(s),settings_searching(s),sg_groups[group].pages,settings_group_page_count(group),s->settings_nav_values,16,s->settings_nav_times,13,selection,3)!=0;
+ const int32_t state[]={s->width,s->height,page,group,settings_searching(s),s->settings_group_menu,settings_content_hidden(s),s->settings_search_focus,s->query[0]!=0,s->settings_search_index,s->settings_search_scroll,s->settings_pressed,s->settings_press_active,settings_group_count(),selection[0],selection[1],selection[2]};
  sangui_shm_host_paint_nav((uintptr_t)s,state,G_N_ELEMENTS(state),sg_groups[group].pages,settings_group_page_count(group),s->settings_matches,n);
 }
 void sangui_shm_host_dynamic_icon(uint64_t h,int32_t kind,int32_t index,int32_t x,int32_t y,uint32_t fg){
@@ -3521,6 +3526,7 @@ static void lock_setting_change(struct host*s,int i){
 }
 int32_t sangui_shm_lock_cli(int32_t check){return sangui_lock_cli(check!=0);}
 void sangui_shm_preview_lock_settings(uint64_t h){host(h)->settings_tab=8;}
+void sangui_shm_preview_settings_nav_time(uint64_t h,uint64_t us){struct host*s=host(h);s->settings_nav_preview=true;s->settings_nav_preview_us=us;}
 void sangui_shm_preview_settings_tab(uint64_t h,int32_t tab,int32_t dropdown){struct host*s=host(h);s->settings_tab=settings_group_for_page(tab)>=0?tab:SG_PANEL;if(tab==SG_UPDATES&&!s->display)updates_fixture(dropdown);if(tab==SG_ICONS){semantic_settings_reset(&s->settings_icons);if(dropdown>=9000&&dropdown<9000+semantic_icons_count()){int role=dropdown-9000;s->settings_icons.row=role+2;s->settings_icons.scroll=MAX(0,role-2);s->settings_icons.drop_open=true;s->settings_icons.drop_role=role;}}if(tab==SG_VIDEO){s->settings_tab=SG_WALLPAPER;s->video_settings=true;}if(tab==SG_DISPLAYS&&!s->display){const char*names[]={"eDP-1","DP-2"};cfg_video_outputs(names,2);}if(dropdown==999){s->settings_advanced=true;return;}if(dropdown>0&&setting_options(dropdown))setting_open_dropdown(s,dropdown);}
 static int setting_apply(struct host*s,int code,int value,int persist){
  if(code==SET_INPUT_INSPECT||code==SET_DISPLAY_INSPECT){if(!s->display)return 0;char*args[]={"/proc/self/exe",code==SET_INPUT_INSPECT?"input":"display",NULL};bool ok=g_spawn_async(NULL,args,NULL,0,NULL,NULL,NULL,NULL);if(!ok)snprintf(s->notice,sizeof s->notice,"Could not open %s.",code==SET_INPUT_INSPECT?"Input devices":"Displays");return 1;}

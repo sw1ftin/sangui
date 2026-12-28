@@ -343,6 +343,7 @@ priv extern service ShmHost {
     fn setting_popup_query(h:u64,mut out:[u8])->i32 = "sangui_shm_setting_popup_query"
     fn setting_popup_register(h:u64,x:i32,y:i32,w:i32,height:i32,mut out:[i32])->i32 = "sangui_shm_setting_popup_register"
     fn paint_unclip(h:u64) = "sangui_shm_paint_unclip"
+    fn preview_settings_nav_time(h:u64,us:u64) = "sangui_shm_preview_settings_nav_time"
     fn preview_settings_tab(h:u64,tab:i32,dropdown:i32) = "sangui_shm_preview_settings_tab"
     fn settings_search_record_count()->i32 = "sangui_shm_settings_search_record_count"
     fn settings_search_record(index:i32,mut out:[u8])->i32 = "sangui_shm_settings_search_record"

@@ -1,0 +1,24 @@
+namespace sangui
+
+priv fn settings_nav_spec(raw:i32,duration:i32)->SpringSpec {
+    spring_spec(launcher_scheme(raw),.Fast,.Spatial,std.num.max(60,std.num.min(300,duration)).to_u64(),1.0)
+}
+@c_fn("sangui_shm_settings_nav_motion_frame")
+priv fn settings_nav_motion_frame(raw:i32,duration:i32,now:u64,width:i32,group:i32,page:i32,hidden:i32,search:i32,pages:[i32],mut values:[f64],mut times:[u64],mut out:[i32])->i32 {
+    if values.len()!=16||times.len()!=13||out.len()!=3||pages.len()>6||group<0||group>64||width<0 {return 0}
+    let side=if width>=780&&search==0 {84+group*48} else {-1}
+    let n=pages.len().to_i32();let tw=if n>1 {560/n-5} else {0};let tab:i32= -1
+    if n>1&&hidden==0&&search==0 {
+        for i in 0..n {if pages[i.to_u64()]==page||(pages[i.to_u64()]==7&&page==17) {tab=host_settings_origin(width)+20+i*(560/n);break}}
+    }
+    let spec=settings_nav_spec(raw,duration);let previous=settings_nav_spec(times[1].to_i32(),times[2].to_i32())
+    let a=spring_state(side.to_f64(),now);let b=spring_state(tab.to_f64(),now)
+    let signature=(group*8+n).to_u64()
+    if times[0]!=0&&side>=0&&times[11]!=0 {a=launcher_unpacked(values,times,0,previous);let _=spring_retarget(mut a,side.to_f64(),now,spec)}
+    if times[0]!=0&&tab>=0&&times[12]!=0&&times[3]==width.to_u64()&&times[4]==signature {b=launcher_unpacked(values,times,1,previous);let _=spring_retarget(mut b,tab.to_f64(),now,spec)}
+    launcher_pack(a,mut values,mut times,0);launcher_pack(b,mut values,mut times,1)
+    times[0]=1;times[1]=raw.to_u64();times[2]=duration.to_u64();times[3]=width.to_u64();times[4]=signature;times[11]=if side>=0 {1} else {0};times[12]=if tab>=0 {1} else {0}
+    out[0]=if side>=0 {std.num.max(84,(a.value+0.5).to_i32())} else {-1}
+    out[1]=if tab>=0 {std.num.max(host_settings_origin(width)+20,(b.value+0.5).to_i32())} else {-1};out[2]=if tab>=0 {tw} else {0}
+    if spring_active(a)||spring_active(b) {1} else {0}
+}

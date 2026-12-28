@@ -32,7 +32,29 @@ static int pulse_protocol_fixture(void){
  }
  assert(!s->cc_frames);sangui_shm_close(h);cfg_close();return 0;
 }
+static void nav_live_paint(uint64_t h){
+ struct host*s=host(h);int result=sangui_shm_begin(h);assert(result>=0);if(!result){assert(s->frame_callback||s->waiting);return;}
+ sangui_shm_fill(h,cfg_color(C_BG));sangui_shm_settings(h);assert(!sangui_shm_present(h));
+}
+static int nav_protocol_fixture(int scheme){
+ cfg_load();assert(!cfg_set_animation_scheme(scheme)&&!cfg_set_animation_ms(MOTION_HOVER,120));
+ struct host parent={.width=1920,.height=40};parent.outputs[0]=(struct output){.wl=(struct wl_output*)1,.name=5,.entered=true,.scale=1,.logical_h=1080};
+ uint64_t h=open_layer(680,83,&parent,540,900);assert(h);struct host*s=host(h);assert(wl_display_roundtrip(s->display)>=0&&s->configured);
+ /* The private server models layer transport; same real Settings renderer and event gate. */
+ s->mode=3;s->settings_tab=SG_THEMES;s->pending=0;nav_live_paint(h);assert(!s->settings_nav_frames&&s->settings_nav_values[8]==260);
+ assert(wl_display_roundtrip(s->display)>=0);s->pending=0;
+ int x=settings_origin(s)+20+2*(560/settings_group_page_count(SG_APPEARANCE_GROUP))+20;assert(settings_nav_hit(s,x,84)==20200+SG_TRANSPARENCY);
+ s->click_button=0x110;s->click_x=x;s->click_y=84;assert(sangui_shm_settings_event(h,CLICK)==1&&s->settings_tab==SG_TRANSPARENCY);
+ nav_live_paint(h);int target=x-20;
+ if(scheme<2)assert(s->settings_nav_frames&&s->settings_nav_values[8]<target);
+ else assert(!s->settings_nav_frames&&s->settings_nav_values[8]==target);
+ uint64_t start=millis();while(s->settings_nav_frames||s->frame_callback||s->animating){assert(millis()-start<800);int e=sangui_shm_poll(h,400);assert(!(e&CLOSED));assert(settings_nav_hit(s,x,84)==20200+SG_TRANSPARENCY);if(e&REDRAW)nav_live_paint(h);}
+ assert(s->settings_nav_values[8]==target&&!s->frame_callback);s->pending=0;
+ assert(wl_display_roundtrip(s->display)>=0);uint64_t idle=millis();while(millis()-idle<180){int e=sangui_shm_poll(h,30);assert(!(e&(CLOSED|REDRAW)));assert(!s->frame_callback);}
+ sangui_shm_close(h);cfg_close();return 0;
+}
 int main(int argc,char**argv){
+ if(argc==3&&!strcmp(argv[1],"nav-protocol"))return nav_protocol_fixture(atoi(argv[2]));
  if(argc==2&&!strcmp(argv[1],"pulse-protocol"))return pulse_protocol_fixture();
  if(argc==2&&!strcmp(argv[1],"protocol"))return protocol_fixture();
  if(argc==2&&!strcmp(argv[1],"protocol-live"))return live_fixture();

@@ -248,11 +248,12 @@ priv fn host_paint_nav_abi(h:u64,a:[i32],pages:[i32],hits:[i32]) needs {HostPage
     if s.width>=780 {
         hp_fill(h,0,0,180,s.height,0,1);hp_fill(h,179,0,1,s.height,0,6)
         hp_nav_icon(h,0,0,21,24,3);hp_text(h,"Settings",48,15,38,19,1,4)
+        for i in 0..s.group_count {hp_nav_button(h,s,20100+i,10,84+i*48,160,42,7,false)}
+        let sy=if a.len()>=17 {a[14]} else if !s.search {84+s.group*48} else {-1}
+        if sy>=0 {let role=if sy==84+s.group*48&&s.press&&s.pressed==20100+s.group&&HostPagePaint.hover(h,10,sy,160,42)!=0 {8} else {7};hp_fill(h,10,sy,160,42,7,role);hp_fill(h,10,sy+8,2,26,1,3)}
         for i in 0..s.group_count {
             let y=84+i*48;let selected=i==s.group&&!s.search
-            hp_nav_button(h,s,20100+i,10,y,160,42,7,selected)
-            if selected {hp_fill(h,10,y+8,2,26,1,3)}
-            hp_nav_icon(h,1,i,19,y+12,if selected {4} else {5});hp_fit(h,hp_meta(0,i),42,y,126,42,12,if selected {1} else {0},4)
+            hp_nav_icon(h,1,i,19,y+12,if selected {4} else {5});hp_fit(h,hp_meta(0,i),42,y,126,42,12,0,4)
         }
         hp_fit(h,title,ox+20,12,std.num.max(80,sr.x-ox-32),31,22,1,4)
         hp_fit(h,if s.search {"Search every section and its advanced options"} else {hp_meta(2,s.page)},ox+20,43,560,22,12,0,5)
@@ -271,17 +272,17 @@ priv fn host_paint_nav_abi(h:u64,a:[i32],pages:[i32],hits:[i32]) needs {HostPage
         if n==1&&host_single_page_label(s.page)!="" {hp_text(h,host_single_page_label(s.page),ox+20,72,30,13,1,5)}
         if n>1 {
             let step=560/n
-            for i in 0..n {
-                let p=pages[i.to_u64()];let x=ox+20+i*step;let w=step-5;let selected=host_nav_page_selected(p,s.page)
-                hp_nav_button(h,s,20200+p,x,70,w,34,6,selected);if selected {hp_fill(h,x+8,100,w-16,2,1,3)}
-                hp_center(h,hp_meta(3,p),x,70,w,34,12,if selected {1} else {0},4)
-            }
+            let sx:i32= -1;let current:i32= -1
+            for i in 0..n {let p=pages[i.to_u64()];let x=ox+20+i*step;hp_nav_button(h,s,20200+p,x,70,step-5,34,6,false);if host_nav_page_selected(p,s.page) {sx=x;current=p}}
+            let tx=if a.len()>=17 {a[15]} else {sx};let tw=if a.len()>=17 {a[16]} else {step-5}
+            if tx>=0&&tw>16 {let role=if tx==sx&&s.press&&s.pressed==20200+current&&HostPagePaint.hover(h,sx,70,tw,34)!=0 {8} else {7};hp_fill(h,tx,70,tw,34,6,role);hp_fill(h,tx+8,100,tw-16,2,1,3)}
+            for i in 0..n {let p=pages[i.to_u64()];let x=ox+20+i*step;hp_center(h,hp_meta(3,p),x,70,step-5,34,12,0,4)}
         }
     } else if s.menu {
         hp_text(h,"Settings sections",ox+20,76,28,15,1,4)
         for i in 0..s.group_count {
             let y=116+i*46;hp_nav_button(h,s,20100+i,ox+20,y,560,40,7,i==s.group)
-            hp_nav_icon(h,1,i,ox+32,y+11,5);hp_text(h,hp_meta(0,i),ox+60,y,40,14,if i==s.group {1} else {0},4)
+            hp_nav_icon(h,1,i,ox+32,y+11,5);hp_text(h,hp_meta(0,i),ox+60,y,40,14,0,4)
         }
     } else {
         let n=hits.len().to_i32();let visible=host_search_visible(s.height)
