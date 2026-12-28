@@ -230,15 +230,27 @@ is executed and no compositor configuration is loaded or changed.
 Example manual bind (choose a free key):
 `bind = SUPER, F1, exec, sangui shortcuts`.
 
-### Physical displays (read-only)
+### Physical displays
 
 Run `sangui display` to inspect the compositor's advertised output arrangement,
 current resolution, exact refresh rate, scale, transform and available modes.
 Choose a display in the map or with the arrow controls; use Refresh (or R) for a
 fresh atomic snapshot. Disabled heads stay visible in the selector. Esc closes.
 The view requires the optional wlr-output-management Wayland protocol and
-reports unavailable when no complete snapshot can be obtained. It sends no
-configuration requests, changes no display state and writes no compositor files.
+reports unavailable when no complete snapshot can be obtained. The initial view
+and Refresh are read-only.
+
+Edit is available only with a complete version-4 output-management snapshot,
+known per-output state and an unambiguous layout. Edit a selected enabled
+display's advertised mode, scale, rotation and position (drag its map tile).
+Apply requests a test before changing the layout; a separate per-user guardian
+owns the original complete snapshot and restores it unless you explicitly Keep
+the observed result within 15 seconds. Closing the editor, losing the channel
+or missing the deadline requests restoration. Hotplug, stale identities or
+unconfirmed compositor results fail closed; an unverifiable restore is reported
+as unknown, not as success. Keep affects only this session. Sangui never writes
+compositor configuration files. Native CI uses inert synthetic protocol peers;
+physical compositor behavior still needs user verification.
 
 ### Screen recording (optional)
 

@@ -125,6 +125,12 @@ def main():
             empty=render(["--preview-display","empty",str(scale)],f"display-empty-{scale}.png",(720*scale,164*scale))
             absent=render(["--preview-display","unavailable",str(scale)],f"display-unavailable-{scale}.png",(720*scale,164*scale))
             assert multi!=single and multi!=external and empty!=absent and disabled!=external, "display inspector native states must render differently"
+            edit=render(["--preview-display-edit","edit",str(scale)],f"display-edit-{scale}.png",(720*scale,400*scale))
+            compact=render(["--preview-display-edit","compact",str(scale)],f"display-edit-compact-{scale}.png",(320*scale,340*scale))
+            modes=render(["--preview-display-edit","modes",str(scale)],f"display-edit-modes-{scale}.png",(720*scale,250*scale))
+            confirm=render(["--preview-display-edit","confirm",str(scale)],f"display-confirm-{scale}.png",(720*scale,206*scale))
+            unknown=render(["--preview-display-edit","unknown",str(scale)],f"display-unknown-{scale}.png",(720*scale,206*scale))
+            assert edit!=modes and confirm!=unknown and len(compact)>0, "staged edit and independent rollback states must render differently"
         # Controlled config must affect actual native rendering.
         root=Path(env["XDG_CONFIG_HOME"])/"sangui";root.mkdir(parents=True)
         (root/"config.ini").write_text("[appearance]\ntheme=Paper\n[panel]\nmodules=start;clock;settings;\n[folders]\nWork=Telegram.desktop;\n")

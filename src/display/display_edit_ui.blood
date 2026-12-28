@@ -1,0 +1,256 @@
+namespace sangui
+priv fn display_draft_geometry(d:DisplayDraft)->Rect needs {DisplayHost} {
+    display_geometry(d.x,d.y,DisplayHost.mode(d.head,d.mode,0),DisplayHost.mode(d.head,d.mode,1),d.scale,d.rotation)
+}
+priv fn display_draft_bounds(rows:[DisplayRow],d:DisplayDraft)->Rect needs {DisplayHost} {
+    let v:Vec<Rect>=[]
+    for i in 0..rows.len() {if rows[i].enabled {v.push(if i.to_i32()==d.head {display_draft_geometry(d)} else {rows[i].geometry})}}
+    display_bounds(v.view_of())
+}
+priv fn display_edit_option(d:DisplayDraft,drop:i32,index:i32)->str needs {DisplayHost} {
+    if drop==1 {display_mode_label(d.head,index)}
+    else if drop==2&&index>=0&&index<10 {display_scale_label(DISPLAY_SCALES[index.to_u64()])}
+    else if drop==3 {display_rotation_label(index)}
+    else {""}
+}
+priv fn display_edit_title(drop:i32)->str {if drop==1 {"Resolution & refresh"} else if drop==2 {"Scale"} else {"Rotation"}}
+priv fn display_edit_selected(d:DisplayDraft,drop:i32)->i32 {
+    if drop==1 {return d.mode}
+    if drop==3 {return d.rotation}
+    for i in 0..10i32 {if DISPLAY_SCALES[i.to_u64()]==d.scale {return i}}
+    -1
+}
+priv fn display_edit_hit(w:i32,height:i32,d:DisplayDraft,modes:i32,drop:i32,offset:i32,x:i32,y:i32,phase:i32)->i32 {
+    if (phase==DISPLAY_IDLE&&!(if drop==0 {display_edit_supported(w,height)}else{display_edit_choices_supported(w,height)}))||(phase!=DISPLAY_IDLE&&(w<280||height<200)) {return -1}
+    if hit(display_edit_rect(w,height,10),x,y)&&(phase==DISPLAY_IDLE||phase==DISPLAY_TESTING||phase==DISPLAY_CONFIRM||phase>=DISPLAY_KEPT) {return 10}
+    if hit(display_edit_rect(w,height,11),x,y)&&(phase==DISPLAY_IDLE&&drop==0||phase==DISPLAY_CONFIRM) {return 11}
+    if phase!=DISPLAY_IDLE {return -1}
+    if drop!=0 {
+        let count=std.num.min(display_edit_option_rows(height),display_edit_choice_count(d,modes,drop)-offset)
+        for i in 0..std.num.max(0,count) {if hit(display_edit_option_rect(w,height,i),x,y) {return 100+offset+i}}
+    }else {
+        for i in 1..4i32 {if hit(display_edit_rect(w,height,i),x,y) {return i}}
+    }
+    -1
+}
+priv fn display_edit_message(phase:i32)->str {
+    match phase {
+      DISPLAY_TESTING=>"Testing and applying layout",
+      DISPLAY_CONFIRM=>"Keep this layout?",
+      DISPLAY_KEEPING=>"Verifying the new layout…",
+      DISPLAY_REVERTING=>"Restoring the original layout…",
+      DISPLAY_KEPT=>"Layout kept for this session",
+      DISPLAY_RESTORED=>"Original layout restored",
+      DISPLAY_UNCHANGED=>"No change observed",
+      DISPLAY_REJECTED=>"Layout rejected or no longer current",
+      DISPLAY_UNKNOWN=>"Restoration could not be verified",
+      _=>""
+    }
+}
+priv fn display_edit_draw(h:u64,rows:[DisplayRow],d:DisplayDraft,drop:i32,offset:i32,focus:i32,valid:bool,tx:DisplayTransaction,now:u64)->i32 needs {ShmHost,DisplayHost} {
+    let ready=ShmHost.begin(h);if ready<=0 {return ready}
+    let w=ShmHost.width(h);let height=ShmHost.height(h)
+    ShmHost.fill(h,ShmHost.color(1))
+    ShmHost.text(h,std.bytes.of_str(if tx.phase==DISPLAY_IDLE {"Edit display"}else{"Display layout"}),16,8,29,23,1,ShmHost.color(4))
+    if (tx.phase==DISPLAY_IDLE&&!(if drop==0 {display_edit_supported(w,height)}else{display_edit_choices_supported(w,height)}))||(tx.phase!=DISPLAY_IDLE&&(w<280||height<200)) {
+        ShmHost.home_center(h,std.bytes.of_str("Display area too small"),12,58,std.num.max(1,w-24),32,13,5)
+    }else if tx.phase!=DISPLAY_IDLE {
+        ShmHost.home_center(h,std.bytes.of_str(group_preview_fit_text(h,display_edit_message(tx.phase),w-32)),16,52,w-32,35,20,4)
+        if tx.phase==DISPLAY_CONFIRM {
+            let remaining=if now<tx.deadline {(tx.deadline-now+999)/1000}else{0}
+            ShmHost.home_center(h,std.bytes.of_str("Reverts automatically in ${remaining}s"),16,95,w-32,30,14,5)
+            display_button(h,display_edit_rect(w,height,10),"Revert",true)
+            display_button(h,display_edit_rect(w,height,11),"Keep",remaining>0)
+        }else if tx.phase==DISPLAY_TESTING {
+            ShmHost.home_center(h,std.bytes.of_str("No permanent config changes"),16,95,w-32,30,14,5)
+            display_button(h,display_edit_rect(w,height,10),"Revert",true)
+        }else if tx.phase>=DISPLAY_KEPT {
+            if tx.phase==DISPLAY_UNKNOWN {ShmHost.home_center(h,std.bytes.of_str("Check compositor settings"),16,95,w-32,30,14,5)}
+            display_button(h,display_edit_rect(w,height,10),"Close",true)
+        }
+    }else if drop!=0 {
+        ShmHost.text(h,std.bytes.of_str(display_edit_title(drop)),16,38,20,13,1,ShmHost.color(5))
+        let count=display_edit_choice_count(d,rows[d.head.to_u64()].modes,drop)
+        let n=std.num.min(display_edit_option_rows(height),std.num.max(0,count-offset))
+        for i in 0..n {
+            let j=offset+i;let r=display_edit_option_rect(w,height,i)
+            ShmHost.home_round(h,r.x,r.y,r.w,r.h,6,if display_edit_selected(d,drop)==j {7}else{2},0)
+            if focus==100+j {ShmHost.home_round(h,r.x,r.y,r.w,r.h,6,3,1)}
+            ShmHost.text(h,std.bytes.of_str(group_preview_fit_text(h,display_edit_option(d,drop,j),r.w-20)),r.x+10,r.y,r.h,13,1,ShmHost.color(4))
+            ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)
+        }
+        if n<count {ShmHost.text(h,std.bytes.of_str("${offset+1}–${offset+n} / ${count} · Scroll"),16,height-76,24,12,0,ShmHost.color(5))}
+        display_button(h,display_edit_rect(w,height,10),"Back",true)
+    }else {
+        let row=rows[d.head.to_u64()]
+        ShmHost.text(h,std.bytes.of_str(group_preview_fit_text(h,"${row.name} · Drag its tile to arrange",w-32)),16,36,19,12,0,ShmHost.color(5))
+        let map=display_edit_map(w,height)
+        ShmHost.home_round(h,map.x,map.y,map.w,map.h,8,0,0)
+        let frame=Rect{x:map.x+8,y:map.y+8,w:map.w-16,h:map.h-16}
+        let b=display_draft_bounds(rows,d)
+        for i in 0..rows.len() {
+            if rows[i].enabled {
+                let r=display_project(if i.to_i32()==d.head {display_draft_geometry(d)}else{rows[i].geometry},b,frame)
+                if r.w>0&&r.h>0 {
+                    ShmHost.home_round(h,r.x,r.y,r.w,r.h,5,if i.to_i32()==d.head {7}else{2},0)
+                    ShmHost.home_round(h,r.x,r.y,r.w,r.h,5,if i.to_i32()==d.head {3}else{6},1)
+                    if r.w>=55&&r.h>=20 {ShmHost.home_center(h,std.bytes.of_str(group_preview_fit_text(h,rows[i].name,r.w-8)),r.x+4,r.y,r.w-8,r.h,12,4)}
+                    if i.to_i32()==d.head {ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)}
+                }
+            }
+        }
+        for i in 1..4i32 {
+            let r=display_edit_rect(w,height,i)
+            let label=if i==1 {"Mode"}else if i==2 {"Scale"}else{"Rotation"}
+            let value=if i==1 {display_mode_label(d.head,d.mode)}else if i==2 {display_scale_label(d.scale)}else{display_rotation_label(d.rotation)}
+            ShmHost.text(h,std.bytes.of_str(label),16,r.y,r.h,14,1,ShmHost.color(4))
+            ShmHost.home_round(h,r.x,r.y,r.w,r.h,7,2,0)
+            if i==1&&r.w<220 {
+                let mode_width=DisplayHost.mode(d.head,d.mode,0);let mode_height=DisplayHost.mode(d.head,d.mode,1)
+                ShmHost.home_center(h,std.bytes.of_str("${mode_width} × ${mode_height}"),r.x+2,r.y+1,r.w-24,15,11,4)
+                ShmHost.home_center(h,std.bytes.of_str(display_refresh_label(DisplayHost.mode(d.head,d.mode,2))),r.x+2,r.y+15,r.w-24,15,11,4)
+            }else {ShmHost.home_center(h,std.bytes.of_str(group_preview_fit_text(h,value,r.w-30)),r.x+2,r.y,r.w-26,r.h,13,4)}
+            ShmHost.setting_mark(h,0,r.x+r.w-13,r.y+r.h/2,0,0,ShmHost.color(5))
+            ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)
+            if focus==i {ShmHost.home_round(h,r.x,r.y,r.w,r.h,7,3,1)}
+        }
+        let status=if valid {"Position ${d.x}, ${d.y} · Temporary until kept"}else if d==display_draft(d.head,row) {"Position ${d.x}, ${d.y} · No changes yet"}else{"Position ${d.x}, ${d.y} · Invalid layout"}
+        ShmHost.text(h,std.bytes.of_str(group_preview_fit_text(h,status,w-32)),16,height-75,24,12,0,ShmHost.color(5))
+        display_button(h,display_edit_rect(w,height,10),"Cancel",true)
+        display_button(h,display_edit_rect(w,height,11),"Apply",valid)
+    }
+    if (tx.phase==DISPLAY_IDLE||tx.phase==DISPLAY_CONFIRM)&&focus>=10&&focus<=11 {
+        let r=display_edit_rect(w,height,focus);ShmHost.home_round(h,r.x,r.y,r.w,r.h,7,3,1)
+    }
+    if ShmHost.present(h)<0 {return -1};1
+}
+priv fn display_edit_preview(path:str,scenario:str,scale:i32)->u8 needs {ShmHost,DisplayHost} {
+    let _fixture=DisplayHost.fixture(0);let rows=display_rows()
+    let d=display_draft(0,rows[0]);d.mode=1
+    let tx=display_txn()
+    let drop=if scenario=="modes" {1}else if scenario=="scale" {2}else if scenario=="rotation" {3}else{0}
+    if scenario=="confirm" {tx.phase=DISPLAY_CONFIRM;tx.deadline=15000}
+    else if scenario=="restoring" {tx.phase=DISPLAY_REVERTING}
+    else if scenario=="unknown" {tx.phase=DISPLAY_UNKNOWN}
+    else if scenario=="kept" {tx.phase=DISPLAY_KEPT}
+    let h=ShmHost.preview_scaled(if scenario=="compact" {320}else{720},if scenario=="compact" {340}else if tx.phase!=DISPLAY_IDLE {206}else if drop!=0 {display_edit_choices_height(display_edit_choice_count(d,rows[0].modes,drop))}else{400},if scale==2 {2}else{1})
+    if h==0 {return 2u8};defer ShmHost.close(h)
+    ShmHost.mode(h,DISPLAY_MODE)
+    if display_edit_draw(h,rows.view_of(),d,drop,0,-1,true,tx,3000)!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
+    0u8
+}
+priv fn display_edit_run(h:u64,selected_name:str)->i32 needs {ShmHost,DisplayHost} {
+    if DisplayHost.edit_open()!=0 {return 0}
+    defer DisplayHost.edit_close()
+    let rows=display_rows()
+    let selected=display_select_index(rows.view_of(),selected_name)
+    if rows.len()==0||!rows[selected.to_u64()].enabled {return 0}
+    let d=display_draft(selected,rows[selected.to_u64()])
+    let tx=display_txn();let token=DisplayHost.edit_token()
+    let drop=0i32;let offset=0i32;let focus=1i32
+    let dirty=true;let pressed = -1i32;let confirm_drawn=false
+    let drag=false;let px=0i32;let py=0i32;let start=d
+    let drag_bounds=display_empty_rect();let drag_frame=display_empty_rect()
+    let first=DisplayHost.edit_now()
+    let submitted_at=0u64
+    DisplayHost.resize(h,400)
+    loop {
+        let now=DisplayHost.edit_now()
+        let status=DisplayHost.edit_status()
+        if status==65 {
+            pressed = -1;confirm_drawn=false
+            if display_txn_observed(mut tx,token,now,DisplayHost.edit_deadline()) {
+                focus=10
+            }else{
+                let _revert=display_txn_decide(mut tx,false,now)
+                if DisplayHost.edit_decide(0)!=0 {DisplayHost.edit_close();let _unknown=display_txn_result(mut tx,token,DISPLAY_UNKNOWN)}
+            }
+            dirty=true
+        }else if status!=0 {
+            if tx.phase==DISPLAY_IDLE {return 0}
+            let phase=match status {75=>DISPLAY_KEPT,83=>DISPLAY_RESTORED,78=>DISPLAY_UNCHANGED,88=>DISPLAY_REJECTED,_=>DISPLAY_UNKNOWN}
+            if !display_txn_result(mut tx,token,phase) {let _unknown=display_txn_result(mut tx,token,DISPLAY_UNKNOWN)}
+            dirty=true
+        }
+        if tx.phase==DISPLAY_CONFIRM&&now>=tx.deadline {
+            let _revert=display_txn_decide(mut tx,false,now)
+            if DisplayHost.edit_decide(0)!=0 {DisplayHost.edit_close();let _unknown=display_txn_result(mut tx,token,DISPLAY_UNKNOWN)}
+            dirty=true
+        }
+        if tx.phase==DISPLAY_IDLE&&(now<first||now-first>=120000) {return 0}
+        if tx.phase>DISPLAY_IDLE&&tx.phase<DISPLAY_KEPT&&(now<submitted_at||now-submitted_at>=22000) {
+            DisplayHost.edit_close()
+            let _unknown=display_txn_result(mut tx,token,DISPLAY_UNKNOWN);dirty=true
+        }
+        let valid=tx.phase==DISPLAY_IDLE&&DisplayHost.edit_valid(d.head,d.mode,d.scale,d.rotation,d.x,d.y)==1
+        if dirty||tx.phase==DISPLAY_CONFIRM {
+            let rendered=display_edit_draw(h,rows.view_of(),d,drop,offset,focus,valid,tx,now)
+            if rendered<0 {return 1}
+            confirm_drawn=rendered==1&&tx.phase==DISPLAY_CONFIRM&&ShmHost.width(h)>=280&&ShmHost.height(h)>=200
+            dirty=false
+        }
+        let event=ShmHost.poll(h,if tx.phase>=DISPLAY_KEPT {-1}else if tx.phase==DISPLAY_IDLE {1000}else{100})
+        if event&1!=0 {return 1}
+        if event&2!=0||event&4!=0 {dirty=true}
+        let input=ShmHost.editor_input(h)
+        while input!=0 {
+            let kind=(input>>32).to_i32();let x=((input>>16)&65535).to_i16().to_i32();let y=(input&65535).to_i16().to_i32()
+            let w=ShmHost.width(h);let height=ShmHost.height(h)
+
+            let modes=rows[d.head.to_u64()].modes
+            let id=display_edit_hit(w,height,d,modes,drop,offset,x,y,tx.phase)
+            let action=if kind==3&&id==pressed&&!drag {id}else if kind==11&&(if tx.phase==DISPLAY_IDLE {if drop==0 {display_edit_supported(w,height)}else{display_edit_choices_supported(w,height)}}else{w>=280&&height>=200}) {focus}else{-1}
+            if kind==1 {
+                pressed=id
+                if tx.phase==DISPLAY_IDLE&&drop==0 {
+                    let map=display_edit_map(w,height)
+                    drag_frame=Rect{x:map.x+8,y:map.y+8,w:map.w-16,h:map.h-16}
+                    drag_bounds=display_draft_bounds(rows.view_of(),d)
+                    if hit(display_project(display_draft_geometry(d),drag_bounds,drag_frame),x,y) {
+                        drag=true;px=x;py=y;start=d
+                    }
+                }
+            }
+            if drag&&(kind==2||kind==3) {
+                let (dx,dy)=display_drag_delta(drag_bounds,drag_frame,x-px,y-py)
+                d.x=std.num.max(-32768i64,std.num.min(32768i64,start.x.to_i64()+dx.to_i64())).to_i32();d.y=std.num.max(-32768i64,std.num.min(32768i64,start.y.to_i64()+dy.to_i64())).to_i32()
+            }
+            if kind==4&&drag {d=start}
+            if kind==3||kind==4 {pressed = -1;drag=false}
+            if kind==12&&tx.phase==DISPLAY_IDLE {
+                if drop==0 {focus=if focus==1 {2}else if focus==2 {3}else if focus==3 {10}else if focus==10 {11}else{1}}
+                else {focus=if focus>=100&&focus<100+display_edit_choice_count(d,modes,drop)-1 {focus+1}else{10}}
+            }
+            if kind==12&&tx.phase==DISPLAY_CONFIRM {focus=if focus==10 {11}else{10}}
+            if drop!=0&&tx.phase==DISPLAY_IDLE {
+                let n=display_edit_choice_count(d,modes,drop);let visible=display_edit_option_rows(height)
+                if kind==5||kind==6 {
+                    let current=if focus>=100 {focus-100}else{offset}
+                    focus=100+std.num.max(0,std.num.min(n-1,current+(if kind==5 {-1}else{1})))
+                }
+                if focus>=100 {offset=std.num.max(0,std.num.min(std.num.max(0,n-visible),if focus-100<offset {focus-100}else if focus-100>=offset+visible {focus-100-visible+1}else{offset}))}
+            }
+            if tx.phase==DISPLAY_IDLE {
+                if drop!=0 {
+                    if action==10 {focus=drop;drop=0;DisplayHost.resize(h,400)}
+                    else if action>=100 {
+                        if display_edit_pick(mut d,drop,action-100,modes) {focus=drop;drop=0;DisplayHost.resize(h,400)}
+                    }
+                }else if action>=1&&action<=3 {
+                    drop=action;let current=std.num.max(0,display_edit_selected(d,drop));focus=100+current
+                    offset=std.num.max(0,current-display_edit_option_rows(height)+1);DisplayHost.resize(h,display_edit_choices_height(display_edit_choice_count(d,modes,drop)))
+                }else if action==10 {return 0}
+                else if action==11&&DisplayHost.edit_valid(d.head,d.mode,d.scale,d.rotation,d.x,d.y)==1 {
+                    if DisplayHost.edit_submit(d.head,d.mode,d.scale,d.rotation,d.x,d.y)!=0 {return 0}
+                    if !display_txn_begin(mut tx,token,true,true) {return 0}
+                    submitted_at=DisplayHost.edit_now();focus=10;DisplayHost.resize(h,206)
+                }
+            }else if tx.phase==DISPLAY_TESTING&&action==10 {let _revert=display_txn_decide(mut tx,false,DisplayHost.edit_now())}
+            else if tx.phase==DISPLAY_CONFIRM&&(action==10||action==11&&confirm_drawn) {
+                let decision=display_txn_decide(mut tx,action==11,DisplayHost.edit_now())
+                if decision!=0&&DisplayHost.edit_decide(if decision==1 {1}else{0})!=0 {DisplayHost.edit_close();let _unknown=display_txn_result(mut tx,token,DISPLAY_UNKNOWN)}
+            }else if tx.phase>=DISPLAY_KEPT&&action==10 {return 0}
+            dirty=true;input=ShmHost.editor_input(h)
+        }
+    }
+}

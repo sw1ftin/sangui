@@ -85,6 +85,7 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
     if args.len()==3&&args[0]=="--preview-shortcuts-search" {return shortcuts_preview(args[2],args[1])}
     if args.len()==1&&args[0]=="record" {return recording_run()}
     if args.len()==1&&args[0]=="display" {return display_run()}
+    if args.len()==4&&args[0]=="--preview-display-edit" {return display_edit_preview(args[3],args[1],ShmHost.parse_int(std.bytes.of_str(args[2])))}
     if args.len()==4&&args[0]=="--preview-display" {return display_preview(args[3],args[1],ShmHost.parse_int(std.bytes.of_str(args[2])))}
     if args.len()==3&&args[0]=="--preview-recording" {return recording_preview(args[2],args[1],1)}
     if args.len()==4&&args[0]=="--preview-recording" {return recording_preview(args[3],args[1],ShmHost.parse_int(std.bytes.of_str(args[2])))}

@@ -1,0 +1,46 @@
+namespace sangui
+@derive(Copy, Eq)
+priv struct DisplayDraft {head:i32,mode:i32,scale:i32,rotation:i32,x:i32,y:i32}
+priv fn display_draft(head:i32,row:DisplayRow)->DisplayDraft {
+    DisplayDraft{head:head,mode:row.current,scale:row.scale,rotation:row.rotation,x:row.geometry.x,y:row.geometry.y}
+}
+priv fn display_drag_delta(bounds:Rect,frame:Rect,dx:i32,dy:i32)->(i32,i32) {
+    if bounds.w<=0||bounds.h<=0||frame.w<=0||frame.h<=0 {return (0,0)}
+    let wide=frame.w.to_i64()*bounds.h.to_i64()<=frame.h.to_i64()*bounds.w.to_i64()
+    let den=if wide {frame.w.to_i64()} else {frame.h.to_i64()}
+    let num=if wide {bounds.w.to_i64()} else {bounds.h.to_i64()}
+    (std.num.max(-65536i64,std.num.min(65536i64,dx.to_i64()*num/den)).to_i32(),std.num.max(-65536i64,std.num.min(65536i64,dy.to_i64()*num/den)).to_i32())
+}
+priv const DISPLAY_SCALES:[i32;10]=[128,192,256,320,384,448,512,640,768,1024]
+priv fn display_edit_rect(w:i32,height:i32,id:i32)->Rect {
+    let base=if height>=400 {215} else {145}
+    if id>=1&&id<=3 {return Rect{x:w/2,y:base+(id-1)*38,w:std.num.max(0,w/2-16),h:32}}
+    if id==10||id==11 {let bw=std.num.max(0,(w-40)/2);return Rect{x:if id==10 {16}else{24+bw},y:height-44,w:bw,h:30}}
+    display_empty_rect()
+}
+priv fn display_edit_map(w:i32,height:i32)->Rect {Rect{x:16,y:62,w:std.num.max(0,w-32),h:if height>=400 {136}else{70}}}
+priv fn display_edit_supported(w:i32,height:i32)->bool {w>=280&&height>=340}
+priv fn display_edit_choices_supported(w:i32,height:i32)->bool {w>=280&&height>=220}
+priv fn display_edit_choices_height(n:i32)->i32 {std.num.max(220,122+std.num.min(10,std.num.max(0,n))*32)}
+priv fn display_edit_choice_count(d:DisplayDraft,modes:i32,drop:i32)->i32 {
+    if d.head<0 {return 0}
+    if drop==1 {modes} else if drop==2 {10} else if drop==3 {4} else {0}
+}
+priv fn display_edit_pick(mut d:DisplayDraft,drop:i32,choice:i32,modes:i32)->bool {
+    if choice<0||choice>=display_edit_choice_count(d,modes,drop) {return false}
+    if drop==1 {d.mode=choice} else if drop==2 {d.scale=DISPLAY_SCALES[choice.to_u64()]} else if drop==3 {d.rotation=choice}else{return false}
+    true
+}
+priv fn display_edit_option_rect(w:i32,height:i32,index:i32)->Rect {Rect{x:16,y:64+index*32,w:std.num.max(0,w-32),h:28}}
+priv fn display_edit_option_rows(height:i32)->i32 {std.num.max(0,std.num.min(10,(height-122)/32))}
+test "Display staged options and map drag never mutate the original" {
+    let d=DisplayDraft{head:0,mode:0,scale:320,rotation:0,x:0,y:0}
+    assert display_edit_pick(mut d,1,1,4)&&d.mode==1
+    assert !display_edit_pick(mut d,1,4,4)&&d.mode==1
+    assert display_edit_pick(mut d,2,2,4)&&d.scale==256
+    assert display_edit_pick(mut d,3,3,4)&&d.rotation==3
+    let (x,y)=display_drag_delta(Rect{x:-1920,y:0,w:3840,h:1080},Rect{x:12,y:12,w:384,h:108},20,-10)
+    assert x==200&&y== -100
+    assert display_edit_rect(280,340,3).y+32<display_edit_rect(280,340,10).y
+    assert display_edit_supported(280,340)&&!display_edit_supported(220,300)
+}

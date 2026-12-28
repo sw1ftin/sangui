@@ -932,7 +932,7 @@ static void editor_event(struct host*s,unsigned kind){
  bool editor_input_event=s->mode==7;
  /* Motion without a press only changes hover. Coalesce consecutive hover
     samples and wake the editor without forcing a full framebuffer redraw. */
- if(((s->mode==7&&kind==5)||(s->mode==85&&kind==2))&&s->editor_head!=s->editor_tail){
+ if(((s->mode==7&&kind==5)||((s->mode==85||s->mode==210)&&kind==2))&&s->editor_head!=s->editor_tail){
    unsigned prev=(s->editor_tail+1023)%1024;
    if((s->editor_events[prev]>>32)==kind){s->editor_events[prev]=event;s->pending|=KEY;return;}
  }
@@ -1061,7 +1061,7 @@ static void pointer_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t
     }
     if(s->mode==3&&s->opacity_drag){slider_update(s,s->px);cursor_update(s);return;}
     if(s->mode==82){hover_update(s);cursor_update(s);return;}
-    if(s->mode==150||s->mode==170||s->mode==171||s->mode==210){cursor_update(s);return;}
+    if(s->mode==150||s->mode==170||s->mode==171||s->mode==210){if(s->mode==210&&s->pointer_pressed)editor_event(s,2);cursor_update(s);return;}
     if(s->mode==85){if(s->pointer_pressed)editor_event(s,2);return;}
     if(s->mode==70){cursor_update(s);editor_event(s,27);return;}
     if(s->mode==71){cursor_update(s);return;}
@@ -1308,7 +1308,7 @@ static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,
    if(action)editor_event(s,action);
    return;
  }
- if(s->mode==210){if(sym==XKB_KEY_Escape)s->pending|=CLOSED;else if(sym==XKB_KEY_Left)editor_event(s,8);else if(sym==XKB_KEY_Right)editor_event(s,9);else if(sym==XKB_KEY_Up||sym==XKB_KEY_Page_Up)editor_event(s,5);else if(sym==XKB_KEY_Down||sym==XKB_KEY_Page_Down)editor_event(s,6);else if(sym==XKB_KEY_r||sym==XKB_KEY_R)editor_event(s,10);return;}
+ if(s->mode==210){if(sym==XKB_KEY_Escape)s->pending|=CLOSED;else if(sym==XKB_KEY_Left)editor_event(s,8);else if(sym==XKB_KEY_Right)editor_event(s,9);else if(sym==XKB_KEY_Up||sym==XKB_KEY_Page_Up)editor_event(s,5);else if(sym==XKB_KEY_Down||sym==XKB_KEY_Page_Down)editor_event(s,6);else if(sym==XKB_KEY_r||sym==XKB_KEY_R)editor_event(s,10);else if(sym==XKB_KEY_Return||sym==XKB_KEY_KP_Enter)editor_event(s,11);else if(sym==XKB_KEY_Tab)editor_event(s,12);else if(sym==XKB_KEY_e||sym==XKB_KEY_E)editor_event(s,13);return;}
  if(s->mode==85){if(sym==XKB_KEY_Escape)s->pending|=CLOSED;else if(sym==XKB_KEY_Page_Up||sym==XKB_KEY_Left)editor_event(s,5);else if(sym==XKB_KEY_Page_Down||sym==XKB_KEY_Right)editor_event(s,6);return;}
  if(s->mode==82){if(sym==XKB_KEY_Escape)s->pending|=CLOSED;return;}
  s->keycode=0;s->notice[0]=0;
