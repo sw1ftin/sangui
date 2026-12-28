@@ -1,0 +1,44 @@
+namespace sangui_cli_fixtures;
+
+priv fn png_dimension(bytes:Vec<u8>,offset:u64)->u32 {
+    ((bytes[offset].to_u32())<<24)|((bytes[offset+1].to_u32())<<16)|((bytes[offset+2].to_u32())<<8)|(bytes[offset+3].to_u32())
+}
+priv fn widget_render(binary:str,args:Vec<str>,env:Vec<str>,path:str,w:u32,h:u32)->Vec<u8> needs {std.sys.Process,std.sys.Fs} fails {std.sys.IoError,std.sys.Nonzero} {
+    let full=args.clone()
+    full.push(path.clone())
+    let cmd=std.sys.command(binary)
+    cmd.args=move full
+    cmd.env=.Some{value:env.clone()}
+    cmd.timeout_ns=30000000000u64
+    let _=std.sys.Process.run(cmd)?
+    let bytes=std.sys.Fs.read(path)?
+    assert bytes.len()>=24
+    let header:[u8;8]=[137u8,80u8,78u8,71u8,13u8,10u8,26u8,10u8]
+    for i in 0..8 { assert bytes[i]==header[i] }
+    assert png_dimension(bytes,16)==w&&png_dimension(bytes,20)==h
+    bytes
+}
+
+test "native widget popups and configured bar dimensions and clock variants" {
+    provide {std.sys.SystemEnv,std.sys.SystemFs,std.sys.SystemProcess} {
+        let binary=std.sys.Env.var("SANGUI_TEST_BINARY").get()?
+        let tmp=std.r#test.TempDir.with_prefix("sangui-widget-preview")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root=tmp.join(".")?
+        let cfg=tmp.join("config/sangui")?
+        std.sys.Fs.make_dir_all(cfg)?
+        let env:Vec<str>=["HOME=${root}","XDG_CONFIG_HOME=${root}/config","XDG_DATA_HOME=${root}/data","XDG_STATE_HOME=${root}/state","XDG_RUNTIME_DIR=${root}"]
+        for (kind,w,h) in [("1",300u32,304u32),("2",300u32,260u32),("3",300u32,156u32)] {
+            let _=widget_render(binary,["--preview-system-widget",kind.clone()],env,"${root}/${kind}.png",w,h)?
+        }
+        let panel="[panel]\nmodules=cpu;memory;gpu;disk;network;media;clock;\n[zones]\ncpu=0\nmemory=0\ngpu=0\ndisk=1\nnetwork=1\nmedia=1\nclock=2\n"
+        let path="${cfg}/config.ini"
+        std.sys.write_text(path,panel)?
+        let normal=widget_render(binary,["--preview-widget-bar"],env,"${root}/default.png",820,40)?
+        std.sys.write_text(path,"${panel}[clock]\nshow_date=false\n")?
+        let no_date=widget_render(binary,["--preview-widget-bar"],env,"${root}/no-date.png",820,40)?
+        std.sys.write_text(path,"${panel}[clock]\nshow_date=true\ndate_format=2\n")?
+        let formatted=widget_render(binary,["--preview-widget-bar"],env,"${root}/formatted.png",820,40)?
+        assert normal!=no_date&&normal!=formatted&&no_date!=formatted
+    }
+}
