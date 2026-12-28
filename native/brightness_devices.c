@@ -102,3 +102,25 @@ int brightness_ddc_matches(const char*root,const struct brightness_ddc*target){
  for(int i=0;i<list.count;i++){const struct brightness_ddc*r=&list.rows[i];if(name_valid(target->connector)&&!strcmp(r->connector,target->connector)&&r->bus==target->bus&&r->connector_device==target->connector_device&&r->connector_inode==target->connector_inode&&r->bus_device==target->bus_device&&r->bus_inode==target->bus_inode&&!strcmp(r->edid_sha256,target->edid_sha256))return 1;}
  return 0;
 }
+
+static int vcp_decimal(const char*s){size_t n=strlen(s);if(!n||n>5)return -1;int value=0;for(size_t i=0;i<n;i++){if(!g_ascii_isdigit(s[i]))return -1;value=value*10+s[i]-'0';}return value<=65535?value:-1;}
+static bool vcp_value(const char*reply,struct brightness_ddc_value*out){
+ size_t n=strnlen(reply,sizeof out->reply);if(!n||n>=sizeof out->reply)return false;
+ char line[129];memcpy(line,reply,n+1);char*save=NULL,*tokens[5];char*p=strtok_r(line," \t\r\n\v\f",&save);int i=0;
+ while(p&&i<5){tokens[i++]=p;p=strtok_r(NULL," \t\r\n\v\f",&save);}
+ if(p||i!=5||strcmp(tokens[0],"VCP")||strcmp(tokens[1],"10")||strcmp(tokens[2],"C"))return false;
+ int raw=vcp_decimal(tokens[3]),max=vcp_decimal(tokens[4]);if(raw<0||max<=0||raw>max)return false;
+ *out=(struct brightness_ddc_value){.raw=raw,.max=max};memcpy(out->reply,reply,n+1);return true;
+}
+int brightness_ddc_probe(const char*root,const struct brightness_ddc*target,brightness_exchange exchange,void*user,struct brightness_ddc_value*out){
+ if(!exchange||!out||!brightness_ddc_matches(root,target))return -1;
+ char bus[16],reply[129]={0};snprintf(bus,sizeof bus,"%u",target->bus);const char*const argv[]={"ddcutil","getvcp","--bus",bus,"--terse","10",NULL};
+ if(exchange(argv,reply,sizeof reply,user)<0||!brightness_ddc_matches(root,target)||!vcp_value(reply,out))return -1;return 0;
+}
+int brightness_ddc_apply(const char*root,const struct brightness_ddc*target,int raw,int observed_max,brightness_exchange exchange,void*user,struct brightness_ddc_value*out){
+ if(!exchange||!out||raw<=0||observed_max<=0||raw>observed_max||observed_max>65535)return -1;
+ struct brightness_ddc_value before;if(brightness_ddc_probe(root,target,exchange,user,&before)<0||before.max!=observed_max||!brightness_ddc_matches(root,target))return -1;
+ char bus[16],value[16],reply[129]={0};snprintf(bus,sizeof bus,"%u",target->bus);snprintf(value,sizeof value,"%d",raw);const char*const argv[]={"ddcutil","setvcp","--bus",bus,"10",value,NULL};
+ if(exchange(argv,reply,sizeof reply,user)<0)return -1;
+ return brightness_ddc_probe(root,target,exchange,user,out);
+}
