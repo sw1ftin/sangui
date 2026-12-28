@@ -40,6 +40,7 @@ priv extern service ShmHost {
     fn home_drag_offset(h:u64,item:i32,field:i32)->i32 = "sangui_shm_home_drag_offset"
     fn home_drag_ghost(h:u64,field:i32)->i32 = "sangui_shm_home_drag_ghost"
     fn home_round(h:u64,x:i32,y:i32,w:i32,height:i32,r:i32,role:i32,outline:i32) = "sangui_shm_home_round"
+    fn cc_arc(h:u64,x:i32,y:i32,r:i32,from:i32,to:i32,width:i32,color:u32) = "sangui_shm_cc_arc"
     fn semantic_icon(h:u64,role:[u8],x:i32,y:i32,size:i32,color:u32)->i32 = "sangui_shm_semantic_icon"
     fn home_vector(h:u64,k:i32,x:i32,y:i32,role:i32) = "sangui_shm_home_vector"
     fn home_center(h:u64,t:[u8],x:i32,y:i32,w:i32,height:i32,size:i32,role:i32) = "sangui_shm_home_center"

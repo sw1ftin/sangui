@@ -4304,3 +4304,8 @@ int32_t sangui_shm_recording_save(uint64_t h,uint8_t*out,uint64_t cap){
  char path[4096];if(recorder_save(s->recording_process,path,MIN(cap,sizeof path))<0)return -1;
  return home_raw(out,cap,path);
 }
+void sangui_shm_cc_arc(uint64_t h,int32_t x,int32_t y,int32_t radius,int32_t from,int32_t to,int32_t width,uint32_t color){
+ struct host*s=host(h);if(!s||!s->cr||radius<1||radius>64||width<1||width>12||from< -360||to>360||to<from)return;
+ cairo_t*c=s->cr;cairo_save(c);cairo_set_source_rgb(c,((color>>16)&255)/255.,((color>>8)&255)/255.,(color&255)/255.);
+ cairo_set_line_width(c,width);cairo_set_line_cap(c,CAIRO_LINE_CAP_ROUND);cairo_new_sub_path(c);cairo_arc(c,x,y,radius,from*0.017453292519943295,to*0.017453292519943295);cairo_stroke(c);cairo_restore(c);
+}

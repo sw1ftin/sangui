@@ -1,0 +1,200 @@
+namespace sangui
+
+priv fn pulse_round(h:u64,r:Rect,radius:i32,c:u32) needs {ShmHost} {ShmHost.paint_round(h,r.x,r.y,r.w,r.h,2*radius,c)}
+priv fn pulse_text(h:u64,text:str,x:i32,y:i32,w:i32,ht:i32,size:i32,bold:i32,c:u32) needs {ShmHost} {paint_fit(h,text,Rect{x:x,y:y,w:w,h:ht},size,bold,c)}
+priv fn pulse_icon(h:u64,role:str,x:i32,y:i32,size:i32,c:u32) needs {ShmHost} {let _=ShmHost.semantic_icon(h,std.bytes.of_str(role),x,y,size,c)}
+priv fn pulse_clickable(h:u64,r:Rect,base:u32,enabled:bool,tip:str) needs {ShmHost} {
+    if enabled {notice_hover_surface(h,r,base);ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND);if tip!="" {ShmHost.control_tip(h,r.x,r.y,r.w,r.h,std.bytes.of_str(tip))}}
+    else {pulse_round(h,r,7,base)}
+}
+priv fn pulse_button(h:u64,r:Rect,text:str,enabled:bool,selected:bool) needs {ShmHost} {
+    let base=if selected {palette_mix(ShmHost.color(2),ShmHost.color(3),20)} else {ShmHost.color(2)}
+    pulse_clickable(h,r,base,enabled,"")
+    panel_center(h,notice_fit(h,text,r.w-8,11,1),r,11,1,ShmHost.color(if enabled {4} else {5}))
+}
+priv fn pulse_toggle(h:u64,r:Rect,state:i32,enabled:bool) needs {ShmHost} {
+    let fg=ShmHost.color(4);let muted=ShmHost.color(5);let accent=ShmHost.color(3)
+    let base=palette_mix(ShmHost.color(2),accent,if state==1 {15} else {0})
+    pulse_clickable(h,r,base,enabled,if state==1 {"Turn off"} else {"Turn on"})
+    let knob=18;let x=if state==1 {r.x+r.w-23} else {r.x+5}
+    pulse_round(h,Rect{x:x,y:r.y+(r.h-knob)/2,w:knob,h:knob},9,if state==1 {accent} else {muted})
+    pulse_text(h,if state<0 {"N/A"} else if state==1 {"On"} else {"Off"},if state==1 {r.x+8} else {r.x+27},r.y,29,r.h,10,1,if state<0 {muted} else {fg})
+}
+priv fn pulse_signal(h:u64,x:i32,y:i32,strength:i32,big:bool) needs {ShmHost} {
+    let levels=if strength<=0 {0} else if strength<35 {1} else if strength<70 {2} else {3}
+    let gap=if big {10} else {5}
+    for i in 1..4i32 {ShmHost.cc_arc(h,x,y,i*gap,222,318,if big {3} else {2},if i<=levels {ShmHost.color(3)} else {ShmHost.color(6)})}
+    pulse_round(h,Rect{x:x-(if big {3} else {2}),y:y-(if big {3} else {2}),w:if big {6} else {4},h:if big {6} else {4}},4,if levels>0 {ShmHost.color(3)} else {ShmHost.color(6)})
+}
+priv fn pulse_wired_icon(h:u64,x:i32,y:i32,size:i32,color:u32) needs {ShmHost} {
+    ShmHost.paint_outline(h,x+2,y+2,size-4,size-8,6,16,color)
+    let top=y+size/3;let width=std.num.max(2,size/7)
+    ShmHost.rect(h,x+size/3,top,size/3,2,color)
+    ShmHost.rect(h,x+size/2,top,2,size/3,color)
+    ShmHost.rect(h,x+size/3,y+size-6,2,4,color);ShmHost.rect(h,x+2*size/3-width,y+size-6,2,4,color)
+}
+priv fn pulse_bt_symbol(h:u64,role:i32,x:i32,y:i32,size:i32,color:u32) needs {ShmHost} {
+    let cx=x+size/2;let cy=y+size/2
+    if role==1 {
+        let r=std.num.max(5,size/2-3)
+        ShmHost.cc_arc(h,cx,cy,r,180,360,if size>24 {3} else {2},color)
+        pulse_round(h,Rect{x:x+1,y:cy,w:std.num.max(4,size/6),h:size/3},3,color)
+        pulse_round(h,Rect{x:x+size-1-std.num.max(4,size/6),y:cy,w:std.num.max(4,size/6),h:size/3},3,color)
+    } else if role==2 {
+        ShmHost.paint_outline(h,cx-size/4,y+1,size/2,size-2,size/2,16,color)
+        ShmHost.rect(h,cx,cy-size/3,2,size/5,color)
+    } else if role==3 {
+        ShmHost.paint_outline(h,cx-size/4,y+1,size/2,size-2,6,16,color)
+        ShmHost.cc_arc(h,cx,cy+size/5,std.num.max(2,size/6),0,360,1,color)
+        pulse_round(h,Rect{x:cx-2,y:y+4,w:4,h:4},2,color)
+    } else if role==4 {
+        ShmHost.paint_outline(h,x+1,y+size/4,size-2,size/2,5,16,color)
+        for i in 0..3i32 {ShmHost.rect(h,x+4+i*(size-8)/3,cy-2,2,2,color)}
+        ShmHost.rect(h,x+size/3,cy+3,size/3,1,color)
+    } else if role==5 {
+        ShmHost.paint_outline(h,cx-size/4,y+1,size/2,size-2,5,16,color)
+        ShmHost.rect(h,cx-2,y+size-5,4,1,color)
+    } else {pulse_icon(h,"bluetooth",x,y,size,color)}
+}
+priv fn pulse_speed(speed:i32)->str {
+    if speed<=0 {""} else if speed>=1000&&speed%1000==0 {"${speed/1000} Gbit/s"} else {"${speed} Mbit/s"}
+}
+priv fn pulse_wired_card(h:u64,r:Rect,net:ConnNet,hero:bool,compact:bool) needs {ShmHost} {
+    let fg=ShmHost.color(4);let muted=ShmHost.color(5);let accent=ShmHost.color(3)
+    let base=if hero {palette_mix(ShmHost.color(2),accent,17)} else {ShmHost.color(2)}
+    pulse_round(h,r,if hero {12} else {8},base)
+    let icon_size=if hero&&!compact {26} else {18}
+    let x=r.x+12;let y=r.y+if hero&&!compact {14} else {(r.h-icon_size)/2}
+    pulse_wired_icon(h,x,y,icon_size,if net.wired==1 {accent} else {muted})
+    let label_x=x+icon_size+10
+    let speed=pulse_speed(net.speed)
+    let detail=if net.wired==1 {if net.primary==1 {"Connected · Primary"} else {"Connected"}} else {"Disconnected"}
+    if hero&&!compact {
+        pulse_text(h,"Ethernet",label_x,r.y+13,r.w-142,29,18,1,fg)
+        pulse_text(h,detail,label_x,r.y+41,r.w-142,20,11,0,muted)
+        if speed!="" {pulse_text(h,speed,r.x+r.w-108,r.y+17,98,25,12,1,fg)}
+        ShmHost.rect(h,r.x+12,r.y+r.h-27,r.w-24,1,ShmHost.color(6))
+        if net.iface!="" {pulse_text(h,net.iface,r.x+14,r.y+r.h-25,r.w-44,22,10,0,muted)}
+        pulse_icon(h,"check",r.x+r.w-29,r.y+r.h-22,15,accent)
+    } else {
+        pulse_text(h,if net.wired==1 {"Ethernet · Connected"} else {"Ethernet · Disconnected"},label_x,r.y+1,r.w-120,if hero {26} else {r.h-2},11,1,fg)
+        if hero {pulse_text(h,if net.primary==1 {"Primary · ${net.iface}"} else {net.iface},label_x,r.y+26,r.w-120,18,10,0,muted)}
+        if speed!="" {pulse_text(h,speed,r.x+r.w-82,r.y+(r.h-20)/2,78,20,10,1,muted)}
+    }
+}
+priv fn pulse_connected_card(h:u64,l:NetworkLayout,kind:i32,row:ConnRow,primary:bool,active:bool,focused:bool) needs {ShmHost} {
+    let r=network_hero_rect(l);let fg=ShmHost.color(4);let muted=ShmHost.color(5);let accent=ShmHost.color(3)
+    let base=palette_mix(ShmHost.color(2),accent,17)
+    pulse_round(h,r,12,base)
+    if l.compact {
+        if kind==0 {pulse_signal(h,r.x+24,r.y+32,row.strength,false)} else {pulse_bt_symbol(h,row.device_icon,r.x+12,r.y+16,24,accent)}
+        let x=r.x+43
+        pulse_text(h,row.label,x,r.y+4,r.w-157,25,12,1,fg)
+        let detail=if kind==0 {if row.strength>=0 {"${row.strength}% · Connected"} else {"Connected"}} else {if row.battery>=0 {"${row.battery}% · Connected"} else {"Connected"}}
+        pulse_text(h,detail,x,r.y+30,r.w-157,19,10,0,muted)
+    } else {
+        pulse_text(h,if primary {"PRIMARY · CONNECTED"} else {"CONNECTED"},r.x+15,r.y+10,r.w-89,17,10,1,muted)
+        pulse_text(h,row.label,r.x+15,r.y+27,r.w-93,29,20,1,fg)
+        if kind==0 {
+            pulse_signal(h,r.x+r.w-46,r.y+66,row.strength,true)
+            if row.strength>=0 {panel_center(h,"${row.strength}%",Rect{x:r.x+r.w-78,y:r.y+70,w:64,h:22},11,1,accent)}
+        } else {
+            pulse_bt_symbol(h,row.device_icon,r.x+r.w-67,r.y+13,42,accent)
+            if row.battery>=0 {pulse_icon(h,"battery",r.x+r.w-82,r.y+66,17,accent);pulse_text(h,"${row.battery}%",r.x+r.w-61,r.y+60,45,26,12,1,fg)}
+        }
+    }
+    let button=network_hero_action_rect(l)
+    pulse_button(h,button,"Disconnect",active&&row.actionable==1,false)
+    if focused {ShmHost.paint_outline(h,r.x+1,r.y+1,r.w-2,r.h-2,20,10,ShmHost.color(6))}
+}
+priv fn pulse_network_draw(h:u64,l:NetworkLayout,kind:i32,ui:ConnUi,rows:[ConnRow],net:ConnNet,radio:i32,status:i32,discovering:bool,failed:bool,interactive:bool)->i32 needs {ShmHost} {
+    let ready=ShmHost.begin(h);if ready<=0 {return ready}
+    ShmHost.fill(h,ShmHost.color(1))
+    let fg=ShmHost.color(4);let muted=ShmHost.color(5);let accent=ShmHost.color(3)
+    if l.w<=0||l.h<=0 {if ShmHost.present(h)<0 {return -1};return 1}
+    if kind==0&&net.primary==1 {pulse_wired_icon(h,16,16,20,accent)} else {pulse_icon(h,if kind==0 {"wifi"} else {"bluetooth"},16,17,20,accent)}
+    pulse_text(h,if kind==0 {"Network"} else {"Bluetooth"},46,9,l.w-(if kind==1 {166} else {96}),35,19,1,fg)
+    let refresh=network_refresh_rect(kind,l)
+    pulse_clickable(h,refresh,ShmHost.color(1),interactive&&status!=1,"Refresh")
+    pulse_icon(h,"redo",refresh.x+7,refresh.y+7,18,muted)
+    if l.hero==1 {pulse_wired_card(h,network_hero_rect(l),net,true,l.compact)}
+    else if l.hero_row>=0&&rows.len()>0 {
+        pulse_connected_card(h,l,kind,rows[0],kind==0&&net.wifi_primary==1,interactive&&(status==2||status==3)&&radio==1,ui.focus==0)
+    }
+    if l.secondary_wired {pulse_wired_card(h,Rect{x:14,y:l.secondary_y,w:l.w-28,h:l.secondary_h},net,false,l.compact)}
+    if kind==0 {
+        pulse_icon(h,"wifi",17,l.radio_y+6,18,muted)
+        pulse_text(h,"Wi-Fi",42,l.radio_y,if l.compact {52} else {106},32,13,1,fg)
+    }
+    pulse_toggle(h,network_radio_rect(kind,l),radio,interactive&&radio>=0)
+    if kind==1||!l.compact {pulse_text(h,if kind==0 {"Nearby networks"} else {"Devices"},16,l.section_y,l.w-120,28,13,1,fg)}
+    let can_scan=interactive&&(discovering||radio==1&&(status==2||status==3))
+    pulse_button(h,network_scan_rect(kind,l),if discovering {"Stop"} else {"Scan"},can_scan,discovering)
+    let count=rows.len().to_i32();let page=network_page(l,count,ui.page);let active=interactive&&(status==2||status==3)&&radio==1
+    let shown=std.num.max(0,std.num.min(l.capacity,count-l.first-page*l.capacity))
+    if shown==0 {
+        let message=if radio<0||status==4 {if kind==0 {"Wi-Fi unavailable"} else {"Bluetooth unavailable"}} else if radio==0 {"Radio off"} else if status==1 {"Loading…"} else if kind==0 {"No cached networks"} else {"No known devices"}
+        panel_center(h,message,Rect{x:14,y:l.list_y,w:l.w-28,h:28},11,0,muted)
+    } else {
+        pulse_round(h,Rect{x:14,y:l.list_y,w:l.w-28,h:shown*l.row_h-2},10,ShmHost.color(2))
+    }
+    for i in 0..shown {
+        let index=l.first+page*l.capacity+i;let row=rows[index.to_u64()];let r=network_row_rect(l,i)
+        if active&&row.actionable==1 {
+            pulse_clickable(h,r,ShmHost.color(2),true,if row.connected==1 {"Disconnect"} else {"Connect"})
+        }
+        if kind==0 {pulse_signal(h,r.x+22,r.y+if l.compact {23} else {29},row.strength,false)}
+        else {pulse_bt_symbol(h,row.device_icon,r.x+12,r.y+(r.h-20)/2,20,if row.connected==1 {accent} else {muted})}
+        pulse_text(h,row.label,r.x+43,r.y+1,r.w-107,if l.compact {18} else {22},12,1,fg)
+        let detail=if row.connected==1 {"Connected"} else if kind==0 {if row.actionable==0 {"Configure in network settings"} else if row.secured==1 {"Saved network"} else {"Open network"}} else {if row.paired==1 {"Paired · connect"} else {"Pair in system settings"}}
+        pulse_text(h,detail,r.x+43,r.y+if l.compact {18} else {23},r.w-54,17,10,0,muted)
+        let indicator=if kind==0 {row.strength} else {row.battery}
+        if indicator>=0&&indicator<=100 {
+            if kind==1 {pulse_icon(h,"battery",r.x+r.w-67,r.y+if l.compact {3} else {7},13,muted)}
+            pulse_text(h,"${indicator}%",r.x+r.w-44,r.y+1,36,22,10,0,if row.connected==1 {accent} else {muted})
+        }
+        if row.connected==1 {pulse_icon(h,"check",r.x+r.w-24,r.y+r.h-17,13,accent)}
+        if ui.focus==index {ShmHost.paint_outline(h,r.x+1,r.y+1,r.w-2,r.h-2,12,10,ShmHost.color(6))}
+        if i<shown-1 {ShmHost.rect(h,r.x+43,r.y+l.row_h-1,r.w-55,1,ShmHost.color(6))}
+    }
+    if l.overflow {
+        pulse_text(h,"${page+1} / ${std.num.max(1,(count-l.first+l.capacity-1)/l.capacity)}",16,l.h-28,100,24,11,0,muted)
+        for i in 0..2i32 {
+            let enabled=interactive&&(if i==0 {page>0} else {l.first+(page+1)*l.capacity<count})
+            let r=Rect{x:l.w-88+i*44,y:l.h-28,w:40,h:24}
+            if enabled {pulse_clickable(h,r,ShmHost.color(2),true,"")}
+            pulse_icon(h,if i==0 {"chevron-left"} else {"chevron-right"},r.x+12,r.y+4,16,if enabled {fg} else {muted})
+        }
+    }
+    if failed||status==3 {pulse_text(h,"Action failed",l.w-140,29,100,14,9,0,muted)}
+    if ShmHost.present(h)<0 {return -1};1
+}
+priv fn pulse_network_preview(path:str,scenario:i32,scale:i32,work_w:i32,work_h:i32)->u8 needs {ShmHost} {
+    if scenario<0||scenario>8||scale<1||scale>2 {return 2u8}
+    let kind=if scenario==4||scenario==7 {1} else {0}
+    let net=ConnNet{wired:if scenario==1||scenario==2||scenario==3 {1} else if scenario==8 {0} else {-1},
+        primary:if scenario==1||scenario==3 {1} else if scenario==2 {0} else {-1},
+        speed:if scenario>=1&&scenario<=3 {1000} else {-1},wifi_primary:if scenario==0||scenario==2 {1} else {0},
+        radio:if scenario==3 {0} else {1},iface:if scenario>=1&&scenario<=3||scenario==8 {"enp3s0"} else {""}}
+    let rows:Vec<ConnRow>=[]
+    if scenario==4 {
+        rows.push(ConnRow{label:"Sony ULT WEAR",strength:-1,connected:1,secured:-1,actionable:1,battery:76,paired:1,device_icon:1})
+        rows.push(ConnRow{label:"Wireless mouse",strength:-1,connected:0,secured:-1,actionable:1,battery:-1,paired:1,device_icon:2})
+        rows.push(ConnRow{label:"Portable speaker",strength:-1,connected:0,secured:-1,actionable:0,battery:-1,paired:0,device_icon:3})
+    } else if scenario!=3&&scenario!=5&&scenario!=7 {
+        let names:[str;4]=["Home Wi-Fi","Office","Guest network","Hotel"];let strength:[i32;4]=[96,82,64,43]
+        let count:i32=if scenario==6 {20} else {4}
+        for i in 0..count {
+            let j=(i%4).to_u64()
+            let label=if i<4 {names[j].clone()} else {"Network ${i+1}"}
+            rows.push(ConnRow{label:label,strength:strength[j],connected:if i==0&&(scenario==0||scenario==1||scenario==2) {1} else {0},secured:if j==2 {0} else {1},actionable:if j==3 {0} else {1},battery:-1,paired:-1,device_icon:0})
+        }
+    }
+    let connected=rows.len()>0&&rows[0].connected==1
+    let l=network_layout(kind,rows.len().to_i32(),connected,net.wired,net.primary,net.wifi_primary,work_w,work_h)
+    if l.w<=0||l.h<=0 {return 2u8}
+    let h=ShmHost.preview_scaled(l.w,l.h,scale);if h==0 {return 2u8};defer ShmHost.close(h)
+    ShmHost.mode(h,CC_POPUP);let ui=conn_new();ui.focus=-1
+    if pulse_network_draw(h,l,kind,ui,rows.view_of(),net,if kind==1 {1} else {net.radio},2,false,false,true)!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
+    0u8
+}

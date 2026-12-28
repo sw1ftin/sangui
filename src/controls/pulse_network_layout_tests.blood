@@ -1,0 +1,49 @@
+namespace sangui
+
+test "network layout distinguishes observed wired primary from connected Wi-Fi" {
+    let both=network_layout(0,4,true,1,1,0,1920,1080)
+    assert both.hero==1&&both.hero_row==-1&&both.first==0&&!both.secondary_wired
+    let wifi=network_layout(0,4,true,1,0,1,1920,1080)
+    assert wifi.hero==2&&wifi.hero_row==0&&wifi.first==1&&wifi.secondary_wired
+    let unknown=network_layout(0,4,true,-1,-1,-1,1920,1080)
+    assert unknown.hero==2&&unknown.hero_row==0&&unknown.first==1&&!unknown.secondary_wired
+    let off=network_layout(0,0,false,1,1,-1,1920,1080)
+    assert off.hero==1&&off.capacity==0&&!off.overflow
+}
+test "connection popup grows to actual contents and pages only after bounded work area" {
+    let one=network_layout(0,1,false,-1,-1,-1,1920,1080)
+    let two=network_layout(0,2,false,-1,-1,-1,1920,1080)
+    let five=network_layout(0,5,false,-1,-1,-1,1920,1080)
+    let twenty=network_layout(0,20,false,-1,-1,-1,1920,1080)
+    assert one.h<two.h&&two.h<five.h&&five.h<twenty.h&&twenty.overflow
+    assert twenty.capacity<20&&network_layout(0,20,true,1,0,1,320,280).h<=256
+    let tiny=network_layout(0,20,true,1,0,1,180,120)
+    assert tiny.w==0&&tiny.h==0
+}
+test "connection hero and rows preserve original backend row index" {
+    let l=network_layout(0,20,true,-1,-1,1,1920,1080)
+    let hero=network_hero_action_rect(l);let r=network_row_rect(l,0)
+    assert network_hit(0,l,0,20,hero.x+1,hero.y+1)==ConnHit{op:0,row:0}
+    assert network_hit(0,l,0,20,r.x+1,r.y+1)==ConnHit{op:0,row:1}
+    assert network_hit(0,l,1,20,r.x+1,r.y+1).row==1+l.capacity
+    assert network_gesture(0,l,0,20,[hero.x+1,hero.y+1,r.x+1,r.y+1]).op==-1
+    let e=network_layout(0,20,true,1,1,0,1920,1080);let w=network_hero_rect(e)
+    assert network_hit(0,e,0,20,w.x+1,w.y+1).op==-1
+}
+test "battery time shows only positive observed compatible state" {
+    assert power_time_text(2,12000)=="3h 20m remaining"
+    assert power_time_text(1,3600)=="1h until full"
+    assert power_time_text(2,0)==""&&power_time_text(1,-1)==""&&power_time_text(4,3600)==""
+}
+test "power popup preserves only advertised profiles and works without battery" {
+    let s=cc_fixture();s[CC_PROFILES.to_u64()]=3
+    let l=power_layout(s,324,1080)
+    assert l.battery&&l.profiles==2&&power_profile_at(3,0)==0&&power_profile_at(3,1)==1&&power_profile_at(3,2)==-1
+    let r=power_profile_rect(l,1);assert power_hit(s,l,r.x+1,r.y+1)==CcAction{field:CC_PROFILE,value:1}
+    let caffeine=power_caffeine_rect(l);assert power_hit(s,l,caffeine.x+1,caffeine.y+1)==CcAction{field:CC_CAFFEINE,value:1}
+    s[CC_BATTERY.to_u64()]=-1;s[CC_CHARGING.to_u64()]=-1
+    let pc=power_layout(s,324,1080)
+    assert !pc.battery&&pc.profiles==2&&pc.h<l.h
+    s[CC_CAFFEINE.to_u64()]=-1
+    let c=power_caffeine_rect(pc);assert power_hit(s,pc,c.x+1,c.y+1).field==-1
+}
