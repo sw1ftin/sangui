@@ -1,7 +1,7 @@
 #ifndef SANGUI_START_SCROLL_H
 #define SANGUI_START_SCROLL_H
 #include <stdint.h>
-/* Thin C ABI adapters: implementation is src/start_grid.blood. */
+/* Thin C ABI adapters: implementation is src/launcher/start/start_grid.blood. */
 typedef struct {int width,height,top,viewport,cols,cell_w,cell_h,count,rows,content,max_scroll,gutter;} StartGrid;
 typedef struct {int y,height;} StartThumb;
 void sangui_shm_start_blood_layout(int32_t w,int32_t h,int32_t count,int32_t query,int32_t*out,uint64_t len);

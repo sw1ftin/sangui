@@ -47,7 +47,7 @@ cc tests/config_lists_test.c native/config.c /tmp/libsangui-blood-abi.a $(pkg-co
 ```
 
 The stable control code-to-label/step mapping lives in
-`src/settings_policy.blood`; dynamic output and filesystem reads/writes remain
+`src/settings/settings_policy.blood`; dynamic output and filesystem reads/writes remain
 native. The single local `config-policy` package shared by the shell and Pulse
 Lock owns exact identifier allowlists, image header bounds, palette math,
 animation preference metadata and widget payload/mutation policy. The GKeyFile,

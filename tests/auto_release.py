@@ -43,9 +43,9 @@ with tempfile.TemporaryDirectory() as work:
     commit('fix(docs): correct example','docs/example.md','docs')
     expect(plan())
     # Blood tests live beside runtime sources, not only in tests/ directories.
-    for path in ('src/settings_tests.blood','lockscreen/src/model_tests.blood',
+    for path in ('src/settings/settings_tests.blood','lockscreen/src/model_tests.blood',
                  'config-policy/src/config_policy_tests.blood','plugin-sdk/runtime/src/policy_tests.blood',
-                 'src/agent_hub_fixture.blood','native/example_test.c','native/fixtures/sample.c'):
+                 'src/agent/agent_hub_fixture.blood','native/example_test.c','native/fixtures/sample.c'):
         commit('fix(tests): correct fixture',path,'fixture')
         expect(plan())
     feat=commit('feat(panel): add widget','src/main.blood','feature')

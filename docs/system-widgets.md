@@ -1,7 +1,7 @@
 # Compact system widgets
 
-The widget model and rendering live in `src/system_widgets.blood` and
-`src/system_widgets_ui.blood`; Linux procfs/sysfs and D-Bus transport are in
+The widget model and rendering live in `src/panel/widgets/system_widgets.blood` and
+`src/panel/widgets/system_widgets_ui.blood`; Linux procfs/sysfs and D-Bus transport are in
 `native/system_widgets.c` and `native/media_widget.c`. No new package, graphics
 backend, daemon, or player process is required.
 

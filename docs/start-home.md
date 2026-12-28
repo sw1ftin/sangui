@@ -53,7 +53,7 @@ writes config.
 
 Start's All Apps/search legacy renderer and geometry, keyboard navigation,
 scrollbar calculations and drag/order permutation are owned by Blood in
-`src/start_grid.blood` and `src/start_grid_live.blood`. C consumes the same
+`src/launcher/start/start_grid.blood` and `src/launcher/start/start_grid_live.blood`. C consumes the same
 geometry through a scalar/slice ABI for Wayland pointer events and retains
 native Cairo text/icon primitives, GIO catalogue/launch and atomic
 configuration persistence. Standalone native transport fixtures can link this

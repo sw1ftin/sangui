@@ -1,7 +1,7 @@
 # Grouped taskbar preview integration
 
-The preview model and renderer are in `src/window_preview_group.blood` and
-`src/window_preview_group_ui.blood`. The current branch deliberately does
+The preview model and renderer are in `src/panel/taskbar/window_preview_group.blood` and
+`src/panel/taskbar/window_preview_group_ui.blood`. The current branch deliberately does
 not edit `main.blood`, the shared native host, compositor bridges or manifest.
 The coordinator wires these modules to the existing main event loop.
 

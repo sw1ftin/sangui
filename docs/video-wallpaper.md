@@ -76,11 +76,11 @@ No compositor config edits are performed.
   generation token (reconnect/rename invalidates the slot), and registers
   optional named fallback surfaces in the existing wait loop. The Settings
   subpage has standard native text-entry/dropdown/toggle interactions.
-- `src/video_wallpaper_live.blood`: one state and static fallback per enabled
+- `src/wallpaper/video_wallpaper_live.blood`: one state and static fallback per enabled
   connected named output. Map the static background, then start the foreground
   process. Only active children add a bounded 1-second health deadline. Stop
   owned players and close their background surfaces on disable/disconnect/exit.
-- `src/video_wallpaper.blood` and `native/video_process.c`: fixed command and
+- `src/wallpaper/video_wallpaper.blood` and `native/video_process.c`: fixed command and
   process lifecycle. No shell, no daemonization, no global process signals.
   TERM, bounded wait, KILL if necessary; parent-death cleanup on abrupt exit.
   The host must not reap all children via waitpid(-1) or ignore SIGCHLD.

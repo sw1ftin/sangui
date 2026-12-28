@@ -24,7 +24,7 @@ bind = SUPER, V, exec, sangui clipboard
 
 ## Development
 
-The component's native files are in `clipboard/native`; the canonical Blood layout/model and tests live at `src/clipboard_*.blood`; `native/clipboard_bridge.c` owns the root lifecycle adapter. The root package links the component directly (no nested package to avoid duplicate symbols).
+The component's native files are in `clipboard/native`; the canonical Blood layout/model and tests live at `src/clipboard/`; `native/clipboard_bridge.c` owns the root lifecycle adapter. The root package links the component directly (no nested package to avoid duplicate symbols).
 
 ```sh
 blood check
