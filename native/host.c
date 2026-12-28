@@ -2094,7 +2094,7 @@ int32_t sangui_shm_local_provider_begin(uint64_t h,int32_t kind){
  local_provider_clear(s);s->local_provider_kind=kind;g_strlcpy(s->provider_id,id,sizeof s->provider_id);s->selected=s->offset=0;return 1;
 }
 int32_t sangui_shm_local_provider_add(uint64_t h,const uint8_t*label,uint64_t ln,const uint8_t*value,uint64_t vn){
- struct host*s=host(h);if(!s||!s->local_provider_kind||s->local_provider_count>=7||!local_provider_text(label,ln,128)||!local_provider_text(value,vn,4095))return 0;
+ struct host*s=host(h);if(!s||!s->local_provider_kind||s->local_provider_count>=7||!local_provider_text(label,ln,255)||!local_provider_text(value,vn,4095))return 0;
  int i=s->local_provider_count++;s->local_provider_rows[i].label=g_strndup((const char*)label,ln);s->local_provider_rows[i].value=g_strndup((const char*)value,vn);return 1;
 }
 int32_t sangui_shm_local_provider_kind(uint64_t h){return host(h)->local_provider_kind;}
@@ -2107,10 +2107,14 @@ static bool local_file_visible(int fd,const char*name){
  struct stat st;if(fstatat(fd,name,&st,AT_SYMLINK_NOFOLLOW))return false;
  return S_ISDIR(st.st_mode)||(S_ISREG(st.st_mode)&&!(st.st_mode&0111));
 }
+static char*local_file_scope(void){
+ char*root=cfg_runner_file_root();if(!root)return NULL;char*real=realpath(root,NULL);
+ bool good=real&&!strcmp(real,root);free(real);if(!good)g_clear_pointer(&root,g_free);return root;
+}
 static int local_file_scan(struct host*s){
  if(s->local_file_names&&s->local_file_revision==config_revision)return (int)s->local_file_names->len;
  g_clear_pointer(&s->local_file_root,g_free);g_clear_pointer(&s->local_file_names,g_ptr_array_unref);
- s->local_file_names=g_ptr_array_new_with_free_func(g_free);s->local_file_revision=config_revision;s->local_file_root=cfg_runner_file_root();
+ s->local_file_names=g_ptr_array_new_with_free_func(g_free);s->local_file_revision=config_revision;s->local_file_root=local_file_scope();
  if(!s->local_file_root)return 0;int fd=open(s->local_file_root,O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);if(fd<0)return 0;
  DIR*dir=fdopendir(fd);if(!dir){close(fd);return 0;}struct dirent*ent;
  for(int seen=0;seen<2048&&(ent=readdir(dir));seen++)if(local_file_visible(fd,ent->d_name))g_ptr_array_add(s->local_file_names,g_strdup(ent->d_name));
@@ -2129,7 +2133,7 @@ int32_t sangui_shm_local_candidate(uint64_t h,int32_t kind,int32_t i,int32_t fie
  if(n&&!local_provider_text((const uint8_t*)t,n,4095))n=0;if(n)memcpy(out,t,n);g_free(allocated);return (int)n;
 }
 static bool local_file_open(struct host*s,const char*path){
- char*root=cfg_runner_file_root();if(!root||!s->local_file_root||strcmp(root,s->local_file_root)){g_free(root);return false;}
+ char*root=local_file_scope();if(!root||!s->local_file_root||strcmp(root,s->local_file_root)){g_free(root);return false;}
  size_t len=strlen(root);bool within=g_str_has_prefix(path,root)&&path[len]=='/'&&path[len+1];
  int fd=within?open(root,O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW):-1;
  bool allowed=fd>=0&&local_file_visible(fd,path+len+1);if(fd>=0)close(fd);g_free(root);if(!allowed)return false;

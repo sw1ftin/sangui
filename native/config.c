@@ -696,14 +696,22 @@ int cfg_set_screenshot_directory(const char*path){
 static bool provider_id_ok(const char*id){return name_policy(id,2);}
 const char*cfg_runner_manifest(void){return runner_manifest?runner_manifest:"";}
 int cfg_runner_provider_enabled(const char*id){if(!provider_id_ok(id))return 0;GError*err=NULL;int n=g_key_file_get_boolean(key,"runner-providers",id,&err);if(err){g_error_free(err);return 0;}return n;}
-int cfg_set_runner_provider_enabled(const char*id,int enabled){if(!provider_id_ok(id))return -1;g_key_file_set_boolean(key,"runner-providers",id,enabled!=0);return cfg_save();}
+int cfg_set_runner_provider_enabled(const char*id,int enabled){
+ if(!key||!provider_id_ok(id))return -1;char*old=g_key_file_get_value(key,"runner-providers",id,NULL);
+ g_key_file_set_boolean(key,"runner-providers",id,enabled!=0);int rc=cfg_save();
+ if(rc){if(old)g_key_file_set_value(key,"runner-providers",id,old);else g_key_file_remove_key(key,"runner-providers",id,NULL);}g_free(old);return rc;
+}
 static char*runner_file_root_checked(const char*path){
  if(!text_policy(path,0)||strlen(path)>255||!g_utf8_validate(path,-1,NULL))return NULL;
  char*actual=realpath(path,NULL);if(!actual)return NULL;char*clean=g_canonicalize_filename(path,NULL);struct stat st;
  bool good=!strcmp(actual,clean)&&strcmp(actual,"/")&&strlen(actual)<=255&&!stat(actual,&st)&&S_ISDIR(st.st_mode);
  g_free(clean);if(!good){free(actual);return NULL;}char*result=g_strdup(actual);free(actual);return result;
 }
-char*cfg_runner_file_root(void){char*p=g_key_file_get_string(key,"runner-providers","file-root",NULL);char*result=runner_file_root_checked(p);g_free(p);return result;}
+char*cfg_runner_file_root(void){
+ char*p=g_key_file_get_string(key,"runner-providers","file-root",NULL);
+ if(!text_policy(p,0)||strlen(p)>255||!g_utf8_validate(p,-1,NULL)){g_free(p);return NULL;}
+ char*clean=g_canonicalize_filename(p,NULL);bool valid=!strcmp(p,clean)&&strcmp(p,"/");g_free(clean);if(!valid)g_clear_pointer(&p,g_free);return p;
+}
 int cfg_set_runner_file_root(const char*path){
  if(!path||!key)return -1;char*normal=*path?runner_file_root_checked(path):NULL;if(*path&&!normal)return -1;
  char*old=g_key_file_get_string(key,"runner-providers","file-root",NULL);

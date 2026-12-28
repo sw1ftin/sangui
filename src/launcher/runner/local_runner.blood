@@ -144,11 +144,10 @@ priv fn local_rows(text:str,kind:i32)->Vec<LocalRunnerRow> {
 }
 
 priv struct LocalCandidate {rank:i32,row:LocalRunnerRow}
-priv fn local_candidate_rank(query:str,name:str,detail:str)->i32 {
-    let q=make_search_query(std.text.lower(query))
+priv fn local_candidate_rank(q:SearchQuery,fq:FuzzyQuery,name:str,detail:str)->i32 {
     let n=std.text.lower(name);let d=std.text.lower(detail)
     let rank=rank_search(q,n,d)
-    if rank>=100&&q.folded.len()>=4 {return fuzzy_rank(fuzzy_query(q),search_tokens(n,d,[]))}
+    if rank>=100&&q.folded.len()>=4 {return fuzzy_rank(fq,search_tokens(n,d,[]))}
     rank
 }
 priv fn local_candidate_read(h:u64,kind:i32,index:i32,field:i32,limit:u64)->str needs {ShmHost} {
@@ -161,11 +160,12 @@ priv fn local_search_rows(h:u64,kind:i32,query:str)->Vec<LocalRunnerRow> needs {
     if query==""||query.len()>128 {return []}
     let hits:Vec<LocalCandidate>=[]
     let count=ShmHost.local_candidate_count(h,kind)
+    let q=make_search_query(std.text.lower(query));let fq=fuzzy_query(q)
     for i in 0..count {
-        let name=local_candidate_read(h,kind,i,0,128)
+        let name=local_candidate_read(h,kind,i,0,255)
         let detail=if kind==4 {local_candidate_read(h,kind,i,2,128)} else {""}
         if name=="" {continue}
-        let rank=local_candidate_rank(query,name,detail)
+        let rank=local_candidate_rank(q,fq,name,detail)
         if rank>=100 {continue}
         let value=local_candidate_read(h,kind,i,1,4095)
         if value=="" {continue}

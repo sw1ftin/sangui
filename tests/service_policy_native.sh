@@ -67,6 +67,7 @@ if [ "${WORKSPACE:-}" = "$root" ]; then
     esac
     if [ -n "$daemon" ]; then
         sh tests/blood_cli_fixtures.sh "$daemon"
+        SANGUI_TEST_SOCKET=1 python3 tests/local_runner.py "$daemon"
         python3 tests/mock_palette_wallpaper.py "$daemon"
     fi
 fi
