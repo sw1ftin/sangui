@@ -1,0 +1,25 @@
+namespace sangui
+
+test "display controls grow only for observed devices and bound overflow to work area" {
+    let one=brightness_layout(1,1920,1080);let two=brightness_layout(2,1920,1080);let five=brightness_layout(5,1920,1080);let many=brightness_layout(20,1920,1080)
+    assert one.h<two.h&&two.h<five.h&&five.h<many.h&&many.overflow&&many.capacity<20
+    let small=brightness_layout(20,320,280);assert small.w<=296&&small.h<=256&&small.overflow&&small.capacity>=1
+    let empty=brightness_layout(0,1920,1080);assert empty.capacity==0&&!empty.overflow&&empty.h<one.h
+    assert brightness_layout(20,180,120).w==0
+}
+test "display slider maps bounded drag to original backend index and nonzero screen raw" {
+    let l=brightness_layout(20,320,280);let r=brightness_slider_rect(l,0)
+    let a=brightness_hit(l,1,20,r.x+6,r.y+4);let b=brightness_hit(l,1,20,r.x+r.w-6,r.y+4)
+    assert a.op==0&&a.row==l.capacity&&a.percent==0
+    assert b.op==0&&b.row==a.row&&b.percent==100
+    assert brightness_gesture(l,1,20,[r.x+6,r.y+4,r.x+r.w-6,r.y+4])==b
+    assert brightness_gesture(l,1,20,[r.x+6,r.y+4,0,0]).op==-1
+    assert brightness_raw(std.num.max(1,a.percent),3,1)==1&&brightness_raw(a.percent,3,3)==0
+}
+test "keyboard backlight uses actual discrete raw steps without pretending percentages are continuous" {
+    assert brightness_keyboard_raw(1,3,3,1)==2
+    assert brightness_keyboard_raw(1,3,3,-1)==0
+    assert brightness_keyboard_raw(1,3,1,-1)==1
+    assert brightness_keyboard_raw(90,100,2,1)==95
+    assert brightness_keyboard_raw(-1,100,2,1)==-1
+}

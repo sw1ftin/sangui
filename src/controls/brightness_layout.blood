@@ -1,0 +1,56 @@
+namespace sangui
+
+@derive(Copy,Eq)
+priv struct BrightnessLayout {w:i32,h:i32,row_h:i32,capacity:i32,overflow:bool}
+@derive(Copy,Eq)
+priv struct BrightnessHit {op:i32,row:i32,percent:i32}
+priv fn brightness_none()->BrightnessHit {BrightnessHit{op:-1,row:-1,percent:-1}}
+priv fn brightness_layout(count:i32,work_w:i32,work_h:i32)->BrightnessLayout {
+    let n=std.num.max(0,std.num.min(count,24));let w=std.num.min(324,work_w-24);let max_h=std.num.min(560,work_h-24)
+    if w<220||max_h<136 {return BrightnessLayout{w:0,h:0,row_h:0,capacity:0,overflow:false}}
+    let row_h=if max_h<330 {56} else {64}
+    let full=std.num.max(0,(max_h-58)/row_h);let overflow=n>full
+    let capacity=std.num.min(n,if overflow {std.num.max(0,(max_h-86)/row_h)} else {full})
+    if n>0&&capacity==0 {return BrightnessLayout{w:0,h:0,row_h:0,capacity:0,overflow:false}}
+    let h=if n==0 {94} else {58+capacity*row_h+if overflow {28} else {0}}
+    BrightnessLayout{w:w,h:h,row_h:row_h,capacity:capacity,overflow:overflow}
+}
+priv fn brightness_page(l:BrightnessLayout,n:i32,page:i32)->i32 {
+    if l.capacity<=0 {0} else {std.num.max(0,std.num.min(std.num.max(0,(n-1)/l.capacity),page))}
+}
+priv fn brightness_row_rect(l:BrightnessLayout,slot:i32)->Rect {
+    if slot<0||slot>=l.capacity {return Rect{x:0,y:0,w:0,h:0}}
+    Rect{x:14,y:50+slot*l.row_h,w:l.w-28,h:l.row_h-2}
+}
+priv fn brightness_slider_rect(l:BrightnessLayout,slot:i32)->Rect {
+    let r=brightness_row_rect(l,slot);if r.w<=0 {return r}
+    Rect{x:r.x+32,y:r.y+26,w:r.w-44,h:l.row_h-31}
+}
+priv fn brightness_refresh_rect(l:BrightnessLayout)->Rect {Rect{x:l.w-44,y:8,w:32,h:32}}
+priv fn brightness_inside(r:Rect,x:i32,y:i32)->bool {r.w>0&&r.h>0&&x>=r.x&&x<r.x+r.w&&y>=r.y&&y<r.y+r.h}
+priv fn brightness_hit(l:BrightnessLayout,page:i32,n:i32,x:i32,y:i32)->BrightnessHit {
+    if l.w<=0||l.h<=0||x<0||x>=l.w||y<0||y>=l.h {return brightness_none()}
+    if brightness_inside(brightness_refresh_rect(l),x,y) {return BrightnessHit{op:1,row:-1,percent:-1}}
+    let p=brightness_page(l,n,page)
+    if l.overflow&&y>=l.h-28&&y<l.h-4 {
+        if x>=l.w-88&&x<l.w-48&&p>0 {return BrightnessHit{op:2,row:-1,percent:-1}}
+        if x>=l.w-44&&(p+1)*l.capacity<n {return BrightnessHit{op:3,row:-1,percent:-1}}
+    }
+    for i in 0..l.capacity {
+        let row=p*l.capacity+i;let box=brightness_slider_rect(l,i)
+        if row<n&&brightness_inside(box,x,y) {
+            let travel=std.num.max(1,box.w-12);let pos=std.num.max(0,std.num.min(travel,x-box.x-6))
+            return BrightnessHit{op:0,row:row,percent:(pos*100+travel/2)/travel}
+        }
+    }
+    brightness_none()
+}
+priv fn brightness_gesture(l:BrightnessLayout,page:i32,n:i32,xy:[i32;4])->BrightnessHit {
+    let a=brightness_hit(l,page,n,xy[0],xy[1]);let b=brightness_hit(l,page,n,xy[2],xy[3])
+    if a.op==b.op&&a.row==b.row {b} else {brightness_none()}
+}
+priv fn brightness_keyboard_raw(raw:i32,max:i32,kind:i32,dir:i32)->i32 {
+    if max<=0||raw<0||raw>max||kind<1||kind>3||(dir!=-1&&dir!=1) {return -1}
+    let step=std.num.max(1i64,(max.to_i64()*5+50)/100)
+    std.num.max(if kind==3 {0i64} else {1i64},std.num.min(max.to_i64(),raw.to_i64()+dir.to_i64()*step)).to_i32()
+}
