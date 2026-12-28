@@ -1,0 +1,15 @@
+namespace pulselock
+
+test "lock controls mirror by default and secondary presentation never controls authentication" {
+    assert lock_output_role(0,0,false)==0&&lock_output_role(0,1,false)==0
+    assert lock_output_role(1,0,true)==0&&lock_output_role(1,1,true)==0
+    assert lock_output_role(1,0,false)==1&&lock_output_role(1,1,false)==2
+    assert lock_output_role(-1,1,false)==0
+}
+
+test "primary lock follows real keyboard focus with deterministic configured fallback" {
+    assert lock_output_primary(8,5,4)==8
+    assert lock_output_primary(0,5,4)==5
+    assert lock_output_primary(0,0,4)==4
+    assert lock_output_primary(0,0,0)==0
+}

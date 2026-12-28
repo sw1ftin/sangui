@@ -60,7 +60,7 @@ priv fn draw_menu(h: u64, mode: i32) -> i32 needs { ShmHost, ClipboardHost } {
 
 priv fn open_popup(h: u64, mode: i32) -> u64 needs { ShmHost } {
     let grid=fit_tray(ShmHost.tray_hidden_count(),std.num.max(48,ShmHost.width(h)-12))
-    let width: i32 = if mode==2 {RUNNER_WIDTH} else if mode == 6 {grid.width} else if mode == 1 { 480 } else if mode == 3 { 600 } else if mode == 4 {ShmHost.tray_menu_width()} else if mode == 5 { 360 } else if mode == 10 {ShmHost.hover_width(h)} else if mode==72 {CLIP_WIDTH} else if mode == 8 ||mode>=WIDGET_CAL_MODE&&mode<=WIDGET_MEDIA_MODE { 300 } else { 440 }
+    let width: i32 = if mode==2 {RUNNER_WIDTH} else if mode == 6 {grid.width} else if mode == 1 { 480 } else if mode == 3 { 600 } else if mode == 4 {ShmHost.tray_menu_width()} else if mode == 5 { 360 } else if mode == 10 {ShmHost.hover_width(h)} else if mode==72 {CLIP_WIDTH} else if mode==WIDGET_CAL_MODE&&ShmHost.agenda_enabled()!=0&&ShmHost.width(h)>=592 {580} else if mode == 8 ||mode>=WIDGET_CAL_MODE&&mode<=WIDGET_MEDIA_MODE { 300 } else { 440 }
     let height: i32 = if mode == 2 { runner_envelope(runner_limit(h)) } else if mode == 4 { ShmHost.tray_menu_height() } else if mode == 5 { 240 } else if mode == 6 { grid.height } else if mode == 8 { 232 } else if mode == 10 { ShmHost.hover_height() } else if mode==72 {CLIP_HEIGHT} else if mode==WIDGET_CAL_MODE {WIDGET_CAL_H} else if mode==WIDGET_RESOURCE_MODE {WIDGET_DETAIL_H} else if mode==WIDGET_MEDIA_MODE {WIDGET_MEDIA_H} else if mode==1 {std.num.min(home_popup_height(h),ShmHost.start_limit(h))} else { 620 }
     let popup=if ShmHost.width(h)<=0 {ShmHost.menu(height,mode)} else {
         let placement=fit_popup(ShmHost.width(h),width,ShmHost.popup_center(h,mode))

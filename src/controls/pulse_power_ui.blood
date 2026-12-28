@@ -1,0 +1,61 @@
+namespace sangui
+
+priv fn pulse_power_draw(h:u64,l:PowerLayout,s:[i32;12],time:i64,failed:bool,interactive:bool,focus:i32)->i32 needs {ShmHost} {
+    let ready=ShmHost.begin(h);if ready<=0 {return ready}
+    ShmHost.fill(h,ShmHost.color(1))
+    let fg=ShmHost.color(4);let muted=ShmHost.color(5);let accent=ShmHost.color(3)
+    if l.w<=0||l.h<=0 {if ShmHost.present(h)<0 {return -1};return 1}
+    let charging=s[CC_CHARGING.to_u64()]==1
+    pulse_icon(h,if charging {"battery-charging"} else {"battery"},17,if l.battery_y<50 {10} else {17},20,accent)
+    pulse_text(h,"Power",46,if l.battery_y<50 {3} else {9},140,35,19,1,fg)
+    if l.profile_h<=0 {if ShmHost.present(h)<0 {return -1};return 1}
+    if failed {pulse_text(h,"Action failed",l.w-110,9,96,26,10,0,muted)}
+    if l.battery {
+        let r=Rect{x:14,y:l.battery_y,w:l.w-28,h:l.battery_h}
+        pulse_round(h,r,10,ShmHost.color(2))
+        let n=s[CC_BATTERY.to_u64()];let state=s[CC_CHARGING.to_u64()]
+        pulse_icon(h,if charging {"battery-charging"} else {"battery"},r.x+13,r.y+12,20,accent)
+        pulse_text(h,"${n}%",r.x+43,r.y+2,r.w-55,34,21,1,fg)
+        let t=power_time_text(state,time)
+        let charge=if state==2 {"On battery"} else {cc_charge(state)}
+        pulse_text(h,if t=="" {charge} else {"${charge} · ${t}"},r.x+43,r.y+if r.h<60 {27} else {36},r.w-55,if r.h<60 {16} else {18},11,0,muted)
+        let tray=Rect{x:r.x+14,y:r.y+r.h-(if r.h<60 {6} else {10}),w:r.w-28,h:4}
+        pulse_round(h,tray,2,ShmHost.color(6))
+        if n>0 {pulse_round(h,Rect{x:tray.x,y:tray.y,w:std.num.max(4,tray.w*n/100),h:4},2,palette_mix(accent,fg,22))}
+    }
+    pulse_text(h,"Power profile",16,l.profile_title,l.w-32,24,13,1,fg)
+    let flags=s[CC_PROFILES.to_u64()];let active=s[CC_PROFILE.to_u64()]
+    if l.profiles<=0 {pulse_text(h,"Unavailable",18,l.profile_y,l.w-36,l.profile_h,11,0,muted)}
+    let names:[str;3]=["Power saver","Balanced","Performance"];let hints:[str;3]=["Longer runtime","Everyday use","Prioritize performance"]
+    for i in 0..l.profiles {
+        let p=power_profile_at(flags,i);let r=power_profile_rect(l,i)
+        if p<0 {continue}
+        let current=active==p
+        let base=if current {palette_mix(ShmHost.color(2),accent,17)} else {ShmHost.color(1)}
+        pulse_clickable(h,r,base,interactive&&active>=0,names[p.to_u64()])
+        pulse_text(h,names[p.to_u64()],r.x+12,r.y,if l.w<280 {r.w-48} else {r.w-118},r.h,11,if current {1} else {0},fg)
+        if current {pulse_icon(h,"check",if l.w<280 {r.x+r.w-24} else {r.x+r.w/2-11},r.y+(r.h-15)/2,15,accent)}
+        if l.w>=280 {pulse_text(h,hints[p.to_u64()],r.x+r.w-120,r.y,113,r.h,10,0,muted)}
+        if focus==p {ShmHost.paint_outline(h,r.x+1,r.y+1,r.w-2,r.h-2,10,10,ShmHost.color(6))}
+    }
+    let caffeine=power_caffeine_rect(l);let on=s[CC_CAFFEINE.to_u64()]
+    ShmHost.rect(h,caffeine.x,caffeine.y-4,caffeine.w,1,ShmHost.color(6))
+    if interactive&&on>=0 {pulse_clickable(h,caffeine,ShmHost.color(1),true,if on==1 {"Allow sleep"} else {"Prevent idle sleep"})}
+    pulse_icon(h,"caffeine",caffeine.x+4,caffeine.y+(caffeine.h-20)/2,20,if on==1 {accent} else {muted})
+    pulse_text(h,"Keep awake",caffeine.x+32,caffeine.y,caffeine.w-106,caffeine.h,12,1,fg)
+    pulse_toggle(h,Rect{x:caffeine.x+caffeine.w-58,y:caffeine.y+(caffeine.h-28)/2,w:58,h:28},on,interactive&&on>=0)
+    if focus==3 {ShmHost.paint_outline(h,caffeine.x+1,caffeine.y+1,caffeine.w-2,caffeine.h-2,12,10,ShmHost.color(6))}
+    if ShmHost.present(h)<0 {return -1};1
+}
+priv fn pulse_power_preview(path:str,scenario:i32,scale:i32,work_w:i32,work_h:i32)->u8 needs {ShmHost} {
+    if scenario<0||scenario>3||scale<1||scale>2 {return 2u8}
+    let s=if scenario==3 {cc_empty()} else {cc_fixture()}
+    if scenario==0 {s[CC_CHARGING.to_u64()]=2}
+    if scenario==1 {s[CC_CHARGING.to_u64()]=1;s[CC_PROFILES.to_u64()]=3}
+    if scenario==2 {s[CC_BATTERY.to_u64()]=-1;s[CC_CHARGING.to_u64()]=-1}
+    let l=power_layout(s,work_w,work_h);if l.w<=0||l.h<=0 {return 2u8}
+    let h=ShmHost.preview_scaled(l.w,l.h,scale);if h==0 {return 2u8};defer ShmHost.close(h)
+    ShmHost.mode(h,CC_POPUP)
+    if pulse_power_draw(h,l,s,if scenario==0 {12000} else if scenario==1 {3600} else {-1},false,true,-1)!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
+    0u8
+}

@@ -1,0 +1,69 @@
+namespace sangui
+
+priv fn clock_test_date()->std.time.DateTime {std.time.utc(std.time.Timestamp{ns:1798376706000000000})}
+
+test "clock preserves six legacy instance modes exactly" {
+    let d=clock_test_date()
+    let a=clock_render(d,0,false,false,clock_builtin_names(d,false),"")
+    let b=clock_render(d,1,false,false,clock_builtin_names(d,false),"")
+    let c=clock_render(d,2,false,false,clock_builtin_names(d,false),"")
+    let e=clock_render(d,3,false,false,clock_builtin_names(d,false),"")
+    let f=clock_render(d,4,false,false,clock_builtin_names(d,false),"")
+    let g=clock_render(d,5,false,false,clock_builtin_names(d,false),"")
+    assert a.primary=="13:05"&&a.secondary==""&&!a.seconds
+    assert b.primary=="13:05:06"&&b.secondary==""&&b.seconds
+    assert c.primary=="13:05"&&c.secondary=="27.12"
+    assert e.primary=="27.12.2026"&&e.secondary==""&&!e.seconds
+    assert f.primary=="13:05"&&f.secondary=="27 Dec"
+    assert g.primary=="13:05"&&g.secondary=="12/27"
+}
+
+test "clock supports date year ISO calendar-local and Russian names" {
+    let d=clock_test_date()
+    assert clock_render(d,6,false,false,clock_builtin_names(d,false),"").secondary=="27.12.26"
+    assert clock_render(d,7,false,false,clock_builtin_names(d,false),"").secondary=="27.12.2026"
+    assert clock_render(d,8,false,false,clock_builtin_names(d,false),"").secondary=="2026-12-27"
+    assert clock_render(d,9,false,false,clock_builtin_names(d,true),"").secondary=="27 декабря 2026"
+    assert clock_render(d,10,false,false,clock_builtin_names(d,true),"").secondary=="27.12.2026"
+    assert clock_render(d,4,false,false,clock_builtin_names(d,true),"").secondary=="27 дек."
+    assert clock_calendar_month(12,true)=="Декабрь"&&clock_calendar_month(12,false)=="December"
+    assert clock_calendar_weekday(0,true)=="Пн"&&clock_calendar_weekday(6,false)=="Su"
+    assert clock_calendar_offset(2026,12,0)==1&&clock_calendar_offset(2026,12,6)==2
+}
+
+test "clock twelve hour and independent seconds handle midnight noon and date-only" {
+    let midnight=std.time.utc(std.time.Timestamp{ns:0})
+    let noon=std.time.utc(std.time.Timestamp{ns:43200000000000})
+    let d=clock_test_date()
+    assert clock_render(midnight,0,true,false,clock_builtin_names(midnight,false),"").primary=="12:00 AM"
+    assert clock_render(noon,0,true,true,clock_builtin_names(noon,false),"").primary=="12:00:00 PM"
+    let r=clock_render(d,7,true,true,clock_builtin_names(d,true),"")
+    assert r.primary=="1:05:06 PM"&&r.secondary=="27.12.2026"&&r.seconds
+    assert !clock_render(d,3,true,true,clock_builtin_names(d,false),"").seconds
+}
+
+test "clock bounded custom date accepts literal Unicode and known date tokens only" {
+    let d=clock_test_date()
+    let valid=clock_render(d,11,false,false,clock_builtin_names(d,true),"дата %A %d.%m.%Y %%")
+    assert valid.valid&&valid.secondary=="дата Воскресенье 27.12.2026 %"
+    for pattern in ["%n","%t","%H","%Q","dangling %","line\nbreak",""] {
+        let r=clock_render(d,11,false,false,clock_builtin_names(d,false),pattern)
+        assert !r.valid&&r.secondary=="27 Dec"
+    }
+}
+
+test "clock seconds only invalidate on enabled second change and width preserves legacy minimum" {
+    let a=std.time.utc(std.time.Timestamp{ns:1798376706000000000})
+    let b=std.time.utc(std.time.Timestamp{ns:1798376707000000000})
+    let c=std.time.utc(std.time.Timestamp{ns:1798376760000000000})
+    assert !clock_redraw_due(a,b,false)&&clock_redraw_due(a,b,true)&&clock_redraw_due(a,c,false)
+    assert !clock_redraw_due(b,b,true)
+    assert clock_measured_width(4,40,52)==108&&clock_measured_width(0,40,0)==94
+    assert clock_measured_width(9,93,150)==198&&clock_measured_width(11,900,900)==356
+}
+
+test "clock second wake aligns to wall-second boundary without busy loop" {
+    assert clock_seconds_wait(1234000000)==766
+    assert clock_seconds_wait(1000000000)==1000
+    assert clock_seconds_wait(1999999999)==1
+}

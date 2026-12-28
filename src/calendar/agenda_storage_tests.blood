@@ -1,0 +1,35 @@
+namespace sangui
+
+test "agenda storage round trips exact IDs, task states and unicode titles" {
+    let state=agenda_state()
+    let d=AgendaDate{year:2026,month:12,day:28}
+    assert agenda_add(mut state,AGENDA_EVENT,d,360,"Раннее событие")==1
+    assert agenda_add(mut state,AGENDA_TASK,d,-1,"Prepare notes")==2
+    assert agenda_toggle(mut state,2)
+    assert agenda_delete(mut state,1)
+    assert agenda_add(mut state,AGENDA_EVENT,d,-1,"All day")==3
+    let data=agenda_encode(state)
+    assert data=="agenda-v1\t4\n2\t2\t2026\t12\t28\t-1\t1\tPrepare notes\n3\t1\t2026\t12\t28\t-1\t0\tAll day\n"
+    let loaded=agenda_decode(data)
+    assert loaded.valid&&loaded.state.next_id==4&&loaded.state.items.len()==2
+    assert loaded.state.items[0].done&&loaded.state.items[0].id==2
+    assert agenda_encode(loaded.state)==data
+}
+
+test "agenda storage rejects corrupt input atomically rather than dropping records" {
+    let row="1\t2\t2026\t12\t28\t-1\t0\tTask\n"
+    let good="agenda-v1\t2\n${row}"
+    assert agenda_decode(good).valid
+    let cases=["", "agenda-v2\t2\n${row}","agenda-v1\t02\n${row}","agenda-v1\t2\n${row}${row}","agenda-v1\t1\n${row}","agenda-v1\t4294967296\n${row}","agenda-v1\t2\n1\t2\t2026\t2\t29\t-1\t0\tTask\n","agenda-v1\t2\n1\t1\t2026\t12\t28\t-1\t1\tEvent\n","agenda-v1\t2\n1\t2\t2026\t12\t28\t4\t0\tTask\n","agenda-v1\t2\n1\t2\t2026\t12\t28\t-1\t0\tTask\tExtra\n","agenda-v1\t2\n1\t2\t2026\t12\t28\t-1\t0\tTask", "agenda-v1\t2\n${row}\n"]
+    for input in cases {let result=agenda_decode(input);assert !result.valid&&result.state.items.len()==0}
+}
+
+test "agenda storage has canonical empty header and strict exhaustion bounds" {
+    let decoded=agenda_decode("agenda-v1\t1\n")
+    assert decoded.valid&&decoded.state.items.len()==0&&decoded.state.next_id==1
+    assert agenda_encode(decoded.state)=="agenda-v1\t1\n"
+    assert agenda_decode("agenda-v1\t4294967295\n").valid
+    assert !agenda_decode("agenda-v1\t0\n").valid
+    let state=agenda_state();state.next_id=0
+    assert agenda_encode(state)==""
+}

@@ -24,7 +24,7 @@ static void method(GDBusConnection*b,const gchar*sender,const gchar*path,const g
  if(!strcmp(name,"GetManagedObjects")){
   GVariantBuilder objs,p,ifs,battery;g_variant_builder_init(&objs,G_VARIANT_TYPE("a{oa{sa{sv}}}"));
   g_variant_builder_init(&p,G_VARIANT_TYPE_VARDICT);g_variant_builder_add(&p,"{sv}","Powered",g_variant_new_boolean(TRUE));g_variant_builder_add(&p,"{sv}","Discovering",g_variant_new_boolean(discovering));entry(&objs,ADAPTER,"org.bluez.Adapter1",&p);
-  g_variant_builder_init(&p,G_VARIANT_TYPE_VARDICT);g_variant_builder_add(&p,"{sv}","Adapter",g_variant_new_object_path(ADAPTER));g_variant_builder_add(&p,"{sv}","Alias",g_variant_new_string("Headphones"));g_variant_builder_add(&p,"{sv}","Address",g_variant_new_string(g_file_test(getenv("SANGUI_BT_STALE"),G_FILE_TEST_EXISTS)?"00:11:22:33:44:99":"00:11:22:33:44:55"));g_variant_builder_add(&p,"{sv}","Paired",g_variant_new_boolean(TRUE));g_variant_builder_add(&p,"{sv}","Connected",g_variant_new_boolean(connected));
+  g_variant_builder_init(&p,G_VARIANT_TYPE_VARDICT);g_variant_builder_add(&p,"{sv}","Adapter",g_variant_new_object_path(ADAPTER));g_variant_builder_add(&p,"{sv}","Alias",g_variant_new_string("Headphones"));g_variant_builder_add(&p,"{sv}","Icon",g_variant_new_string("audio-headset"));g_variant_builder_add(&p,"{sv}","Address",g_variant_new_string(g_file_test(getenv("SANGUI_BT_STALE"),G_FILE_TEST_EXISTS)?"00:11:22:33:44:99":"00:11:22:33:44:55"));g_variant_builder_add(&p,"{sv}","Paired",g_variant_new_boolean(TRUE));g_variant_builder_add(&p,"{sv}","Connected",g_variant_new_boolean(connected));
   g_variant_builder_init(&ifs,G_VARIANT_TYPE("a{sa{sv}}"));g_variant_builder_add(&ifs,"{s@a{sv}}","org.bluez.Device1",g_variant_builder_end(&p));
   g_variant_builder_init(&battery,G_VARIANT_TYPE_VARDICT);g_variant_builder_add(&battery,"{sv}","Percentage",g_variant_new_byte(76));g_variant_builder_add(&ifs,"{s@a{sv}}","org.bluez.Battery1",g_variant_builder_end(&battery));g_variant_builder_add(&objs,"{o@a{sa{sv}}}",HEADSET,g_variant_builder_end(&ifs));
   g_variant_builder_init(&p,G_VARIANT_TYPE_VARDICT);g_variant_builder_add(&p,"{sv}","Adapter",g_variant_new_object_path(ADAPTER));g_variant_builder_add(&p,"{sv}","Alias",g_variant_new_string("Unpaired device"));g_variant_builder_add(&p,"{sv}","Address",g_variant_new_string("00:11:22:33:44:66"));g_variant_builder_add(&p,"{sv}","Paired",g_variant_new_boolean(FALSE));g_variant_builder_add(&p,"{sv}","Connected",g_variant_new_boolean(FALSE));entry(&objs,OTHER,"org.bluez.Device1",&p);
@@ -65,9 +65,9 @@ int main(void){
  assert(sangui_shm_conn_status()==0&&sangui_shm_conn_count()==0);
  assert(sangui_shm_conn_action(-1,1,0)<0);
  sangui_shm_conn_enable(1);ready();assert(sangui_shm_conn_count()==2&&!g_file_test(counter,G_FILE_TEST_EXISTS));
- int32_t row[6];uint8_t label[128];assert(sangui_shm_conn_row(0,row,6)==1&&row[1]==0&&row[3]==1&&row[4]==76&&row[5]==1);
+ int32_t row[7];uint8_t label[128];assert(sangui_shm_conn_row(0,row,7)==1&&row[1]==0&&row[3]==1&&row[4]==76&&row[5]==1&&row[6]==1);
  assert(sangui_shm_conn_label(0,label,sizeof label)==10&&!memcmp(label,"Headphones",10));
- assert(sangui_shm_conn_row(1,row,6)==1&&row[3]==0&&row[4]==-1&&row[5]==0);
+ assert(sangui_shm_conn_row(1,row,7)==1&&row[3]==0&&row[4]==-1&&row[5]==0&&row[6]==0);
  uint32_t rev=sangui_shm_conn_revision();assert(sangui_shm_conn_action(1,0,rev)<0&&sangui_shm_conn_action(0,0,rev-1)<0);
  assert(sangui_shm_conn_action(0,0,rev)==0);ready();assert(sangui_shm_conn_row(0,row,6)==1&&row[1]==1);
  assert(sangui_shm_conn_action(0,0,sangui_shm_conn_revision())==0);ready();assert(sangui_shm_conn_row(0,row,6)==1&&row[1]==0);

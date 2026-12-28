@@ -1,0 +1,125 @@
+namespace sangui
+
+priv fn agenda_action_button(h:u64,r:Rect,label:str,enabled:bool,accented:bool) needs {ShmHost} {
+    if r.w<=0||r.h<=0 {return}
+    let bg=ShmHost.color(if accented&&enabled {3} else {2})
+    let hot=ShmHost.color(if accented&&enabled {3} else {7})
+    ShmHost.paint_round(h,r.x,r.y,r.w,r.h,7,if enabled {ShmHost.control_color(h,r.x,r.y,r.w,r.h,bg,hot,ShmHost.color(8))} else {bg})
+    if enabled {ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)}
+    widget_center(h,label,r.x+5,r.y,r.w-10,r.h,12,1,ShmHost.color(if !enabled {5} else if accented {9} else {4}))
+}
+priv fn agenda_event_label(minute:i32,twelve:bool,names:ClockNames)->str {
+    if minute<0 {"All day"} else {clock_time_label(std.time.at_offset(std.time.Timestamp{ns:0},minute.to_i64()*60),twelve,false,names)}
+}
+priv fn agenda_row_button(h:u64,r:Rect) needs {ShmHost} {
+    let base=ShmHost.color(2)
+    let color=ShmHost.control_color(h,r.x,r.y,r.w,r.h,base,ShmHost.color(7),ShmHost.color(8))
+    if color!=base {ShmHost.paint_round(h,r.x+2,r.y+2,r.w-4,r.h-4,6,color)}
+    ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)
+}
+priv fn agenda_paint_row(h:u64,r:Rect,item:AgendaItem,twelve:bool,names:ClockNames) needs {ShmHost} {
+    ShmHost.home_round(h,r.x,r.y,r.w,r.h,6,2,0)
+    let fg=ShmHost.color(4);let muted=ShmHost.color(5);let accent=ShmHost.color(3)
+    if item.kind==AGENDA_TASK {
+        let check=Rect{x:r.x,y:r.y,w:34,h:r.h}
+        agenda_row_button(h,check)
+        if item.done {
+            ShmHost.paint_round(h,r.x+9,r.y+9,16,16,4,accent)
+            if ShmHost.semantic_icon(h,std.bytes.of_str("check"),r.x+10,r.y+10,14,ShmHost.color(9))==0 {widget_center(h,"✓",r.x+9,r.y+8,16,18,11,1,ShmHost.color(9))}
+        }else {ShmHost.paint_outline(h,r.x+9,r.y+9,16,16,4,10,muted)}
+        ShmHost.control_tip(h,check.x,check.y,check.w,check.h,std.bytes.of_str(if item.done {"Mark incomplete"} else {"Complete task"}))
+    }else {
+        if ShmHost.semantic_icon(h,std.bytes.of_str("calendar"),r.x+8,r.y+8,18,accent)==0 {widget_center(h,"•",r.x+8,r.y+7,18,20,13,1,accent)}
+    }
+    widget_label(h,item.title,r.x+38,r.y+1,r.w-78,20,13,1,if item.done {muted} else {fg})
+    let detail=if item.kind==AGENDA_EVENT {agenda_event_label(item.minute,twelve,names)} else if item.done {"Completed"} else {"Task"}
+    widget_label(h,detail,r.x+38,r.y+19,r.w-78,14,10,0,muted)
+    let del=Rect{x:r.x+r.w-34,y:r.y,w:34,h:r.h}
+    agenda_row_button(h,del)
+    if ShmHost.semantic_icon(h,std.bytes.of_str("trash"),del.x+9,del.y+9,16,muted)==0 {widget_center(h,"×",del.x,del.y,del.w,del.h,16,1,muted)}
+    ShmHost.control_tip(h,del.x,del.y,del.w,del.h,std.bytes.of_str("Delete item"))
+}
+priv fn agenda_paint_arrow(h:u64,r:Rect,next:bool,enabled:bool) needs {ShmHost} {
+    widget_hover_button(h,r,enabled)
+    let icon=if next {"chevron-right"} else {"chevron-left"}
+    if ShmHost.semantic_icon(h,std.bytes.of_str(icon),r.x+6,r.y+7,16,ShmHost.color(if enabled {4} else {5}))==0 {ShmHost.home_vector(h,if next {11} else {13},r.x+5,r.y+6,if enabled {4} else {5})}
+}
+// Caller has begun the actual Cairo buffer. The existing calendar body will
+// draw alongside this section on a wide output; no separate surface or timer.
+priv fn agenda_paint_list(h:u64,s:AgendaState,v:AgendaView,g:AgendaGeometry,valid:bool,date_label:str,notice:str,twelve:bool,names:ClockNames) needs {ShmHost} {
+    let r=g.list
+    if r.w==0 {return}
+    if r.x>0 {ShmHost.rect(h,r.x,12,1,r.h-24,ShmHost.color(6))}
+    let modal=v.confirm_id!=0||v.edit_kind!=0
+    let title_x=r.x+12
+    if g.switcher.w>0 {
+        agenda_action_button(h,g.switcher,"Calendar",!modal,false);title_x=g.switcher.x+g.switcher.w+9
+    }
+    widget_label(h,"Agenda",title_x,5,g.prev.x-title_x-4,25,18,1,ShmHost.color(4))
+    widget_label(h,date_label,title_x,28,g.prev.x-title_x-4,19,11,0,ShmHost.color(5))
+    let ids=agenda_day(s,v.selected);let count=ids.len().to_i32();let offset=agenda_offset(v.offset,count,g.rows)
+    agenda_paint_arrow(h,g.prev,false,valid&&!modal&&offset>0)
+    agenda_paint_arrow(h,g.next,true,valid&&!modal&&offset+g.rows<count)
+    ShmHost.rect(h,r.x+12,49,r.w-24,1,ShmHost.color(6))
+    if !valid {
+        widget_center(h,"Agenda unavailable",r.x+14,100,r.w-28,28,15,1,ShmHost.color(4))
+        widget_center(h,"Local data could not be read.",r.x+14,130,r.w-28,23,11,0,ShmHost.color(5))
+        widget_center(h,"No changes were made.",r.x+14,151,r.w-28,23,11,0,ShmHost.color(5))
+        agenda_action_button(h,g.add_event,"+ Event",false,false);agenda_action_button(h,g.add_task,"+ Task",false,false);return
+    }
+    if v.confirm_id!=0 {
+        let index=agenda_find(s,v.confirm_id)
+        widget_center(h,"Delete this item?",r.x+14,90,r.w-28,30,17,1,ShmHost.color(4))
+        if index>=0 {widget_center(h,s.items[index.to_u64()].title,r.x+14,123,r.w-28,26,13,0,ShmHost.color(5))}
+        widget_center(h,"This removes the local record.",r.x+14,153,r.w-28,22,11,0,ShmHost.color(5))
+        agenda_action_button(h,g.add_event,"Cancel",true,false);agenda_action_button(h,g.add_task,"Delete",index>=0,true);return
+    }
+    if v.edit_kind!=0 {
+        widget_label(h,if notice.len()>0&&r.h<280 {notice} else if v.edit_kind==AGENDA_EVENT {"New event"} else {"New task"},r.x+12,if r.h<280 {49} else {62},r.w-24,if r.h<280 {20} else {28},16,1,ShmHost.color(4))
+        let title=agenda_title_rect(g)
+        widget_label(h,"Title",title.x,title.y-20,title.w,18,11,0,ShmHost.color(5))
+        ShmHost.cursor_region(h,title.x,title.y,title.w,title.h,CURSOR_HAND)
+        if v.edit_kind!=AGENDA_EVENT||ShmHost.agenda_edit_current(h)!=0 {ShmHost.agenda_edit_entry(h,0,title.x,title.y,title.w,title.h)}
+        if v.edit_kind==AGENDA_EVENT {
+            let time=agenda_time_rect(g)
+            widget_label(h,"Time (optional)",time.x,time.y-20,time.w,18,11,0,ShmHost.color(5))
+            ShmHost.cursor_region(h,time.x,time.y,time.w,time.h,CURSOR_HAND)
+            ShmHost.agenda_edit_entry(h,1,time.x,time.y,time.w,time.h)
+            if ShmHost.agenda_edit_current(h)==0 {ShmHost.agenda_edit_entry(h,0,title.x,title.y,title.w,title.h)}
+        }
+        if notice.len()>0&&r.h>=280 {widget_label(h,notice,r.x+12,r.h-76,r.w-24,24,11,0,ShmHost.color(5))}
+        agenda_action_button(h,g.add_event,"Cancel",true,false);agenda_action_button(h,g.add_task,"Save",true,true);return
+    }
+    if count==0 {
+        widget_center(h,"No events or tasks",r.x+14,108,r.w-28,28,15,1,ShmHost.color(4))
+        widget_center(h,"Add an event or a task.",r.x+14,141,r.w-28,23,11,0,ShmHost.color(5))
+    }else {
+        for i in 0..g.rows {
+            if offset+i>=count {break}
+            let index=agenda_find(s,ids[(offset+i).to_u64()])
+            if index>=0 {agenda_paint_row(h,agenda_row_rect(g,i),s.items[index.to_u64()],twelve,names)}
+        }
+        if count>g.rows {widget_label(h,"${offset+1}–${std.num.min(count,offset+g.rows)} of ${count}",r.x+12,r.h-64,r.w-24,16,10,0,ShmHost.color(5))}
+    }
+    let can_add=s.items.len()<AGENDA_LIMIT&&s.next_id<4294967295u32
+    agenda_action_button(h,g.add_event,"+ Event",can_add,false);agenda_action_button(h,g.add_task,"+ Task",can_add,false)
+}
+priv fn agenda_preview(path:str,w:i32,h:i32,scale:i32,kind:i32)->u8 needs {ShmHost} {
+    if w!=300||h<220||h>420||(scale!=1&&scale!=2)||kind<0||kind>3 {return 2u8}
+    let handle=ShmHost.preview_scaled(w,h,scale);if handle==0 {return 2u8}
+    defer ShmHost.close(handle)
+    ShmHost.mode(handle,WIDGET_CAL_MODE)
+    let selected=AgendaDate{year:2026,month:12,day:28}
+    let state=agenda_state();let view=agenda_view(selected);view.compact_list=true
+    if kind==1||kind==2 {
+        let _=agenda_add(mut state,AGENDA_EVENT,selected,-1,"Project planning")
+        let _=agenda_add(mut state,AGENDA_EVENT,selected,630,"Design review")
+        let _=agenda_add(mut state,AGENDA_TASK,selected,-1,"Finish notes")
+        let item=agenda_add(mut state,AGENDA_TASK,selected,-1,"Send outline");let _=agenda_toggle(mut state,item)
+    }
+    if kind==2 {view.confirm_id=2}
+    if ShmHost.begin(handle)<=0 {return 2u8}
+    ShmHost.fill(handle,ShmHost.color(1));agenda_paint_list(handle,state,view,agenda_geometry(w,h,true),kind!=3,widget_clock_date(28,12,0,true),"",false,clock_locale_resolve(std.time.at_offset(std.time.Timestamp{ns:1798416000000000000},0),"en").names)
+    if ShmHost.present(handle)<0||ShmHost.save(handle,std.bytes.of_str(path))!=0 {return 2u8}
+    0u8
+}

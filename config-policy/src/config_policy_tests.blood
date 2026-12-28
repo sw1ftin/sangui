@@ -56,7 +56,9 @@ test "runtime widget ABI has atomic decode and exact serialized output" {
     let out:[u8;16385]=[0;16385]
     assert widget_native_encode(meta,fields,kinds,mut out)==text.len().to_i32()
     assert std.text.from_utf8_lossy(out[0..text.len()])==text
-    let bad=std.bytes.of_str("SANGUI-WIDGETS\t1\t2\t0\nI\t1\tclock\t2\t32\t12\t3\t0\t6\n")
+    let extended="SANGUI-WIDGETS\t1\t2\t0\nI\t1\tclock\t2\t32\t12\t3\t0\t11\n"
+    if widget_decode_live(extended) is .Some(p) {assert widget_encode(p)==extended} else {assert false}
+    let bad=std.bytes.of_str("SANGUI-WIDGETS\t1\t2\t0\nI\t1\tclock\t2\t32\t12\t3\t0\t12\n")
     assert widget_native_decode(bad,mut meta,mut fields,mut kinds)==0
     assert meta[0]==1&&meta[1]==1&&meta[2]==2&&fields[1]==2
 }
@@ -68,7 +70,7 @@ test "native widget mutation owns live edits and single-instance restrictions" {
     let before=widget_encode(p)
     assert widget_live_change(mut p,0,2,0,2,"tray",0)== -1&&widget_encode(p)==before
     assert widget_live_change(mut p,1,1,2,2,"",0)== -1&&widget_encode(p)==before
-    assert widget_live_change(mut p,3,1,4,6,"",0)== -1&&widget_encode(p)==before
+    assert widget_live_change(mut p,3,1,4,12,"",0)== -1&&widget_encode(p)==before
     assert widget_live_change(mut p,3,1,4,5,"",0)==0&&widget_encode(p)==before
     assert widget_live_change(mut p,3,1,4,1,"",0)==1&&p.items[0].option==1
     assert widget_live_change(mut p,6,0,0,0,"",0)==1&&p.items[0].option==5&&!p.has_undo
@@ -159,6 +161,9 @@ test "lock configuration read/write/cycle policy preserves legacy defaults and e
     assert config_lock_cycle_value(8,1)== -1&&config_lock_cycle_value(9,0)== -1
     assert config_lock_text(2,std.bytes.of_str("left"))==1&&config_lock_text(2,std.bytes.of_str("Right"))==0
     assert config_lock_text(3,std.bytes.of_str("solid"))==1&&config_lock_text(9,std.bytes.of_str("last"))==1
+    assert config_lock_text(12,[])==0&&config_lock_text(12,std.bytes.of_str("primary"))==1&&config_lock_text(12,std.bytes.of_str("broken"))==0
+    assert config_lock_text(13,[])==0&&config_lock_text(13,std.bytes.of_str("wallpaper"))==1
+    assert config_lock_write_value(12,-1)== -1&&config_lock_write_value(13,2)== -1&&config_lock_write_value(12,1)==1
 }
 test "effect and runner preference rules retain special opaque surfaces and legacy bottom fallback" {
     assert config_effect_text(std.bytes.of_str("OPAQUE"))==1&&config_effect_text(std.bytes.of_str("gLaSs"))==2&&config_effect_text([])==0

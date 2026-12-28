@@ -31,9 +31,9 @@ def main():
         for key in ('WAYLAND_SOCKET','NIRI_SOCKET','HYPRLAND_INSTANCE_SIGNATURE','DBUS_SESSION_BUS_ADDRESS'):env.pop(key,None)
         config=Path(tmp)/'sangui'/'config.ini';config.parent.mkdir()
         def write(theme,wallpaper,export=False):
-            config.write_text(f'[appearance]\ntheme={theme}\n[wallpaper]\nmanaged=true\nselected={wallpaper}\n[notifications]\nenabled=false\n[animations]\npalette-duration=220\n[theme_export]\ngtk={str(export).lower()}\nkitty={str(export).lower()}\nghostty={str(export).lower()}\n')
+            config.write_text(f'[appearance]\ntheme={theme}\n[wallpaper]\nmanaged=true\nselected={wallpaper}\n[notifications]\nenabled=false\n[animations]\npalette-duration=220\n[theme_export]\ngtk={str(export).lower()}\nkitty={str(export).lower()}\nghostty={str(export).lower()}\nhyprtoolkit={str(export).lower()}\n')
         generated=config.parent/'generated'
-        app_files=[generated/'gtk-colors.css',generated/'kitty-colors.conf',generated/'ghostty-colors.conf']
+        app_files=[generated/'gtk-colors.css',generated/'kitty-colors.conf',generated/'ghostty-colors.conf',generated/'hyprtoolkit.conf']
         def app_snapshot():
             return [(p.stat().st_ino,p.stat().st_mtime_ns,p.read_bytes()) for p in app_files]
         def image(name, rgb):

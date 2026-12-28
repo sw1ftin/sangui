@@ -14,7 +14,7 @@ priv fn paint_toggle(h:u64,x:i32,y:i32,on:bool) needs {ShmHost} {
     ShmHost.paint_round(h,x+(if on {19} else {3}),y+3,16,16,16,ShmHost.color(if on {9} else {5}))
 }
 priv fn setting_placeholder(code:i32)->str {
-    if code==85 {"Theme color (#RRGGBB)"} else if code==70 {"Optional display name"} else if code==71 {"Absolute local PNG or JPEG"} else if code==52 {"Absolute local video path"} else if code==53 {"Use static wallpaper"} else {"Pictures/Screenshots"}
+    if code==151 {"en, ru, system or a locale"} else if code==154 {"%d.%m.%Y"} else if code==85 {"Theme color (#RRGGBB)"} else if code==70 {"Optional display name"} else if code==71 {"Absolute local PNG or JPEG"} else if code==52 {"Absolute local video path"} else if code==53 {"Use static wallpaper"} else {"Pictures/Screenshots"}
 }
 priv fn paint_setting(h:u64,s:SettingSlot) needs {ShmHost} {
     let x=s.rect.x;let y=s.rect.y;let ht=s.rect.h
@@ -28,12 +28,16 @@ priv fn paint_setting(h:u64,s:SettingSlot) needs {ShmHost} {
     let bg=ShmHost.color(if hot {if down {8} else {7}} else {1})
     if s.kind==KIND_SELECT {
         ShmHost.paint_round(h,x,y,w,ht,14,bg)
-        if opened||hover {ShmHost.paint_outline(h,x,y,w,ht,14,10,ShmHost.color(if opened {10} else {6}))}
+        if opened||(hover&&(enabled||s.code!=152)) {ShmHost.paint_outline(h,x,y,w,ht,14,10,ShmHost.color(if opened {10} else {6}))}
         paint_fit(h,setting_text_value(s.code,value,0),Rect{x:x+10,y:y,w:w-34,h:ht},13,0,fg)
         ShmHost.setting_mark(h,0,x+w-15,y+ht/2,0,0,muted)
     } else if s.kind==KIND_TOGGLE {
         panel_text(h,if value!=0 {"On"} else {"Off"},x+w-90,y,ht,13,0,muted)
-        paint_toggle(h,x+w-42,y+(ht-22)/2,value!=0)
+        if s.code==153&&!enabled {
+            let tx=x+w-42;let ty=y+(ht-22)/2
+            ShmHost.paint_round(h,tx,ty,38,22,22,ShmHost.color(6))
+            ShmHost.paint_round(h,tx+(if value!=0 {19} else {3}),ty+3,16,16,16,muted)
+        } else {paint_toggle(h,x+w-42,y+(ht-22)/2,value!=0)}
     } else if s.kind==KIND_NUMBER {
         let bw=std.num.min(30,w/4);let ix=x+bw+3;let iw=w-2*bw-6
         ShmHost.paint_round(h,x,y,bw,ht,14,bg);ShmHost.paint_round(h,x+w-bw,y,bw,ht,14,bg);ShmHost.paint_round(h,ix,y,iw,ht,12,bg)
@@ -46,11 +50,11 @@ priv fn paint_setting(h:u64,s:SettingSlot) needs {ShmHost} {
         if selected {ShmHost.paint_outline(h,x+8+pos-8,cy-8,16,16,16,10,fg)}
         panel_center(h,"${value}%",Rect{x:x+w-58,y:y,w:58,h:ht},13,1,fg)
     } else if s.kind==KIND_ACTION {
-        ShmHost.paint_round(h,x,y,w,ht,14,bg);panel_center(h,"Retry player",Rect{x:x,y:y,w:w,h:ht},13,1,fg)
+        ShmHost.paint_round(h,x,y,w,ht,14,bg);panel_center(h,if s.code==156 {"Use defaults"} else if s.code==310||s.code==311 {"Open"} else {"Retry player"},Rect{x:x,y:y,w:w,h:ht},13,1,fg)
     } else if s.kind==KIND_TEXT {
         let placeholder=setting_placeholder(s.code);ShmHost.paint_round(h,x,y,w,ht,14,bg)
         if edit {ShmHost.paint_outline(h,x,y,w,ht,14,10,ShmHost.color(10));ShmHost.setting_entry(h,x+10,y,w-20,ht,0,std.bytes.of_str(placeholder))}
-        else {let path=setting_text_value(s.code,0,2);paint_fit(h,if path=="" {placeholder} else {path},Rect{x:x+10,y:y,w:w-20,h:ht},13,0,if path=="" {muted} else {fg})}
+        else {let path=setting_text_value(s.code,value,2);paint_fit(h,if path=="" {placeholder} else {path},Rect{x:x+10,y:y,w:w-20,h:ht},13,0,if path=="" {muted} else {fg})}
     }
 }
 priv fn paint_setting_popup(h:u64,r:Rect) needs {ShmHost} {
