@@ -11,6 +11,7 @@ on:
       - '.github/workflows/release.yml'
       - 'scripts/build-release.sh'
       - 'scripts/package-release.sh'
+      - 'scripts/release-identity.sh'
       - 'tests/**'
       - 'lockscreen/tests/**'
       - 'docs/releases/**'
@@ -126,6 +127,10 @@ jobs:
           sha256sum --check SHA256SUMS
           archive="sangui-$VERSION-linux-x86_64.tar.gz"
           test -f "$archive"
+          # Fail closed if an artifact is from a build check instead of this tag.
+          tar -xOf "$archive" "sangui-$VERSION-linux-x86_64/RELEASE-METADATA.txt" > "$RUNNER_TEMP/release-metadata"
+          printf 'artifact_tag=%s\nversion=%s\ncommit=%s\norigin=official-release\nofficial=1\n' "$VERSION" "$VERSION" "$BUILT_COMMIT" |
+            cmp - "$RUNNER_TEMP/release-metadata"
           flags=(--title "Sangui $VERSION")
           if [[ $VERSION == v0.* ]]; then
             flags+=(--prerelease --latest=false)

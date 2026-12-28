@@ -20,6 +20,9 @@ stem="sangui-$tag-linux-x86_64"
 for binary in sangui sangui-lock; do
     [[ -f $bins/$binary && -x $bins/$binary ]] || { echo "Missing executable: $bins/$binary" >&2; exit 1; }
 done
+metadata="$bins/RELEASE-METADATA.txt"
+[[ -s $metadata ]] && cmp -s -- "$metadata" <(bash "$repo/scripts/release-identity.sh" "$repo" "$tag") ||
+    { echo 'Build metadata is missing or does not match the checkout' >&2; exit 1; }
 for notice in LICENSE THIRD-PARTY-NOTICES.md UNICODE-LICENSE.txt; do
     [[ -f $blood_dist/$notice ]] || { echo "Missing Blood distribution notice: $notice" >&2; exit 1; }
 done
@@ -49,6 +52,7 @@ for notice in LICENSE THIRD-PARTY-NOTICES.md UNICODE-LICENSE.txt; do
     install -Dm644 "$blood_dist/$notice" "$tree/usr/share/licenses/sangui/blood/$notice"
 done
 install -m644 "$repo/README.md" "$tree/README.md"
+install -m644 "$metadata" "$tree/RELEASE-METADATA.txt"
 if [[ -f $repo/docs/releases/$tag.md ]]; then
     install -m644 "$repo/docs/releases/$tag.md" "$tree/RELEASE-NOTES.md"
 else
