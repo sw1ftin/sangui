@@ -244,6 +244,12 @@ scroll if needed, and press R or Refresh for a fresh read-only snapshot. Esc
 closes. The inspector sends only fixed `devices` and `getoption` queries;
 it does not alter settings, switch keymaps, emulate input, or access raw devices.
 
+Separately, left-click the panel's keyboard-language indicator to cycle an
+exactly identified Hyprland main keyboard through its actual configured layouts.
+The action is available only with a known current index and at least two layouts;
+the new label follows observed compositor state. No global or guessed keyboard
+is selected, no config is written, and unsupported compositors stay read-only.
+
 ### Screen recording (optional)
 
 Run `sangui record`. Choose an exact output, 15/30/60 FPS and MP4 or MKV,
