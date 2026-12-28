@@ -85,8 +85,10 @@ static void signal_child(struct child *c,int sig) {
     if (!poll_child(c)) return;
 #ifdef SYS_pidfd_send_signal
     if (c->pidfd>=0) {
-        (void)syscall(SYS_pidfd_send_signal,c->pidfd,sig,NULL,0);
-        return;
+        if (syscall(SYS_pidfd_send_signal,c->pidfd,sig,NULL,0)==0||errno==ESRCH) return;
+        /* A seccomp filter may deny pidfd_send_signal but allow kill.
+           Recheck the still-owned child before using the PID fallback. */
+        if (!poll_child(c)) return;
     }
 #endif
     /* Child PID cannot be reused until our waitpid reaps it. Host must
