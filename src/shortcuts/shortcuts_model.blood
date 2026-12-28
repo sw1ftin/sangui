@@ -1,0 +1,65 @@
+namespace sangui
+
+priv fn shortcuts_key(mask:i32,key:str,code:i32,catch_all:bool)->str {
+    let labels:[str;8]=["Super","Ctrl","Alt","Shift","Caps","Mod2","Mod3","Mod5"]
+    let bits:[i32;8]=[64,4,8,1,2,16,32,128]
+    let out=""
+    for i in 0..8u64 {
+        if mask&bits[i]!=0 {
+            if out!="" {out.push(" + ")}
+            out.push(labels[i])
+        }
+    }
+    if out!="" {out.push(" + ")}
+    out.push(if catch_all {"Any key"} else if key!="" {key.clone()} else if code>0 {"Code ${code}"} else {"Unknown key"})
+    out
+}
+// Caller supplies UTF-8 casefolded metadata; the query accepts ordinary
+// spaces or "+" between independent terms, without interpreting a bind.
+priv fn shortcuts_match(query:str,folded:str)->bool {
+    let q=std.text.ascii_lower_str(query)
+    if q.len()>256 {return false}
+    let terms=0i32
+    let start=0u64
+    let i=0u64
+    while i<=q.len() {
+        let c=if i==q.len() {0u8} else {q.byte(i)}
+        if c==0||c==32||c==9||c==43 {
+            if i>start {
+                terms=terms+1
+                if terms>16||!folded.contains(q[start..i].clone()) {return false}
+            }
+            start=i+1
+        }
+        i=i+1
+    }
+    true
+}
+priv fn shortcuts_action(dispatcher:str,description:str,safe_arg:str)->str {
+    if description!="" {return description.clone()}
+    if dispatcher=="exec"||dispatcher=="execr" {return "Run command"}
+    if dispatcher=="__lua" {return "Lua action"}
+    if dispatcher=="" {return "Compositor action"}
+    if safe_arg!="" {"${dispatcher} ${safe_arg}"} else {dispatcher.clone()}
+}
+@derive(Copy, Eq)
+priv struct ShortcutsPage {rows:i32,page:i32,pages:i32,first:i32,count:i32}
+priv fn shortcuts_page(height:i32,n:i32,page:i32)->ShortcutsPage {
+    let rows=std.num.max(0,std.num.min(16,(height-116)/43))
+    let count=std.num.max(0,n)
+    let pages=if rows>0 {(count+rows-1)/rows} else {0}
+    let at=std.num.max(0,std.num.min(page,pages-1))
+    ShortcutsPage{rows:rows,page:at,pages:pages,first:at*rows,count:std.num.max(0,std.num.min(rows,count-at*rows))}
+}
+
+priv fn shortcuts_flags(flags:i32)->str {
+    let labels:[str;8]=["Release","Repeat","Locked","Mouse","Any key","Long press","Pass-through","All submaps"]
+    let out=""
+    for i in 0..8u64 {
+        if flags&(1i32<<i.to_i32())!=0 {
+            if out!="" {out.push(" · ")}
+            out.push(labels[i])
+        }
+    }
+    out
+}

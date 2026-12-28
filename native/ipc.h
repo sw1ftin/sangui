@@ -12,6 +12,8 @@ int ipc_events(void);
 int ipc_layout_tick(void);
 int ipc_layout_refresh(void);
 int ipc_fd(void);
+/* Cap the host wait only while a compositor reconnect is pending. */
+int ipc_timeout(int timeout);
 void ipc_close(void);
 int ipc_count(void);
 int ipc_active(int i);
