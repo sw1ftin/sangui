@@ -1,6 +1,5 @@
 """Private named-output compositor fixture. Mock auth only; no real session lock."""
 import os,pathlib,socket,struct,subprocess,sys,tempfile,time
-from PIL import Image,ImageChops
 from mock_protocol import Session,fixture,words,string,read_string
 
 class NamedOutputs(Session):
@@ -21,11 +20,22 @@ class NamedOutputs(Session):
     def identify(self,global_id):return next(surface for surface,output in self.surfaces.items() if output and self.outputs[output][0]==global_id)
     def image(self,surface):
         scale=self.scales[surface];frame=next(f for f in reversed(self.frames) if f[0]==surface)
-        return Image.frombytes('RGB',(640*scale,480*scale),frame[2],'raw','BGRX')
+        raw=frame[2];assert len(raw)==640*480*scale*scale*4
+        return raw
     def field(self,surface):
-        im=self.image(surface);scale=self.scales[surface];return im.getpixel((165*scale,290*scale))!=im.getpixel((5*scale,5*scale))
+        raw=self.image(surface);s=self.scales[surface];stride=640*s*4
+        def pixel(x,y):
+            offset=y*s*stride+x*s*4
+            return raw[offset:offset+3]
+        return pixel(165,290)!=pixel(5,5)
     def field_pixels(self,surface):
-        im=self.image(surface);s=self.scales[surface];return im.crop((160*s,270*s,480*s,325*s)).tobytes()
+        raw=self.image(surface);s=self.scales[surface];stride=640*s*4
+        rows=[raw[y*stride+160*s*4:y*stride+480*s*4] for y in range(270*s,325*s)]
+        # Ignore the unused X byte of RGB24, just like converting BGRX to RGB.
+        return b''.join(row[c::4] for row in rows for c in range(3))
+    def uniform(self,surface):
+        raw=self.image(surface);count=len(raw)//4
+        return all(raw[c::4]==raw[c:c+1]*count for c in range(3))
     def focus_move(self,old,new):
         self.send(self.kbd,2,words(50,old));self.focus(new)
 
@@ -39,7 +49,7 @@ def scenario(exe,root,mode,other):
         one,two=s.identify(5),s.identify(6);assert s.scales[one]==1 and s.scales[two]==2
         mirror=mode=='mirrored';assert s.field(two) and s.field(one)==mirror
         if not mirror:
-            image=s.image(one);assert (len(image.getcolors(image.width*image.height))==1)==(other=='wallpaper')
+            assert s.uniform(one)==(other=='wallpaper')
         # The compositor focuses the secondary instead of the configured primary.
         s.focus(one);s.key([20,18,31,20,28]);s.send(s.lock,0);s.locked=True
         s.until(lambda:s.field(one) and s.field(two)==mirror);assert not s.unlocks
