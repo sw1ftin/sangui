@@ -173,20 +173,24 @@ static int refresh_layout(bool hook){
 }
 /* Existing activelayout/config events already request devices. Cache the
  * observed label and action capability without introducing an idle poll. */
+static bool keyboard_layout_label(const char*s,size_t cap){
+ if(!s||!cap)return false;size_t n=strnlen(s,cap);
+ if(!n||n>=cap||n>=sizeof layout)return false;
+ memcpy(layout,s,n+1);return true;
+}
 static void keyboard_snapshot(const InputSnapshot*s){
  layout_cycle_device[0]=0;
  if(!s)return;
  const InputDevice*shown=NULL;
  for(int i=0;i<s->count&&i<INPUT_LIMIT;i++){
    const InputDevice*d=&s->devices[i];
-   if(d->kind!=INPUT_KEYBOARD||!*d->active||strlen(d->active)>=sizeof layout)continue;
+   if(d->kind!=INPUT_KEYBOARD||!*d->active||strnlen(d->active,sizeof d->active)>=sizeof layout)continue;
    if(!shown||d->main==1)shown=d;
    if(d->main==1)break;
  }
- snprintf(layout,sizeof layout,"%s",shown?shown->active:"—");
+ if(!shown||!keyboard_layout_label(shown->active,sizeof shown->active))strcpy(layout,"—");
  InputCycleTarget t;
- if(!input_cycle_target(s,&t)&&strlen(t.active)<sizeof layout){
-   snprintf(layout,sizeof layout,"%s",t.active);
+ if(!input_cycle_target(s,&t)&&keyboard_layout_label(t.active,sizeof t.active)){
    snprintf(layout_cycle_device,sizeof layout_cycle_device,"%s",t.name);
  }
 }
@@ -343,8 +347,7 @@ int ipc_keyboard_layout_cycle(void){
  char expected[sizeof layout_cycle_device];snprintf(expected,sizeof expected,"%s",layout_cycle_device);
  InputCycleTarget observed;int result=input_layout_cycle(expected,&observed);
  layout_cycle_device[0]=0;
- if(*observed.active&&strlen(observed.active)<sizeof layout&&input_layout_device_name(observed.name)){
-   snprintf(layout,sizeof layout,"%s",observed.active);
+ if(input_layout_device_name(observed.name)&&keyboard_layout_label(observed.active,sizeof observed.active)){
    snprintf(layout_cycle_device,sizeof layout_cycle_device,"%s",observed.name);
  }else snprintf(layout,sizeof layout,"—");
  return result==1;

@@ -164,6 +164,10 @@ static void check_keyboard_cycle_cache(void){
  InputSnapshot snapshot;assert(!input_devices_parse(wire,strlen(wire),&snapshot));
  int events[2];assert(!socketpair(AF_UNIX,SOCK_STREAM,0,events));eventfd=events[0];kind=2;strcpy(hyprpath,"/tmp/fixture-not-a-compositor");
  keyboard_snapshot(&snapshot);assert(!strcmp(ipc_layout(),"Russian")&&ipc_keyboard_layout_cycle_can());
+ char long_label[192];memset(long_label,'A',sizeof long_label);long_label[191]=0;
+ assert(!keyboard_layout_label(long_label,sizeof long_label)&&!strcmp(ipc_layout(),"Russian"));
+ long_label[127]=0;assert(keyboard_layout_label(long_label,sizeof long_label)&&strlen(ipc_layout())==127);
+ keyboard_snapshot(&snapshot);assert(!strcmp(ipc_layout(),"Russian"));
  kind=1;assert(!ipc_keyboard_layout_cycle_can()&&!ipc_keyboard_layout_cycle());kind=2;
  snapshot.devices[0].active_index=-1;keyboard_snapshot(&snapshot);assert(!ipc_keyboard_layout_cycle_can()&&!ipc_keyboard_layout_cycle());
  close(events[1]);ipc_close();
