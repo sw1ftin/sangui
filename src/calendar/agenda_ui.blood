@@ -73,7 +73,13 @@ priv fn agenda_paint_list(h:u64,s:AgendaState,v:AgendaView,g:AgendaGeometry,vali
     let modal=v.confirm_id!=0||v.edit_kind!=0
     let title_x=r.x+12
     if g.switcher.w>0 {
-        agenda_action_button(h,g.switcher,"Calendar",!modal,false);title_x=g.switcher.x+g.switcher.w+9
+        let back=g.switcher
+        let base=ShmHost.color(2)
+        ShmHost.paint_round(h,back.x,back.y,back.w,back.h,6,if modal {base} else {ShmHost.control_color(h,back.x,back.y,back.w,back.h,base,ShmHost.color(7),ShmHost.color(8))})
+        let fg=ShmHost.color(if modal {5} else {4})
+        if ShmHost.semantic_icon(h,std.bytes.of_str("chevron-left"),back.x+8,back.y+6,18,fg)==0 {ShmHost.home_vector(h,13,back.x+8,back.y+6,if modal {5} else {4})}
+        if !modal {ShmHost.cursor_region(h,back.x,back.y,back.w,back.h,CURSOR_HAND);ShmHost.control_tip(h,back.x,back.y,back.w,back.h,std.bytes.of_str("Back to calendar"))}
+        title_x=back.x+back.w+9
     }
     widget_label(h,"Events & tasks",title_x,5,g.prev.x-title_x-4,25,18,1,ShmHost.color(4))
     widget_label(h,date_label,title_x,28,g.prev.x-title_x-4,19,11,0,ShmHost.color(5))
@@ -130,7 +136,7 @@ priv fn agenda_paint_list(h:u64,s:AgendaState,v:AgendaView,g:AgendaGeometry,vali
             agenda_field_button(h,agenda_repeat_rect(g),"Repeat",agenda_repeat_name(v.edit_repeat),true)
             agenda_field_button(h,agenda_until_rect(g),"Until",if v.edit_until==0 {"No end"} else {agenda_iso_date(agenda_ordinal_date(v.edit_until))},v.edit_repeat!=0)
         }
-        if notice.len()>0&&r.h>=280 {widget_label(h,notice,r.x+12,r.h-76,r.w-24,24,11,0,ShmHost.color(5))}
+        if notice.len()>0&&r.h>=280 {widget_label(h,notice,r.x+12,std.num.max(r.h-76,date.y+date.h+2),r.w-24,22,11,0,ShmHost.color(5))}
         agenda_action_button(h,g.add_event,"Cancel",true,false);agenda_action_button(h,g.add_task,"Save",true,true);return
     }
     if count==0 {

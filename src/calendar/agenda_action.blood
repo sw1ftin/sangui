@@ -14,7 +14,7 @@ priv fn agenda_change(s:AgendaState,v:AgendaView,a:AgendaHit,title:str,time:str)
             if v.edit_id==0 {valid=agenda_add_range(mut next,v.edit_kind,v.edit_date,r.start,r.end,v.edit_repeat,v.edit_until,title)!=0}
             else {
                 let i=agenda_find(s,v.edit_id)
-                if i>=0&&s.items[i.to_u64()].kind==v.edit_kind {valid=agenda_edit_range(mut next,v.edit_id,v.edit_date,r.start,r.end,v.edit_repeat,v.edit_until,title)}
+                if i>=0&&s.items[i.to_u64()].kind==v.edit_kind&&agenda_occurs(s.items[i.to_u64()],v.selected) {valid=agenda_edit_range(mut next,v.edit_id,v.edit_date,r.start,r.end,v.edit_repeat,v.edit_until,title)}
             }
         }
     }

@@ -38,7 +38,7 @@ priv fn agenda_geometry(w:i32,h:i32,compact_list:bool)->AgendaGeometry {
     let wide=w>=560
     if wide||!compact_list {g.calendar=Rect{x:0,y:0,w:300,h:std.num.min(304,h)}}
     if wide {g.list=Rect{x:300,y:0,w:w-300,h:h}}
-    else if compact_list {g.list=Rect{x:0,y:0,w:w,h:h};g.switcher=Rect{x:12,y:10,w:76,h:30}}
+    else if compact_list {g.list=Rect{x:0,y:0,w:w,h:h};g.switcher=Rect{x:12,y:10,w:34,h:30}}
     else {g.switcher=Rect{x:202,y:g.calendar.h-42,w:82,h:28}}
     if g.list.w>0 {
         let x=g.list.x;let width=g.list.w
