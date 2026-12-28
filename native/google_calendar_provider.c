@@ -27,6 +27,7 @@ static gboolean connection_create(char id[33]){
  uint8_t bytes[16];size_t at=0;while(at<sizeof bytes){ssize_t n=getrandom(bytes+at,sizeof bytes-at,0);if(n<0&&errno==EINTR)continue;if(n<=0){provider_wipe(bytes,sizeof bytes);return FALSE;}at+=(size_t)n;}
  static const char digits[]="0123456789abcdef";for(size_t i=0;i<sizeof bytes;i++){id[2*i]=digits[bytes[i]>>4];id[2*i+1]=digits[bytes[i]&15];}id[32]=0;provider_wipe(bytes,sizeof bytes);return TRUE;
 }
+int google_provider_connection_id(char id[33]){if(!id)return -1;memset(id,0,33);return connection_create(id)?0:-1;}
 static gboolean credential_token(const char *s,size_t limit,const char *extra){
  if(!s)return FALSE;size_t n=strlen(s);if(!n||n>limit)return FALSE;
  for(size_t i=0;i<n;i++)if(!g_ascii_isalnum(s[i])&&!strchr(extra,s[i]))return FALSE;return TRUE;
@@ -63,14 +64,14 @@ static void session_commit(GoogleProviderSession *s,const char *connection,const
  google_provider_session_clear(s);g_strlcpy(s->connection,connection,sizeof s->connection);g_strlcpy(s->token.access,token->access,sizeof s->token.access);s->token.scopes=token->scopes;s->token.expires=token->expires;
  s->expires_at=g_get_monotonic_time()+(gint64)token->expires*G_USEC_PER_SEC;
 }
-static int provider_connect_with(const GoogleProviderOps *ops,gboolean explicit_action,const GoogleOAuthClient *client,int scopes,GCancellable *cancel,GoogleProviderSession *session,GoogleProviderResult *result){
+static int provider_connect_with(const GoogleProviderOps *ops,gboolean explicit_action,const GoogleOAuthClient *client,const char *connection,int scopes,GCancellable *cancel,GoogleProviderSession *session,GoogleProviderResult *result){
  if(!explicit_action)return outcome(result,GOOGLE_PROVIDER_DISABLED,0);
- if(!session||!client||!valid_scope(scopes)||!ops)return outcome(result,GOOGLE_PROVIDER_ERROR,0);
+ if(!session||!client||!connection_valid(connection)||!valid_scope(scopes)||!ops)return outcome(result,GOOGLE_PROVIDER_ERROR,0);
  if(provider_cancelled(cancel))return outcome(result,GOOGLE_PROVIDER_CANCELLED,0);
  if(!ops->http_available()||!ops->secret_available())return outcome(result,GOOGLE_PROVIDER_UNAVAILABLE,0);
  GoogleOAuthListener listener=GOOGLE_OAUTH_LISTENER_INIT;GoogleOAuthAttempt attempt={0};GoogleOAuthToken token={0};GoogleSecret form={0},packed={0};GoogleHttpResponse response={0};
- int status=GOOGLE_PROVIDER_ERROR;uint32_t retry=0;char id[33]={0};
- if(ops->listener_open(TRUE,&listener)||google_oauth_attempt_create(listener.port,scopes,&attempt)||!connection_create(id))goto done;
+ int status=GOOGLE_PROVIDER_ERROR;uint32_t retry=0;char id[33];g_strlcpy(id,connection,sizeof id);
+ if(ops->listener_open(TRUE,&listener)||google_oauth_attempt_create(listener.port,scopes,&attempt))goto done;
  char *url=google_oauth_auth_url(client,&attempt);if(!url)goto done;
  gboolean launched=!provider_cancelled(cancel)&&ops->launch(url);provider_wipe(url,strlen(url));g_free(url);if(!launched){if(provider_cancelled(cancel))status=GOOGLE_PROVIDER_CANCELLED;goto done;}
  if(ops->listener_receive(&listener,&attempt,cancel)!=0||provider_cancelled(cancel)){status=GOOGLE_PROVIDER_CANCELLED;goto done;}
@@ -116,7 +117,8 @@ static int provider_read_with(const GoogleProviderOps *ops,gboolean enabled,gboo
  int provider=operation<=GOOGLE_HTTP_EVENTS?1:2;
  if(list?(!sources||rows||source||cursor||min||max):(!rows||sources||!source))return outcome(result,GOOGLE_PROVIDER_ERROR,0);
  if(provider_cancelled(cancel))return outcome(result,GOOGLE_PROVIDER_CANCELLED,0);
- if(session->expires_at<=g_get_monotonic_time()+15*G_USEC_PER_SEC||!session->token.access[0]||!(session->token.scopes&provider))return outcome(result,GOOGLE_PROVIDER_REAUTHORIZE,0);
+ if(!(session->token.scopes&provider))return outcome(result,GOOGLE_PROVIDER_REAUTHORIZE,0);
+ if(session->expires_at<=g_get_monotonic_time()+15*G_USEC_PER_SEC||!session->token.access[0])return outcome(result,GOOGLE_PROVIDER_NEEDS_TOKEN,0);
  if(!ops->http_available()||!ops->get)return outcome(result,GOOGLE_PROVIDER_UNAVAILABLE,0);
  GoogleHttpResponse response={0};uint32_t retry=0;int status=GOOGLE_PROVIDER_ERROR;
  if(ops->get(operation,source,page,cursor,min,max,session->token.access,cancel,&response)){status=provider_cancelled(cancel)?GOOGLE_PROVIDER_CANCELLED:GOOGLE_PROVIDER_RETRY;retry=30;goto done;}
@@ -128,8 +130,8 @@ static int provider_read_with(const GoogleProviderOps *ops,gboolean enabled,gboo
 }
 static gboolean launch_browser(const char *url){return g_app_info_launch_default_for_uri(url,NULL,NULL);}
 static const GoogleProviderOps production_ops={google_http_available,google_secret_available,google_oauth_listener_open,google_oauth_listener_close,google_oauth_listener_receive,launch_browser,google_http_oauth,google_secret_store,google_secret_load,google_http_get};
-int google_provider_connect(gboolean explicit_action,const GoogleOAuthClient *client,int scopes,GCancellable *cancel,GoogleProviderSession *session,GoogleProviderResult *result){
- return provider_connect_with(&production_ops,explicit_action,client,scopes,cancel,session,result);
+int google_provider_connect(gboolean explicit_action,const GoogleOAuthClient *client,const char *connection,int scopes,GCancellable *cancel,GoogleProviderSession *session,GoogleProviderResult *result){
+ return provider_connect_with(&production_ops,explicit_action,client,connection,scopes,cancel,session,result);
 }
 int google_provider_refresh(gboolean enabled,const char *connection,int scopes,gboolean unlock,GCancellable *cancel,GoogleProviderSession *session,GoogleProviderResult *result){
  return provider_refresh_with(&production_ops,enabled,connection,scopes,unlock,cancel,session,result);
