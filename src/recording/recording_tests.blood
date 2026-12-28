@@ -59,3 +59,13 @@ test "recorder region fits only one explicit output and finite allowed formats" 
     assert !recording_options_valid(30,1,true,"alsa_output.monitor")
     assert !recording_options_valid(30,99,false,"")
 }
+
+test "recorder setup and compact indicator actions do not overlap" {
+    assert recording_hit(540,410,20,90,true)==1
+    assert recording_hit(540,410,20,350,true)==0
+    assert recording_hit(540,410,20,370,true)==5
+    assert recording_hit(540,410,300,370,true)==6
+    assert recording_hit(500,160,20,120,false)==1
+    assert recording_hit(500,160,300,120,false)==2
+    assert recording_hit(500,160,250,120,false)==0
+}

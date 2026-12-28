@@ -186,3 +186,25 @@ No periodic capture or background service is added.
 Example manual Hyprland bind (choose a free key):
 `bind = SUPER, TAB, exec, sangui overview`.
 The shell never edits your compositor configuration.
+
+### Screen recording (optional)
+
+Run `sangui record`. Choose an exact output, 15/30/60 FPS and MP4 or MKV,
+and optionally an identified physical microphone (off by default). Continue
+moves a compact visible control onto that display; only its explicit Start
+button launches the optional `wf-recorder` backend. The control remains
+visible and will be included in the recorded output. Stop finalizes to a
+private temporary file; Save explicitly publishes a unique local file under
+`$XDG_VIDEOS_DIR/Sangui` (or `~/Videos/Sangui`). Discard cancels without
+publishing. No capture is started automatically or hidden in the background.
+
+The controller stops/discards if active-session privacy, exact output identity
+or indicator visibility cannot be verified. Region capture is currently
+unavailable: the supported backend can silently expand an invalid region to
+an entire output, which Sangui refuses. It requires compatible compositor
+protocols and installed `wf-recorder`; optional verified microphone selection
+additionally requires `pactl` and Pulse support in that backend. Actual codecs
+and compositor support depend on the local installation. No packages are
+installed by Sangui. An abrupt controller kill stops its owned child immediately;
+a private unfinished `.sangui-recording-*` directory can remain after a crash,
+never published as a recording.

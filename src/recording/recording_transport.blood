@@ -1,0 +1,32 @@
+namespace sangui
+priv extern service RecordingHost {
+    fn lock()->i32 = "sangui_shm_recording_lock"
+    fn unlock() = "sangui_shm_recording_unlock"
+    fn available()->i32 = "sangui_shm_recording_available"
+    fn sources_load()->i32 = "sangui_shm_recording_sources_load"
+    fn sources_fixture() = "sangui_shm_recording_sources_fixture"
+    fn sources_count()->i32 = "sangui_shm_recording_sources_count"
+    fn source(i:i32,field:i32,mut out:[u8])->i32 = "sangui_shm_recording_source"
+    fn output_count(h:u64)->i32 = "sangui_shm_recording_output_count"
+    fn output_name(h:u64,i:i32,mut out:[u8])->i32 = "sangui_shm_recording_output_name"
+    fn selector()->u64 = "sangui_shm_recording_selector"
+    fn indicator(name:[u8])->u64 = "sangui_shm_recording_indicator"
+    fn ready(h:u64)->i32 = "sangui_shm_recording_ready"
+    fn privacy()->i32 = "sangui_shm_recording_privacy"
+    fn guard(h:u64)->i32 = "sangui_shm_recording_guard"
+    fn launch(h:u64,fps:i32,format:i32,source:[u8])->i32 = "sangui_shm_recording_start"
+    fn status(h:u64)->i32 = "sangui_shm_recording_status"
+    fn stop(h:u64)->i32 = "sangui_shm_recording_stop"
+    fn abort(h:u64) = "sangui_shm_recording_abort"
+    fn save(h:u64,mut out:[u8])->i32 = "sangui_shm_recording_save"
+}
+priv fn recording_output_text(h:u64,i:i32)->str needs {RecordingHost} {
+    let b=Vec.filled<u8>(128,0)
+    let n=std.num.max(0,std.num.min(128,RecordingHost.output_name(h,i,mut b.view_of_mut())))
+    std.text.from_utf8_lossy(b.view_of()[0..n.to_u64()])
+}
+priv fn recording_source_text(i:i32,field:i32)->str needs {RecordingHost} {
+    let b=Vec.filled<u8>(256,0)
+    let n=std.num.max(0,std.num.min(256,RecordingHost.source(i,field,mut b.view_of_mut())))
+    std.text.from_utf8_lossy(b.view_of()[0..n.to_u64()])
+}
