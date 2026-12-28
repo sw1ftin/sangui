@@ -1,12 +1,12 @@
 # Application palettes
 
-Sangui can generate application-side colors from the current target theme (including the wallpaper-derived palette). It never changes GTK, Qt, Kitty, WezTerm or Ghostty configuration, starts those apps or reloads them.
+Sangui can generate application-side colors from the current target theme (including the wallpaper-derived palette). It never changes GTK, Qt, Kitty, WezTerm, Ghostty or Hyprtoolkit configuration, starts those apps or reloads them.
 
 ## Generate
 
 ```sh
-sangui theme export-apps                 # all five formats
-sangui theme export-apps gtk             # gtk | qt | kitty | wezterm | ghostty | all
+sangui theme export-apps                 # all six formats
+sangui theme export-apps gtk             # gtk | qt | kitty | wezterm | ghostty | hyprtoolkit | all
 ```
 
 Files live in `$XDG_CONFIG_HOME/sangui/generated/` (normally `~/.config/sangui/generated/`):
@@ -18,6 +18,7 @@ Files live in `$XDG_CONFIG_HOME/sangui/generated/` (normally `~/.config/sangui/g
 | Kitty | `kitty-colors.conf` |
 | WezTerm | `wezterm-colors.toml` |
 | Ghostty | `ghostty-colors.conf` |
+| Hyprtoolkit | `hyprtoolkit.conf` |
 
 If the config home does not exist, create it yourself first. Output is written atomically, is unchanged when the palette is unchanged, and refuses symlinked directories, linked files, or a filename containing manually created content. Do not edit the generated files directly; keep overrides in the application's own configuration.
 
@@ -32,6 +33,7 @@ qt=false
 kitty=true
 wezterm=false
 ghostty=false
+hyprtoolkit=false
 ```
 
 Then run `sangui reload`. Enabled outputs are refreshed once on a target palette revision, not at every color-animation frame. Disabling an export leaves previously generated files untouched. Manual export works regardless of these toggles. Existing Hyprland export settings in the same group remain independent.
@@ -46,5 +48,7 @@ Adjust paths below if using a nonstandard config home. These examples only descr
 - **WezTerm:** set `color_scheme_dirs` to include `~/.config/sangui/generated` and choose the generated scheme named `Sangui`. See [WezTerm color schemes](https://wezterm.org/config/appearance.html) and [loading a scheme](https://wezterm.org/config/lua/wezterm.color/load_scheme.html).
 
 - **Ghostty:** set `theme = /absolute/path/to/sangui/generated/ghostty-colors.conf` in your Ghostty config. See [Ghostty color themes](https://ghostty.org/docs/features/theme).
+
+- **Hyprtoolkit:** manually add `source = ~/.config/sangui/generated/hyprtoolkit.conf` to `~/.config/hypr/hyprtoolkit.conf` (adjust for a nonstandard config home). The current toolkit supports this include; older versions may require manually copying the palette values. The output contains only palette colors, not font settings, authentication settings, launch commands, or agent configuration. The toolkit is used by applications such as hyprpolkitagent; Sangui does not modify or start that agent. Shared toolkit foreground stays readable on all three exported surfaces, adjusting an incompatible mixed-polarity base only when necessary. See [Hyprtoolkit configuration](https://wiki.hypr.land/hypr-ecosystem/user/hyprtoolkit/) and [upstream source support](https://github.com/hyprwm/hyprtoolkit/blob/main/src/palette/ConfigManager.cpp).
 
 Qt6ct's parser: [upstream implementation](https://github.com/trialuser02/qt6ct/blob/55dba8704c0a748b0ce9f2d3cc2cf200ca3db464/src/qt6ct-common/qt6ct.cpp#L146-L184). Terminal palettes preserve semantic surface/foreground/selection colors and derive readable ANSI colors from the target.

@@ -1,0 +1,52 @@
+namespace sangui
+
+@derive(Copy,Eq)
+priv struct PowerLayout {w:i32,h:i32,battery:bool,battery_y:i32,battery_h:i32,profiles:i32,profile_title:i32,profile_y:i32,profile_h:i32,caffeine_y:i32,caffeine_h:i32}
+priv fn power_profile_at(flags:i32,slot:i32)->i32 {
+    if flags<=0||slot<0 {return -1}
+    let n=0i32
+    for i in 0..3i32 {if (flags&(1<<i))!=0 {if n==slot {return i};n=n+1}}
+    -1
+}
+priv fn power_profile_count(flags:i32)->i32 {if flags<=0 {0} else {(flags&1)+((flags>>1)&1)+((flags>>2)&1)}}
+priv fn power_layout(s:[i32;12],work_w:i32,work_h:i32)->PowerLayout {
+    let w=std.num.min(324,work_w-24);let max_h=std.num.min(560,work_h-24)
+    let battery=s[CC_BATTERY.to_u64()]>=0;let profiles=power_profile_count(s[CC_PROFILES.to_u64()])
+    let compact=max_h<310
+    let battery_y=if compact {42} else {50}
+    let battery_h=if !battery {0} else if compact {54} else {70}
+    let title=battery_y+battery_h+if battery {8} else {0}
+    let profile_y=title+if compact {20} else {26}
+    let profile_h=if compact {26} else {30}
+    let caffeine_y=profile_y+std.num.max(1,profiles)*profile_h+8
+    let caffeine_h=if compact {32} else {38}
+    let h=caffeine_y+caffeine_h+10
+    if w<220||h>max_h {return PowerLayout{w:0,h:0,battery:battery,battery_y:0,battery_h:0,profiles:profiles,profile_title:0,profile_y:0,profile_h:0,caffeine_y:0,caffeine_h:0}}
+    PowerLayout{w:w,h:h,battery:battery,battery_y:battery_y,battery_h:battery_h,profiles:profiles,profile_title:title,profile_y:profile_y,profile_h:profile_h,caffeine_y:caffeine_y,caffeine_h:caffeine_h}
+}
+priv fn power_profile_rect(l:PowerLayout,i:i32)->Rect {
+    if i<0||i>=l.profiles {return Rect{x:0,y:0,w:0,h:0}}
+    Rect{x:14,y:l.profile_y+i*l.profile_h,w:l.w-28,h:l.profile_h-2}
+}
+priv fn power_caffeine_rect(l:PowerLayout)->Rect {Rect{x:14,y:l.caffeine_y,w:l.w-28,h:l.caffeine_h}}
+priv fn power_time_text(state:i32,seconds:i64)->str {
+    if (state!=1&&state!=2)||seconds<=0||seconds>2147483647 {return ""}
+    let minutes=seconds/60;let hours=minutes/60;let remainder=minutes%60
+    let amount=if minutes==0 {"<1m"} else if hours==0 {"${minutes}m"} else if remainder==0 {"${hours}h"} else {"${hours}h ${remainder}m"}
+    if state==1 {"${amount} until full"} else {"${amount} remaining"}
+}
+priv fn power_hit(s:[i32;12],l:PowerLayout,x:i32,y:i32)->CcAction {
+    if l.w<=0||l.h<=0 {return CcAction{field:-1,value:-1}}
+    if s[CC_CAFFEINE.to_u64()]>=0&&pulse_rect_hit(power_caffeine_rect(l),x,y) {return CcAction{field:CC_CAFFEINE,value:1-s[CC_CAFFEINE.to_u64()]}}
+    for i in 0..l.profiles {
+        if pulse_rect_hit(power_profile_rect(l,i),x,y) {
+            let p=power_profile_at(s[CC_PROFILES.to_u64()],i)
+            if p>=0&&s[CC_PROFILE.to_u64()]>=0 {return CcAction{field:CC_PROFILE,value:p}}
+        }
+    }
+    CcAction{field:-1,value:-1}
+}
+priv fn power_gesture(s:[i32;12],l:PowerLayout,xy:[i32;4])->CcAction {
+    let a=power_hit(s,l,xy[0],xy[1]);let b=power_hit(s,l,xy[2],xy[3])
+    if a==b {b} else {CcAction{field:-1,value:-1}}
+}

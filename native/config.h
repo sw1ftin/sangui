@@ -85,6 +85,8 @@ int cfg_panel_set_primary(int index);
 int cfg_panel_all_outputs(void);
 int cfg_panel_set_all_outputs(int enabled);
 /* Opt-in desktop widgets. Editing is per-session only. */
+int cfg_agenda_enabled(void);
+int cfg_set_agenda_enabled(int enabled);
 int cfg_desktop_flag(int field);
 int cfg_desktop_set_flag(int field,int value);
 int cfg_desktop_edit(void);
@@ -134,6 +136,17 @@ int cfg_clock_date(void);
 int cfg_clock_date_format(void);
 int cfg_set_clock_date(int show);
 int cfg_set_clock_date_format(int format);
+int cfg_clock_default_mode(void);
+int cfg_set_clock_default_mode(int mode);
+int cfg_clock_target_count(void);
+int cfg_clock_target_id(int index);
+int cfg_clock_target_index(int id);
+char *cfg_clock_text(int id,int field);
+int cfg_set_clock_text(int id,int field,const char *text);
+int cfg_clock_flag(int id,int field);
+int cfg_set_clock_flag(int id,int field,int value);
+int cfg_clear_clock_overrides(int id);
+
 const char *cfg_module_name(int id);
 int cfg_toggle(int id);
 int cfg_move(int id,int delta);

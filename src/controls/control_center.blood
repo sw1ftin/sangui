@@ -25,6 +25,8 @@ priv extern service CcHost {
     fn conn_count()->i32 = "sangui_shm_conn_count"
     fn conn_discovering()->i32 = "sangui_shm_conn_discovering"
     fn conn_row(index:i32,mut out:[i32])->i32 = "sangui_shm_conn_row"
+    fn conn_network(mut out:[i32])->i32 = "sangui_shm_conn_network"
+    fn conn_wired_label(mut out:[u8])->i32 = "sangui_shm_conn_wired_label"
     fn conn_label(index:i32,mut out:[u8])->i32 = "sangui_shm_conn_label"
     fn conn_action(index:i32,action:i32,revision:u32)->i32 = "sangui_shm_conn_action"
     fn mixer_enable(enabled:i32) = "sangui_shm_mixer_enable"
@@ -36,6 +38,8 @@ priv extern service CcHost {
     fn mixer_icon(kind:i32,index:i32,mut out:[u8])->i32 = "sangui_shm_mixer_icon"
     fn mixer_label(kind:i32,index:i32,mut out:[u8])->i32 = "sangui_shm_mixer_label"
     fn mixer_action(kind:i32,index:i32,action:i32,value:i32,revision:u32)->i32 = "sangui_shm_mixer_action"
+    fn battery_time()->i64 = "sangui_shm_cc_battery_time"
+    fn network_type()->i32 = "sangui_shm_cc_network_type"
     fn action(field:i32,value:i32)->i32 = "sangui_shm_cc_action"
 }
 @derive(Copy,Eq)
@@ -48,7 +52,7 @@ priv fn cc_snapshot()->[i32;12] needs {CcHost} {
     v
 }
 priv fn cc_control_variant(kind:i32,mixer:bool,connections:bool)->i32 {
-    if kind==CC_AUDIO&&mixer {1} else if (kind==CC_WIFI||kind==CC_BLUETOOTH)&&connections {2} else {0}
+    if kind==CC_AUDIO&&mixer {1} else if (kind==CC_WIFI||kind==CC_BLUETOOTH)&&connections {2} else if kind==CC_BATTERY {3} else {0}
 }
 priv fn cc_mask(kind:i32)->i32 {
     if kind==CC_BATTERY {1}

@@ -1,8 +1,9 @@
 namespace sangui
 
-priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost, ShortcutHost, RecordingHost, InputHost } {
+priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost, ShortcutHost, RecordingHost, AgendaHost, InputHost } {
     ShmHost.cfg_open()
     defer ShmHost.cfg_close()
+    defer ShmHost.clock_locale_clear()
     refresh_palette()
     let args = std.os.args()
     if args.len()!=0 {return run_command(args.view_of())}
@@ -66,8 +67,10 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     let date=widget_current_date()
     let clock=clock_label(date)
     let calendar=widget_month_today(date)
+    let calendar_instance=0i32
+    let agenda=agenda_session_empty(agenda_today_date(date))
     let resources=widget_resources_new()
-    let demand=WidgetDemand{metrics:0,media:false}
+    let demand=WidgetDemand{metrics:0,media:false,seconds:false}
     let sampled_mask=0i32
     let media_enabled=false
     let media_revision=WidgetHost.media_revision()
@@ -82,8 +85,9 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     let cc_state=cc_empty()
     let cc_rev=CcHost.revision()
     let cc_kind=-1i32
-    let cc_failed=false
     let cc_advanced=0i32
+    let pulse_ui=pulse_control_new()
+    let cc_failed=false
     let mixer=mixer_new()
     let mixer_anim=mixer_motion_new()
     let mixer_rev=CcHost.mixer_revision()
@@ -155,7 +159,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             }
         }
         if dirty||panel_has_dirty(panels) {
-            demand=panel_paint(mut panels,dirty,compositor,clock,date,resources,media_status,media_title,media_artist,ShmHost.now_ms(),cc_state)
+            demand=panel_paint(mut panels,dirty,compositor,clock,date,resources,media_status,media_title,media_artist,ShmHost.now_ms(),cc_state,CcHost.network_type())
             dirty=false
         }
         desktop_paint(mut desktop,date,resources,media_status,media_title,media_artist)
@@ -195,6 +199,10 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             let dt=if osd.until<=now_ms {0} else {(osd.until-now_ms).to_i32()}
             timeout=if timeout<0 {dt} else {std.num.min(timeout,dt)}
         }
+        if demand.seconds {
+            let second_wait=clock_seconds_wait(std.sys.Clock.wall().ns)
+            if timeout<0||second_wait<timeout {timeout=second_wait}
+        }
         ShmHost.wait(probe,menu,settings,wallpaper,tooltip,notice_runtime_wait(notifications,now_ms,palette_wait(palette,timeout)))
         notice_runtime_poll(mut notifications,ShmHost.now_ms())
         desktop_poll(mut desktop,media_status)
@@ -215,7 +223,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         let input=panel_poll(mut panels)
         ShmHost.panel_context(probe)
         if control==7&&ShmHost.layout_refresh()!=0 {dirty=true}
-        if control==4 {ShmHost.cfg_reload();ShmHost.clip_sync(probe);notice_runtime_relocate(mut notifications);refresh_palette();let _export=export_target_themes(mut app_theme_state);dirty=true;menu_dirty=true;settings_dirty=true;plan_dirty=true;retry_panels=true}
+        if control==4 {ShmHost.cfg_reload();ShmHost.clock_locale_clear();ShmHost.clip_sync(probe);notice_runtime_relocate(mut notifications);refresh_palette();let _export=export_target_themes(mut app_theme_state);dirty=true;menu_dirty=true;settings_dirty=true;plan_dirty=true;retry_panels=true}
         // A popup retains its originating monitor, while IPC commands are scoped to the clicked panel.
         let control_toggle=(control>=1&&control<=3)||control==6||control==72
         let origin=if control_toggle {primary} else {input.clicked}
@@ -249,10 +257,10 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                     let close_only=menu!=0&&menu_parent==h&&mode==CC_POPUP&&cc_kind==selected
                     if menu!=0 {ShmHost.close(menu);menu=0u64}
                     if !close_only {
-                        mode=CC_POPUP;cc_kind=selected;cc_advanced=cc_control_variant(selected,ShmHost.cc_mixer_enabled()!=0,ShmHost.cc_connections_enabled()!=0);cc_failed=false;mixer=mixer_new();mixer_anim=mixer_motion_new();conn=conn_new()
+                        mode=CC_POPUP;cc_kind=selected;cc_advanced=cc_control_variant(selected,ShmHost.cc_mixer_enabled()!=0,ShmHost.cc_connections_enabled()!=0);pulse_ui=pulse_control_new();cc_failed=false;mixer=mixer_new();mixer_anim=mixer_motion_new();conn=conn_new()
                         CcHost.refresh(cc_mask(selected))
                         cc_state=cc_snapshot()
-                        menu=cc_open_control(h,selected);menu_parent=h;menu_dirty=true
+                        menu=pulse_control_open(h,selected,cc_advanced,cc_state);menu_parent=h;menu_dirty=true
                     }
                     dirty=true
                 }
@@ -264,7 +272,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             else {
                 if menu != 0 { ShmHost.close(menu) }
                 mode = toggle
-                if mode==WIDGET_CAL_MODE {calendar=widget_month_today(date)}
+                if mode==WIDGET_CAL_MODE {calendar=widget_month_today(date);calendar_instance=ShmHost.clock_origin(h);agenda=agenda_session_open(agenda_today_date(date),ShmHost.agenda_enabled()!=0)}
                 menu = open_popup(h, mode);menu_parent=h
                 if mode==2 {runner_motion=spring_state(RUNNER_FIELD.to_f64(),ShmHost.now_us());runner_to=RUNNER_FIELD}
                 menu_dirty = true
@@ -291,10 +299,11 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                     ShmHost.runner_frame(menu,visual,if spring_active(runner_motion) {1} else {0})
 
                 }
-                let result=if mode==CC_POPUP&&cc_advanced==1 {if mixer_prepare(menu,menu_parent,cc_state,mut mixer,mut mixer_anim) {mixer_live_draw(menu,cc_state,mut mixer,mixer_anim,cc_failed)} else {-1}}
-                    else if mode==CC_POPUP&&cc_advanced==2 {conn_live_draw(menu,cc_state,cc_kind,mut conn,cc_failed)}
+                let result=if mode==CC_POPUP&&cc_advanced==1 {if mixer_prepare(menu,menu_parent,cc_state,mut mixer,mut mixer_anim) {mixer_live_draw(menu,menu_parent,cc_state,mut mixer,mixer_anim,cc_failed)} else {-1}}
+                    else if mode==CC_POPUP&&(cc_advanced==2||cc_advanced==3) {pulse_control_draw(menu,menu_parent,cc_kind,cc_advanced,cc_state,mut pulse_ui,mut conn,cc_failed)}
                     else if mode==CC_POPUP {cc_draw(menu,cc_state,cc_kind,cc_failed)}
-                    else if mode==WIDGET_CAL_MODE {widget_draw_calendar(menu,calendar,date)}
+                    else if mode==WIDGET_CAL_MODE&&agenda.active {agenda_draw_popup(menu,agenda,calendar,date,clock_cfg_text(calendar_instance,0),ShmHost.clock_cfg_flag(calendar_instance,0)!=0)}
+                    else if mode==WIDGET_CAL_MODE {widget_draw_calendar_locale(menu,calendar,date,clock_cfg_text(calendar_instance,0))}
                     else if mode==WIDGET_RESOURCE_MODE {widget_draw_resources(menu,resources)}
                     else if mode==WIDGET_MEDIA_MODE {widget_draw_media(menu,media_status,media_title,media_artist)}
                     else {draw_menu(menu,mode)}
@@ -353,20 +362,34 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                                 if page!=mixer.page {mixer.page=page;mixer.focus=-1;mixer.epoch=mixer.epoch+1;menu_dirty=true}
                             }
                         } else if cc_advanced==2 {
-                            let hit=conn_none()
-                            if (me&4)!=0 {
+                            let hit=conn_none();let count=CcHost.conn_count();let layout=pulse_ui.network
+                            let ready=pulse_ui.ready&&pulse_ui.painted==CcHost.revision()&&pulse_ui.conn_painted==CcHost.conn_revision()
+                            if ready&&(me&4)!=0 {
                                 let xy:[i32;4]=[0;4]
-                                if ShmHost.cc_pointer(menu,mut xy)!=0 {hit=conn_gesture(if cc_kind==CC_WIFI {0} else {1},conn.page,CcHost.conn_count(),xy)}
+                                if ShmHost.cc_pointer(menu,mut xy)!=0 {hit=network_gesture(if cc_kind==CC_WIFI {0} else {1},layout,conn.page,count,xy)}
                             }
-                            if (me&8)!=0 {let a:[i32;6]=[0;6];ShmHost.popup_input(menu,mut a);hit=conn_keyboard(mut conn,CcHost.conn_count(),a[0]);menu_dirty=true}
+                            if ready&&(me&8)!=0 {let a:[i32;6]=[0;6];ShmHost.popup_input(menu,mut a);hit=pulse_network_key(mut conn,layout,count,a[0]);menu_dirty=true}
                             if hit.op==5 {
-                                let radio=cc_state[cc_kind.to_u64()]
+                                let radio=if cc_kind==CC_WIFI {conn_net().radio} else {cc_state[cc_kind.to_u64()]}
                                 if radio>=0 {cc_failed=CcHost.action(cc_kind,1-radio)!=0;menu_dirty=true;dirty=true}
-                            } else if conn_apply(mut conn,hit) {menu_dirty=true}
+                            } else if hit.op==3||hit.op==4 {conn.page=network_page(layout,count,conn.page+if hit.op==3 {-1} else {1});conn.focus=-1;menu_dirty=true}
+                            else if conn_apply(mut conn,hit) {menu_dirty=true}
+                            let scroll=ShmHost.cc_scroll(menu)
+                            if ready&&scroll!=0&&layout.overflow {let page=network_page(layout,count,conn.page+scroll);if page!=conn.page {conn.page=page;conn.focus=-1;menu_dirty=true}}
+                        } else if cc_advanced==3 {
+                            let request=CcAction{field:-1,value:-1}
+                            let ready=pulse_ui.ready&&pulse_ui.painted==CcHost.revision()
+                            if ready&&(me&4)!=0 {let xy:[i32;4]=[0;4];if ShmHost.cc_pointer(menu,mut xy)!=0 {request=power_gesture(cc_state,pulse_ui.power,xy)}}
+                            if ready&&(me&8)!=0 {let a:[i32;6]=[0;6];ShmHost.popup_input(menu,mut a);request=pulse_power_key(cc_state,mut pulse_ui,a[0]);menu_dirty=true}
+                            if request.field>=0 {cc_failed=CcHost.action(request.field,request.value)!=0;menu_dirty=true;dirty=true}
                         } else if (me&4)!=0 {
                             let request=cc_popup_event(menu,cc_state,cc_kind)
                             if request.field>=0 {cc_failed=CcHost.action(request.field,request.value)!=0;menu_dirty=true;dirty=true}
                         }
+                        0
+                    }
+                    else if mode==WIDGET_CAL_MODE&&agenda.active {
+                        if agenda_runtime_input(menu,mut agenda,mut calendar,date,clock_cfg_text(calendar_instance,0),me) {menu_dirty=true}
                         0
                     }
                     else if mode>=WIDGET_CAL_MODE&&mode<=WIDGET_MEDIA_MODE {
@@ -422,6 +445,8 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             }
         }
         if menu==0 {code_state=empty_code();menu_parent=0u64}
+        if agenda.active&&(menu==0||mode!=WIDGET_CAL_MODE) {agenda_session_close(mut agenda,agenda_today_date(date))}
+        if agenda.active&&ShmHost.agenda_enabled()==0 {ShmHost.close(menu);menu=0u64;agenda_session_close(mut agenda,agenda_today_date(date));dirty=true}
         if settings != 0 {
             if settings_dirty { if draw_menu(settings, 3) < 0 { ShmHost.close(settings); settings = 0u64 }; settings_dirty = false }
             if settings != 0 {
@@ -575,11 +600,11 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         }
         }
         let today=widget_current_date()
-        let now=clock_label(today)
-        if now!=clock||today.date!=date.date {
-            date=today;clock=move now;dirty=true;desktop_mark(mut desktop,1)
-            if menu!=0&&mode==WIDGET_CAL_MODE {menu_dirty=true}
-        }
+        let day_changed=today.date!=date.date
+        if clock_redraw_due(date,today,false) {desktop_mark(mut desktop,1)}
+        if clock_redraw_due(date,today,demand.seconds) {clock=clock_label(today);dirty=true}
+        date=today
+        if day_changed&&menu!=0&&mode==WIDGET_CAL_MODE {menu_dirty=true}
     }
     desktop_close(mut desktop)
     video_slots_close(mut video)
@@ -594,5 +619,5 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost, ShortcutHost, RecordingHost, InputHost } { run() }
+    provide { std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost, ShortcutHost, RecordingHost, AgendaHost, InputHost } { run() }
 }

@@ -14,8 +14,8 @@
 
 #include "paint.h"
 #include "profile.h"
-static char *wall;
-static int conf[12]; // indices 0..7 visual settings; 9 keyboard layout
+static char *wall,*primary_output;
+static int conf[14]; // indices 0..7 visual settings; 9 keyboard layout
 extern int32_t pulse_lock_preview_valid(int32_t,int32_t,int32_t);
 extern int32_t pulse_lock_blur_size(int32_t,int32_t);
 extern int32_t pulse_lock_blur_rgb24(uint32_t*,uint64_t,uint32_t*,uint64_t,int32_t,int32_t,int32_t);
@@ -23,11 +23,12 @@ void pulse_lock_config_open(void){
  cfg_load();
  conf[0]=cfg_lock_setting(0);conf[1]=cfg_lock_setting(1);conf[2]=cfg_lock_setting(2);conf[3]=!cfg_lock_setting(3);
  conf[4]=cfg_lock_setting(4);conf[5]=cfg_lock_setting(5);conf[6]=cfg_motion()&&cfg_lock_setting(6);conf[7]=conf[6]?cfg_lock_setting(7):0;
- conf[9]=cfg_lock_setting(9);conf[10]=cfg_lock_setting(10);conf[11]=cfg_lock_setting(11);
+ conf[9]=cfg_lock_setting(9);conf[10]=cfg_lock_setting(10);conf[11]=cfg_lock_setting(11);conf[12]=cfg_lock_setting(12);conf[13]=cfg_lock_setting(13);primary_output=cfg_panel_primary();
  wall=cfg_wallpaper_path();pulse_lock_profile_open();
 }
-void pulse_lock_config_close(void){pulse_lock_profile_close();g_clear_pointer(&wall,g_free);wallpaper_clear();cfg_close();}
-int pulse_lock_setting(int i){return i>=0&&i<12?conf[i]:0;}
+void pulse_lock_config_close(void){pulse_lock_profile_close();g_clear_pointer(&wall,g_free);g_clear_pointer(&primary_output,g_free);wallpaper_clear();cfg_close();}
+int pulse_lock_setting(int i){return i>=0&&i<14?conf[i]:0;}
+const char *pulse_lock_primary_output(void){return primary_output?primary_output:"";}
 uint32_t pulse_lock_color(int i){return i>=0&&i<10?cfg_color(i):0;}
 int pulse_lock_samples(uint32_t *p,uint64_t n){return cfg_auto_palette()?wallpaper_samples(wall,p,n):0;}
 void pulse_lock_set_palette(const uint32_t*p,uint64_t n){if(n==8)cfg_set_palette(p,8);}

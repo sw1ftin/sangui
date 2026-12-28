@@ -1,0 +1,37 @@
+namespace sangui
+
+priv struct AgendaSession {active:bool,loaded:AgendaLoaded,view:AgendaView,notice:str}
+priv fn agenda_session_empty(day:AgendaDate)->AgendaSession {
+    AgendaSession{active:false,loaded:AgendaLoaded{valid:true,state:agenda_state(),snapshot:""},view:agenda_view(day),notice:""}
+}
+priv fn agenda_session_open(day:AgendaDate,enabled:bool)->AgendaSession needs {AgendaHost} {
+    if !enabled {return agenda_session_empty(day)}
+    AgendaSession{active:true,loaded:agenda_load_local(),view:agenda_view(day),notice:""}
+}
+priv fn agenda_session_close(mut session:AgendaSession,day:AgendaDate) {
+    session=agenda_session_empty(day)
+}
+priv fn agenda_today_date(d:std.time.DateTime)->AgendaDate {
+    AgendaDate{year:d.date.year,month:d.date.month.to_i32(),day:d.date.day.to_i32()}
+}
+priv fn agenda_session_apply(mut session:AgendaSession,a:AgendaHit,month:WidgetMonth,rows:i32,title:str,time:str)->bool needs {AgendaHost} {
+    if !session.active {return false}
+    if a.kind==AGENDA_HIT_SAVE||a.kind==AGENDA_HIT_TOGGLE||a.kind==AGENDA_HIT_CONFIRM_DELETE {
+        if !session.loaded.valid {return false}
+        let change=agenda_change(session.loaded.state,session.view,a,title,time)
+        if !change.valid {
+            session.notice=if a.kind==AGENDA_HIT_SAVE {"Check the title and optional HH:MM."} else {"That item is no longer available."}
+            return true
+        }
+        if !agenda_commit_local(mut session.loaded,move change.state) {
+            session.notice="Could not save. No changes were made."
+            return true
+        }
+        session.view.edit_kind=0;session.view.confirm_id=0;session.notice=""
+        session.view.offset=agenda_offset(session.view.offset,agenda_day(session.loaded.state,session.view.selected).len().to_i32(),rows)
+        return true
+    }
+    let changed=agenda_view_step(mut session.view,a,month,agenda_day(session.loaded.state,session.view.selected).len().to_i32(),rows)
+    if changed {session.notice=""}
+    changed
+}

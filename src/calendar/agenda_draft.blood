@@ -1,0 +1,22 @@
+namespace sangui
+
+// -1 is all-day, -2 is invalid. The field is an explicit 24-hour HH:MM input;
+// presentation is localized independently by the clock locale settings.
+priv fn agenda_parse_time(text:str)->i32 {
+    if text=="" {return -1}
+    if text.len()!=5||text.byte(2)!=58 {return -2}
+    for i in [0u64,1u64,3u64,4u64] {if text.byte(i)<48||text.byte(i)>57 {return -2}}
+    let hour=(text.byte(0)-48).to_i32()*10+(text.byte(1)-48).to_i32()
+    let minute=(text.byte(3)-48).to_i32()*10+(text.byte(4)-48).to_i32()
+    if hour>=24||minute>=60 {-2} else {hour*60+minute}
+}
+priv fn agenda_add_draft(mut state:AgendaState,kind:i32,date:AgendaDate,title:str,time:str)->u32 {
+    if kind==AGENDA_TASK&&time!="" {return 0}
+    let minute=agenda_parse_time(time)
+    if minute< -1 {return 0}
+    agenda_add(mut state,kind,date,minute,title)
+}
+priv fn agenda_month_day(selected:AgendaDate,m:WidgetMonth)->AgendaDate {
+    if m.year<1||m.year>9999||m.month<1||m.month>12 {return selected}
+    AgendaDate{year:m.year,month:m.month,day:std.num.max(1,std.num.min(selected.day,widget_month_days(m.year,m.month)))}
+}

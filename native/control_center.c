@@ -30,6 +30,8 @@ static guint signals[3];
 static int mask, inhibitor=-1;
 static int values[CC_FIELDS]={-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1};
 static uint32_t revision;
+static int64_t battery_time=-1;
+static int network_type=-1;
 static char *bt_path, *backlight;
 static GFileMonitor *backlight_monitor;
 static GSubprocess *audio_events;
@@ -46,18 +48,21 @@ static GVariant *call(const char *name,const char *path,const char *iface,const 
     return g_dbus_connection_call_sync(bus,name,path,iface,method,args,type,
         G_DBUS_CALL_FLAGS_NO_AUTO_START,500,NULL,NULL);
 }
+static void put_battery_time(int64_t value){if(battery_time!=value){battery_time=value;revision++;}}
+static void put_network_type(int value){if(network_type!=value){network_type=value;revision++;}}
+static GVariant *properties(const char *name,const char *path,const char *iface){
+    GVariant*r=call(name,path,"org.freedesktop.DBus.Properties","GetAll",g_variant_new("(s)",iface),G_VARIANT_TYPE("(a{sv})"));
+    if(!r)return NULL;
+    GVariant*d=g_variant_get_child_value(r,0);g_variant_unref(r);
+    if(g_variant_get_size(d)>1024*1024){g_variant_unref(d);return NULL;}
+    return d;
+}
 static GVariant *property(const char *name,const char *path,const char *iface,const char *key) {
     GVariant *r=call(name,path,"org.freedesktop.DBus.Properties","Get",g_variant_new("(ss)",iface,key),G_VARIANT_TYPE("(v)"));
     if(!r) return NULL;
     GVariant *outer=g_variant_get_child_value(r,0);
     GVariant *v=g_variant_get_variant(outer);
     g_variant_unref(outer);g_variant_unref(r);return v;
-}
-static int bool_prop(const char *name,const char *path,const char *iface,const char *key) {
-    GVariant *v=property(name,path,iface,key);
-    int n=v&&g_variant_is_of_type(v,G_VARIANT_TYPE_BOOLEAN)?g_variant_get_boolean(v):-1;
-    if(v)g_variant_unref(v);
-    return n;
 }
 static int set_prop(const char *name,const char *path,const char *iface,const char *key,GVariant *v) {
     GVariant *r=call(name,path,"org.freedesktop.DBus.Properties","Set",g_variant_new("(ssv)",iface,key,v),G_VARIANT_TYPE("()"));
@@ -66,40 +71,40 @@ static int set_prop(const char *name,const char *path,const char *iface,const ch
 }
 static const char *profiles[]={"power-saver","balanced","performance"};
 static void power(void) {
-    int available=bool_prop(UP,UP_PATH,UP_IF,"IsPresent");
-    GVariant *v=available==1?property(UP,UP_PATH,UP_IF,"Percentage"):NULL;
-    double d=v&&g_variant_is_of_type(v,G_VARIANT_TYPE_DOUBLE)?g_variant_get_double(v):-1;
-    put(CC_BATTERY,d>=0&&d<=100?(int)(d+0.5):-1);
-    if(v)g_variant_unref(v);
-    v=available==1?property(UP,UP_PATH,UP_IF,"State"):NULL;
-    unsigned s=v&&g_variant_is_of_type(v,G_VARIANT_TYPE_UINT32)?g_variant_get_uint32(v):0;
-    put(CC_CHARGING,s>=1&&s<=6?(int)s:-1);
-    if(v)g_variant_unref(v);
+    GVariant*d=properties(UP,UP_PATH,UP_IF);gboolean present=FALSE;double percent=-1;guint32 state=0,type=0;gint64 time=0;
+    if(d&&g_variant_lookup(d,"IsPresent","b",&present)&&present){
+        g_variant_lookup(d,"Percentage","d",&percent);g_variant_lookup(d,"State","u",&state);g_variant_lookup(d,"Type","u",&type);
+        // UPower reports seconds, 0 unknown; only battery state-appropriate values are presented.
+        if(type==2&&(state==1||state==2))g_variant_lookup(d,state==1?"TimeToFull":"TimeToEmpty","x",&time);
+    }
+    put(CC_BATTERY,percent>=0&&percent<=100?(int)(percent+0.5):-1);
+    put(CC_CHARGING,state>=1&&state<=6?(int)state:-1);
+    put_battery_time(time>0&&time<=INT32_MAX?time:-1);
+    if(d)g_variant_unref(d);
     const char *name="org.freedesktop.UPower.PowerProfiles",*path="/org/freedesktop/UPower/PowerProfiles";
-    v=property(name,path,name,"ActiveProfile");
-    if(!v){name="net.hadess.PowerProfiles";path="/net/hadess/PowerProfiles";v=property(name,path,name,"ActiveProfile");}
-    int p=-1;
-    if(v&&g_variant_is_of_type(v,G_VARIANT_TYPE_STRING))
-        for(int i=0;i<3;i++)if(!strcmp(g_variant_get_string(v,NULL),profiles[i]))p=i;
-    if(v)g_variant_unref(v);
-    put(CC_PROFILE,p);
-    int flags=0;
-    v=p>=0?property(name,path,name,"Profiles"):NULL;
-    if(v&&g_variant_is_of_type(v,G_VARIANT_TYPE("aa{sv}"))) {
-        GVariantIter iter; GVariant *entry;g_variant_iter_init(&iter,v);
-        while((entry=g_variant_iter_next_value(&iter))) {
-            const char *label=NULL;
-            if(g_variant_lookup(entry,"Profile","&s",&label))
-                for(int i=0;i<3;i++)if(!strcmp(label,profiles[i]))flags|=1<<i;
+    d=properties(name,path,name);
+    if(!d){name="net.hadess.PowerProfiles";path="/net/hadess/PowerProfiles";d=properties(name,path,name);}
+    int p=-1,flags=0;const char*active=NULL;
+    if(d&&g_variant_lookup(d,"ActiveProfile","&s",&active))for(int i=0;i<3;i++)if(!strcmp(active,profiles[i]))p=i;
+    GVariant*v=d?g_variant_lookup_value(d,"Profiles",G_VARIANT_TYPE("aa{sv}")):NULL;
+    if(v){
+        GVariantIter iter;GVariant*entry;g_variant_iter_init(&iter,v);
+        while((entry=g_variant_iter_next_value(&iter))){
+            const char*label=NULL;if(g_variant_lookup(entry,"Profile","&s",&label))for(int i=0;i<3;i++)if(!strcmp(label,profiles[i]))flags|=1<<i;
             g_variant_unref(entry);
         }
+        g_variant_unref(v);
     }
-    put(CC_PROFILES,flags?flags:-1);
-    if(v)g_variant_unref(v);
+    put(CC_PROFILE,p);put(CC_PROFILES,flags?flags:-1);
+    if(d)g_variant_unref(d);
 }
 static void wifi(void) {
-    int hardware=bool_prop(NM,NM_PATH,NM,"WirelessHardwareEnabled");
-    put(CC_WIFI,hardware==1?bool_prop(NM,NM_PATH,NM,"WirelessEnabled"):-1);
+    GVariant*d=properties(NM,NM_PATH,NM);gboolean hw=FALSE,enabled=FALSE;
+    int radio=d&&g_variant_lookup(d,"WirelessHardwareEnabled","b",&hw)&&hw&&g_variant_lookup(d,"WirelessEnabled","b",&enabled)?!!enabled:-1;
+    const char*kind=NULL;int primary=-1;
+    if(d&&g_variant_lookup(d,"PrimaryConnectionType","&s",&kind))
+        primary=!strcmp(kind,"802-3-ethernet")?1:!strcmp(kind,"802-11-wireless")?2:0;
+    put(CC_WIFI,radio);put_network_type(primary);if(d)g_variant_unref(d);
 }
 static void bluetooth(void) {
     g_clear_pointer(&bt_path,g_free);
@@ -267,14 +272,16 @@ void sangui_shm_cc_enable(int next) {
     if(!(next&CC_AUDIO_MASK)){audio_stop();put(CC_AUDIO,-1);put(CC_MUTE,-1);}
     if((next&CC_BRIGHTNESS_MASK)&&!(old&CC_BRIGHTNESS_MASK))brightness_start();
     if(!(next&CC_BRIGHTNESS_MASK)){brightness_stop();put(CC_BRIGHTNESS,-1);}
-    if(!(next&CC_POWER_MASK)){for(int i=CC_BATTERY;i<=CC_PROFILES;i++)put(i,-1);}
-    if(!(next&CC_WIFI_MASK))put(CC_WIFI,-1);
+    if(!(next&CC_POWER_MASK)){for(int i=CC_BATTERY;i<=CC_PROFILES;i++)put(i,-1);put_battery_time(-1);}
+    if(!(next&CC_WIFI_MASK)){put(CC_WIFI,-1);put_network_type(-1);}
     if(!(next&CC_BT_MASK)){put(CC_BLUETOOTH,-1);g_clear_pointer(&bt_path,g_free);}
     if(!(next&CC_CAFFEINE_MASK))caffeine_off();
     else if(!(old&CC_CAFFEINE_MASK))put(CC_CAFFEINE,caffeine_available()?0:-1);
     if(!next&&bus){for(int i=0;i<3;i++)g_dbus_connection_signal_unsubscribe(bus,signals[i]);g_clear_object(&bus);}
     sangui_shm_cc_refresh(next&~old);
 }
+int64_t sangui_shm_cc_battery_time(void){return battery_time;}
+int sangui_shm_cc_network_type(void){return network_type;}
 int sangui_shm_cc_active(void){return mask!=0;}
 uint32_t sangui_shm_cc_revision(void){return revision;}
 void sangui_shm_cc_snapshot(int *out,uint64_t len){if(out)for(uint64_t i=0;i<len&&i<CC_FIELDS;i++)out[i]=values[i];}

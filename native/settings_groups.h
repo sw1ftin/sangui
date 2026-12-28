@@ -6,16 +6,16 @@
 /* Stable internal page IDs shared with the existing controls and CLI routing. */
 enum { SG_PANEL=0, SG_THEMES, SG_LEGACY, SG_LANGUAGE, SG_TRAY, SG_PLUGINS,
  SG_TRANSPARENCY, SG_WALLPAPER, SG_LOCK, SG_SCREENSHOT, SG_PROFILE, SG_DISPLAYS,
- SG_STYLE, SG_PANEL_BEHAVIOR, SG_LAUNCHER, SG_SERVICES, SG_PLACES, SG_VIDEO, SG_ICONS, SG_UPDATES, SG_APP_ICONS, SG_NOTIFICATIONS, SG_IDLE };
+ SG_STYLE, SG_PANEL_BEHAVIOR, SG_LAUNCHER, SG_SERVICES, SG_PLACES, SG_VIDEO, SG_ICONS, SG_UPDATES, SG_APP_ICONS, SG_NOTIFICATIONS, SG_IDLE, SG_CLOCK, SG_INPUT=27 };
 enum { SG_PROFILE_GROUP, SG_APPEARANCE_GROUP, SG_PANEL_GROUP, SG_LAUNCHER_GROUP,
  SG_TOOLS_GROUP, SG_SECURITY_GROUP };
 struct sg_group {const char*name;int pages[6];};
 static const struct sg_group sg_groups[]={
  {"Profile",{SG_PROFILE,-1}},
  {"Appearance",{SG_THEMES,SG_STYLE,SG_TRANSPARENCY,SG_WALLPAPER,SG_ICONS,SG_APP_ICONS}},
- {"Panel & Displays",{SG_PANEL,SG_PANEL_BEHAVIOR,SG_LANGUAGE,SG_TRAY,SG_DISPLAYS,-1}},
+ {"Panel & Displays",{SG_PANEL,SG_PANEL_BEHAVIOR,SG_LANGUAGE,SG_TRAY,SG_DISPLAYS,SG_CLOCK}},
  {"Launcher",{SG_LAUNCHER,SG_PLACES,-1}},
- {"Tools & Services",{SG_SERVICES,SG_NOTIFICATIONS,SG_SCREENSHOT,SG_UPDATES,-1}},
+ {"Tools & Services",{SG_SERVICES,SG_NOTIFICATIONS,SG_SCREENSHOT,SG_UPDATES,SG_INPUT,-1}},
  {"Security & Plugins",{SG_LOCK,SG_IDLE,SG_PLUGINS,-1}},
 };
 struct sg_page {int group;const char*title,*description,*short_title;};
@@ -43,9 +43,11 @@ static const struct sg_page sg_pages[]={
  [SG_APP_ICONS]={SG_APPEARANCE_GROUP,"Application icons","Use installed XDG icon themes for applications","App icons"},
  [SG_NOTIFICATIONS]={SG_TOOLS_GROUP,"Notification placement","Choose position and spacing for notifications","Notices"},
  [SG_IDLE]={SG_SECURITY_GROUP,"Idle manager","Automatic lock, display power and sleep","Idle manager"},
+ [SG_CLOCK]={SG_PANEL_GROUP,"Clock","Date, time and locale for each clock","Clock"},
+ [SG_INPUT]={SG_TOOLS_GROUP,"Input devices","Inspect connected keyboard, mouse and touchpad settings","Input devices"},
 };
 static inline int settings_group_count(void){return (int)G_N_ELEMENTS(sg_groups);}
-static inline int settings_group_for_page(int page){return page>=0&&page<(int)G_N_ELEMENTS(sg_pages)?sg_pages[page].group:-1;}
+static inline int settings_group_for_page(int page){return page>=0&&page<(int)G_N_ELEMENTS(sg_pages)&&sg_pages[page].title?sg_pages[page].group:-1;}
 static inline int settings_group_first_page(int group){return group>=0&&group<settings_group_count()?sg_groups[group].pages[0]:-1;}
 static inline int settings_group_page_count(int group){if(group<0||group>=settings_group_count())return 0;int n=0;while(n<6&&sg_groups[group].pages[n]>=0)n++;return n;}
 static inline int settings_group_page(int group,int index){return index>=0&&index<settings_group_page_count(group)?sg_groups[group].pages[index]:-1;}
@@ -147,6 +149,16 @@ static const struct sg_item sg_items[]={
  {SG_SERVICES,5,"Connection picker","wifi wireless bluetooth scan networks paired battery device"},
  {SG_DISPLAYS,2,"Desktop widgets","clock media resource graphs drag edit layout desktop widgets"},
  {SG_SERVICES,6,"Mixer layout","sound mixing desk vertical faders horizontal channel rack"},
+ {SG_CLOCK,0,"Clock instance","panel clock defaults widgets"},
+ {SG_CLOCK,1,"Clock date format","date day month year iso custom calendar"},
+ {SG_CLOCK,2,"Clock time format","12-hour 24-hour AM PM"},
+ {SG_CLOCK,3,"Clock seconds","show time ticks"},
+ {SG_CLOCK,4,"Clock locale","date language calendar region weekday"},
+ {SG_CLOCK,5,"Custom date format","clock pattern format tokens"},
+ {SG_CLOCK,7,"Agenda & tasks","calendar local events task list offline agenda"},
+ {SG_INPUT,0,"Input devices","keyboard mouse touchpad layout per-device compositor settings"},
+ {SG_DISPLAYS,8,"Lock display controls","pulse lock mirrored primary monitor output keyboard focus"},
+ {SG_DISPLAYS,9,"Lock secondary displays","pulse lock wallpaper clock secondary monitor"},
 };
 static inline int settings_search_page(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].page:-1;}
 static inline int settings_search_row(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].row:-1;}

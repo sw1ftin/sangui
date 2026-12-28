@@ -36,3 +36,23 @@ test "lockscreen idle controls fit in the compact page" {
     assert setting_policy_step(87,60000,1)==60000
     assert setting_policy_unit(87)=="ms"
 }
+
+
+test "multi-monitor lock presentation dropdowns fit Displays settings" {
+    let controls=setting_slots(11,0,0,0)
+    assert controls.len()==10&&controls[8].code==88&&controls[9].code==89
+    assert controls[8].kind==KIND_SELECT&&controls[9].kind==KIND_SELECT
+    assert controls[9].rect.y+controls[9].rect.h<306
+    assert host_settings_selection(11,false,1,10,8,0,1).selected==8
+    assert host_settings_selection(11,false,9,10,8,0,1).selected==2
+    assert host_settings_body(11,false,240)==8&&host_settings_body(11,false,276)==9
+    assert setting_fixed_options(88)==2&&setting_fixed_options(89)==2
+    assert setting_fixed_label(88,0)=="Mirror on all"&&setting_fixed_label(89,1)=="Wallpaper only"
+}
+
+test "Input inspector link points to a fixed action" {
+    let input=setting_slots(27,180,0,0)
+    assert input.len()==1&&input[0].code==311&&input[0].kind==KIND_ACTION
+    assert host_page_painted(27)
+    assert host_settings_body(27,false,128)==0&&host_settings_total(27,false,0,0)==1
+}

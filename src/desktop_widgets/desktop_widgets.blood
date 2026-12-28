@@ -39,7 +39,7 @@ priv fn desktop_drop(r:Rect,ow:i32,oh:i32,px:i32,py:i32,x:i32,y:i32)->Rect {
     desktop_fit(r,ow,oh,r.x.to_i64()+x.to_i64()-px.to_i64(),r.y.to_i64()+y.to_i64()-py.to_i64())
 }
 priv fn desktop_widget_demand(visible:i32)->WidgetDemand {
-    WidgetDemand{metrics:if (visible&4)!=0 {3} else {0},media:(visible&2)!=0}
+    WidgetDemand{metrics:if (visible&4)!=0 {3} else {0},media:(visible&2)!=0,seconds:false}
 }
 
 @derive(Copy)
