@@ -1,0 +1,96 @@
+namespace sangui
+
+priv const AGENDA_EVENT:i32=1
+priv const AGENDA_TASK:i32=2
+priv const AGENDA_LIMIT:u64=128
+priv const AGENDA_TITLE_LIMIT:u64=160
+
+@derive(Copy,Eq)
+priv struct AgendaDate {year:i32,month:i32,day:i32}
+priv struct AgendaItem {id:u32,kind:i32,date:AgendaDate,minute:i32,title:str,done:bool}
+priv struct AgendaState {items:Vec<AgendaItem>,next_id:u32}
+
+priv fn agenda_state()->AgendaState {AgendaState{items:[],next_id:1}}
+priv fn agenda_date_valid(d:AgendaDate)->bool {
+    d.year>=1&&d.year<=9999&&d.month>=1&&d.month<=12&&d.day>=1&&d.day<=widget_month_days(d.year,d.month)
+}
+priv fn agenda_title_valid(title:str)->bool {
+    let bytes=std.bytes.of_str(title)
+    if bytes.len()==0||bytes.len()>AGENDA_TITLE_LIMIT {return false}
+    let visible=false
+    for i in 0..bytes.len() {
+        let b=bytes[i]
+        if b<32||b==127 {return false}
+        // UTF-8 C1 control code points are also not visible titles.
+        if b==194&&i+1<bytes.len()&&bytes[i+1]>=128&&bytes[i+1]<=159 {return false}
+        if b!=32 {visible=true}
+    }
+    visible
+}
+priv fn agenda_item_valid(item:AgendaItem)->bool {
+    if item.id==0||!agenda_date_valid(item.date)||!agenda_title_valid(item.title) {return false}
+    if item.kind==AGENDA_EVENT {return !item.done&&item.minute>=-1&&item.minute<1440}
+    item.kind==AGENDA_TASK&&item.minute==-1
+}
+priv fn agenda_state_valid(s:AgendaState)->bool {
+    if s.next_id==0||s.items.len()>AGENDA_LIMIT {return false}
+    for i in 0..s.items.len() {
+        if s.items[i].id>=s.next_id||!agenda_item_valid(s.items[i]) {return false}
+        for j in 0..i {if s.items[i].id==s.items[j].id {return false}}
+    }
+    true
+}
+priv fn agenda_find(s:AgendaState,id:u32)->i32 {
+    if id==0 {return -1}
+    for i in 0..s.items.len() {if s.items[i].id==id {return i.to_i32()}}
+    -1
+}
+priv fn agenda_add(mut s:AgendaState,kind:i32,date:AgendaDate,minute:i32,title:str)->u32 {
+    if s.items.len()>=AGENDA_LIMIT||s.next_id==4294967295u32||!agenda_state_valid(s) {return 0}
+    let id=s.next_id
+    let item=AgendaItem{id:id,kind:kind,date:date,minute:minute,title:title.clone(),done:false}
+    if !agenda_item_valid(item) {return 0}
+    s.items.push(item);s.next_id=id+1
+    id
+}
+priv fn agenda_toggle(mut s:AgendaState,id:u32)->bool {
+    if !agenda_state_valid(s) {return false}
+    let index=agenda_find(s,id)
+    if index<0 {return false}
+    let i=index.to_u64()
+    if s.items[i].kind!=AGENDA_TASK {return false}
+    s.items[i].done=!s.items[i].done
+    true
+}
+priv fn agenda_delete(mut s:AgendaState,id:u32)->bool {
+    if !agenda_state_valid(s) {return false}
+    let index=agenda_find(s,id)
+    if index<0 {return false}
+    try {let _=s.items.remove(index.to_u64())?;true} catch {std.NotFound {}=>false}
+}
+priv fn agenda_order(item:AgendaItem)->i32 {
+    if item.kind==AGENDA_EVENT {0} else if item.done {2} else {1}
+}
+priv fn agenda_before(a:AgendaItem,b:AgendaItem)->bool {
+    let x=agenda_order(a);let y=agenda_order(b)
+    if x!=y {return x<y}
+    if x==0&&a.minute!=b.minute {return a.minute<b.minute}
+    a.id<b.id
+}
+priv fn agenda_day(s:AgendaState,date:AgendaDate)->Vec<u32> {
+    if !agenda_date_valid(date)||!agenda_state_valid(s) {return []}
+    let rows:Vec<u64>=[]
+    // Sort only the bounded selected date; IDs remain stable across edits.
+    for i in 0..s.items.len() {
+        if s.items[i].date!=date {continue}
+        rows.push(i)
+        let at=rows.len()-1
+        while at>0&&agenda_before(s.items[i],s.items[rows[at-1]]) {
+            rows[at]=rows[at-1];at=at-1
+        }
+        rows[at]=i
+    }
+    let ids:Vec<u32>=[]
+    for row in rows {ids.push(s.items[row].id)}
+    ids
+}
