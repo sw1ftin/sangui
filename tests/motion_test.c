@@ -10,8 +10,20 @@ static int protocol_fixture(void){
  const int ages[]={0,55,110};for(int i=0;i<3;i++){paint(h,ages[i]);assert(wl_display_roundtrip(s->display)>=0);}
  assert(!s->open_animating&&!s->open_offset&&!s->frame_callback);sangui_shm_close(h);cfg_close();return 0;
 }
+static void live_paint(uint64_t h){assert(sangui_shm_begin(h)==1);sangui_shm_fill(h,cfg_color(C_BG));sangui_shm_rect(h,18,18,40,20,cfg_color(C_TEXT));assert(!sangui_shm_present(h));}
+static void live_until_idle(uint64_t h){struct host*s=host(h);uint64_t t=millis();while(s->open_animating){assert(millis()-t<750);int e=sangui_shm_poll(h,500);assert(!(e&CLOSED));if(e&REDRAW)live_paint(h);}assert(!s->frame_callback);}
+static int live_fixture(void){
+ cfg_load();struct host parent={.width=1920,.height=40};parent.outputs[0]=(struct output){.wl=(struct wl_output*)1,.name=5,.entered=true,.scale=1,.logical_h=1080};
+ uint64_t h=open_layer(380,1,&parent,720,480);assert(h);struct host*s=host(h);assert(wl_display_roundtrip(s->display)>=0&&s->configured);
+ s->pending=0;live_paint(h);assert(s->open_offset==10&&s->open_animating);live_until_idle(h);assert(s->open_offset==0&&s->open_alpha==1);
+ uint64_t cpu=cpu_ns(),idle=millis();while(millis()-idle<220){int e=sangui_shm_poll(h,40);assert(!(e&(CLOSED|REDRAW)));assert(!s->frame_callback);}
+ printf("settled idle CPU %.3f ms / %lu ms\n",(cpu_ns()-cpu)/1000000.0,(unsigned long)(millis()-idle));
+ assert(sangui_shm_launcher_dismiss(h)==1&&s->launcher_closing&&!s->focused&&!s->inside);
+ live_until_idle(h);assert(sangui_shm_launcher_done(h)&&s->open_alpha==0);sangui_shm_close(h);cfg_close();return 0;
+}
 int main(int argc,char**argv){
  if(argc==2&&!strcmp(argv[1],"protocol"))return protocol_fixture();
+ if(argc==2&&!strcmp(argv[1],"protocol-live"))return live_fixture();
  char*root=g_dir_make_tmp("sangui-motion-XXXXXX",NULL);assert(root);g_setenv("XDG_CONFIG_HOME",root,1);cfg_load();
  assert(cfg_animation_style(MOTION_START)==1&&cfg_animation_ms(MOTION_START)==110&&cfg_animation_enabled(MOTION_RUNNER_OPEN));
  assert(cfg_animation_style(MOTION_RUNNER_RESULTS)==1&&cfg_animation_ms(MOTION_RUNNER_RESULTS)==120);
