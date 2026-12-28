@@ -133,8 +133,21 @@ priv fn local_emoji(query:str)->Vec<LocalRunnerRow> {
     }
     rows
 }
+// Prefixless formulas must contain a binary operator, not just a number or sign.
+priv fn local_has_binary_operator(text:str)->bool {
+    let previous=0u8
+    for i in 0..text.len() {
+        let c=text.byte(i)
+        if c==32 {continue}
+        if (c==43||c==45||c==42||c==47)&&(previous>=48&&previous<=57||previous==41||previous==46) {return true}
+        previous=c
+    }
+    false
+}
 priv fn local_rows(text:str,kind:i32)->Vec<LocalRunnerRow> {
-    let query=local_tail(text)
+    let explicit=local_kind(text)==kind
+    let query=if explicit {local_tail(text)} else {text.trim()}
+    if !explicit&&(kind!=1&&kind!=2||kind==1&&!local_has_binary_operator(query)) {return []}
     if kind==1 {
         if local_calc(query) is .Some(value) {let s=local_format(value);return [LocalRunnerRow{label:s.clone(),value:s}]}
     } else if kind==2 {

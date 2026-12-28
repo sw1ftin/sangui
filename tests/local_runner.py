@@ -112,3 +112,46 @@ if os.environ.get('SANGUI_TEST_SOCKET') == '1':
     window_socket();window_socket(stale=True);window_socket(stale=True,refresh=True)
     window_socket(stale=True,failed=True);window_socket(stale=True,refresh=True,failed=True,repaint=True)
     print('PASS: actual Hyprland mock focus only for painted window, rejects stale replacement and failed snapshots before or during activation')
+
+# Contextual providers coexist with exact applications, and remain inert until selection.
+with tempfile.TemporaryDirectory() as tmp:
+    root=pathlib.Path(tmp);cfg=root/'config'/'sangui';cfg.mkdir(parents=True)
+    desktop=root/'applications';desktop.mkdir()
+    (desktop/'calc-exact.desktop').write_text('[Desktop Entry]\nType=Application\nName=2+2\nExec=/bin/true\n')
+    env=dict(os.environ,HOME=tmp,XDG_CONFIG_HOME=str(cfg.parent),XDG_DATA_HOME=tmp,XDG_DATA_DIRS=tmp,XDG_STATE_HOME=tmp,XDG_RUNTIME_DIR=tmp)
+    env.pop('WAYLAND_DISPLAY',None);env.pop('WAYLAND_SOCKET',None)
+    def run(*args,code=0):
+        p=subprocess.run([binary,*args],env=env,capture_output=True,text=True,timeout=12);assert p.returncode==code,(args,p.returncode,p.stdout,p.stderr);return p.stdout
+    def mixed(q):return run('--runner-results-fixture',q).splitlines()
+    assert mixed('2+2')==['app:calc-exact.desktop']
+    (cfg/'config.ini').write_text('[runner-providers]\ncalculator=true\nunits=true\ngoogle=true\n')
+    assert mixed('2+2')[:2]==['app:calc-exact.desktop','calculator:4']
+    assert mixed('(2+3)*4')[0]=='calculator:20'
+    assert mixed('1 km to m')[0]=='units:1000 m'
+    assert mixed('32 F to C')[0]=='units:0 C'
+    assert not any(x.startswith('calculator:') for x in mixed('42'))
+    assert not any(x.startswith('calculator:') for x in mixed('2+'))
+    for query in ('audio mixer','звук','zvuk','audio mixr','settings audio mixer'):
+        assert mixed(query)[0].startswith('settings:Audio mixer'),(query,mixed(query))
+    assert mixed('g hello')==['provider:google']
+    assert not any(x.startswith('provider:') for x in mixed('hello'))
+    bindir=root/'bin';bindir.mkdir();log=root/'copy'
+    fake=bindir/'wl-copy';fake.write_text('#!/bin/sh\n[ "$1" = --type ] && [ "$2" = "text/plain;charset=utf-8" ] && [ "$3" = -- ] && [ "$#" = 4 ] || exit 9\nprintf "%s" "$4" > "$COPY_LOG"\n');fake.chmod(0o700)
+    env.update(PATH=str(bindir),COPY_LOG=str(log))
+    assert not log.exists()
+    run('--runner-copy-fixture','(2+3)*4','key')
+    for _ in range(100):
+        if log.exists():break
+        time.sleep(.01)
+    assert log.read_text()=='20';log.unlink()
+    run('--runner-copy-fixture','1 km to m','click')
+    for _ in range(100):
+        if log.exists():break
+        time.sleep(.01)
+    assert log.read_text()=='1000 m';log.unlink()
+    run('--runner-copy-fixture','(2+3)*4','stale',code=2);assert not log.exists()
+    initial=(cfg/'config.ini').read_bytes()
+    assert run('--runner-setting-fixture','звук')=='System services\tAudio mixer\n'
+    assert run('--runner-setting-fixture','звук','click')=='System services\tAudio mixer\n'
+    assert (cfg/'config.ini').read_bytes()==initial
+print('PASS: prefixless safe contextual rows and exact settings navigation without config mutation')
