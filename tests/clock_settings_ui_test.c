@@ -10,6 +10,7 @@ static void paint(uint64_t h){
  sangui_shm_setting_register(h,SET_CLOCK_LOCALE,SETTING_TEXT,4,544,360,260,32);
  sangui_shm_setting_register(h,SET_CLOCK_CUSTOM,SETTING_TEXT,5,544,416,260,32);
  sangui_shm_setting_register(h,SET_CLOCK_RESET,SETTING_ACTION,6,544,472,260,32);
+ sangui_shm_setting_register(h,SET_AGENDA_ENABLED,SETTING_TOGGLE,7,544,528,260,32);
  assert(sangui_shm_present(h)==0);
 }
 int main(void){
@@ -43,6 +44,10 @@ int main(void){
  click(s,650,320);assert(sangui_shm_settings_event(h,CLICK)==0&&cfg_clock_flag(second,1));
  assert(cfg_set_instance_option(second,4)==0&&setting_value(SET_CLOCK_SECONDS,second)==1&&setting_enabled_at(s,SET_CLOCK_SECONDS));
  assert(!setting_apply(s,SET_CLOCK_TARGET,0,1)&&clock_settings_target(s)==0&&!setting_enabled_at(s,SET_CLOCK_RESET));
+ assert(!cfg_agenda_enabled());paint(h);click(s,650,544);
+ assert(sangui_shm_settings_event(h,CLICK)==1&&cfg_agenda_enabled());
+ cfg_close();cfg_load();assert(cfg_agenda_enabled());
+ paint(h);click(s,650,544);assert(sangui_shm_settings_event(h,CLICK)==1&&!cfg_agenda_enabled());
  sangui_shm_close(h);
  h=sangui_shm_preview(320,40);assert(h);s=host(h);
  assert(sangui_shm_begin(h)==1);sangui_shm_fill(h,cfg_color(C_BG));sangui_shm_module_reset(h);

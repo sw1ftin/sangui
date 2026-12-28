@@ -230,6 +230,30 @@ is executed and no compositor configuration is loaded or changed.
 Example manual bind (choose a free key):
 `bind = SUPER, F1, exec, sangui shortcuts`.
 
+### Physical displays (read-only)
+
+Open Settings → Displays → Monitor arrangement (or run `sangui display`) to inspect the compositor's advertised output arrangement,
+current resolution, exact refresh rate, scale, transform and available modes.
+Choose a display in the map or with the arrow controls; use Refresh (or R) for a
+fresh atomic snapshot. Disabled heads stay visible in the selector. Esc closes.
+The view requires the optional wlr-output-management Wayland protocol and
+reports unavailable when no complete snapshot can be obtained. It sends no
+configuration requests, changes no display state and writes no compositor files.
+
+### Input devices (read-only)
+
+Run `sangui input` to inspect Hyprland's pointer devices, keyboard keymaps and
+configured layouts, and separately the global pointer, touchpad, and keyboard
+settings reported by the compositor. Pointers includes mice and touchpads;
+Hyprland does not reliably identify the hardware type or expose every per-device
+effective setting. Reported default speed is not current sensitivity. Unknown
+values remain unavailable, rather than inferred from config defaults.
+
+Choose a category or press Tab, use the arrows to select a reported device,
+scroll if needed, and press R or Refresh for a fresh read-only snapshot. Esc
+closes. The inspector sends only fixed `devices` and `getoption` queries;
+it does not alter settings, switch keymaps, emulate input, or access raw devices.
+
 ### Screen recording (optional)
 
 Run `sangui record`. Choose an exact output, 15/30/60 FPS and MP4 or MKV,
@@ -251,3 +275,6 @@ and compositor support depend on the local installation. No packages are
 installed by Sangui. An abrupt controller kill stops its owned child immediately;
 a private unfinished `.sangui-recording-*` directory can remain after a crash,
 never published as a recording.
+## Local agenda and tasks
+
+Enable **Agenda & tasks** in Settings → Clock, then click a panel clock. A wide display shows the agenda beside the calendar; a narrow display has a Calendar/Agenda switch. Pick a date and add an all-day or timed event (`HH:MM`) or a task. Click the checkbox to complete a task; deletion requires confirmation. The agenda is off by default and does not connect to a network, run a service, or request an account. Local edits are stored in `$XDG_STATE_HOME/sangui/agenda.tsv` (or `~/.local/state/sangui/agenda.tsv`); disabling the feature preserves them. Invalid or inaccessible data is reported without overwriting it.

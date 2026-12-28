@@ -1,6 +1,6 @@
 namespace sangui
 
-priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost, ShortcutHost, RecordingHost } {
+priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost, ShortcutHost, RecordingHost, AgendaHost, InputHost, DisplayHost } {
     ShmHost.cfg_open()
     defer ShmHost.cfg_close()
     defer ShmHost.clock_locale_clear()
@@ -68,6 +68,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     let clock=clock_label(date)
     let calendar=widget_month_today(date)
     let calendar_instance=0i32
+    let agenda=agenda_session_empty(agenda_today_date(date))
     let resources=widget_resources_new()
     let demand=WidgetDemand{metrics:0,media:false,seconds:false}
     let sampled_mask=0i32
@@ -278,7 +279,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             else {
                 if menu != 0 { ShmHost.close(menu) }
                 mode = toggle
-                if mode==WIDGET_CAL_MODE {calendar=widget_month_today(date);calendar_instance=ShmHost.clock_origin(h)}
+                if mode==WIDGET_CAL_MODE {calendar=widget_month_today(date);calendar_instance=ShmHost.clock_origin(h);agenda=agenda_session_open(agenda_today_date(date),ShmHost.agenda_enabled()!=0)}
                 menu = open_popup(h, mode);menu_parent=h
                 if mode==2 {runner_motion=spring_state(RUNNER_FIELD.to_f64(),ShmHost.now_us());runner_to=RUNNER_FIELD}
                 menu_dirty = true
@@ -309,6 +310,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                     else if mode==CC_POPUP&&(cc_advanced==2||cc_advanced==3) {pulse_control_draw(menu,menu_parent,cc_kind,cc_advanced,cc_state,mut pulse_ui,mut conn,cc_failed)}
                     else if mode==CC_POPUP&&cc_advanced==4 {brightness_live_draw(menu,menu_parent,mut brightness_ui)}
                     else if mode==CC_POPUP {cc_draw(menu,cc_state,cc_kind,cc_failed)}
+                    else if mode==WIDGET_CAL_MODE&&agenda.active {agenda_draw_popup(menu,agenda,calendar,date,clock_cfg_text(calendar_instance,0),ShmHost.clock_cfg_flag(calendar_instance,0)!=0)}
                     else if mode==WIDGET_CAL_MODE {widget_draw_calendar_locale(menu,calendar,date,clock_cfg_text(calendar_instance,0))}
                     else if mode==WIDGET_RESOURCE_MODE {widget_draw_resources(menu,resources)}
                     else if mode==WIDGET_MEDIA_MODE {widget_draw_media(menu,media_status,media_title,media_artist)}
@@ -396,6 +398,10 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                         }
                         0
                     }
+                    else if mode==WIDGET_CAL_MODE&&agenda.active {
+                        if agenda_runtime_input(menu,mut agenda,mut calendar,date,clock_cfg_text(calendar_instance,0),me) {menu_dirty=true}
+                        0
+                    }
                     else if mode>=WIDGET_CAL_MODE&&mode<=WIDGET_MEDIA_MODE {
                         if (me&4)!=0&&ShmHost.widget_left_click(menu)!=0 {
                             let x=ShmHost.click_x(menu)
@@ -449,6 +455,8 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             }
         }
         if menu==0 {code_state=empty_code();menu_parent=0u64}
+        if agenda.active&&(menu==0||mode!=WIDGET_CAL_MODE) {agenda_session_close(mut agenda,agenda_today_date(date))}
+        if agenda.active&&ShmHost.agenda_enabled()==0 {ShmHost.close(menu);menu=0u64;agenda_session_close(mut agenda,agenda_today_date(date));dirty=true}
         if settings != 0 {
             if settings_dirty { if draw_menu(settings, 3) < 0 { ShmHost.close(settings); settings = 0u64 }; settings_dirty = false }
             if settings != 0 {
@@ -621,5 +629,5 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost, ShortcutHost, RecordingHost } { run() }
+    provide { std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost, ShortcutHost, RecordingHost, AgendaHost, InputHost, DisplayHost } { run() }
 }

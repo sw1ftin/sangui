@@ -1,0 +1,68 @@
+namespace sangui
+
+priv const AGENDA_STORAGE_LIMIT:u64=65536
+priv struct AgendaDecoded {valid:bool,state:AgendaState}
+priv fn agenda_invalid()->AgendaDecoded {AgendaDecoded{valid:false,state:agenda_state()}}
+// Canonical unsigned decimal; -1 is an invalid sentinel, distinct from minute's explicit all-day value.
+priv fn agenda_number(text:str,max:i64)->i64 {
+    if text.len()==0||text.len()>10||text.len()>1&&text.byte(0)==48 {return -1}
+    let n=0i64
+    for i in 0..text.len() {
+        let b=text.byte(i)
+        if b<48||b>57 {return -1}
+        n=n*10+(b-48).to_i64()
+        if n>max {return -1}
+    }
+    n
+}
+priv fn agenda_encode(state:AgendaState)->str {
+    if !agenda_state_valid(state) {return ""}
+    let text="agenda-v1\t${state.next_id}\n"
+    for item in state.items {
+        text.push("${item.id}\t${item.kind}\t${item.date.year}\t${item.date.month}\t${item.date.day}\t${item.minute}\t${if item.done {1i32} else {0i32}}\t${item.title}\n")
+    }
+    text
+}
+priv fn agenda_decode(text:str)->AgendaDecoded {
+    if text.len()==0||text.len()>AGENDA_STORAGE_LIMIT||!text.ends_with("\n") {return agenda_invalid()}
+    let lines=std.text.split(text,"\n")
+    if lines.len()<2||lines[lines.len()-1]!=""||lines.len()>AGENDA_LIMIT+2 {return agenda_invalid()}
+    let header=std.text.split(lines[0],"\t")
+    if header.len()!=2||header[0]!="agenda-v1" {return agenda_invalid()}
+    let next=agenda_number(header[1],4294967295i64)
+    if next<=0 {return agenda_invalid()}
+    let state=AgendaState{items:[],next_id:next.to_u32()}
+    for i in 1..lines.len()-1 {
+        let row=std.text.split(lines[i],"\t")
+        if row.len()!=8 {return agenda_invalid()}
+        let id=agenda_number(row[0],4294967295i64);let kind=agenda_number(row[1],2);let year=agenda_number(row[2],9999);let month=agenda_number(row[3],12);let day=agenda_number(row[4],31)
+        let minute=if row[5]=="-1" {-1i64} else {agenda_number(row[5],1439)}
+        let done=agenda_number(row[6],1)
+        if id<=0||kind<=0||year<=0||month<=0||day<=0||done<0||minute<0&&row[5]!="-1" {return agenda_invalid()}
+        state.items.push(AgendaItem{id:id.to_u32(),kind:kind.to_i32(),date:AgendaDate{year:year.to_i32(),month:month.to_i32(),day:day.to_i32()},minute:minute.to_i32(),title:row[7].clone(),done:done==1})
+    }
+    if !agenda_state_valid(state) {return agenda_invalid()}
+    AgendaDecoded{valid:true,state:move state}
+}
+priv extern service AgendaHost {
+    fn read(mut out:[u8])->i32 = "sangui_shm_agenda_read"
+    fn save(expected:[u8],data:[u8])->i32 = "sangui_shm_agenda_save"
+}
+priv struct AgendaLoaded {valid:bool,state:AgendaState,snapshot:str}
+priv fn agenda_load_local()->AgendaLoaded needs {AgendaHost} {
+    let buf=Vec.filled<u8>(AGENDA_STORAGE_LIMIT,0)
+    let n=AgendaHost.read(mut buf.view_of_mut())
+    if n==0 {return AgendaLoaded{valid:true,state:agenda_state(),snapshot:""}}
+    if n<0||n.to_u64()>AGENDA_STORAGE_LIMIT {return AgendaLoaded{valid:false,state:agenda_state(),snapshot:""}}
+    let data=std.text.from_utf8_lossy(buf.view_of()[0..n.to_u64()])
+    let parsed=agenda_decode(data)
+    AgendaLoaded{valid:parsed.valid,state:move parsed.state,snapshot:move data}
+}
+// Caller supplies a separate candidate. Failure leaves loaded state and snapshot unchanged.
+priv fn agenda_commit_local(mut current:AgendaLoaded,move candidate:AgendaState)->bool needs {AgendaHost} {
+    if !current.valid {return false}
+    let data=agenda_encode(candidate)
+    if data==""||AgendaHost.save(std.bytes.of_str(current.snapshot),std.bytes.of_str(data))!=0 {return false}
+    current.state=move candidate;current.snapshot=move data
+    true
+}

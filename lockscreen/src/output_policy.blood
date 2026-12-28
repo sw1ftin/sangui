@@ -1,0 +1,11 @@
+namespace pulselock
+
+@c_fn("pulse_lock_output_primary")
+priv fn lock_output_primary(focused:u32,preferred:u32,first:u32)->u32 {
+    if focused!=0 {focused} else if preferred!=0 {preferred} else {first}
+}
+priv fn lock_output_role(mode:i32,secondary:i32,primary:bool)->i32 {
+    if mode!=1||primary {0} else if secondary==1 {2} else {1}
+}
+@c_fn("pulse_lock_output_role")
+priv fn lock_output_role_abi(mode:i32,secondary:i32,primary:i32)->i32 {lock_output_role(mode,secondary,primary!=0)}
