@@ -52,3 +52,16 @@ if [ "${1:-}" = --session ]; then
     "$CC" $flags tests/notifications_session_test.c native/notifications_bus.c $gio "$lib" $libs -o "$work/notice-session"
     env -u DBUS_SESSION_BUS_ADDRESS timeout 10 dbus-run-session -- "$work/notice-session" --isolated-session
 fi
+# The headless workflow leaves the exact built daemon in one of these paths.
+# Socket transport is intentionally exercised only in the isolated CI runtime;
+# developers can also invoke mock_palette_wallpaper.py with their own build.
+if [ "${WORKSPACE:-}" = "$root" ]; then
+    case "${DISTRO:-}" in
+        arch) daemon="$root/sangui" ;;
+        ubuntu|fedora) daemon="$HOME/.local/bin/sangui" ;;
+        *) daemon='' ;;
+    esac
+    if [ -n "$daemon" ]; then
+        python3 tests/mock_palette_wallpaper.py "$daemon"
+    fi
+fi
