@@ -19,3 +19,19 @@ Reject concurrent requests instead of piling up dialogs. A matching live authori
 ## Evidence and gate
 
 The pure Blood tests validate opt-in/registration/session checks, generation and challenge matching, repeated and overlapping events, echo, cancellation, timeout, and completion without carrying any secret. They run with no authority, PAM, privileged operation or actual credential. The remaining native adapter, secure window and policy/registration failure behavior must be independently reviewed and tested in a disposable inert harness; real local activation requires the owner's separate opt-in. Do not autostart, install or report this stage as a working Polkit agent.
+
+## Isolated native transport checkpoint
+
+The optional source under `polkit-agent/` now compiles against the official `PolkitAgentListener` GObject API. The production object intentionally returns a failure for every request: secure compositor-owned input, reviewed `PolkitAgentSession` response handling and explicit user activation are not connected. It has no registration, session-initiation, response, success-completion, or synthetic-prompt entry point. It is not in the default Sangui build, install or autostart.
+
+The separately compiled inert test listener exercises the library's real asynchronous request/finish callbacks with fictitious metadata, no real authority or helper invocation. It verifies one request at a time, strict metadata bounds and text handling, no cookie retention, cross-thread cancellation on the owning main context, stale cancellation generations, timeout and exact-once failure completion. Its native lifecycle uses the same Blood policy through a metadata-only ABI; no challenge response or authorization operation is exposed by that bridge.
+
+The separate read-only logind check requires a normal matching UID, currently active local Wayland user session and a seat. It rejects missing/error/remote/root/greeter or mismatched session information and never queries a real session during tests. A future adapter must bind the official Polkit session subject to that verified session and revalidate it before registering or accepting each request; it must not replace an already registered agent. This checkpoint does not implement registration.
+
+Run the optional tests on a development machine with Blood 0.0.25, the Polkit and logind development headers, GLib and C compiler:
+
+```sh
+sh polkit-agent/tests/native_adapter.sh
+```
+
+The test builds and audits the production object for absent fixture/authentication symbols. `polkit-agent/tests/dialog_preview.c` is a standalone native Cairo **design fixture** with a visibly disabled input area and explicit preview label; it cannot receive input, register or authenticate. No physical session, password, privilege action, system policy or existing agent is affected by either test.

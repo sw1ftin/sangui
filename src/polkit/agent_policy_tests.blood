@@ -77,3 +77,13 @@ test "polkit lifecycle cancels once if session or authority ceases to be eligibl
     assert polkit_begin(mut state,7,300,true,true,true,1)
     assert polkit_revalidate(mut state,false,true,true)
 }
+
+test "native Polkit metadata bridge admits only lifecycle operations and cannot submit or authorize" {
+    let raw:[u64;5]=[0;5]
+    assert polkit_lifecycle_step(mut raw,1,1,1,7,1)==1&&raw[0]==1
+    let before=raw
+    assert polkit_lifecycle_step(mut raw,0,1,2,7,1)==0
+    assert polkit_lifecycle_step(mut raw,6,1,2,7,1)==0&&raw==before
+    assert polkit_lifecycle_step(mut raw,5,1,2,3,1)==1&&raw[0]==4
+    assert polkit_lifecycle_step(mut raw,4,1,2,0,0)==1&&raw[0]==0&&raw[1]==1
+}

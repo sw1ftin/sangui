@@ -40,3 +40,22 @@ priv fn polkit_revalidate(mut s:PolkitState,enabled:bool,registered:bool,active:
     if enabled&&registered&&active {return false}
     polkit_cancel(mut s,s.id)
 }
+
+// Native metadata-only adapter events. No response bytes or grant decision cross this ABI.
+@c_fn("sangui_polkit_lifecycle_step")
+priv fn polkit_lifecycle_step(mut raw:[u64],event:i32,id:u64,now:u64,flags:i32,identities:i32)->i32 {
+    if raw.len()!=5||raw[0]>4 {return 0}
+    let phase:PolkitPhase=match raw[0] {0=>.Idle,1=>.AwaitChallenge,2=>.Challenge,3=>.AwaitAuthority,_=>.Cancelling}
+    let s=PolkitState{phase:phase,id:raw[1],challenge:raw[2],deadline:raw[3],echo:raw[4]!=0}
+    let accepted=match event {
+        1=>polkit_begin(mut s,id,now,(flags&1)!=0,(flags&2)!=0,(flags&4)!=0,identities),
+        2=>polkit_cancel(mut s,id),
+        3=>polkit_timeout(mut s,now),
+        4=>polkit_finished(mut s,id),
+        5=>polkit_revalidate(mut s,(flags&1)!=0,(flags&2)!=0,(flags&4)!=0),
+        _=>false
+    }
+    if !accepted {return 0}
+    raw[0]=match s.phase {.Idle=>0,.AwaitChallenge=>1,.Challenge=>2,.AwaitAuthority=>3,.Cancelling=>4}
+    raw[1]=s.id;raw[2]=s.challenge;raw[3]=s.deadline;raw[4]=if s.echo {1}else{0};1
+}
