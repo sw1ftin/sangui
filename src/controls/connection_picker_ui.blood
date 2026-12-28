@@ -1,0 +1,74 @@
+namespace sangui
+
+priv fn conn_draw(h:u64,s:[i32;12],kind:i32,ui:ConnUi,rows:[ConnRow],status:i32,discovering:bool,failed:bool)->i32 needs {ShmHost} {
+    let ready=ShmHost.begin(h);if ready<=0 {return ready}
+    ShmHost.fill(h,ShmHost.color(1))
+    let fg=ShmHost.color(4);let muted=ShmHost.color(5);let accent=ShmHost.color(3)
+    let radio=s[kind.to_u64()]
+    cc_icon(h,kind,16,15,radio==1)
+    cc_label(h,if kind==CC_WIFI {"Wi-Fi"} else {"Bluetooth"},44,8,36,19,1,fg)
+    if failed||status==3 {cc_label(h,"Unavailable",208,12,26,10,0,muted)}
+    ShmHost.rect(h,16,48,268,1,ShmHost.color(6))
+    cc_button(h,if radio<0 {"Unavailable"} else if radio==1 {"Turn off"} else {"Turn on"},16,57,268,radio==1,radio>=0)
+    if ui.focus==-3 {ShmHost.home_round(h,16,57,268,32,6,10,1)}
+    let can_scan=discovering||radio==1&&(status==2||status==3)
+    cc_button(h,if discovering {"Stop scan"} else if kind==CC_WIFI {"Scan networks"} else {"Scan devices"},16,100,130,discovering,can_scan)
+    cc_button(h,if status==1 {"Working…"} else {"Refresh"},154,100,130,false,status!=1&&radio==1)
+    if ui.focus==-2 {ShmHost.home_round(h,16,100,130,32,6,10,1)}
+    if ui.focus==-1 {ShmHost.home_round(h,154,100,130,32,6,10,1)}
+    let count=rows.len().to_i32();let page=conn_page(count,ui.page);let active=(status==2||status==3)&&radio==1
+    if count==0 {
+        let message=if radio<0||status==4 {"Backend unavailable"} else if radio==0 {"Radio is off"} else if status==1 {"Loading devices…"} else if kind==CC_WIFI {"No cached networks"} else {"No known devices"}
+        panel_center(h,message,Rect{x:16,y:142,w:268,h:176},13,0,muted)
+    }
+    for i in 0..CONN_ROWS {
+        let index=page*CONN_ROWS+i;if index>=count {break}
+        let row=rows[index.to_u64()];let y=142+i*44
+        let box=Rect{x:16,y:y,w:268,h:40}
+        if active&&row.actionable==1 {notice_hover_surface(h,box,ShmHost.color(2));ShmHost.cursor_region(h,16,y,268,40,CURSOR_HAND)}
+        else {notice_round(h,box,ShmHost.color(2))}
+        if ui.focus==index {ShmHost.home_round(h,16,y,268,40,6,10,1)}
+        if ShmHost.semantic_icon(h,std.bytes.of_str(if kind==CC_WIFI {"wifi"} else {"bluetooth"}),24,y+10,20,if row.connected==1 {accent} else {muted})==0 {cc_icon(h,kind,24,y+10,row.connected==1)}
+        paint_fit(h,row.label,Rect{x:53,y:y+1,w:179,h:20},12,1,fg)
+        let detail=if row.connected==1 {"Connected · disconnect"}
+            else if kind==CC_WIFI {if row.actionable==0 {"Configure in network settings"} else if row.secured==1 {"Saved network"} else {"Open network"}}
+            else if row.paired==1 {"Paired · connect"} else {"Pair in system settings"}
+        paint_fit(h,detail,Rect{x:53,y:y+20,w:190,h:18},10,0,muted)
+        let indicator=if kind==CC_WIFI {row.strength} else {row.battery}
+        if indicator>=0&&indicator<=100 {if kind==CC_BLUETOOTH {let _battery=ShmHost.semantic_icon(h,std.bytes.of_str("battery"),226,y+6,12,muted)};paint_fit(h,"${indicator}%",Rect{x:240,y:y+2,w:38,h:20},11,0,if row.connected==1 {accent} else {muted})}
+        if row.connected==1 {ShmHost.home_round(h,262,y+25,8,8,4,3,0)}
+    }
+    panel_center(h,"${page+1} / ${std.num.max(1,(count+CONN_ROWS-1)/CONN_ROWS)}",Rect{x:16,y:328,w:178,h:24},11,0,muted)
+    for i in 0..2i32 {
+        let enabled=if i==0 {page>0} else {(page+1)*CONN_ROWS<count}
+        let box=Rect{x:202+i*44,y:328,w:38,h:24}
+        if enabled {notice_hover_surface(h,box,ShmHost.color(2));ShmHost.cursor_region(h,box.x,box.y,box.w,box.h,CURSOR_HAND)}
+        panel_center(h,if i==0 {"‹"} else {"›"},box,18,1,if enabled {accent} else {muted})
+    }
+    if ShmHost.present(h)<0 {return -1}
+    1
+}
+priv fn conn_live_draw(h:u64,s:[i32;12],kind:i32,mut ui:ConnUi,failed:bool)->i32 needs {ShmHost,CcHost} {
+    let rows=conn_rows();ui.page=conn_page(rows.len().to_i32(),ui.page);ui.focus=conn_focus(rows.len().to_i32(),ui.focus)
+    let rev=CcHost.conn_revision()
+    let result=conn_draw(h,s,kind,ui,rows.view_of(),CcHost.conn_status(),CcHost.conn_discovering()!=0,failed)
+    if result==1 {ui.painted=rev;ShmHost.cc_render_token(h,(rev.to_u64()<<16)|32768u64|ui.page.to_u64())}
+    result
+}
+priv fn conn_preview(path:str,kind:i32)->u8 needs {ShmHost} {
+    if kind!=0&&kind!=1 {return 2u8}
+    let h=ShmHost.preview(CC_WIDTH,CONN_HEIGHT);if h==0 {return 2u8};defer ShmHost.close(h)
+    ShmHost.mode(h,CC_POPUP);let state=cc_fixture();state[CC_BLUETOOTH.to_u64()]=1
+    let rows:Vec<ConnRow>=if kind==0 {
+        [ConnRow{label:"Home Wi-Fi",strength:96,connected:1,secured:1,actionable:1,battery:-1,paired:-1},
+         ConnRow{label:"Office",strength:82,connected:0,secured:1,actionable:1,battery:-1,paired:-1},
+         ConnRow{label:"Guest network",strength:64,connected:0,secured:0,actionable:1,battery:-1,paired:-1},
+         ConnRow{label:"Hotel",strength:43,connected:0,secured:1,actionable:0,battery:-1,paired:-1}]
+    } else {
+        [ConnRow{label:"Sony ULT WEAR",strength:-1,connected:1,secured:-1,actionable:1,battery:76,paired:1},
+         ConnRow{label:"Wireless mouse",strength:-1,connected:0,secured:-1,actionable:1,battery:-1,paired:1},
+         ConnRow{label:"Portable speaker",strength:-1,connected:0,secured:-1,actionable:0,battery:-1,paired:0}]
+    }
+    if conn_draw(h,state,if kind==0 {CC_WIFI} else {CC_BLUETOOTH},conn_new(),rows.view_of(),2,false,false)!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
+    0u8
+}

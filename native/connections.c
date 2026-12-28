@@ -27,7 +27,7 @@ static struct snapshot current;
 static GCancellable *cancel;
 static GDBusConnection *discovery_bus;
 static char discovery_path[PATH_CAP],discovery_owner[128];
-static guint discovery_timer;
+static guint discovery_timer,event_timer;
 static int discovery_inflight;
 
 static int path_copy(char*out,const char*path){
@@ -215,10 +215,12 @@ static void start(int action,const struct row*target){
 }
 void sangui_shm_conn_enable(int kind){
  if(kind<0||kind>1)kind=-1;if(kind==visible)return;
- visible=kind;generation++;pending_refresh=0;if(cancel)g_cancellable_cancel(cancel);g_clear_object(&cancel);stop_owned();memset(&current,0,sizeof current);status=0;revision++;
+ visible=kind;generation++;pending_refresh=0;if(event_timer){g_source_remove(event_timer);event_timer=0;}if(cancel)g_cancellable_cancel(cancel);g_clear_object(&cancel);stop_owned();memset(&current,0,sizeof current);status=0;revision++;
  if(visible>=0)start(-1,NULL);
 }
 void sangui_shm_conn_refresh(void){if(visible<0)return;if(status==1){pending_refresh=1;return;}start(-1,NULL);}
+static gboolean event_refresh(gpointer unused){(void)unused;event_timer=0;sangui_shm_conn_refresh();return G_SOURCE_REMOVE;}
+void sangui_shm_conn_event(int kind){if(visible==kind&&!event_timer)event_timer=g_timeout_add(120,event_refresh,NULL);}
 uint32_t sangui_shm_conn_revision(void){return revision;}
 int sangui_shm_conn_status(void){return status;}
 int sangui_shm_conn_count(void){return visible>=0?current.count:0;}

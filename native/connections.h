@@ -4,6 +4,7 @@
 /* -1 hidden, 0 Wi-Fi, 1 Bluetooth. */
 void sangui_shm_conn_enable(int kind);
 void sangui_shm_conn_refresh(void);
+void sangui_shm_conn_event(int kind);
 uint32_t sangui_shm_conn_revision(void);
 int sangui_shm_conn_status(void);
 int sangui_shm_conn_count(void);

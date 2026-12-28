@@ -84,6 +84,9 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     let mixer=mixer_new()
     let mixer_rev=CcHost.mixer_revision()
     defer CcHost.mixer_enable(0)
+    let conn=conn_new()
+    let conn_rev=CcHost.conn_revision()
+    defer CcHost.conn_enable(-1)
     let osd=cc_osd_new()
     let osd_surface=0u64
     let osd_dirty=false
@@ -119,6 +122,10 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         CcHost.enable(cc_demand(cc_enabled,show_osd,cc_state))
         let mixer_visible=menu!=0&&mode==CC_POPUP&&cc_kind==CC_AUDIO&&ShmHost.height(menu)==MIXER_HEIGHT
         CcHost.mixer_enable(if mixer_visible {1} else {0})
+        let conn_visible=menu!=0&&mode==CC_POPUP&&(cc_kind==CC_WIFI||cc_kind==CC_BLUETOOTH)&&ShmHost.height(menu)==CONN_HEIGHT
+        CcHost.conn_enable(if conn_visible {if cc_kind==CC_WIFI {0} else {1}} else {-1})
+        let next_conn_rev=CcHost.conn_revision()
+        if next_conn_rev!=conn_rev {conn_rev=next_conn_rev;if conn_visible {menu_dirty=true}}
         let next_mixer_rev=CcHost.mixer_revision()
         if next_mixer_rev!=mixer_rev {mixer_rev=next_mixer_rev;if mixer_visible {menu_dirty=true}}
         let cc_now=ShmHost.now_ms()
@@ -232,7 +239,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                     let close_only=menu!=0&&menu_parent==h&&mode==CC_POPUP&&cc_kind==selected
                     if menu!=0 {ShmHost.close(menu);menu=0u64}
                     if !close_only {
-                        mode=CC_POPUP;cc_kind=selected;cc_failed=false;mixer=mixer_new()
+                        mode=CC_POPUP;cc_kind=selected;cc_failed=false;mixer=mixer_new();conn=conn_new()
                         CcHost.refresh(cc_mask(selected))
                         cc_state=cc_snapshot()
                         menu=cc_open_control(h,selected);menu_parent=h;menu_dirty=true
@@ -261,6 +268,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
 
                 }
                 let result=if mode==CC_POPUP&&cc_kind==CC_AUDIO&&ShmHost.height(menu)==MIXER_HEIGHT {mixer_live_draw(menu,cc_state,mut mixer,cc_failed)}
+                    else if mode==CC_POPUP&&(cc_kind==CC_WIFI||cc_kind==CC_BLUETOOTH)&&ShmHost.height(menu)==CONN_HEIGHT {conn_live_draw(menu,cc_state,cc_kind,mut conn,cc_failed)}
                     else if mode==CC_POPUP {cc_draw(menu,cc_state,cc_kind,cc_failed)}
                     else if mode==WIDGET_CAL_MODE {widget_draw_calendar(menu,calendar,date)}
                     else if mode==WIDGET_RESOURCE_MODE {widget_draw_resources(menu,resources)}
@@ -310,6 +318,17 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                                 }
                             }
                             if (me&8)!=0 {let a:[i32;6]=[0;6];ShmHost.popup_input(menu,mut a);if mixer_keyboard(mut mixer,a[0]) {menu_dirty=true}}
+                        } else if (cc_kind==CC_WIFI||cc_kind==CC_BLUETOOTH)&&ShmHost.height(menu)==CONN_HEIGHT {
+                            let hit=conn_none()
+                            if (me&4)!=0 {
+                                let xy:[i32;4]=[0;4]
+                                if ShmHost.cc_pointer(menu,mut xy)!=0 {hit=conn_gesture(if cc_kind==CC_WIFI {0} else {1},conn.page,CcHost.conn_count(),xy)}
+                            }
+                            if (me&8)!=0 {let a:[i32;6]=[0;6];ShmHost.popup_input(menu,mut a);hit=conn_keyboard(mut conn,CcHost.conn_count(),a[0]);menu_dirty=true}
+                            if hit.op==5 {
+                                let radio=cc_state[cc_kind.to_u64()]
+                                if radio>=0 {cc_failed=CcHost.action(cc_kind,1-radio)!=0;menu_dirty=true;dirty=true}
+                            } else if conn_apply(mut conn,hit) {menu_dirty=true}
                         } else if (me&4)!=0 {
                             let request=cc_popup_event(menu,cc_state,cc_kind)
                             if request.field>=0 {cc_failed=CcHost.action(request.field,request.value)!=0;menu_dirty=true;dirty=true}
