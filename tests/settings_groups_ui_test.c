@@ -82,6 +82,7 @@ int main(int argc,char**argv){
  assert(sangui_shm_settings_event(handle,KEY)==1&&cfg_night_value(0)==2);
  click(s,origin+550,202);assert(cfg_night_value(1)==4300);
  click(s,origin+490,263);assert(s->setting_edit==SET_NIGHT_START);strcpy(s->edit_value,"21:45");s->keycode=1;assert(sangui_shm_settings_event(handle,KEY)==1&&cfg_night_value(2)==1305);
+ assert(sangui_shm_settings_event(handle,0)==4);
  click(s,origin+490,315);assert(s->setting_edit==SET_NIGHT_END);strcpy(s->edit_value,"25:00");s->keycode=1;sangui_shm_settings_event(handle,KEY);assert(cfg_night_value(3)==420&&s->setting_edit==SET_NIGHT_END);
  s->setting_edit=0;assert(!cfg_set_night_value(0,0));
  // Native event routing consumes the Blood ordered selection and fallback action policy.

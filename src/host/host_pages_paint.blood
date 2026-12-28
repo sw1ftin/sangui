@@ -115,7 +115,7 @@ priv fn hp_body(h:u64,page:i32,s:HostPageState) needs {HostPagePaint} {
         hp_row(h,"Custom date",if s.clock_custom_status<0 {"Invalid · short date fallback"} else {"Date tokens, for Custom mode"},408,48,5)
         hp_row(h,"Reset overrides",if s.clock_instance {"Inherit locale, time and custom format"} else {"Select an installed clock widget"},464,48,6)
     } else if page==28 {
-        hp_row(h,"Night Light","Off, always on or scheduled",128,48,0)
+        hp_row(h,"Mode","Off, always on or scheduled",128,48,0)
         hp_row(h,"Color temperature","6500 K restores neutral colors",184,48,1)
         hp_row(h,"Start","Local time (24 hour)",240,48,2)
         hp_row(h,"End","Local time (24 hour)",296,48,3)
@@ -265,7 +265,7 @@ priv fn host_paint_nav_abi(h:u64,a:[i32],pages:[i32],hits:[i32]) needs {HostPage
     else {hp_fit(h,"Search settings",sr.x+30,sr.y,sr.w-38,sr.h,13,0,5)}
     if !s.hidden {
         let n=pages.len().to_i32()
-        if n==1 {hp_text(h,if s.group==0 {"Local profile"} else {hp_meta(3,s.page)},ox+20,72,30,13,1,5)}
+        if n==1&&s.group==0 {hp_text(h,"Local profile",ox+20,72,30,13,1,5)}
         if n>1 {
             let step=560/n
             for i in 0..n {

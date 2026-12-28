@@ -2874,8 +2874,9 @@ void sangui_shm_preview_caret_queue(uint64_t h){struct host*s=host(h);queue_edit
 void sangui_shm_preview_caret_phase(uint64_t h,int32_t on){struct host*s=host(h);s->focused=true;s->preview_caret_explicit=true;s->caret_on=on!=0;}
 static int night_sync(struct host*probe,struct host*settings,int timeout){
  if(!probe||!probe->night)return timeout;
- int mode=cfg_night_value(0),temp=cfg_night_value(1),start=cfg_night_value(2),end=cfg_night_value(3);
- time_t now=time(NULL);struct tm local;int minute=localtime_r(&now,&local)?local.tm_hour*60+local.tm_min:-1;
+ int mode=cfg_night_value(0),temp=mode>0?cfg_night_value(1):0,start=-1,end=-1,minute=-1;
+ struct tm local={0};
+ if(mode==2&&temp>=3000&&temp<6500){start=cfg_night_value(2);end=cfg_night_value(3);time_t now=time(NULL);if(localtime_r(&now,&local))minute=local.tm_hour*60+local.tm_min;}
  int target=sangui_shm_night_target(mode,start,end,minute,temp);
  night_gamma_configure(probe->night,target);
  uint32_t rev=night_gamma_revision(probe->night);
@@ -3348,7 +3349,7 @@ void sangui_shm_host_page_advanced(uint64_t handle,int32_t y){sg_advanced(host(h
 int32_t sangui_shm_host_nav_meta(int32_t kind,int32_t i,uint8_t*out,uint64_t cap){
  char ctx[160];const char*t="";
  if(kind==0&&i>=0&&i<settings_group_count())t=sg_groups[i].name;
- else if(kind>=1&&kind<=3&&i>=0&&i<(int)G_N_ELEMENTS(sg_pages))t=kind==1?sg_pages[i].title:kind==2?sg_pages[i].description:sg_pages[i].short_title;
+ else if(kind>=1&&kind<=3&&settings_group_for_page(i)>=0)t=kind==1?sg_pages[i].title:kind==2?sg_pages[i].description:sg_pages[i].short_title;
  else if((kind==4||kind==5)&&i>=0&&i<(int)G_N_ELEMENTS(sg_items)){
    const struct sg_item*e=&sg_items[i];if(kind==4)t=e->label;else{snprintf(ctx,sizeof ctx,"%s / %s",sg_groups[settings_group_for_page(e->page)].name,sg_pages[e->page].title);t=ctx;}
  }
