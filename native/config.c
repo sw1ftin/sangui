@@ -218,6 +218,68 @@ int cfg_clock_date(void){return !g_key_file_has_key(key,"clock","show_date",NULL
 int cfg_clock_date_format(void){int v=g_key_file_get_integer(key,"clock","date_format",NULL);return v>=0&&v<=2?v:0;}
 int cfg_set_clock_date(int show){if(show!=0&&show!=1)return -1;g_key_file_set_boolean(key,"clock","show_date",show);return cfg_save();}
 int cfg_set_clock_date_format(int format){if(format<0||format>2)return -1;g_key_file_set_integer(key,"clock","date_format",format);return cfg_save();}
+static bool clock_instance(int id){return id>=10000&&cfg_instance_kind(id)==M_CLOCK;}
+static bool clock_group(int id,char group[48]){
+ if(id==0){g_strlcpy(group,"clock",48);return true;}
+ if(!clock_instance(id))return false;
+ g_snprintf(group,48,"clock-instance-%d",id-10000);return true;
+}
+static const char*clock_text_key(int field){return field==0?"locale":field==1?"custom_format":NULL;}
+static const char*clock_flag_key(int field){return field==0?"time_format":field==1?"seconds":NULL;}
+static bool clock_valid_text(int field,const char*text){
+ if(!text||strlen(text)>64||!g_utf8_validate(text,-1,NULL))return false;
+ if(field==0){for(const unsigned char*p=(const unsigned char*)text;*p;p++)if(!(g_ascii_isalnum(*p)||*p=='.'||*p=='_'||*p=='-'||*p=='@'))return false;return true;}
+ if(field!=1)return false;
+ for(const unsigned char*p=(const unsigned char*)text;*p;p++){if(*p<32||*p==127)return false;if(*p=='%'&&(!p[1]||!strchr("demyYbBaAx%",*++p)))return false;}
+ return true;
+}
+static int clock_write(const char*group,const char*name,const char*value){
+ if(!key)return -1;
+ char*old=g_key_file_get_value(key,group,name,NULL);
+ if(value)g_key_file_set_string(key,group,name,value);else g_key_file_remove_key(key,group,name,NULL);
+ int rc=cfg_save();
+ if(rc){if(old)g_key_file_set_value(key,group,name,old);else g_key_file_remove_key(key,group,name,NULL);}
+ g_free(old);return rc;
+}
+int cfg_clock_default_mode(void){
+ if(key&&g_key_file_has_key(key,"clock","mode",NULL)){GError*err=NULL;int v=g_key_file_get_integer(key,"clock","mode",&err);if(!err&&v>=0&&v<=11)return v;g_clear_error(&err);}
+ return !cfg_clock_date()?0:cfg_clock_date_format()==0?4:cfg_clock_date_format()==1?2:5;
+}
+int cfg_set_clock_default_mode(int mode){if(mode<0||mode>11)return -1;char text[16];g_snprintf(text,sizeof text,"%d",mode);return clock_write("clock","mode",text);}
+int cfg_clock_target_count(void){int n=1;for(int i=0;i<nm;i++)if(clock_instance(cfg_instance(i)))n++;return n;}
+int cfg_clock_target_id(int index){if(index==0)return 0;if(index<0)return -1;for(int i=0;i<nm;i++){int id=cfg_instance(i);if(clock_instance(id)&&!--index)return id;}return -1;}
+int cfg_clock_target_index(int id){if(id<=0)return 0;int n=0;for(int i=0;i<nm;i++){int item=cfg_instance(i);if(clock_instance(item)){n++;if(item==id)return n;}}return 0;}
+static char*clock_effective(int id,const char*name){
+ char group[48];if(!key||!name||!clock_group(id,group))return NULL;
+ char*v=id?g_key_file_get_string(key,group,name,NULL):NULL;
+ return v?v:g_key_file_get_string(key,"clock",name,NULL);
+}
+char*cfg_clock_text(int id,int field){
+ char*v=clock_effective(id,clock_text_key(field));
+ if(!v||!*v){g_free(v);return g_strdup(field==0?"en":"%d.%m.%Y");}
+ if(!clock_valid_text(field,v)){g_free(v);return g_strdup(field==0?"Unavailable":"");}
+ return v;
+}
+int cfg_set_clock_text(int id,int field,const char*text){
+ char group[48];const char*name=clock_text_key(field);
+ return !name||!clock_group(id,group)||!clock_valid_text(field,text)?-1:clock_write(group,name,*text?text:NULL);
+}
+int cfg_clock_flag(int id,int field){
+ char*v=clock_effective(id,clock_flag_key(field));int result=v&&(field==0?!strcmp(v,"12h"):!strcmp(v,"true"));g_free(v);return result;
+}
+int cfg_set_clock_flag(int id,int field,int value){
+ char group[48];const char*name=clock_flag_key(field);
+ return !name||!clock_group(id,group)||value<0||value>1?-1:clock_write(group,name,field==0?(value?"12h":"24h"):(value?"true":"false"));
+}
+int cfg_clear_clock_overrides(int id){
+ char group[48];if(!id||!clock_group(id,group)||!key)return -1;
+ const char*names[]={"locale","custom_format","time_format","seconds"};char*old[4]={0};
+ for(int i=0;i<4;i++){old[i]=g_key_file_get_value(key,group,names[i],NULL);g_key_file_remove_key(key,group,names[i],NULL);}
+ int rc=cfg_save();
+ for(int i=0;i<4;i++){if(rc&&old[i])g_key_file_set_value(key,group,names[i],old[i]);g_free(old[i]);}
+ return rc;
+}
+
 int cfg_nmodules(void){return nm;}
 int cfg_cc_connections(void){return key&&(!g_key_file_has_key(key,"controls","connections",NULL)||g_key_file_get_boolean(key,"controls","connections",NULL));}
 int32_t sangui_shm_cc_connections_enabled(void){return cfg_cc_connections();}

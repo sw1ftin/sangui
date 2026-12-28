@@ -56,7 +56,9 @@ test "runtime widget ABI has atomic decode and exact serialized output" {
     let out:[u8;16385]=[0;16385]
     assert widget_native_encode(meta,fields,kinds,mut out)==text.len().to_i32()
     assert std.text.from_utf8_lossy(out[0..text.len()])==text
-    let bad=std.bytes.of_str("SANGUI-WIDGETS\t1\t2\t0\nI\t1\tclock\t2\t32\t12\t3\t0\t6\n")
+    let extended="SANGUI-WIDGETS\t1\t2\t0\nI\t1\tclock\t2\t32\t12\t3\t0\t11\n"
+    if widget_decode_live(extended) is .Some(p) {assert widget_encode(p)==extended} else {assert false}
+    let bad=std.bytes.of_str("SANGUI-WIDGETS\t1\t2\t0\nI\t1\tclock\t2\t32\t12\t3\t0\t12\n")
     assert widget_native_decode(bad,mut meta,mut fields,mut kinds)==0
     assert meta[0]==1&&meta[1]==1&&meta[2]==2&&fields[1]==2
 }
