@@ -227,6 +227,17 @@ int cfg_set_cc_connections(int enabled){
  g_key_file_set_boolean(key,"controls","connections",enabled!=0);int r=cfg_save();
  if(r){if(old)g_key_file_set_value(key,"controls","connections",old);else g_key_file_remove_key(key,"controls","connections",NULL);}g_free(old);return r;
 }
+int cfg_cc_mixer_layout(void){
+ char*v=key?g_key_file_get_string(key,"controls","mixer_layout",NULL):NULL;
+ int layout=v&&!strcmp(v,"rack");g_free(v);return layout;
+}
+int cfg_set_cc_mixer_layout(int layout){
+ if(!key||layout<0||layout>1)return -1;
+ char*old=g_key_file_get_value(key,"controls","mixer_layout",NULL);
+ g_key_file_set_string(key,"controls","mixer_layout",layout?"rack":"desk");int r=cfg_save();
+ if(r){if(old)g_key_file_set_value(key,"controls","mixer_layout",old);else g_key_file_remove_key(key,"controls","mixer_layout",NULL);}g_free(old);return r;
+}
+int32_t sangui_shm_cc_mixer_layout(void){return cfg_cc_mixer_layout();}
 int cfg_cc_mixer(void){return key&&(!g_key_file_has_key(key,"controls","mixer",NULL)||g_key_file_get_boolean(key,"controls","mixer",NULL));}
 int cfg_set_cc_mixer(int enabled){
  if(!key||enabled<0||enabled>1)return -1;

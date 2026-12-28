@@ -131,6 +131,7 @@ static const struct sg_item sg_items[]={
  {SG_LOCK,10,"Hide password field when idle","empty password idle lockscreen clock animation"},
  {SG_LOCK,11,"Idle delay","idle hide password seconds milliseconds lockscreen"},
  {SG_SERVICES,4,"Audio mixer","per app audio playback volume mute input output sound device"},
+ {SG_SERVICES,6,"Mixer layout","sound mixing desk vertical faders horizontal channel rack"},
  {SG_IDLE,0,"Idle manager","automatic inactivity lock screen sleep power AC battery caffeine"},
  {SG_IDLE,1,"AC lock timeout","idle power adapter lock"},
  {SG_IDLE,2,"AC display timeout","idle DPMS screen off plugged in"},

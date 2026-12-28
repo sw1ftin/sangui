@@ -1,57 +1,31 @@
 namespace sangui
 
-priv const MIXER_HEIGHT:i32=382
-priv const MIXER_ROWS:i32=3
 @derive(Copy,Eq)
 priv struct MixerHit {op:i32,row:i32,value:i32}
 @derive(Copy,Eq)
-priv struct MixerUi {tab:i32,page:i32,focus:i32,painted:u32}
-priv fn mixer_new()->MixerUi {MixerUi{tab:0,page:0,focus:-1,painted:0}}
+priv struct MixerUi {tab:i32,page:i32,focus:i32,painted:u32,painted_cc:u32,layout:MixerLayout,ready:bool,epoch:u32}
+priv fn mixer_new()->MixerUi {MixerUi{tab:0,page:0,focus:-1,painted:0,painted_cc:0,layout:mixer_layout(0,0,0,0,0),ready:false,epoch:1}}
 priv fn mixer_none()->MixerHit {MixerHit{op:-1,row:-1,value:-1}}
-priv fn mixer_page(count:i32,page:i32)->i32 {std.num.max(0,std.num.min(std.num.max(0,(count-1)/MIXER_ROWS),page))}
 priv fn mixer_focus(count:i32,focus:i32)->i32 {if count<=0 {-1} else {std.num.max(-1,std.num.min(count-1,focus))}}
-priv fn mixer_hit(tab:i32,page:i32,count:i32,x:i32,y:i32)->MixerHit {
-    if tab<0||tab>2||x<16||x>=284 {return mixer_none()}
-    if y>=152&&y<184 {
-        let t=(x-16)/90
-        if t<3&&(x-16)%90<88 {return MixerHit{op:3,row:-1,value:t}}
-        return mixer_none()
-    }
-    if y>=350&&y<374 {
-        if x<104 {return MixerHit{op:6,row:-1,value:0}}
-        if x>=202&&x<240&&page>0 {return MixerHit{op:4,row:-1,value:0}}
-        if x>=246&&(page+1)*MIXER_ROWS<count {return MixerHit{op:5,row:-1,value:0}}
-        return mixer_none()
-    }
-    if y<192||y>=348 {return mixer_none()}
-    let offset=y-192;let row=page*MIXER_ROWS+offset/52
-    if row>=count||row<0||offset%52>=48 {return mixer_none()}
-    if tab!=0 {return MixerHit{op:2,row:row,value:1}}
-    if offset%52>=22&&x<236 {return MixerHit{op:0,row:row,value:std.num.max(0,std.num.min(100,((x-16)*100+109)/219))}}
-    if offset%52>=22&&x>=244 {return MixerHit{op:1,row:row,value:0}}
-    mixer_none()
-}
-priv fn mixer_gesture(tab:i32,page:i32,count:i32,xy:[i32;4])->MixerHit {
-    let a=mixer_hit(tab,page,count,xy[0],xy[1]);let b=mixer_hit(tab,page,count,xy[2],xy[3])
-    if a.op==b.op&&a.row==b.row&&(a.value==b.value||b.op==0) {b} else {mixer_none()}
-}
-priv struct MixerRow {label:str,volume:i32,mute:i32,selected:i32}
+priv struct MixerRow {label:str,icon:str,id:i32,volume:i32,mute:i32,selected:i32}
 priv fn mixer_rows(tab:i32)->Vec<MixerRow> needs {CcHost} {
     let result:Vec<MixerRow>=[]
-    let buf:[u8;128]=[0;128];let row:[i32;4]=[0;4];let i=0i32
+    let buf:[u8;128]=[0;128];let icon:[u8;128]=[0;128];let row:[i32;4]=[0;4];let i=0i32
     let total=std.num.max(0,std.num.min(48,CcHost.mixer_count(tab)))
     while i<total {
         let n=CcHost.mixer_label(tab,i,mut buf)
         if n<0||n>128||CcHost.mixer_row(tab,i,mut row)==0 {break}
-        result.push(MixerRow{label:std.text.from_utf8_lossy(buf[0..n.to_u64()]),volume:row[1],mute:row[2],selected:row[3]})
+        let m=CcHost.mixer_icon(tab,i,mut icon)
+        let icon_name=if m>0&&m<=128 {std.text.from_utf8_lossy(icon[0..m.to_u64()])} else {""}
+        result.push(MixerRow{label:std.text.from_utf8_lossy(buf[0..n.to_u64()]),icon:icon_name,id:row[0],volume:row[1],mute:row[2],selected:row[3]})
         i=i+1
     }
     result
 }
 priv fn mixer_apply(mut ui:MixerUi,hit:MixerHit)->bool needs {CcHost} {
-    if hit.op==3 {ui.tab=hit.value;ui.page=0;ui.focus=-1;return true}
+    if !ui.ready {return false};if hit.op==3 {ui.tab=hit.value;ui.page=0;ui.focus=-1;ui.epoch=ui.epoch+1;ui.ready=false;return true}
     let count=CcHost.mixer_count(ui.tab)
-    if hit.op==4||hit.op==5 {ui.page=mixer_page(count,ui.page+if hit.op==4 {-1} else {1});ui.focus=-1;return true}
+    if hit.op==4||hit.op==5 {ui.page=mixer_capacity_page(count,ui.page+if hit.op==4 {-1} else {1},ui.layout.capacity);ui.focus=-1;ui.epoch=ui.epoch+1;return true}
     if hit.op==6 {CcHost.mixer_refresh();return true}
     if hit.op<0||hit.op>2||hit.row<0||hit.row>=count {return false}
     let row:[i32;4]=[0;4]
@@ -63,11 +37,17 @@ priv fn mixer_apply(mut ui:MixerUi,hit:MixerHit)->bool needs {CcHost} {
 }
 priv fn mixer_keyboard(mut ui:MixerUi,key:i32)->bool needs {CcHost} {
     let count=CcHost.mixer_count(ui.tab)
-    if key==6 {ui.tab=(ui.tab+1)%3;ui.page=0;ui.focus=-1;return true}
+    if !ui.ready {return false};if key==6 {ui.tab=(ui.tab+1)%3;ui.page=0;ui.focus=-1;ui.epoch=ui.epoch+1;ui.ready=false;return true}
     if key==2||key==3 {
         ui.focus=mixer_focus(count,if ui.focus<0 {0} else {ui.focus+if key==2 {-1} else {1}})
-        if ui.focus>=0 {ui.page=ui.focus/MIXER_ROWS}
+        if ui.focus>=0&&ui.layout.capacity>0 {let page=ui.focus/ui.layout.capacity;if page!=ui.page {ui.epoch=ui.epoch+1};ui.page=page}
         return true
+    }
+    if ui.focus<0&&ui.tab==0 {
+        if ui.painted_cc!=CcHost.revision() {return false}
+        let s=cc_snapshot();let master=s[CC_AUDIO.to_u64()];let mute=s[CC_MUTE.to_u64()]
+        if key==1&&mute>=0 {return CcHost.action(CC_MUTE,1-mute)==0}
+        if (key==4||key==5)&&master>=0 {return CcHost.action(CC_AUDIO,std.num.max(0,std.num.min(100,master+if key==4 {-5} else {5})))==0}
     }
     if ui.focus<0||ui.focus>=count {return false}
     let row:[i32;4]=[0;4]
@@ -77,4 +57,15 @@ priv fn mixer_keyboard(mut ui:MixerUi,key:i32)->bool needs {CcHost} {
         return mixer_apply(mut ui,MixerHit{op:0,row:ui.focus,value:std.num.max(0,std.num.min(100,row[1]+if key==4 {-5} else {5}))})
     }
     false
+}
+
+priv fn mixer_selected_device(tab:i32)->str needs {CcHost} {
+    let buf:[u8;128]=[0;128];let row:[i32;4]=[0;4]
+    for i in 0..std.num.max(0,std.num.min(48,CcHost.mixer_count(tab))) {
+        if CcHost.mixer_row(tab,i,mut row)!=0&&row[3]==1 {
+            let n=CcHost.mixer_label(tab,i,mut buf)
+            if n>0&&n<=128 {return std.text.from_utf8_lossy(buf[0..n.to_u64()])}
+        }
+    }
+    ""
 }

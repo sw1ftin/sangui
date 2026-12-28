@@ -36,6 +36,7 @@ if [ "${WORKSPACE:-}" = "$root" ] || [ "${1:-}" = --session ]; then sh tests/con
 for name in bus mutes privacy; do run "notice-$name" "tests/notifications_${name}_test.c" native/notifications_bus.c $gio; done
 run notice-peer tests/notifications_peer_test.c $gio
 run tray tests/tray_test.c native/config.c native/icons.c $img
+run mixer-settings tests/mixer_settings_test.c native/config.c native/settings_controls.c native/icons.c $img
 run idle-settings tests/idle_settings_test.c native/config.c native/settings_controls.c native/icons.c $img
 run app-icons tests/app_icon_theme_test.c native/config.c native/icons.c native/settings_controls.c $img
 "$work/app-icons" --no-mime

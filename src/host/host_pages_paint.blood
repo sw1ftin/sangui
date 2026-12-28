@@ -85,7 +85,8 @@ priv fn hp_body(h:u64,page:i32,s:HostPageState) needs {HostPagePaint} {
         hp_row(h,"Clipboard history","RAM only · unmarked secrets possible",336,56,3)
         hp_fit(h,"Disabling clipboard history clears stored entries. No remote collection.",20,406,560,26,12,0,5)
         hp_row(h,"Audio mixer","Apps, output and input device controls",444,48,4)
-        hp_row(h,"Connection picker","Wi-Fi networks and Bluetooth devices",500,48,5)
+        hp_row(h,"Mixer layout","Vertical faders or horizontal channel rack",500,48,6)
+        hp_row(h,"Connection picker","Wi-Fi networks and Bluetooth devices",556,48,5)
     } else if page==20 {
         hp_row(h,"Application icon theme","Independent of Sangui shell icons",128,48,0)
         hp_text(h,"Preview",20,198,28,14,1,4)

@@ -35,6 +35,8 @@ int cfg_set_instance_align(int id,int value);
 int cfg_set_instance_option(int id,int value);
 int cfg_cc_osd(void);
 int cfg_cc_mixer(void);
+int cfg_cc_mixer_layout(void);
+int cfg_set_cc_mixer_layout(int layout);
 int cfg_cc_connections(void);
 int cfg_set_cc_connections(int enabled);
 int cfg_set_cc_mixer(int enabled);

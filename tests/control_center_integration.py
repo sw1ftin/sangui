@@ -32,8 +32,15 @@ with tempfile.TemporaryDirectory() as d:
         else: assert bounds is not None and bounds[0]>=16 and bounds[1]>=57 and bounds[2]<=284 and bounds[3]<=89,bounds
     for kind,height in [(0,168),(4,112),(5,160),(7,112),(9,112)]:
         render(["--preview-control-center", str(kind)], f"control-{kind}.png", (300,height))
-    mixer = [render(["--preview-audio-mixer",str(i)],f"mixer-{i}.png",(300,382)) for i in range(3)]
+    mixer = [render(["--preview-audio-mixer",str(i)],f"mixer-{i}.png",((324,344) if i==0 else (324,304))) for i in range(3)]
     assert len(set(mixer))==3
+    # Both actual UI layouts, content-dependent dimensions and bounded small monitor.
+    for style, dims in [(0,[(264,208),(264,344),(264,344),(398,344),(398,372)]),(1,[(324,208),(324,224),(324,264),(324,384),(324,572)])]:
+        for count,size in zip((0,1,2,5,20),dims):
+            render(["--preview-mixer-layout","0",str(style),str(count),"1920","1080","1"],f"mixer-{style}-{count}.png",size)
+    render(["--preview-mixer-layout","0","0","20","320","280","1"],"mixer-small-desk.png",(296,256))
+    render(["--preview-mixer-layout","0","1","20","320","280","2"],"mixer-small-rack.png",(592,476))
+    render(["--mixer-geometry-fixture"],"mixer-geometry.png",(324,264))
     connections = [render(["--preview-connections",str(i)],f"connections-{i}.png",(300,360)) for i in range(2)]
     assert len(set(connections))==2
     assert not (root/"sangui"/"config.ini").exists(), "fixture saved a real configuration"

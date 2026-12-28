@@ -1,0 +1,106 @@
+namespace sangui
+
+@derive(Copy,Eq)
+priv struct MixerLayout {
+    w:i32,h:i32,header:i32,capacity:i32,desk:bool,overflow:bool
+}
+priv fn mixer_layout(tab:i32,style:i32,items:i32,work_w:i32,work_h:i32)->MixerLayout {
+    let count=std.num.max(0,std.num.min(items,48))
+    let max_w=std.num.min(402,work_w-24);let max_h=std.num.min(600,work_h-24)
+    let desk=tab==0&&style==0&&max_h>=250
+    if max_w<220||max_h<220 {return MixerLayout{w:0,h:0,header:0,capacity:0,desk:desk,overflow:false}}
+    let header=if max_h<310 {122} else {176}
+    let want_w=if desk {std.num.max(264,28+std.num.min(5,count)*74)} else {324}
+    let w=std.num.min(want_w,max_w)
+    let fit=if desk {std.num.max(1,std.num.min(5,(w-28)/70))} else {
+        let n=std.num.max(1,(max_h-header-8)/40)
+        if count<=n {n} else {std.num.max(1,(max_h-header-36)/40)}
+    }
+    let capacity=std.num.min(count,fit)
+    let more=count>capacity
+    let need=if count==0 {header+32} else if desk {header+156+12+if more {28} else {0}} else {header+40*capacity+8+if more {28} else {0}}
+    MixerLayout{w:w,h:std.num.min(need,max_h),header:header,capacity:capacity,desk:desk,overflow:more}
+}
+priv fn mixer_geometry_ready(l:MixerLayout,w:i32,h:i32)->bool {l.w>0&&l.h>0&&l.w==w&&l.h==h}
+priv fn mixer_capacity_page(count:i32,page:i32,capacity:i32)->i32 {
+    if capacity<=0 {0} else {std.num.max(0,std.num.min(std.num.max(0,(count-1)/capacity),page))}
+}
+priv fn mixer_app_rect(l:MixerLayout,i:i32)->Rect {
+    if l.capacity<=0||i<0||i>=l.capacity {return Rect{x:0,y:0,w:0,h:0}}
+    if !l.desk {return Rect{x:14,y:l.header+i*40,w:l.w-28,h:39}}
+    let width=std.num.min(96,(l.w-28)/l.capacity)
+    Rect{x:(l.w-width*l.capacity)/2+i*width,y:l.header,w:width,h:l.h-l.header-12-if l.overflow {28} else {0}}
+}
+priv fn mixer_volume_rect(l:MixerLayout,i:i32)->Rect {
+    let r=mixer_app_rect(l,i)
+    if l.desk {Rect{x:r.x+6,y:r.y+if r.h<120 {38} else {50},w:r.w-12,h:std.num.max(8,r.h-(if r.h<120 {38} else {50})-26)}}
+    else {let start=std.num.min(r.x+130,r.x+r.w/2);Rect{x:start,y:r.y+4,w:r.x+r.w-40-start,h:31}}
+}
+priv fn mixer_mute_rect(l:MixerLayout,i:i32)->Rect {
+    let r=mixer_app_rect(l,i)
+    if l.desk {Rect{x:r.x+r.w-32,y:r.y+r.h-27,w:31,h:27}}
+    else {Rect{x:r.x+r.w-33,y:r.y+3,w:33,h:33}}
+}
+priv fn mixer_device_rect(l:MixerLayout,i:i32)->Rect {
+    let w=(l.w-36)/2
+    Rect{x:14+i*(w+8),y:if l.header<176 {39} else {49},w:w,h:if l.header<176 {30} else {36}}
+}
+priv fn mixer_master_rect(l:MixerLayout)->Rect {Rect{x:47,y:if l.header<176 {94} else {114},w:l.w-61,h:if l.header<176 {28} else {30}}}
+priv fn mixer_master_mute_rect(l:MixerLayout)->Rect {Rect{x:14,y:if l.header<176 {94} else {114},w:30,h:if l.header<176 {28} else {30}}}
+priv fn mixer_inside(r:Rect,x:i32,y:i32)->bool {r.w>0&&r.h>0&&x>=r.x&&x<r.x+r.w&&y>=r.y&&y<r.y+r.h}
+priv fn mixer_hit_layout(tab:i32,l:MixerLayout,page:i32,count:i32,x:i32,y:i32)->MixerHit {
+    if l.w<=0||l.h<=0||x<0||x>=l.w||y<0||y>=l.h {return mixer_none()}
+    for i in 0..2i32 {
+        if mixer_inside(mixer_device_rect(l,i),x,y) {return MixerHit{op:3,row:-1,value:if tab==i+1 {0} else {i+1}}}
+    }
+    if l.overflow&&y>=l.h-28&&y<l.h-4 {
+        if x>=l.w-88&&x<l.w-48&&page>0 {return MixerHit{op:4,row:-1,value:0}}
+        if x>=l.w-44&&(page+1)*l.capacity<count {return MixerHit{op:5,row:-1,value:0}}
+    }
+    if x>=l.w-44&&y>=if l.header<176 {4} else {10}&&y<if l.header<176 {36} else {42} {return MixerHit{op:6,row:-1,value:0}}
+    if l.capacity<=0 {return mixer_none()}
+    let p=mixer_capacity_page(count,page,l.capacity)
+    for i in 0..l.capacity {
+        let row=p*l.capacity+i
+        if row>=count {break}
+        if tab!=0&&mixer_inside(mixer_app_rect(l,i),x,y) {return MixerHit{op:2,row:row,value:1}}
+        if tab==0 {
+            let mute=mixer_mute_rect(l,i);let volume=mixer_volume_rect(l,i)
+            if mixer_inside(mute,x,y) {return MixerHit{op:1,row:row,value:0}}
+            if mixer_inside(volume,x,y) {
+                let fraction=if l.desk {(volume.y+volume.h-6-y)*100/std.num.max(1,volume.h-12)} else {(x-volume.x-16)*100/std.num.max(1,volume.w-32)}
+                return MixerHit{op:0,row:row,value:std.num.max(0,std.num.min(100,fraction))}
+            }
+        }
+    }
+    mixer_none()
+}
+priv fn mixer_gesture_layout(tab:i32,l:MixerLayout,page:i32,count:i32,xy:[i32;4])->MixerHit {
+    let a=mixer_hit_layout(tab,l,page,count,xy[0],xy[1]);let b=mixer_hit_layout(tab,l,page,count,xy[2],xy[3])
+    if a.op==b.op&&a.row==b.row&&(a.value==b.value||b.op==0) {b} else {mixer_none()}
+}
+priv fn mixer_master_hit(s:[i32;12],l:MixerLayout,x:i32,y:i32)->CcAction {
+    if s[CC_AUDIO.to_u64()]>=0&&mixer_inside(mixer_master_rect(l),x,y) {
+        let r=mixer_master_rect(l)
+        return CcAction{field:CC_AUDIO,value:std.num.max(0,std.num.min(100,(x-r.x-16)*100/std.num.max(1,r.w-32)))}
+    }
+    if s[CC_MUTE.to_u64()]>=0&&mixer_inside(mixer_master_mute_rect(l),x,y) {return CcAction{field:CC_MUTE,value:1-s[CC_MUTE.to_u64()]}}
+    CcAction{field:-1,value:-1}
+}
+priv fn mixer_master_gesture(s:[i32;12],l:MixerLayout,xy:[i32;4])->CcAction {
+    let a=mixer_master_hit(s,l,xy[0],xy[1]);let b=mixer_master_hit(s,l,xy[2],xy[3])
+    if a.field>=0&&a.field==b.field&&(a.value==b.value||b.field==CC_AUDIO) {b} else {CcAction{field:-1,value:-1}}
+}
+priv fn mixer_thumb_rect(r:Rect,value:i32,desk:bool,press:f64)->Rect {
+    let n=std.num.max(0,std.num.min(100,value))
+    let scale=std.f64.max(0.94,std.f64.min(1.02,press))
+    if desk {
+        let cy=r.y+6+std.num.max(3,r.h-12)*(100-n)/100
+        let cx=r.x+r.w/2;let w=(28.0*scale).to_i32();let h=(12.0/scale).to_i32()
+        Rect{x:cx-w/2,y:cy-h/2,w:w,h:h}
+    } else {
+        let cx=r.x+16+std.num.max(1,r.w-32)*n/100;let cy=r.y+r.h/2
+        let w=(16.0*scale).to_i32();let h=(20.0/scale).to_i32()
+        Rect{x:cx-w/2,y:cy-h/2,w:w,h:h}
+    }
+}
