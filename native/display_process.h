@@ -14,6 +14,9 @@ int display_process_event(DisplayProcess*);
 int display_process_decide(DisplayProcess*,bool keep);
 void display_process_close(DisplayProcess*);
 int display_process_child(int fd);
+/* Exact same-runtime display socket; used by the bounded child and inert tests. */
+int display_process_path(const char*runtime,const char*display,char*out,size_t cap);
+struct wl_display*display_process_connect(const char*runtime,const char*display,int64_t deadline);
 /* Same handshake in the synthetic tests. Never connects a compositor itself. */
 int display_process_serve(int fd,uint64_t token,const DisplayGuardBackend*,int edit_ms,int confirm_ms);
 #endif

@@ -1,17 +1,19 @@
 # Display configuration safety
 
-The current display inspector is read-only. The output-management client
+The initial display inspector is read-only. The output-management client
 takes a bounded, atomic snapshot at the compositor's `done` event. It may
-show older protocol versions and disabled heads, but never sends a
-configuration request.
+show older protocol versions and disabled heads, but viewing and refreshing
+never send configuration requests.
 
-The separately tested transaction controller is **mock-only**. Its native
-guardian and protocol adapter are not in the production package source list.
-The adapter is exercised only against an inherited synthetic Wayland socket.
-Its tests establish the following contract before adding any live apply path:
+Only an explicit Edit action may start the separate transaction process.
+The typed guardian adapter is included in this implementation; its tests
+exercise an inert child process and synthetic Wayland peers, not physical
+display configuration. The safety contract is:
 
 - An explicit edit action opens a dedicated guardian-owned connection.
-  Read-only snapshots are not transferable authority. The guardian assigns
+  Connection and protocol discovery use a bounded same-runtime socket
+  with exact user identity, and a per-user edit lock prevents concurrent
+  Sangui transactions. Read-only snapshots are not transferable authority. The guardian assigns
   a nonzero, never-reused token to each live head on that connection.
 - An edit targets one enabled output by stable identity and exact advertised
   mode tuple. Only explicit scale, position and rotation are accepted.

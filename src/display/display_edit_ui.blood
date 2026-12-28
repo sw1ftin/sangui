@@ -142,12 +142,12 @@ priv fn display_edit_preview(path:str,scenario:str,scale:i32)->u8 needs {ShmHost
     0u8
 }
 priv fn display_edit_run(h:u64,selected_name:str)->i32 needs {ShmHost,DisplayHost} {
-    if DisplayHost.edit_open()!=0 {return 0}
+    if DisplayHost.edit_open()!=0 {return 2}
     defer DisplayHost.edit_close()
     let rows=display_rows()
     let selected = -1i32
     for i in 0..rows.len() {if rows[i].name==selected_name {selected=i.to_i32()}}
-    if selected<0||!rows[selected.to_u64()].enabled {return 0}
+    if selected<0||!rows[selected.to_u64()].enabled {return 2}
     let d=display_draft(selected,rows[selected.to_u64()])
     let tx=display_txn();let token=DisplayHost.edit_token()
     let drop=0i32;let offset=0i32;let focus=1i32
@@ -170,7 +170,7 @@ priv fn display_edit_run(h:u64,selected_name:str)->i32 needs {ShmHost,DisplayHos
             }
             dirty=true
         }else if status!=0 {
-            if tx.phase==DISPLAY_IDLE {return 0}
+            if tx.phase==DISPLAY_IDLE {return 2}
             let phase=match status {75=>DISPLAY_KEPT,83=>DISPLAY_RESTORED,78=>DISPLAY_UNCHANGED,88=>DISPLAY_REJECTED,_=>DISPLAY_UNKNOWN}
             if !display_txn_result(mut tx,token,phase) {let _unknown=display_txn_result(mut tx,token,DISPLAY_UNKNOWN)}
             dirty=true
@@ -180,7 +180,7 @@ priv fn display_edit_run(h:u64,selected_name:str)->i32 needs {ShmHost,DisplayHos
             if DisplayHost.edit_decide(0)!=0 {DisplayHost.edit_close();let _unknown=display_txn_result(mut tx,token,DISPLAY_UNKNOWN)}
             dirty=true
         }
-        if tx.phase==DISPLAY_IDLE&&(now<first||now-first>=120000) {return 0}
+        if tx.phase==DISPLAY_IDLE&&(now<first||now-first>=120000) {return 2}
         if tx.phase>DISPLAY_IDLE&&tx.phase<DISPLAY_KEPT&&(now<submitted_at||now-submitted_at>=22000) {
             DisplayHost.edit_close()
             let _unknown=display_txn_result(mut tx,token,DISPLAY_UNKNOWN);dirty=true
@@ -256,7 +256,7 @@ priv fn display_edit_run(h:u64,selected_name:str)->i32 needs {ShmHost,DisplayHos
                     offset=std.num.max(0,current-display_edit_option_rows(height)+1);DisplayHost.resize(h,display_edit_choices_height(display_edit_choice_count(d,modes,drop)))
                 }else if action==10 {return 0}
                 else if action==11&&DisplayHost.edit_valid(d.head,d.mode,d.scale,d.rotation,d.x,d.y)==1 {
-                    if DisplayHost.edit_submit(d.head,d.mode,d.scale,d.rotation,d.x,d.y)!=0 {return 0}
+                    if DisplayHost.edit_submit(d.head,d.mode,d.scale,d.rotation,d.x,d.y)!=0 {return 2}
                     if !display_txn_begin(mut tx,token,true,true) {return 0}
                     submitted_at=DisplayHost.edit_now();focus=10;DisplayHost.resize(h,206)
                 }

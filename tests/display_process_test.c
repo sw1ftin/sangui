@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "../native/display_process.h"
+#include "../native/display_session_internal.h"
 #include <assert.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -7,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/un.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -36,9 +38,33 @@ static void reap_test(DisplayProcess*p){
  for(int i=0;i<200&&p->pid>0;i++){display_process_close(p);struct timespec t={.tv_nsec=10000000};nanosleep(&t,NULL);}
  assert(!p->pid);
 }
+static void connect_boundary(void){
+ char path[108];
+ assert(!display_process_path("/run/user/1000","wayland-1",path,sizeof path)&&!strcmp(path,"/run/user/1000/wayland-1"));
+ assert(!display_process_path("/run/user/1000/","/run/user/1000/wayland-1",path,sizeof path));
+ assert(display_process_path("/run/user/1000","/tmp/wayland-1",path,sizeof path));
+ assert(display_process_path("/run/user/1000","../wayland-1",path,sizeof path));
+ assert(display_process_path("/run/user/1000","wayland/1",path,sizeof path));
+ assert(display_process_path("/run/user/1000","wayland-1",path,8));
+ assert(display_process_path(NULL,"wayland-1",path,sizeof path));
+ assert(!display_process_connect("/run/user/1000","wayland-1",0));
+ char root[]="/tmp/sangui-display-connect-XXXXXX";assert(mkdtemp(root));
+ assert(!display_process_path(root,"wayland-fixture",path,sizeof path));
+ int server=socket(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC,0);
+ if(server<0&&(errno==EPERM||errno==EACCES)&&!getenv("CI")){rmdir(root);puts("SKIP: named UNIX listeners unavailable locally");return;}
+ assert(server>=0);
+ struct sockaddr_un address={.sun_family=AF_UNIX};strcpy(address.sun_path,path);
+ int bound=bind(server,(struct sockaddr*)&address,sizeof address);
+ if(bound<0&&(errno==EPERM||errno==EACCES)&&!getenv("CI")){close(server);rmdir(root);puts("SKIP: named UNIX listeners unavailable locally");return;}
+ assert(!bound&&!listen(server,1));
+ int64_t deadline=display_session_now()+600;
+ struct wl_display*d=display_process_connect(root,"wayland-fixture",deadline);assert(d&&wl_display_get_fd(d)>=0);
+ int peer=accept(server,NULL,NULL);assert(peer>=0);
+ wl_display_disconnect(d);close(peer);close(server);unlink(path);rmdir(root);
+}
 int main(int argc,char**argv){
  if(argc==3&&!strcmp(argv[1],"--display-guardian-fd")&&!strcmp(argv[2],"3"))return serve();
- unsetenv("WAYLAND_SOCKET");int extra=open("/dev/null",O_RDONLY);assert(extra>=0);assert(dup2(extra,90)==90);close(extra);
+ connect_boundary();unsetenv("WAYLAND_SOCKET");int extra=open("/dev/null",O_RDONLY);assert(extra>=0);assert(dup2(extra,90)==90);close(extra);
  DisplayProcess p;display_process_init(&p);DisplaySnapshot s;
  assert(!display_process_start(&p,&s)&&s.count==1&&s.heads[0].token==99);
  assert(display_process_start(&p,&s)<0&&p.fd>=0); /* cannot replace active session */

@@ -22,6 +22,7 @@ int main(void){
  sangui_shm_display_edit_close();close(f[1]);
 
  assert(!sangui_shm_display_fixture(0)&&sangui_shm_display_edit_capable());
+ assert(sangui_shm_display_edit_open()==-1); /* Synthetic preview can never spawn a real guardian. */
  assert(!sangui_shm_display_edit_valid(0,1,320,0,0,0));
  assert(sangui_shm_display_edit_submit(0,1,320,0,0,0)==-1);
  assert(sangui_shm_display_fixture(2)==-1&&!sangui_shm_display_edit_capable());

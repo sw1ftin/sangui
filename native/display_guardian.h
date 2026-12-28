@@ -19,6 +19,6 @@ int display_guard_plan(const DisplaySnapshot*,const DisplayEdit*,DisplaySnapshot
 bool display_guard_topology_same(const DisplaySnapshot*,const DisplaySnapshot*);
 bool display_guard_same(const DisplaySnapshot*,const DisplaySnapshot*);
 /* Run inside an independent owner process, never the UI event loop. Input
- * channel is private SOCK_SEQPACKET; only matching-generation K/R after READY is accepted. No live adapter yet. */
+ * channel is private SOCK_SEQPACKET; only matching-generation K/R after READY is accepted. */
 int display_guardian_run(int channel,const DisplaySnapshot*,const DisplayEdit*,const DisplayGuardBackend*,uint64_t token,int timeout_ms);
 #endif

@@ -11,6 +11,7 @@
 #include <string.h>
 #include <sys/file.h>
 #include <sys/socket.h>
+#include <sys/un.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -63,11 +64,50 @@ static int runtime_lock(void){
  if(fstat(fd,&st)||!S_ISREG(st.st_mode)||st.st_uid!=geteuid()||st.st_nlink!=1||(st.st_mode&077)||flock(fd,LOCK_EX|LOCK_NB)){close(fd);return -1;}
  return fd;
 }
+int display_process_path(const char*runtime,const char*display,char*out,size_t cap){
+ if(!runtime||runtime[0]!='/'||!display||!*display||!out||!cap)return -1;
+ size_t n=strlen(runtime);while(n>1&&runtime[n-1]=='/')n--;
+ if(n<=1||n>=sizeof(((struct sockaddr_un*)0)->sun_path))return -1;
+ const char*name=display;
+ if(display[0]=='/'){
+   if(strncmp(display,runtime,n)||display[n]!='/')return -1;
+   name=display+n+1;
+ }
+ if(!*name||!strcmp(name,".")||!strcmp(name,".."))return -1;
+ for(const unsigned char*p=(const unsigned char*)name;*p;p++){
+   unsigned char c=*p;
+   if(!((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='-'||c=='_'||c=='.'))return -1;
+ }
+ int length=snprintf(out,cap,"%.*s/%s",(int)n,runtime,name);
+ return length>=0&&(size_t)length<cap?0:-1;
+}
+struct wl_display*display_process_connect(const char*runtime,const char*display,int64_t deadline){
+ struct sockaddr_un a={.sun_family=AF_UNIX};
+ if(!before(deadline)||display_process_path(runtime,display,a.sun_path,sizeof a.sun_path))return NULL;
+ int fd=socket(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC|SOCK_NONBLOCK,0);if(fd<0)return NULL;
+ if(connect(fd,(struct sockaddr*)&a,sizeof a)<0){
+   if(errno!=EINPROGRESS){close(fd);return NULL;}
+   for(;;){
+     int64_t now=display_session_now();if(now<0||now>=deadline){close(fd);return NULL;}
+     struct pollfd p={.fd=fd,.events=POLLOUT};int64_t left=deadline-now;int ready=poll(&p,1,(int)(left>600?600:left));
+     if(ready<0&&errno==EINTR)continue;
+     int error=0;socklen_t len=sizeof error;
+     if(ready<=0||p.revents&(POLLERR|POLLNVAL|POLLHUP)||getsockopt(fd,SOL_SOCKET,SO_ERROR,&error,&len)||error){close(fd);return NULL;}
+     break;
+   }
+ }
+ struct ucred peer;socklen_t size=sizeof peer;
+ if(!before(deadline)||getsockopt(fd,SOL_SOCKET,SO_PEERCRED,&peer,&size)||size!=sizeof peer||peer.uid!=geteuid()){close(fd);return NULL;}
+ /* libwayland takes ownership even on failure. */
+ return wl_display_connect_to_fd(fd);
+}
 int display_process_child(int fd){
  if(fd!=DISPLAY_PROCESS_FD||!private_channel(fd)||getenv("WAYLAND_SOCKET"))return 2;
  int lock=runtime_lock();if(lock<0)return 2;
- struct wl_display*d=wl_display_connect(NULL);if(!d){close(lock);return 2;}
- int64_t now=display_session_now();DisplayProtocolBackend*p=now>=0?display_protocol_backend_open(d,now+600):NULL;
+ int64_t now=display_session_now();if(now<0){close(lock);return 2;}
+ int64_t deadline=now+600;
+ struct wl_display*d=display_process_connect(getenv("XDG_RUNTIME_DIR"),getenv("WAYLAND_DISPLAY"),deadline);if(!d){close(lock);return 2;}
+ DisplayProtocolBackend*p=display_protocol_backend_open(d,deadline);
  if(!p){wl_display_disconnect(d);close(lock);return 2;}
  DisplayGuardBackend b=display_protocol_backend_api(p);uint64_t token=((uint64_t)now<<24)^(uint64_t)getpid();if(!token)token=1;
  display_process_serve(fd,token,&b,120000,15000);

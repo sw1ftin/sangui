@@ -4,10 +4,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#include <sys/un.h>
 static DisplaySnapshot current;
+static bool fixture_active;
 static DisplayProcess process={.fd=-1};
 int32_t sangui_shm_display_load(void){
     if(process.fd>=0)return -1;
+    fixture_active=false;
     memset(&current,0,sizeof current);
     /* Never consume an inherited single-use Wayland fd for a second connection. */
     if(getenv("WAYLAND_SOCKET"))return -1;
@@ -16,6 +19,7 @@ int32_t sangui_shm_display_load(void){
     wl_display_disconnect(d);return result;
 }
 int32_t sangui_shm_display_fixture(int32_t scenario){
+    if(process.fd>=0)return -1;fixture_active=true;
     memset(&current,0,sizeof current);
     if(scenario==2)return -1;
     current.version=4;current.serial=42;
@@ -58,13 +62,15 @@ int32_t sangui_shm_display_mode(int32_t i,int32_t m,int32_t field){
  * persistent guardian handshake and its object-generation tokens. */
 int32_t sangui_shm_display_edit_capable(void){
     if(getenv("WAYLAND_SOCKET")||process.fd>=0)return 0;
+    char path[sizeof(((struct sockaddr_un*)0)->sun_path)];
+    if(!fixture_active&&display_process_path(getenv("XDG_RUNTIME_DIR"),getenv("WAYLAND_DISPLAY"),path,sizeof path))return 0;
     DisplaySnapshot advisory=current;
     if(advisory.count<1||advisory.count>DISPLAY_HEAD_LIMIT)return 0;
     for(int i=0;i<advisory.count;i++)advisory.heads[i].token=(uint64_t)i+1;
     return display_guard_can_edit(&advisory);
 }
 int32_t sangui_shm_display_edit_open(void){
-    if(!sangui_shm_display_edit_capable())return -1;
+    if(fixture_active||!sangui_shm_display_edit_capable())return -1;
     DisplaySnapshot fresh;
     if(display_process_start(&process,&fresh))return -1;
     current=fresh;return 0;

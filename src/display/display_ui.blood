@@ -63,14 +63,16 @@ priv fn display_hit(rows:[DisplayRow],w:i32,height:i32,x:i32,y:i32)->i32 {
     }
     -1
 }
-priv fn display_draw(h:u64,rows:[DisplayRow],selected:i32,offset:i32,available:bool)->i32 needs {ShmHost,DisplayHost} {
+priv fn display_draw(h:u64,rows:[DisplayRow],selected:i32,offset:i32,available:bool,edit_error:bool)->i32 needs {ShmHost,DisplayHost} {
     let ready=ShmHost.begin(h);if ready<=0 {return ready}
     let w=ShmHost.width(h);let height=ShmHost.height(h)
     ShmHost.fill(h,ShmHost.color(1))
     ShmHost.text(h,std.bytes.of_str("Displays"),16,8,29,23,1,ShmHost.color(4))
     if w>=220 {display_button(h,display_header_button(w,false),"Refresh",true)}
-    if w>=280&&rows.len()>0 {display_button(h,display_header_button(w,true),"Edit",rows[selected.to_u64()].enabled&&DisplayHost.edit_capable()==1)}
-    ShmHost.text(h,std.bytes.of_str(group_preview_fit_text(h,"Observed session state · Read-only",w-32)),16,36,19,12,0,ShmHost.color(5))
+    let can_edit=rows.len()>0&&w>=280&&height>=340&&rows[selected.to_u64()].enabled&&DisplayHost.edit_capable()==1
+    if w>=280&&rows.len()>0 {display_button(h,display_header_button(w,true),"Edit",can_edit)}
+    let subtitle=if edit_error {"Could not start edit · Refresh or retry"}else if rows.len()>0&&!can_edit {"Observed state · Editing unavailable"}else{"Observed session state · Read-only"}
+    ShmHost.text(h,std.bytes.of_str(group_preview_fit_text(h,subtitle,w-32)),16,if w<420 {44}else{36},if w<420 {17}else{19},12,0,ShmHost.color(5))
     if rows.len()==0 {
         let msg=if available {"No outputs in the current snapshot"} else {"Output management unavailable"}
         let detail=if available {"Connect an output, then refresh."} else {"The compositor did not provide a complete snapshot."}
@@ -152,13 +154,13 @@ priv fn display_run()->u8 needs {ShmHost,DisplayHost,std.sys.Stdio} {
     let h=DisplayHost.open(wanted)
     if h==0 {std.sys.Stdio.eprintln("sangui: cannot open display settings");return 2u8}
     defer ShmHost.close(h)
-    let dirty=true;let offset=0i32;let pressed = -1i32
+    let dirty=true;let offset=0i32;let pressed = -1i32;let edit_error=false
     loop {
         if dirty {
             let n=if rows.len()>0 {rows[selected.to_u64()].modes} else {0}
             let l=display_layout(ShmHost.width(h),ShmHost.height(h))
             offset=std.num.max(0,std.num.min(offset,std.num.max(0,n-l.visible)))
-            if display_draw(h,rows.view_of(),selected,offset,available)<0 {return 2u8}
+            if display_draw(h,rows.view_of(),selected,offset,available,edit_error)<0 {return 2u8}
             dirty=false
         }
         let event=ShmHost.poll(h,-1)
@@ -174,12 +176,14 @@ priv fn display_run()->u8 needs {ShmHost,DisplayHost,std.sys.Stdio} {
             if kind==5 {offset=offset-1}
             if kind==6 {offset=offset+1}
             let old=selected
-            if action==103&&rows.len()>0&&rows[selected.to_u64()].enabled&&DisplayHost.edit_capable()==1 {
+            if action==103&&rows.len()>0&&ShmHost.width(h)>=280&&ShmHost.height(h)>=340&&rows[selected.to_u64()].enabled&&DisplayHost.edit_capable()==1 {
                 let name=rows[selected.to_u64()].name.clone()
-                if display_edit_run(h,name)!=0 {return 0u8}
+                let result=display_edit_run(h,name);if result==1 {return 0u8}
+                edit_error=result==2
                 available=DisplayHost.load()==0;rows=display_rows();selected=display_select_index(rows.view_of(),name);offset=0
                 wanted=display_wanted_height(rows.len().to_i32(),if rows.len()>0 {rows[selected.to_u64()].modes}else{0});DisplayHost.resize(h,wanted)
             }else if action==100 {
+                edit_error=false
                 let name=if rows.len()>0 {rows[selected.to_u64()].name.clone()} else {""}
                 available=DisplayHost.load()==0;rows=display_rows();selected=display_select_index(rows.view_of(),name);offset=0
             }else if rows.len()>0 {
@@ -204,6 +208,6 @@ priv fn display_preview(path:str,scenario:str,scale:i32)->u8 needs {ShmHost,Disp
     let h=ShmHost.preview_scaled(720,height,if scale==2 {2} else {1})
     if h==0 {return 2u8};defer ShmHost.close(h)
     ShmHost.mode(h,DISPLAY_MODE)
-    if display_draw(h,rows.view_of(),selected,0,available)!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
+    if display_draw(h,rows.view_of(),selected,0,available,scenario=="busy")!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
     0u8
 }
