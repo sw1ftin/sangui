@@ -9,3 +9,6 @@ for name in brightness_devices brightness_ddc; do
     "${CC:-cc}" -std=c17 -Wall -Wextra -Werror -Wno-misleading-indentation "tests/${name}_test.c" native/brightness_devices.c $gio -o "$work/$name"
     "$work/$name"
 done
+
+"${CC:-cc}" -DSANGUI_BRIGHTNESS_TEST -std=c17 -Wall -Wextra -Werror -Wno-misleading-indentation tests/brightness_transport_test.c native/brightness_transport.c native/brightness_devices.c $gio -o "$work/brightness-transport"
+"$work/brightness-transport"
