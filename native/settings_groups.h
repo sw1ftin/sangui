@@ -138,6 +138,13 @@ static const struct sg_item sg_items[]={
  {SG_IDLE,4,"Battery lock timeout","idle battery lock"},
  {SG_IDLE,5,"Battery display timeout","idle battery DPMS screen off"},
  {SG_IDLE,6,"Battery suspend timeout","idle battery sleep"},
+ {SG_LAUNCHER,3,"Calculator","quick run arithmetic math calc"},
+ {SG_LAUNCHER,4,"Unit converter","quick run measurement conversion"},
+ {SG_LAUNCHER,5,"Emoji picker","quick run emoji smile"},
+ {SG_LAUNCHER,6,"Open windows","quick run window focus"},
+ {SG_LAUNCHER,7,"Local files","runner scoped file search"},
+ {SG_LAUNCHER,8,"File search folder","runner local directory scope"},
+ {SG_SERVICES,5,"Connection picker","wifi wireless bluetooth scan networks paired battery device"},
 };
 static inline int settings_search_page(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].page:-1;}
 static inline int settings_search_row(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].row:-1;}

@@ -2,7 +2,9 @@
 #include "config.h"
 #include "settings_policy_abi.h"
 
+static const char*runner_setting(int code){switch(code){case SET_RUNNER_CALC:return "calculator";case SET_RUNNER_UNITS:return "units";case SET_RUNNER_EMOJI:return "emoji";case SET_RUNNER_WINDOWS:return "windows";case SET_RUNNER_FILES:return "files";default:return NULL;}}
 int setting_value(int code,int widget){
+ const char*provider=runner_setting(code);if(provider)return cfg_runner_provider_enabled(provider);
  if(code>=SET_IDLE_ENABLED&&code<=SET_IDLE_BATTERY_SUSPEND)return cfg_idle_setting(code-SET_IDLE_ENABLED);
  if(code>=SET_MOTION_STYLE_BASE&&code<SET_MOTION_STYLE_BASE+MOTION_COUNT)return cfg_animation_style(code-SET_MOTION_STYLE_BASE);
  if(code>=SET_MOTION_MS_BASE&&code<SET_MOTION_MS_BASE+MOTION_COUNT)return cfg_animation_ms(code-SET_MOTION_MS_BASE);
@@ -15,7 +17,7 @@ int setting_value(int code,int widget){
  case SET_CLOCK_DATE:return cfg_clock_date();case SET_CLOCK_DATE_FORMAT:return cfg_clock_date_format();
  case SET_CLIPBOARD_ENABLED:return cfg_clipboard_enabled();
  case SET_NOTIFICATIONS:return cfg_notifications_enabled();
- case SET_CONTROL_OSD:return cfg_cc_osd();case SET_CONTROL_MIXER:return cfg_cc_mixer();
+ case SET_CONTROL_OSD:return cfg_cc_osd();case SET_CONTROL_MIXER:return cfg_cc_mixer();case SET_CONTROL_CONNECTIONS:return cfg_cc_connections();
  case SET_VIDEO_OUTPUT:return cfg_video_selected_index();case SET_VIDEO_MODE:return cfg_video_enabled(cfg_video_selected());case SET_VIDEO_HWDEC:return cfg_video_hwdec(cfg_video_selected());
  case SET_BG:return cfg_bg_index();case SET_LABELS:return cfg_labels();case SET_MOTION:return cfg_motion();
  case SET_DOCK:return cfg_dock_zone();case SET_RUNNER:return cfg_runner_position();
@@ -49,6 +51,7 @@ char *setting_option_label(int code,int option){
  }
 }
 int setting_write(int code,int widget,int value,int persist){
+ const char*provider=runner_setting(code);if(provider)return value<0||value>1?-1:cfg_set_runner_provider_enabled(provider,value);
  if(code>=SET_IDLE_ENABLED&&code<=SET_IDLE_BATTERY_SUSPEND)return cfg_set_idle_setting(code-SET_IDLE_ENABLED,value);
  if(code>=SET_MOTION_STYLE_BASE&&code<SET_MOTION_STYLE_BASE+MOTION_COUNT)return cfg_set_animation_style(code-SET_MOTION_STYLE_BASE,value);
  if(code>=SET_MOTION_MS_BASE&&code<SET_MOTION_MS_BASE+MOTION_COUNT)return cfg_set_animation_ms(code-SET_MOTION_MS_BASE,value);
@@ -62,7 +65,7 @@ int setting_write(int code,int widget,int value,int persist){
  case SET_CLOCK_DATE_FORMAT:return widget==M_CLOCK?cfg_set_clock_date_format(value):-1;
  case SET_CLIPBOARD_ENABLED:return cfg_set_clipboard_enabled(value);
  case SET_NOTIFICATIONS:return cfg_notifications_set(value);
- case SET_CONTROL_OSD:return cfg_set_cc_osd(value);case SET_CONTROL_MIXER:return cfg_set_cc_mixer(value);
+ case SET_CONTROL_OSD:return cfg_set_cc_osd(value);case SET_CONTROL_MIXER:return cfg_set_cc_mixer(value);case SET_CONTROL_CONNECTIONS:return cfg_set_cc_connections(value);
  case SET_PANEL_PRIMARY:return cfg_panel_set_primary(value);case SET_PANEL_ALL:return cfg_panel_set_all_outputs(value);
  case SET_VIDEO_OUTPUT:return cfg_video_select(value);case SET_VIDEO_MODE:return cfg_video_set_enabled(cfg_video_selected(),value);case SET_VIDEO_HWDEC:return cfg_video_set_hwdec(cfg_video_selected(),value);case SET_VIDEO_RETRY:return cfg_video_retry(cfg_video_selected());
  case SET_BG:return cfg_set_background(value);

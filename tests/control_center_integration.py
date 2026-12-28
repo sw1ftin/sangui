@@ -34,5 +34,7 @@ with tempfile.TemporaryDirectory() as d:
         render(["--preview-control-center", str(kind)], f"control-{kind}.png", (300,height))
     mixer = [render(["--preview-audio-mixer",str(i)],f"mixer-{i}.png",(300,382)) for i in range(3)]
     assert len(set(mixer))==3
+    connections = [render(["--preview-connections",str(i)],f"connections-{i}.png",(300,360)) for i in range(2)]
+    assert len(set(connections))==2
     assert not (root/"sangui"/"config.ini").exists(), "fixture saved a real configuration"
 print("native controls: all compact views, independent OSD, genuine press/release, rejected wrong/right/unpaired/leave gestures")

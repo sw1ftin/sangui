@@ -1,0 +1,185 @@
+namespace sangui
+
+priv struct LocalRunnerRow {label:str,value:str}
+priv fn local_kind(text:str)->i32 {
+    if text.starts_with("calc ") {return 1}
+    if text.starts_with("unit ") {return 2}
+    if text=="emoji"||text.starts_with("emoji ") {return 3}
+    if text.starts_with("win ") {return 4}
+    if text.starts_with("file ") {return 5}
+    0
+}
+priv fn local_tail(text:str)->str {
+    let at=std.text.find_byte_in(text,0,text.len(),32)
+    if at==text.len() {return ""}
+    text[at+1..text.len()].trim()
+}
+priv fn local_number(v:f64)->Option<f64> {
+    if v.is_finite()&&v.abs()<=1000000000000.0 {.Some(v)} else {.None}
+}
+priv fn calc_skip(text:str,mut at:u64) {
+    while at<text.len()&&text.byte(at)==32 {at=at+1}
+}
+priv fn calc_atom(text:str,mut at:u64,depth:i32)->Option<f64> {
+    if depth>16 {return .None}
+    calc_skip(text,mut at)
+    if at>=text.len() {return .None}
+    let ch=text.byte(at)
+    if ch==43||ch==45 {
+        at=at+1
+        if calc_atom(text,mut at,depth+1) is .Some(v) {return local_number(if ch==45 {-v} else {v})}
+        return .None
+    }
+    if ch==40 {
+        at=at+1
+        let result=calc_sum(text,mut at,depth+1)
+        calc_skip(text,mut at)
+        if at>=text.len()||text.byte(at)!=41 {return .None}
+        at=at+1
+        return result
+    }
+    let start=at
+    let digits=0i32
+    let dots=0i32
+    while at<text.len() {
+        let c=text.byte(at)
+        if c>=48&&c<=57 {digits=digits+1}
+        else if c==46&&dots==0 {dots=1}
+        else {break}
+        at=at+1
+    }
+    if digits==0||at-start>24 {return .None}
+    try {local_number(std.num.parse_f64(text[start..at])?)} catch {std.Malformed{..}=>.None}
+}
+priv fn calc_product(text:str,mut at:u64,depth:i32)->Option<f64> {
+    let value=0.0
+    if calc_atom(text,mut at,depth) is .Some(v) {value=v} else {return .None}
+    while at<text.len() {
+        calc_skip(text,mut at);if at>=text.len() {break}
+        let op=text.byte(at);if op!=42&&op!=47 {break};at=at+1
+        if calc_atom(text,mut at,depth) is .Some(v) {
+            if op==47&&v==0.0 {return .None}
+            if local_number(if op==42 {value*v} else {value/v}) is .Some(n) {value=n} else {return .None}
+        } else {return .None}
+    }
+    .Some(value)
+}
+priv fn calc_sum(text:str,mut at:u64,depth:i32)->Option<f64> {
+    let value=0.0
+    if calc_product(text,mut at,depth) is .Some(v) {value=v} else {return .None}
+    while at<text.len() {
+        calc_skip(text,mut at);if at>=text.len() {break}
+        let op=text.byte(at);if op!=43&&op!=45 {break};at=at+1
+        if calc_product(text,mut at,depth) is .Some(v) {
+            if local_number(if op==43 {value+v} else {value-v}) is .Some(n) {value=n} else {return .None}
+        }else{return .None}
+    }
+    .Some(value)
+}
+priv fn local_calc(text:str)->Option<f64> {
+    if text.len()==0||text.len()>128 {return .None}
+    let at=0u64;let result=calc_sum(text,mut at,0);calc_skip(text,mut at)
+    if at==text.len() {result} else {.None}
+}
+priv fn local_format(v:f64)->str {
+    let out="";std.text.push_f64_trimmed(mut out,v,12)
+    if out=="-0" {"0"} else {out}
+}
+@derive(Copy)
+priv struct LocalUnit {kind:i32,scale:f64,offset:f64}
+priv fn local_unit(text:str)->LocalUnit {
+    let units:[(str,i32,f64,f64);22]=[
+        ("mm",1,0.001,0.0),("cm",1,0.01,0.0),("m",1,1.0,0.0),("km",1,1000.0,0.0),
+        ("in",1,0.0254,0.0),("ft",1,0.3048,0.0),("yd",1,0.9144,0.0),("mi",1,1609.344,0.0),
+        ("mg",2,0.001,0.0),("g",2,1.0,0.0),("kg",2,1000.0,0.0),("oz",2,28.349523125,0.0),("lb",2,453.59237,0.0),
+        ("ms",3,0.001,0.0),("s",3,1.0,0.0),("min",3,60.0,0.0),("h",3,3600.0,0.0),("d",3,86400.0,0.0),
+        ("C",4,1.0,273.15),("F",4,5.0/9.0,255.3722222222222),("K",4,1.0,0.0),("L",5,1.0,0.0)]
+    for (name,kind,scale,offset) in units {if text==name {return LocalUnit{kind:kind,scale:scale,offset:offset}}}
+    LocalUnit{kind:0,scale:0.0,offset:0.0}
+}
+priv fn local_convert(text:str)->Option<str> {
+    if text.len()>128 {return .None}
+    let fields=std.text.split_whitespace(text)
+    if fields.len()!=4||fields[2]!="to" {return .None}
+    let a=local_unit(fields[1]);let b=local_unit(fields[3])
+    if a.kind==0||a.kind!=b.kind {return .None}
+    let n=local_calc(fields[0]);if n is .Some(v) {
+        let base=v*a.scale+a.offset
+        if a.kind==4&&base<0.0 {return .None}
+        if local_number((base-b.offset)/b.scale) is .Some(result) {return .Some("${local_format(result)} ${fields[3]}")}
+    }
+    .None
+}
+priv fn local_emoji(query:str)->Vec<LocalRunnerRow> {
+    let q=std.text.lower(query).trim()
+    let emojis:[(str,str,str);38]=[
+        ("❤️","Red heart","heart love сердце любовь"),("😂","Tears of joy","laugh funny смех"),("👍","Thumbs up","yes like ok палец лайк"),
+        ("🔥","Fire","flame hot огонь"),("🎉","Party popper","celebrate party праздник"),("😊","Smiling face","smile happy улыбка"),("✨","Sparkles","star sparkle искры"),
+        ("🥰","Smiling with hearts","heart love affection сердце"),("💙","Blue heart","heart blue сердце"),("💜","Purple heart","heart purple сердце"),("💖","Sparkling heart","heart sparkle сердце"),
+        ("😎","Sunglasses","cool sun очки"),("😭","Crying face","sad cry плач"),("😅","Grinning with sweat","smile sweat awkward"),("🤔","Thinking face","think hmm думать"),
+        ("👀","Eyes","look see глаза"),("🙌","Raising hands","yay celebration руки"),("👏","Clapping hands","clap applause хлопать"),("🙏","Folded hands","thanks please спасибо"),
+        ("👋","Waving hand","hello bye привет"),("✅","Check mark","done yes галочка"),("❌","Cross mark","no error крест"),("⚠️","Warning","warning danger внимание"),
+        ("💡","Light bulb","idea hint идея"),("🧠","Brain","brain thinking мозг"),("🚀","Rocket","launch rocket ракета"),("💻","Laptop","computer ноутбук"),
+        ("🐱","Cat face","cat kitten кот"),("🐶","Dog face","dog puppy собака"),("🦊","Fox","fox лиса"),("🐧","Penguin","linux penguin пингвин"),
+        ("🌙","Crescent moon","moon night луна"),("☀️","Sun","sun sunshine солнце"),("❄️","Snowflake","snow winter снег"),("🌈","Rainbow","rainbow радуга"),
+        ("☕","Hot beverage","coffee cup кофе"),("🍕","Pizza","pizza пицца"),("🎵","Musical note","music song музыка")]
+    let rows:Vec<LocalRunnerRow>=[]
+    if q.len()>64 {return rows}
+    for (value,label,keywords) in emojis {
+        if q==""||keywords.contains(q)||std.text.lower(label).contains(q)||value==q {
+            rows.push(LocalRunnerRow{label:"${value}  ${label}",value:value.clone()})
+            if rows.len()==7 {break}
+        }
+    }
+    rows
+}
+priv fn local_rows(text:str,kind:i32)->Vec<LocalRunnerRow> {
+    let query=local_tail(text)
+    if kind==1 {
+        if local_calc(query) is .Some(value) {let s=local_format(value);return [LocalRunnerRow{label:s.clone(),value:s}]}
+    } else if kind==2 {
+        if local_convert(query) is .Some(s) {return [LocalRunnerRow{label:s.clone(),value:s}]}
+    } else if kind==3 {return local_emoji(query)}
+    []
+}
+
+priv struct LocalCandidate {rank:i32,row:LocalRunnerRow}
+priv fn local_candidate_rank(q:SearchQuery,fq:FuzzyQuery,name:str,detail:str)->i32 {
+    let n=std.text.lower(name);let d=std.text.lower(detail)
+    let rank=rank_search(q,n,d)
+    if rank>=100&&q.folded.len()>=4 {return fuzzy_rank(fq,search_tokens(n,d,[]))}
+    rank
+}
+priv fn local_candidate_read(h:u64,kind:i32,index:i32,field:i32,limit:u64)->str needs {ShmHost} {
+    let buf=Vec.filled<u8>(limit,0)
+    let n=ShmHost.local_candidate(h,kind,index,field,mut buf.view_of_mut())
+    if n<=0||n.to_u64()>limit {return ""}
+    std.text.from_utf8_lossy(buf.view_of()[0..n.to_u64()])
+}
+priv fn local_search_rows(h:u64,kind:i32,query:str)->Vec<LocalRunnerRow> needs {ShmHost} {
+    if query==""||query.len()>128 {return []}
+    let hits:Vec<LocalCandidate>=[]
+    let count=ShmHost.local_candidate_count(h,kind)
+    let q=make_search_query(std.text.lower(query));let fq=fuzzy_query(q)
+    for i in 0..count {
+        let name=local_candidate_read(h,kind,i,0,255)
+        let detail=if kind==4 {local_candidate_read(h,kind,i,2,128)} else {""}
+        if name=="" {continue}
+        let rank=local_candidate_rank(q,fq,name,detail)
+        if rank>=100 {continue}
+        let value=local_candidate_read(h,kind,i,1,4095)
+        if value=="" {continue}
+        let pos=hits.len()
+        while pos>0&&(hits[pos-1].rank>rank||(hits[pos-1].rank==rank&&hits[pos-1].row.label>name)) {pos=pos-1}
+        if pos<7 {
+            let item=LocalCandidate{rank:rank,row:LocalRunnerRow{label:name,value:value}}
+            hits.push(item)
+            let at=hits.len()-1
+            while at>pos {let prior=hits[at-1].clone();hits[at-1]=hits[at].clone();hits[at]=prior;at=at-1}
+            if hits.len()>7 {let _=try hits.pop()}
+        }
+    }
+    let rows:Vec<LocalRunnerRow>=[]
+    for hit in hits {rows.push(hit.row.clone())}
+    rows
+}

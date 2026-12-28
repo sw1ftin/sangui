@@ -39,6 +39,7 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
     if args.len()==2&&args[0]=="--preview-control-strip" {return cc_strip_preview(args[1])}
     if args.len()==2&&args[0]=="--preview-control-osd" {return cc_osd_preview(args[1])}
     if args.len()==3&&args[0]=="--control-pointer-fixture" {return cc_pointer_fixture(ShmHost.parse_int(std.bytes.of_str(args[1])),args[2])}
+    if args.len()==3&&args[0]=="--preview-connections" {return conn_preview(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))}
     if args.len()==3&&args[0]=="--preview-audio-mixer" {return mixer_preview(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))}
     if args.len()==3&&args[0]=="--preview-control-center" {return cc_preview(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))}
     if args.len()==2&&args[0]=="--preview-video-wallpaper" {return preview_video_wallpaper(args[1])}
@@ -142,6 +143,39 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
             }
         }
         if ShmHost.save(p,std.bytes.of_str(args[3]))!=0 {return 2u8};return 0u8
+    }
+    if args.len()==2&&args[0]=="--local-window-guard-fixture" {
+        ShmHost.ipc_preview();defer ShmHost.ipc_close()
+        let h=ShmHost.preview(580,362);if h==0 {return 2u8};defer ShmHost.close(h)
+        ShmHost.mode(h,2);ShmHost.query(h,std.bytes.of_str(args[1]));ShmHost.local_window_fixture_guard(h,0);ShmHost.runner_frame(h,362,0)
+        if draw_menu(h,2)!=1||ShmHost.provider_fixture_click(h)!=4 {return 2u8}
+        ShmHost.ipc_preview_count(3);refresh_app_catalog(h)
+        if ShmHost.provider_fixture_click(h)!=0 {return 2u8}
+        if draw_menu(h,2)!=1||ShmHost.provider_fixture_click(h)!=4 {return 2u8}
+        return 0u8
+    }
+    if (args.len()==2||args.len()==3)&&args[0]=="--local-window-action-fixture" {
+        if ShmHost.ipc_open()<0 {return 2u8};defer ShmHost.ipc_close()
+        let h=ShmHost.preview(580,362);if h==0 {return 2u8};defer ShmHost.close(h)
+        ShmHost.mode(h,2);ShmHost.query(h,std.bytes.of_str(args[1]));ShmHost.local_window_fixture_guard(h,0);ShmHost.runner_frame(h,362,0)
+        if draw_menu(h,2)!=1 {return 2u8}
+        if args.len()==3&&(args[2]=="refresh"||args[2]=="refresh-paint") {ShmHost.local_window_fixture_guard(h,1);refresh_app_catalog(h);if args[2]=="refresh-paint"&&draw_menu(h,2)!=1 {return 2u8}}
+        return if ShmHost.local_provider_kind(h)==4&&ShmHost.provider_fixture_click(h)==4&&run_provider_action(h)==1 {0u8} else {2u8}
+    }
+    if (args.len()==2&&(args[0]=="--local-provider-fixture"||args[0]=="--local-window-fixture"))||(args.len()==3&&args[0]=="--local-provider-pick-fixture") {
+        let h=ShmHost.preview(580,362);if h==0 {return 2u8};defer ShmHost.close(h)
+        if args[0]=="--local-window-fixture" {ShmHost.ipc_preview()}
+        ShmHost.mode(h,2);ShmHost.query(h,std.bytes.of_str(args[1]));refresh_app_catalog(h)
+        if args[0]=="--local-provider-pick-fixture" {return if ShmHost.local_provider_fixture_pick(h,ShmHost.parse_int(std.bytes.of_str(args[2])))==4&&run_provider_action(h)==1 {0u8} else {2u8}}
+        let out:[u8;4096]=[0;4096]
+        for i in 0..7i32 {
+            let n=ShmHost.local_provider_record(h,i,0,mut out);if n<0 {break}
+            let value=std.text.from_utf8_lossy(out[0..n.to_u64()])
+            let m=ShmHost.local_provider_record(h,i,1,mut out);if m<0 {return 2u8}
+            let label=std.text.from_utf8_lossy(out[0..m.to_u64()])
+            try {std.sys.Stdio.write_out(std.bytes.of_str("${value}\t${label}\n"))?} catch {std.sys.IoError{..}=>return 2u8}
+        }
+        return 0u8
     }
     if args.len()==2&&(args[0]=="--search-fixture"||args[0]=="--provider-action-fixture") {
         let h=ShmHost.preview(580,362);if h==0 {return 2u8};defer ShmHost.close(h)
@@ -296,7 +330,8 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
         if draw_menu(p,10)!=1||ShmHost.save(p,std.bytes.of_str(args[2]))!=0 {return 2u8}
         return 0u8
     }
-    if args.len()==5&&args[0]=="--preview-runner-frame" {
+    if args.len()==5&&(args[0]=="--preview-runner-frame"||args[0]=="--preview-local-windows") {
+        if args[0]=="--preview-local-windows" {ShmHost.ipc_preview()}
         let p=ShmHost.preview_scaled(RUNNER_WIDTH,RUNNER_FIELD,ShmHost.parse_int(std.bytes.of_str(args[1])))
         if p==0 {return 2u8}
         defer ShmHost.close(p)

@@ -1,6 +1,6 @@
 # Quick Run provider contract
 
-Google search is an optional Quick Run action, off by default. Enable it in Settings → Plugins, type `g <query>`, and explicitly select the row or press Enter. No website opens during typing, selection changes or preview rendering. The provider model is Blood; the native adapter only executes validated argv.
+Google search is an optional Quick Run action, off by default. Enable it in Settings → Launcher → General, type `g <query>`, and explicitly select the row or press Enter. No website opens during typing, selection changes or preview rendering. The provider model is Blood; the native adapter only executes validated argv.
 
 - The bounded registry is resolved against the current raw query and configuration. Passing an empty manifest loads the built-in definitions, which still require explicit opt-in.
 - Call `runner_provider_query(registry, raw_text)` before folding or
@@ -45,3 +45,21 @@ run with the user's own privileges, so only register commands the user trusts
 (including their configured arguments). This is not a process sandbox.
 
 Blood tests use a pure mock argv adapter; `tests/runner_providers.py` additionally runs the actual native activation path with a temporary fake `xdg-open` executable. No website is used.
+
+## Built-in offline actions
+
+Enable individual actions in **Settings → Launcher → General**. They are off by default. Type the prefix and select a result (Enter or left click); typing, navigation and preview rendering never perform the action.
+
+| Prefix | Example | Action |
+| --- | --- | --- |
+| `calc` | `calc -(2+3) * .5` | Copy the bounded decimal result |
+| `unit` | `unit 1 km to m` | Copy the numeric result and target unit |
+| `emoji` | `emoji сердце` | Copy one of up to seven curated emoji |
+| `win` | `win browser` | Focus a currently known Hyprland window |
+| `file` | `file report` | Open a matching local file or folder |
+
+Calculator supports decimals, parentheses, unary signs and `+ - * /`, not code, variables, exponent syntax or shell evaluation. Input, nesting and numeric magnitude are bounded; division by zero is invalid. Conversions support compatible length, weight, time and temperature units (for example `mm`, `cm`, `m`, `km`, `in`, `ft`, `yd`, `mi`, `mg`, `g`, `kg`, `oz`, `lb`, `ms`, `s`, `min`, `h`, `d`, `C`, `F`, `K`). Clipboard actions require optional **wl-clipboard**; emoji glyphs use an installed emoji font, with an icon/name fallback otherwise.
+
+File search requires selecting **File search folder** (or setting `[runner-providers] file-root=/absolute/folder`). No home-wide/default scope, recursion, file-content reads or background scanning. The first 2,048 directory entries are inspected once per Quick Run session; at most seven matches are shown. Hidden entries, symbolic links, executable files, desktop launchers and special files are excluded; the selected path is checked again before `xdg-open`. Use a local folder rather than a remote mount. Window search uses the shell's current Hyprland task snapshot. Selection is accepted only for an actually painted result with the same query, task revision and address; pending compositor events are drained before focusing. If the selected window disappeared or results changed, refresh and select again. An unsuccessful compositor snapshot clears available window search results until a new snapshot succeeds. No network request is made by these built-ins.
+
+`python3 tests/local_runner.py ./sangui` exercises the real renderer and selection path using inert `wl-copy`/`xdg-open` fixtures, including disabled defaults, invalid expressions, scope exclusion and synthetic window data.

@@ -27,7 +27,7 @@ static unsigned view_revision;
 static int count, kind, eventfd=-1;
 static char title[256], wm_layout[32]="";
 static struct task {char address[40],title[256],class_name[128],initial_class[128];bool active,urgent;struct owner owner;long long workspace;bool has_workspace;} tasks[64];
-static int nt;static unsigned task_revision;static uint64_t layout_checked;static bool layout_event_seen;
+static int nt;static unsigned task_revision;static bool task_snapshot_valid;static uint64_t layout_checked;static bool layout_event_seen;
 static bool address_ok(const char*a){return a&&sangui_shm_service_address_valid((const uint8_t*)a,strlen(a));}
 static struct {long long id; char title[256];} windows[128];
 static int nw;static long long focused;
@@ -136,7 +136,7 @@ static void read_ws(struct json_object*a,long long active,bool is_niri){
 static void read_tasks(struct json_object*a,const char*active){
     struct task old[64];int old_count=nt;memcpy(old,tasks,sizeof old);nt=0;task_revision++;view_revision++;
     int32_t ranks[64],order[64];
-    if(!a||!json_object_is_type(a,json_type_array))return;
+    task_snapshot_valid=a&&json_object_is_type(a,json_type_array);if(!task_snapshot_valid)return;
     for(size_t i=0;i<json_object_array_length(a)&&nt<64;i++){
        struct json_object*v=json_object_array_get_idx(a,i);const char*addr=str(v,"address");
        if(!address_ok(addr)||!yes(v,"mapped")||yes(v,"hidden"))continue;
@@ -172,9 +172,10 @@ static int refresh_layout(bool hook){
 static bool hypr_refresh(unsigned flags){
     bool changed=(flags&7)!=0;
     if(flags&1){
+    task_snapshot_valid=false;
     struct json_object*win=request(hyprpath,"j/activewindow",false);
     snprintf(title,sizeof title,"%s",str(win,"title"));
-    struct json_object*c=request(hyprpath,"j/clients",false);if(c){read_tasks(c,str(win,"address"));json_object_put(c);}
+    struct json_object*c=request(hyprpath,"j/clients",false);if(c){if(json_object_is_type(c,json_type_array))read_tasks(c,str(win,"address"));json_object_put(c);}
     if(win)json_object_put(win);}
     if(flags&2){struct json_object*m=request(hyprpath,"j/monitors",false);
     read_monitors(m);if(m)json_object_put(m);
@@ -266,6 +267,7 @@ int ipc_events(void){
             /* A visibility/membership event invalidates prior UI captures
                even when the subsequent compositor snapshot request fails. */
             if(f&3)view_revision++;
+            if(f&1){task_revision++;task_snapshot_valid=false;}
             if(f==7){layout_event_seen=false;refresh&=~8u;}refresh|=f;}
           start=end+1;
         }
@@ -273,7 +275,7 @@ int ipc_events(void){
     }
     if(refresh)changed|=hypr_refresh(refresh);for(int i=0;i<nu;i++)changed|=mark_urgent(urgent[i]);return changed;
 }
-void ipc_close(void){if(eventfd>=0)close(eventfd);eventfd=-1;count=0;monitor_count=0;monitor_kind=0;view_name[0]=0;view_revision++;used=0;nw=0;focused=0;nt=0;task_revision++;wm_layout[0]=0;layout_checked=0;layout_event_seen=false;title[0]=0;strcpy(layout,"—");if(layouts)json_object_put(layouts);layouts=NULL;}
+void ipc_close(void){if(eventfd>=0)close(eventfd);eventfd=-1;count=0;monitor_count=0;monitor_kind=0;view_name[0]=0;view_revision++;used=0;nw=0;focused=0;nt=0;task_revision++;task_snapshot_valid=false;wm_layout[0]=0;layout_checked=0;layout_event_seen=false;title[0]=0;strcpy(layout,"—");if(layouts)json_object_put(layouts);layouts=NULL;}
 int ipc_layout_tick(void){
     if(kind!=2||eventfd<0||!layout_poll_due(monotonic_ms(),layout_checked,layout_event_seen))return 0;
     return refresh_layout(false);
@@ -368,6 +370,7 @@ void ipc_preview_attention(void){if(nt>2&&!tasks[2].active){tasks[2].urgent=true
 const char *ipc_task_address(int i){return i>=0&&i<nt?tasks[i].address:"";}
 const char *ipc_task_initial_class(int i){return i>=0&&i<nt?tasks[i].initial_class:"";}
 unsigned ipc_task_revision(void){return task_revision;}
+int ipc_task_snapshot_valid(void){return task_snapshot_valid;}
 int ipc_task_index(const char*address){
  if(!address_ok(address))return -1;for(int i=0;i<nt;i++)if(!strcmp(address,tasks[i].address))return i;return -1;
 }
