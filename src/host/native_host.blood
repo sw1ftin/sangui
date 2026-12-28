@@ -329,6 +329,8 @@ priv extern service ShmHost {
     fn setting_delta(h:u64)->i32 = "sangui_shm_setting_delta"
     fn setting_widget(h:u64)->i32 = "sangui_shm_setting_widget"
     fn setting_open(h:u64)->i32 = "sangui_shm_setting_open"
+    fn setting_alpha(h:u64)->i32 = "sangui_shm_setting_alpha"
+    fn preview_dropdown_frame(h:u64,age:i32) = "sangui_shm_preview_dropdown_frame"
     fn setting_count(code:i32)->i32 = "sangui_shm_setting_count"
     fn setting_begin(h:u64) = "sangui_shm_setting_begin"
     fn setting_register(h:u64,code:i32,kind:i32,row:i32,x:i32,y:i32,w:i32,height:i32)->i32 = "sangui_shm_setting_register"
