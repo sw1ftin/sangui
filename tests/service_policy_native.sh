@@ -41,6 +41,9 @@ run shortcuts tests/shortcuts_test.c native/shortcuts.c $json $gio
 "$work/display-guardian"
 "$CC" $flags tests/input_snapshot_test.c native/input_snapshot.c $json $gio -lm -o "$work/input-snapshot"
 "$work/input-snapshot"
+# Test-only input mutation adapter: fed exclusively private socketpair fixtures.
+"$CC" $flags tests/input_edit_wire_test.c tests/input_edit_wire.c native/input_snapshot.c $json $gio -lm -pthread -o "$work/input-edit-wire"
+"$work/input-edit-wire"
 run paste-policy tests/paste_transport_test.c native/paste_transport.c $clip
 run paste-host -ffunction-sections -fdata-sections -Wl,--gc-sections -Wno-unused-function tests/paste_host_test.c native/config.c native/paste_transport.c $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-server wayland-client)
 

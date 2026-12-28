@@ -40,7 +40,9 @@ configuration are excluded. Existing keyboard cycling stays independent.
    a fresh comparison still matches that exact applied value in the same
    session. Comparison and write are not atomic in Hyprland IPC; a concurrent
    external change may race them. Never describe this as an atomic CAS or claim
-   guaranteed rollback. Unknown results must require a refresh before further
+   guaranteed rollback. Undo restores an observed effective value only; it cannot
+   restore the compositor's default-versus-explicit provenance. Unknown results
+   must require a refresh before further
    edits and must not expose automatic undo.
 
 No configuration files are written; runtime values can reset with compositor
@@ -53,8 +55,18 @@ manually sources, never rewriting an existing compositor config.
 Pure Blood policy verifies bounded values, stale/missing capability, exact
 acknowledgment plus readback, failure and explicit conditional undo. An inert mock transport fixture counts reads and writes, proving the policy
 requires zero writes for stale/unknown/no-op state and at most one write for
-acknowledged, lost-ACK, missing and contradictory result scenarios. No live IPC
-is implemented; actual bounded socket I/O and late-response ordering require
-a separate native transport review. Production wiring requires independent
+acknowledged, lost-ACK, missing and contradictory result scenarios. A separate C adapter under `tests/` now exercises the actual socket framing
+with private, preconnected AF_UNIX fixture sockets only. It has no endpoint
+lookup, FFI, or production link. Every request checks same UID, peer PID and
+process start ticks, uses one total monotonic deadline, strictly parses the
+known Lua provider and dotted typed option response (no duplicate/legacy
+fields), performs at most one fixed typed literal write, and requires exact ACK
+plus fresh status and value. Tests include real different peer process, stale
+preflight, unknown provider, duplicate/malformed fields, non-representable old
+values, positive float/bool/enum/integer cases, delayed preflight/write/readback,
+negative ACK and contradictory observation. A late reply cannot justify retry;
+no automatic undo is performed. The fixture factory must not block; production
+endpoint connection, controller serialization, and reviewer approval are still
+required separately. Production wiring requires independent
 review, exact latest-base native previews and unaffected parity, all three
 Linux CI jobs and strict release gate. No real device mutation in tests.
