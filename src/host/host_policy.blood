@@ -452,3 +452,11 @@ priv fn host_designer_drop_abi(hits:[i32],ox:i32,pressed:i32,from:i32,drag:i32,x
     let a=host_designer_drop(hits,ox,pressed,from,drag!=0,x,y,selected)
     out[0]=a.id;out[1]=a.zone;out[2]=a.before;a.kind
 }
+
+// A tile within one half-width of the visual midpoint uses the right drawer.
+priv fn agent_button_edge(x:i32,w:i32,width:i32)->i32 {
+    if width<=0||width>32768||x<0||w<=0||x>width||w>width-x {return 0}
+    if x+w/2<width/2-std.num.max(4,w/4) {1} else {0}
+}
+@c_fn("sangui_shm_agent_button_edge")
+priv fn agent_button_edge_abi(x:i32,w:i32,width:i32)->i32 {agent_button_edge(x,w,width)}
