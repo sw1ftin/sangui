@@ -26,7 +26,6 @@ static int prefs_activate(struct host*s,int hit){
 }
 static void prefs_draw(struct host*s,uint64_t h){
  AppPrefView*v=&s->prefs;
- if(prefs_picker(s)&&strlen(s->edit_value)>256){s->edit_value[256]=0;const char*end=NULL;if(!g_utf8_validate(s->edit_value,-1,&end))s->edit_value[end-s->edit_value]=0;s->cursor[1]=MIN(s->cursor[1],strlen(s->edit_value));s->anchor[1]=MIN(s->anchor[1],strlen(s->edit_value));}
  app_pref_view_prepare(v,prefs_picker(s)?s->edit_value:"");
  int visible=prefs_visible(s),count=app_pref_view_count(v);v->scroll=CLAMP(v->scroll,0,MAX(0,count-visible));v->selected=CLAMP(v->selected,0,MAX(0,count-1));
  int32_t state[]={v->mode,s->height,v->scroll,v->selected,count,s->settings_press_active?s->settings_pressed-27000:0};
