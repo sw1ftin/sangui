@@ -19,7 +19,7 @@ struct row {int32_t id,volume,mute,selected;char label[128],identity[512];};
 struct snapshot {int count[3];struct row rows[3][LIMIT];int denied;};
 struct job {unsigned generation;int action,kind,value;struct row target;};
 static struct snapshot current;
-static int visible,status;
+static int visible,status,pending_refresh;
 static uint32_t revision;
 static unsigned generation;
 static GCancellable *cancel;
@@ -123,10 +123,11 @@ static void work(GTask*t,gpointer source,gpointer data,GCancellable*c){
  struct snapshot*s=g_cancellable_is_cancelled(c)?NULL:read_snapshot(c);
  if(s)s->denied=denied;g_task_return_pointer(t,s,g_free);
 }
+static void start(int kind,int action,int value,const struct row*target);
 static void complete(GObject*source,GAsyncResult*r,gpointer user){
  (void)source;(void)user;GTask*t=G_TASK(r);struct job*j=g_task_get_task_data(t);
  struct snapshot*s=g_task_propagate_pointer(t,NULL);
- if(visible&&j->generation==generation){g_clear_object(&cancel);if(s){current=*s;status=s->denied?3:2;}else{memset(&current,0,sizeof current);status=4;}revision++;}
+ if(visible&&j->generation==generation){g_clear_object(&cancel);if(s){current=*s;status=s->denied?3:2;}else{memset(&current,0,sizeof current);status=4;}revision++;if(pending_refresh){pending_refresh=0;start(0,-1,0,NULL);}}
  g_free(s);
 }
 static void start(int kind,int action,int value,const struct row*target){
@@ -135,11 +136,11 @@ static void start(int kind,int action,int value,const struct row*target){
  g_task_set_task_data(t,j,g_free);status=1;revision++;g_task_run_in_thread(t,work);g_object_unref(t);
 }
 void sangui_shm_mixer_enable(int enabled){
- enabled=!!enabled;if(enabled==visible)return;visible=enabled;generation++;
+ enabled=!!enabled;if(enabled==visible)return;visible=enabled;generation++;pending_refresh=0;
  if(cancel)g_cancellable_cancel(cancel);g_clear_object(&cancel);memset(&current,0,sizeof current);status=0;revision++;
  if(visible)start(0,-1,0,NULL);
 }
-void sangui_shm_mixer_refresh(void){if(visible&&status!=1)start(0,-1,0,NULL);}
+void sangui_shm_mixer_refresh(void){if(!visible)return;if(status==1){pending_refresh=1;return;}start(0,-1,0,NULL);}
 uint32_t sangui_shm_mixer_revision(void){return revision;}
 int sangui_shm_mixer_status(void){return status;}
 int sangui_shm_mixer_count(int kind){return visible&&kind>=0&&kind<3?current.count[kind]:0;}

@@ -18,6 +18,13 @@ int main(void){
  assert(sangui_shm_mixer_row(0,0,row,4)==1&&row[0]==42&&row[1]==58&&row[2]==0);
  assert(sangui_shm_mixer_row(1,0,row,4)==1&&row[0]==9&&row[3]==1);
  int n=sangui_shm_mixer_label(0,0,label,sizeof label);assert(n==7&&!memcmp(label,"Browser",7));
+ const char*delay=g_getenv("MIXER_DELAY"),*captured=g_getenv("MIXER_CAPTURED"),*state=g_getenv("MIXER_STATE");
+ assert(delay&&captured&&state&&g_file_set_contents(delay,"1",1,NULL));
+ sangui_shm_mixer_refresh();gint64 deadline=g_get_monotonic_time()+3000000;
+ while(!g_file_test(captured,G_FILE_TEST_EXISTS)&&g_get_monotonic_time()<deadline){while(g_main_context_iteration(NULL,FALSE)){}g_usleep(1000);}
+ assert(g_file_test(captured,G_FILE_TEST_EXISTS)&&sangui_shm_mixer_status()==1);
+ assert(g_file_set_contents(state,"{\"volume\":61,\"mute\":false,\"sink\":\"speaker\",\"source\":\"mic\"}",-1,NULL));
+ sangui_shm_mixer_refresh();ready();assert(sangui_shm_mixer_row(0,0,row,4)==1&&row[1]==61);
  uint32_t rev=sangui_shm_mixer_revision();
  assert(sangui_shm_mixer_action(0,0,0,101,rev)<0);
  assert(sangui_shm_mixer_action(0,0,0,37,rev-1)<0);
