@@ -1,0 +1,36 @@
+namespace sangui
+
+test "overview paginates without clipping or losing workspaces" {
+    let a=overview_layout(1040,640,19,3)
+    assert a.capacity>0&&a.first>0&&a.count>0
+    let r=overview_cell(a,a.count-1)
+    assert r.x>=0&&r.y>=0&&r.x+r.w<=1040&&r.y+r.h<=596
+    assert overview_card_at(a,r.x+1,r.y+1)==a.first+a.count-1
+    assert overview_card_at(a,r.x+r.w,r.y+1)==-1
+    let b=overview_layout(50,60,10,0)
+    assert b.capacity==0
+}
+test "overview move requires explicit drag, stable snapshot and different workspace" {
+    let s=overview_drag()
+    overview_press(mut s,2,7,9u64,30,40)
+    overview_motion(mut s,34,40)
+    assert overview_release(mut s,9,9u64)==-1
+    overview_press(mut s,2,7,9u64,30,40)
+    overview_motion(mut s,50,40)
+    assert overview_release(mut s,9,10u64)==-1
+    overview_press(mut s,2,7,9u64,30,40)
+    overview_motion(mut s,50,40)
+    assert overview_release(mut s,7,9u64)==-1
+    overview_press(mut s,2,7,9u64,30,40)
+    overview_motion(mut s,50,40)
+    assert overview_release(mut s,9,9u64)==2
+    assert overview_release(mut s,9,9u64)==-1
+}
+test "overview card slots expose every window and empty workspace" {
+    assert overview_slice_count(0,4)==1
+    assert overview_slice_count(17,4)==5
+    let a=overview_layout(1040,640,5,0)
+    let r=overview_cell(a,0)
+    let tile=overview_tile(r,a.slots,a.slots-1)
+    assert tile.x>=r.x&&tile.y>=r.y&&tile.x+tile.w<=r.x+r.w&&tile.y+tile.h<=r.y+r.h
+}

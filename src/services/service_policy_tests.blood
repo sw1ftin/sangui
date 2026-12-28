@@ -8,6 +8,9 @@ test "hyprland event classes preserve exact refresh routing" {
     assert service_hypr_flags(std.bytes.of_str("activelayout>>keyboard,English (US)"))==4
     assert service_hypr_flags(std.bytes.of_str("configreloaded>>"))==7
     assert service_hypr_flags(std.bytes.of_str("windowtitlev2>>abab,title"))==1
+    assert service_hypr_flags(std.bytes.of_str("fullscreen>>1"))==1
+    assert service_hypr_flags(std.bytes.of_str("fullscreen>>0"))==1
+    assert service_hypr_flags(std.bytes.of_str("fullscreenx>>1"))==0
     assert service_hypr_flags(std.bytes.of_str("windowtitlev2"))==0
     assert service_hypr_flags(std.bytes.of_str("someworkspace>>2"))==0
 }

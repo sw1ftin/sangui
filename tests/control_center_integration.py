@@ -32,5 +32,7 @@ with tempfile.TemporaryDirectory() as d:
         else: assert bounds is not None and bounds[0]>=16 and bounds[1]>=57 and bounds[2]<=284 and bounds[3]<=89,bounds
     for kind,height in [(0,168),(4,112),(5,160),(7,112),(9,112)]:
         render(["--preview-control-center", str(kind)], f"control-{kind}.png", (300,height))
+    mixer = [render(["--preview-audio-mixer",str(i)],f"mixer-{i}.png",(300,382)) for i in range(3)]
+    assert len(set(mixer))==3
     assert not (root/"sangui"/"config.ini").exists(), "fixture saved a real configuration"
 print("native controls: all compact views, independent OSD, genuine press/release, rejected wrong/right/unpaired/leave gestures")

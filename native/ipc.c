@@ -261,7 +261,11 @@ int ipc_events(void){
         while((end=memchr(start,'\n',used-(size_t)(start-eventbuf)))){
           *end=0;if(kind==1){changed |= niri_event(start);}
           else if(!strncmp(start,"urgent>>",8)&&nu<64){snprintf(urgent[nu++],40,"%s",start+8);}
-          else {unsigned f=hypr_refresh_flags(start);if(f==7){layout_event_seen=false;refresh&=~8u;}refresh|=f;}
+          else {unsigned f=hypr_refresh_flags(start);
+            /* A visibility/membership event invalidates prior UI captures
+               even when the subsequent compositor snapshot request fails. */
+            if(f&3)view_revision++;
+            if(f==7){layout_event_seen=false;refresh&=~8u;}refresh|=f;}
           start=end+1;
         }
         size_t remain=used-(size_t)(start-eventbuf);memmove(eventbuf,start,remain);used=remain;
@@ -375,4 +379,103 @@ void ipc_preview_drag(void){
 
 void ipc_preview_group(void){
  ipc_preview_count(3);for(int i=0;i<nt;i++){snprintf(tasks[i].class_name,sizeof tasks[i].class_name,"sangui.settings");snprintf(tasks[i].title,sizeof tasks[i].title,"Fixture window %d",i+1);}
+}
+
+int ipc_overview_supported(void){return kind==2&&eventfd>=0;}
+int ipc_overview_count(void){return count;}
+long long ipc_overview_id(int i){return i>=0&&i<count?workspaces[i].id:0;}
+static int overview_ws_index(long long id){
+ if(id<=0)return -1;
+ for(int i=0;i<count;i++)if(workspaces[i].id==id)return i;
+ return -1;
+}
+const char *ipc_overview_monitor(int i){
+ int m=i>=0&&i<count?owner_monitor(&workspaces[i].owner):-1;
+ return m>=0?monitors[m].name:"";
+}
+int ipc_overview_active(int i){
+ int m=i>=0&&i<count?owner_monitor(&workspaces[i].owner):-1;
+ return m>=0&&monitors[m].has_active&&monitors[m].active==workspaces[i].id;
+}
+long long ipc_overview_task_workspace(int i){
+ return i>=0&&i<nt&&tasks[i].has_workspace&&overview_ws_index(tasks[i].workspace)>=0?tasks[i].workspace:0;
+}
+int ipc_overview_task_visible(int i){
+ int w=overview_ws_index(ipc_overview_task_workspace(i));
+ return w>=0&&ipc_overview_active(w)&&task_monitor(i)==owner_monitor(&workspaces[w].owner);
+}
+const char *ipc_overview_focused_monitor(void){
+ for(int i=0;i<monitor_count;i++)if(monitors[i].focused)return monitors[i].name;
+ return "";
+}
+/* A capture must be visible both in the observed snapshot and fresh
+ * compositor replies. Unknown or contradictory metadata fails closed. */
+static bool overview_fresh_visible(struct json_object*c,struct json_object*m,const char*address,long long workspace){
+ if(!json_object_is_type(c,json_type_array)||!json_object_is_type(m,json_type_array))return false;
+ long long monitor=-1;bool found=false;
+ for(size_t i=0;i<json_object_array_length(c);i++){
+   struct json_object*v=json_object_array_get_idx(c,i);long long ws=0;
+   if(strcmp(str(v,"address"),address))continue;
+   if(found||!yes(v,"mapped")||yes(v,"hidden")||!int_field(field(v,"workspace"),"id",&ws)||ws!=workspace||
+      !int_field(v,"monitor",&monitor)||monitor<0)return false;
+   found=true;
+ }
+ if(!found)return false;
+ /* A fullscreen peer can conceal otherwise mapped windows; do not capture
+    those pixels just because the regular workspace is active. */
+ for(size_t i=0;i<json_object_array_length(c);i++){
+   struct json_object*v=json_object_array_get_idx(c,i);long long ws=0,mon=-1;
+   if(strcmp(str(v,"address"),address)&&yes(v,"mapped")&&!yes(v,"hidden")&&
+      int_field(field(v,"workspace"),"id",&ws)&&ws==workspace&&int_field(v,"monitor",&mon)&&mon==monitor&&yes(v,"fullscreen"))return false;
+ }
+ for(size_t i=0;i<json_object_array_length(m);i++){
+   struct json_object*v=json_object_array_get_idx(m,i);long long id=-1,ws=0,special=-1;
+   if(int_field(v,"id",&id)&&id==monitor&&!yes(v,"disabled")&&int_field(field(v,"activeWorkspace"),"id",&ws)&&ws==workspace&&
+      int_field(field(v,"specialWorkspace"),"id",&special)&&special==0)return true;
+ }
+ return false;
+}
+int ipc_overview_capture_valid(int index,unsigned revision){
+ if(!ipc_overview_supported()||revision!=view_revision||!ipc_overview_task_visible(index))return 0;
+ char address[40];snprintf(address,sizeof address,"%s",ipc_task_address(index));long long workspace=ipc_overview_task_workspace(index);
+ struct json_object*c=request(hyprpath,"j/clients",false),*m=request(hyprpath,"j/monitors",false);
+ bool ok=overview_fresh_visible(c,m,address,workspace);
+ if(c)json_object_put(c);if(m)json_object_put(m);
+ ipc_events();
+ return ok&&ipc_overview_supported()&&revision==view_revision&&ipc_overview_task_visible(index);
+}
+static bool overview_move_valid(const char *address,long long source,long long target,unsigned revision){
+ return revision==view_revision&&address_ok(address)&&source>0&&target>0&&source!=target&&
+        overview_ws_index(target)>=0&&ipc_overview_task_workspace(ipc_task_index(address))==source;
+}
+/* Refresh queued events and then confirm membership against fresh bounded replies,
+ * without treating an incomplete IPC reply as permission to act. */
+int ipc_overview_move(const char *address,long long source,long long target,unsigned revision){
+ if(!ipc_overview_supported()||!overview_move_valid(address,source,target,revision))return -1;
+ ipc_events();
+ if(!ipc_overview_supported()||!overview_move_valid(address,source,target,revision))return -1;
+ struct json_object*c=request(hyprpath,"j/clients",false),*w=request(hyprpath,"j/workspaces",false);
+ bool member=false,destination=false;
+ if(c&&json_object_is_type(c,json_type_array))for(size_t i=0;i<json_object_array_length(c);i++){
+   struct json_object*v=json_object_array_get_idx(c,i);long long id=0;
+   if(!strcmp(str(v,"address"),address)&&yes(v,"mapped")&&!yes(v,"hidden")&&int_field(field(v,"workspace"),"id",&id)&&id==source){member=true;break;}
+ }
+ if(w&&json_object_is_type(w,json_type_array))for(size_t i=0;i<json_object_array_length(w);i++){
+   long long id=0;if(int_field(json_object_array_get_idx(w,i),"id",&id)&&id==target){destination=true;break;}
+ }
+ if(c)json_object_put(c);if(w)json_object_put(w);
+ if(!member||!destination)return -1;
+ char q[240];snprintf(q,sizeof q,"/dispatch hl.dsp.window.move({ window = \"address:%s\", workspace = \"%lld\", follow = false })",address,target);
+ if(hypr_dispatch(q))return 0;
+ snprintf(q,sizeof q,"/dispatch movetoworkspacesilent %lld,address:%s",target,address);
+ return hypr_dispatch(q)?0:-1;
+}
+void ipc_overview_fixture(void){
+ ipc_close();kind=2;
+ struct json_object*m=json_tokener_parse("[{\"id\":1,\"name\":\"eDP-1\",\"activeWorkspace\":{\"id\":1},\"focused\":true},{\"id\":2,\"name\":\"DP-2\",\"activeWorkspace\":{\"id\":4}}]");
+ read_monitors(m);json_object_put(m);
+ struct json_object*w=json_tokener_parse("[{\"id\":1,\"monitor\":\"eDP-1\"},{\"id\":2,\"monitor\":\"eDP-1\"},{\"id\":3,\"monitor\":\"eDP-1\"},{\"id\":4,\"monitor\":\"DP-2\"},{\"id\":5,\"monitor\":\"DP-2\"}]");
+ read_ws(w,1,false);json_object_put(w);
+ struct json_object*c=json_tokener_parse("[{\"address\":\"0x1\",\"mapped\":true,\"monitor\":1,\"workspace\":{\"id\":1},\"class\":\"firefox\",\"title\":\"Documentation\"},{\"address\":\"0x2\",\"mapped\":true,\"monitor\":1,\"workspace\":{\"id\":1},\"class\":\"org.gnome.Nautilus\",\"title\":\"Project files\"},{\"address\":\"0x3\",\"mapped\":true,\"monitor\":1,\"workspace\":{\"id\":2},\"class\":\"code\",\"title\":\"Sangui editor\"},{\"address\":\"0x4\",\"mapped\":true,\"monitor\":2,\"workspace\":{\"id\":4},\"class\":\"kitty\",\"title\":\"Terminal\"},{\"address\":\"0x5\",\"mapped\":true,\"monitor\":2,\"workspace\":{\"id\":4},\"class\":\"org.telegram.desktop\",\"title\":\"Messages\"},{\"address\":\"0x6\",\"mapped\":true,\"monitor\":2,\"workspace\":{\"id\":5},\"class\":\"blender\",\"title\":\"Blender scene\"},{\"address\":\"0x7\",\"mapped\":true,\"hidden\":true,\"workspace\":{\"id\":1}}]");
+ read_tasks(c,"0x1");json_object_put(c);
 }

@@ -32,7 +32,7 @@ priv fn service_address_equal(wire:[u8],address:[u8])->i32 {
     1
 }
 priv const SERVICE_WORKSPACE_EVENTS:[str;17]=["activespecial","activespecialv2","workspace","workspacev2","focusedmon","focusedmonv2","createworkspace","createworkspacev2","destroyworkspace","destroyworkspacev2","moveworkspace","moveworkspacev2","renameworkspace","monitoradded","monitoraddedv2","monitorremoved","monitorremovedv2"]
-priv const SERVICE_TASK_EVENTS:[str;8]=["activewindow","activewindowv2","openwindow","closewindow","movewindow","movewindowv2","windowtitle","windowtitlev2"]
+priv const SERVICE_TASK_EVENTS:[str;9]=["activewindow","activewindowv2","openwindow","closewindow","movewindow","movewindowv2","windowtitle","windowtitlev2","fullscreen"]
 @c_fn("sangui_shm_service_hypr_flags")
 priv fn service_hypr_flags(line:[u8])->i32 {
     if service_equal(line,std.bytes.of_str("custom>>sangui-layout")) {return 8}

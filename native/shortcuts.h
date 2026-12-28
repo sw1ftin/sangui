@@ -20,5 +20,7 @@ typedef struct {
 } ShortcutSnapshot;
 /* Parse a complete bounded read-only j/binds reply. Raw arg is deliberately
  * not retained: only narrow numeric or direction operands of known dispatchers. */
+int shortcuts_fetch_fd(int fd,ShortcutSnapshot*out);
+int shortcuts_fetch(ShortcutSnapshot*out);
 int shortcuts_parse(const char*wire,size_t length,ShortcutSnapshot*out);
 #endif

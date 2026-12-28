@@ -3,7 +3,25 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
+static void check_wire(ShortcutSnapshot*s){
+ int sockets[2];assert(socketpair(AF_UNIX,SOCK_STREAM,0,sockets)==0);
+ pid_t pid=fork();assert(pid>=0);
+ if(!pid){
+   close(sockets[0]);char request[32]={0};size_t used=0;ssize_t n;
+   while((n=read(sockets[1],request+used,sizeof request-1-used))>0)used+=(size_t)n;
+   assert(!strcmp(request,"j/binds"));
+   const char*response="[{\"modmask\":64,\"key\":\"F1\",\"dispatcher\":\"exec\",\"arg\":\"PRIVATE\",\"description\":\"Help\"}]";
+   assert(write(sockets[1],response,strlen(response))==(ssize_t)strlen(response));
+   close(sockets[1]);_exit(0);
+ }
+ close(sockets[1]);assert(shortcuts_fetch_fd(sockets[0],s)==0);close(sockets[0]);
+ int status;assert(waitpid(pid,&status,0)==pid&&WIFEXITED(status)&&WEXITSTATUS(status)==0);
+ assert(s->count==1&&!strcmp(s->records[0].description,"Help")&&!*s->records[0].safe_arg);
+}
 int main(void){
  ShortcutSnapshot*s=calloc(1,sizeof *s);assert(s);
  const char*input="[{"
@@ -37,5 +55,5 @@ int main(void){
  large[pos++]=']';large[pos]=0;
  assert(shortcuts_parse(large,pos,s)==0&&s->count==SHORTCUT_MAX_COUNT&&s->truncated);
  assert(!*s->records[SHORTCUT_MAX_COUNT-1].safe_arg);free(large);
- free(s);puts("PASS: bounded read-only shortcut metadata parser, malformed JSON, command redaction, flags and safe arguments");
+ check_wire(s);free(s);puts("PASS: bounded read-only shortcut metadata parser, malformed JSON, command redaction, flags and safe arguments");
 }
