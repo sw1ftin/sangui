@@ -13,6 +13,7 @@
 #define HEADSET "/org/bluez/hci0/dev_00_11_22_33_44_55"
 #define OTHER "/org/bluez/hci0/dev_00_11_22_33_44_66"
 static int connected,discovering,starts,stops;
+static char *discovery_sender;
 static void entry(GVariantBuilder*all,const char*path,const char*iface,GVariantBuilder*props){
  GVariantBuilder interfaces;g_variant_builder_init(&interfaces,G_VARIANT_TYPE("a{sa{sv}}"));
  g_variant_builder_add(&interfaces,"{s@a{sv}}",iface,g_variant_builder_end(props));
@@ -31,8 +32,8 @@ static void method(GDBusConnection*b,const gchar*sender,const gchar*path,const g
  }
  if(!strcmp(path,HEADSET)&&!strcmp(name,"Connect"))connected=1;
  else if(!strcmp(path,HEADSET)&&!strcmp(name,"Disconnect"))connected=0;
- else if(!strcmp(path,ADAPTER)&&!strcmp(name,"StartDiscovery")){discovering=1;starts++;}
- else if(!strcmp(path,ADAPTER)&&!strcmp(name,"StopDiscovery")){discovering=0;stops++;}
+ else if(!strcmp(path,ADAPTER)&&!strcmp(name,"StartDiscovery")){assert(!discovery_sender&&g_dbus_is_unique_name(sender));discovery_sender=g_strdup(sender);discovering=1;starts++;}
+ else if(!strcmp(path,ADAPTER)&&!strcmp(name,"StopDiscovery")){assert(discovery_sender&&!strcmp(sender,discovery_sender));g_clear_pointer(&discovery_sender,g_free);discovering=0;stops++;}
  else {assert(!"unexpected connection method");}
  const char*out=getenv("SANGUI_CONNECTION_COUNTER");assert(out);char text[64];snprintf(text,sizeof text,"%d %d %d\n",starts,stops,connected);assert(g_file_set_contents(out,text,-1,NULL));
  g_dbus_method_invocation_return_value(inv,g_variant_new("()"));
@@ -77,6 +78,7 @@ int main(void){
  sangui_shm_conn_enable(-1);assert(sangui_shm_conn_status()==0&&sangui_shm_conn_count()==0);
  gint64 until=g_get_monotonic_time()+3000000;char*log=NULL;
  while(g_get_monotonic_time()<until){while(g_main_context_iteration(NULL,FALSE)){}g_clear_pointer(&log,g_free);g_file_get_contents(counter,&log,NULL,NULL);if(log&&!strcmp(log,"1 1 0\n"))break;g_usleep(1000);}
+ if(!log||strcmp(log,"1 1 0\n"))fprintf(stderr,"Discovery transcript: %s\n",log?log:"missing");
  assert(log&&!strcmp(log,"1 1 0\n"));g_free(log);
  kill(child,SIGTERM);waitpid(child,NULL,0);unlink(stale);g_free(stale);unlink(counter);rmdir(tmp);g_free(counter);g_free(tmp);
  puts("Private BlueZ: actual battery only, explicit paired connect/disconnect and owned discovery cleanup; no hidden actions");

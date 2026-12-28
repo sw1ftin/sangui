@@ -157,8 +157,12 @@ static int identity(const struct row*a,const struct row*b,int kind){
 static int call_ok(struct transport*t,const char*service,const char*path,const char*iface,const char*method,GVariant*args,const GVariantType*type){
  GVariant*r=call(t,service,path,iface,method,args,type);if(!r)return 0;g_variant_unref(r);return 1;
 }
+static void stop_finished(GObject*source,GAsyncResult*async,gpointer kept){
+ GVariant*r=g_dbus_connection_call_finish(G_DBUS_CONNECTION(source),async,NULL);if(r)g_variant_unref(r);
+ g_object_unref(kept);
+}
 static void stop_session(GDBusConnection*b,const char*owner,const char*path){
- if(b&&*path&&g_dbus_is_unique_name(owner))g_dbus_connection_call(b,owner,path,BT_ADAPTER,"StopDiscovery",NULL,G_VARIANT_TYPE("()"),G_DBUS_CALL_FLAGS_NO_AUTO_START,1000,NULL,NULL,NULL);
+ if(b&&*path&&g_dbus_is_unique_name(owner))g_dbus_connection_call(b,owner,path,BT_ADAPTER,"StopDiscovery",NULL,G_VARIANT_TYPE("()"),G_DBUS_CALL_FLAGS_NO_AUTO_START,1000,NULL,stop_finished,g_object_ref(b));
 }
 static void stop_owned(void){
  if(discovery_timer){g_source_remove(discovery_timer);discovery_timer=0;}
