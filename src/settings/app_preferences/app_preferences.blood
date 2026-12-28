@@ -1,0 +1,55 @@
+namespace sangui
+
+@derive(Copy, Eq)
+priv enum UserAutoStart {Absent, ManagedEntry, ManagedHidden, ExternalActive, ExternalHidden}
+@derive(Copy)
+priv struct AutoStartFact {user:UserAutoStart,system_active:bool,installed:bool}
+@derive(Copy, Eq)
+priv enum AutoStartChange {Unchanged, CreateManaged, HideSystem, RemoveManaged, Refused}
+@derive(Copy, Eq)
+priv enum DefaultAppRole {Browser, Files, Text, Images, Pdf, Audio, Video, Mail, Terminal}
+priv struct DefaultAppPlan {desktop_id:str,types:Vec<str>,terminal:bool}
+
+priv fn app_pref_alnum(c:u8)->bool {(c>=65&&c<=90)||(c>=97&&c<=122)||(c>=48&&c<=57)}
+priv fn app_preference_id(id:str)->bool {
+    if id.len()<=8||id.len()>200||!id.ends_with(".desktop")||!app_pref_alnum(id.byte(0)) {return false}
+    for c in std.bytes.of_str(id) {
+        if !app_pref_alnum(c)&&c!=45&&c!=95&&c!=46 {return false}
+    }
+    true
+}
+priv fn autostart_plan(id:str,fact:AutoStartFact,enable:bool,explicit:bool)->AutoStartChange {
+    if !explicit||!app_preference_id(id) {return .Refused}
+    match fact.user {
+        .ExternalActive=>if enable {.Unchanged} else {.Refused},
+        .ExternalHidden=>if enable {.Refused} else {.Unchanged},
+        .Absent=>if enable {
+            if fact.system_active {.Unchanged} else if fact.installed {.CreateManaged} else {.Refused}
+        } else if fact.system_active {.HideSystem} else {.Unchanged},
+        .ManagedEntry=>if enable {
+            if fact.installed {.Unchanged} else {.Refused}
+        } else if fact.system_active {.HideSystem} else {.RemoveManaged},
+        .ManagedHidden=>if !enable {.Unchanged}
+            else if fact.system_active {.RemoveManaged}
+            else if fact.installed {.CreateManaged} else {.Refused}
+    }
+}
+priv fn default_app_targets(role:DefaultAppRole)->Vec<str> {
+    match role {
+        .Browser=>["x-scheme-handler/http","x-scheme-handler/https","text/html"],
+        .Files=>["inode/directory"],
+        .Text=>["text/plain"],
+        .Images=>["image/png","image/jpeg","image/webp","image/gif"],
+        .Pdf=>["application/pdf"],
+        .Audio=>["audio/mpeg","audio/ogg","audio/flac","audio/wav"],
+        .Video=>["video/mp4","video/webm","video/x-matroska"],
+        .Mail=>["x-scheme-handler/mailto"],
+        .Terminal=>[]
+    }
+}
+priv fn default_app_plan(role:DefaultAppRole,id:str,installed:bool,compatible:bool,terminal_supported:bool,explicit:bool)->Option<DefaultAppPlan> {
+    if !explicit||!installed||!compatible||!app_preference_id(id) {return .None}
+    let terminal=role==.Terminal
+    if terminal&&!terminal_supported {return .None}
+    .Some(DefaultAppPlan{desktop_id:id.clone(),types:default_app_targets(role),terminal:terminal})
+}
