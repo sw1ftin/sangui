@@ -15,8 +15,8 @@ ASSETS = ROOT / 'assets/ui-icons'
 M = json.loads((ASSETS / 'manifest.json').read_text())
 ROLES = M['roles']
 SIZES = (16, 24, 32, 48, 64, 96)
-assert len(ROLES)==len(set(ROLES))==52
-assert len(M['assets'])==68
+assert len(ROLES)==len(set(ROLES))==55
+assert len(M['assets'])==77
 assert all(re.fullmatch(r'[a-z-]+', role) for role in ROLES)
 assert M['defaultPack']=='rail'
 

@@ -88,6 +88,7 @@ priv extern service ShmHost {
     fn home_avatar(h:u64,x:i32,y:i32,size:i32) = "sangui_shm_home_avatar"
     fn home_power_mask(h:u64)->i32 = "sangui_shm_home_power_mask"
     fn profile_settings(h:u64) = "sangui_shm_profile_settings"
+    fn home_places_fixture_change(h:u64,kind:i32)->i32 = "sangui_shm_home_places_fixture_change"
     fn home_place_icon(h:u64,i:i32,x:i32,y:i32,size:i32) = "sangui_shm_home_place_icon"
     fn home_hover(h:u64,x:i32,y:i32,w:i32,height:i32)->i32 = "sangui_shm_home_hover"
     fn control_color(h:u64,x:i32,y:i32,w:i32,height:i32,base:u32,hot:u32,down:u32)->u32 = "sangui_shm_control_color"

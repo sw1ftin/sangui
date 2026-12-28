@@ -79,6 +79,15 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
         if ShmHost.start_scroll_fixture(p,ShmHost.parse_int(std.bytes.of_str(args[4])))!=0 {return 3u8}
         if draw_menu(p,1)!=1||ShmHost.save(p,std.bytes.of_str(args[5]))!=0 {return 4u8};return 0u8
     }
+    if args.len()==4&&args[0]=="--places-live-fixture" {
+        let h=ShmHost.preview(620,620);if h==0 {return 2u8};defer ShmHost.close(h)
+        ShmHost.mode(h,1)
+        for phase in 0..3i32 {
+            if phase>0&&ShmHost.home_places_fixture_change(h,phase-1)==0 {return 2u8}
+            if draw_menu(h,1)!=1||ShmHost.save(h,std.bytes.of_str(args[(phase+1).to_u64()]))!=0 {return 2u8}
+        }
+        return 0u8
+    }
     if args.len()==6&&args[0]=="--preview-start-design" {
         let p=ShmHost.preview_scaled(ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])))
         if p==0 {return 2u8};defer ShmHost.close(p)

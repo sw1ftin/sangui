@@ -17,9 +17,9 @@ static int step(SemanticSettingsView*v,int event,int a,int b){
  int32_t state[12];snapshot(v,state);int plan=sangui_shm_semantic_step(state,12,semantic_icons_count(),choices(v),event,a,b);apply(v,state);
  if(plan>=10&&plan<=12)return semantic_live_set_pack(packs[plan-10])?SEMANTIC_SETTINGS_CHANGED:SEMANTIC_SETTINGS_FAILED;
  if(plan==20)return semantic_live_reset_all()?SEMANTIC_SETTINGS_CHANGED:SEMANTIC_SETTINGS_FAILED;
- if(plan>=30&&plan<82){const char *r=semantic_icons_role(v->drop_role),*asset=semantic_live_override(r);int n=semantic_icons_choice_count(r);for(int i=0;i<n;i++)if(!strcmp(asset,semantic_icons_choice(r,i)))v->drop_selected=i+1;return SEMANTIC_SETTINGS_REDRAW;}
- if(plan>=100&&plan<152)return SEMANTIC_SETTINGS_IMPORT_BASE+plan-100;
- if(plan>=200&&plan<252)return semantic_live_reset(semantic_icons_role(plan-200))?SEMANTIC_SETTINGS_CHANGED:SEMANTIC_SETTINGS_FAILED;
+ if(plan>=30&&plan<30+semantic_icons_count()){const char *r=semantic_icons_role(v->drop_role),*asset=semantic_live_override(r);int n=semantic_icons_choice_count(r);for(int i=0;i<n;i++)if(!strcmp(asset,semantic_icons_choice(r,i)))v->drop_selected=i+1;return SEMANTIC_SETTINGS_REDRAW;}
+ if(plan>=100&&plan<100+semantic_icons_count())return SEMANTIC_SETTINGS_IMPORT_BASE+plan-100;
+ if(plan>=200&&plan<200+semantic_icons_count())return semantic_live_reset(semantic_icons_role(plan-200))?SEMANTIC_SETTINGS_CHANGED:SEMANTIC_SETTINGS_FAILED;
  if(plan>=300&&plan<=303){const char *r=semantic_icons_role(v->drop_role);int n=plan-300;return (n?semantic_live_set_role(r,semantic_icons_choice(r,n-1)):semantic_live_reset(r))?SEMANTIC_SETTINGS_CHANGED:SEMANTIC_SETTINGS_FAILED;}
  return plan;
 }

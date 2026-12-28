@@ -54,7 +54,10 @@
     "volume",
     "volume-muted",
     "wifi",
-    "window"
+    "window",
+    "place-home",
+    "place-downloads",
+    "place-documents"
   ],
   "commonDefaults": {
     "add": "common:add",
@@ -107,7 +110,10 @@
     "volume": "common:volume",
     "volume-muted": "common:volume-muted",
     "wifi": "common:wifi",
-    "window": "common:window"
+    "window": "common:window",
+    "place-home": "common:place-home",
+    "place-downloads": "common:place-downloads",
+    "place-documents": "common:place-documents"
   },
   "packs": [
     {
@@ -128,7 +134,10 @@
         "notifications": "tile:notifications",
         "power": "tile:power",
         "close": "tile:close",
-        "pin": "tile:pin"
+        "pin": "tile:pin",
+        "place-home": "tile:place-home",
+        "place-downloads": "tile:place-downloads",
+        "place-documents": "tile:place-documents"
       }
     },
     {
@@ -142,7 +151,10 @@
         "notifications": "gear:notifications",
         "power": "gear:power",
         "close": "gear:close",
-        "pin": "gear:pin"
+        "pin": "gear:pin",
+        "place-home": "gear:place-home",
+        "place-downloads": "gear:place-downloads",
+        "place-documents": "gear:place-documents"
       }
     }
   ],
@@ -418,6 +430,42 @@
     "tile:settings": {
       "role": "settings",
       "path": "variants/tile/settings.svg"
+    },
+    "common:place-home": {
+      "role": "place-home",
+      "path": "common/place-home.svg"
+    },
+    "tile:place-home": {
+      "role": "place-home",
+      "path": "variants/tile/place-home.svg"
+    },
+    "gear:place-home": {
+      "role": "place-home",
+      "path": "variants/gear/place-home.svg"
+    },
+    "common:place-downloads": {
+      "role": "place-downloads",
+      "path": "common/place-downloads.svg"
+    },
+    "tile:place-downloads": {
+      "role": "place-downloads",
+      "path": "variants/tile/place-downloads.svg"
+    },
+    "gear:place-downloads": {
+      "role": "place-downloads",
+      "path": "variants/gear/place-downloads.svg"
+    },
+    "common:place-documents": {
+      "role": "place-documents",
+      "path": "common/place-documents.svg"
+    },
+    "tile:place-documents": {
+      "role": "place-documents",
+      "path": "variants/tile/place-documents.svg"
+    },
+    "gear:place-documents": {
+      "role": "place-documents",
+      "path": "variants/gear/place-documents.svg"
     }
   }
 }

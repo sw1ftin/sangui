@@ -30,7 +30,7 @@ priv fn semantic_button(h:u64,x:i32,y:i32,w:i32,ht:i32,label:str,selected:bool,h
 }
 @c_fn("sangui_shm_semantic_paint")
 priv fn semantic_paint(h:u64,v:[i32],c:[u32],count:i32,pack:i32,choices:i32,px:i32,py:i32,bar:[i32]) needs {SemanticSettingsPaint} {
-    if v.len()<12||c.len()<8||bar.len()<2||count<1||count>52 {return}
+    if v.len()<12||c.len()<8||bar.len()<2||count<1||count>55 {return}
     let labels=["Rail","Tile","Gear"]
     semantic_paint_text(h,"Icon pack",0,20,108,0,24,14,true,c[3])
     for i in 0..3i32 {
@@ -42,7 +42,7 @@ priv fn semantic_paint(h:u64,v:[i32],c:[u32],count:i32,pack:i32,choices:i32,px:i
     }
     semantic_button(h,454,134,126,48,"Reset all roles",v[1]==1,semantic_inside(px,py,454,134,126,48),false,c)
     semantic_paint_text(h,"Individual icons",0,20,193,0,24,14,true,c[3])
-    semantic_paint_text(h,"Presets keep explicit overrides · 52 roles",1,180,193,400,24,11,false,c[4])
+    semantic_paint_text(h,"Presets keep explicit overrides · ${count} roles",1,180,193,400,24,11,false,c[4])
     let visible=std.num.max(0,std.num.min(v[4],count-v[0]))
     let chosen_pack=semantic_meta(0,3,0)
     for i in 0..visible {

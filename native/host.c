@@ -176,7 +176,7 @@ struct host {
     struct {int item,x,y,w,h,focus;double dx,dy,from_x,from_y,to_x,to_y;} home_drag_cells[32];
     int home_drag_count,home_drag_source,home_drag_target,home_drag_mode,home_drag_x,home_drag_y; bool home_drag_armed,home_drag_active,home_drag_keyboard,home_drag_suppress;
     unsigned home_drag_revision;uint64_t home_drag_time;int home_drag_width,home_drag_height;
-    char **home_place_ids;char *home_profile_name;
+    char **home_place_ids;unsigned home_places_revision;char *home_profile_name;
     uint64_t home_tip_at;bool home_tip_ready;
     unsigned home_revision; bool home_ready;
     GAppInfo *home_apps[1024]; int home_count;
@@ -2763,13 +2763,34 @@ void sangui_shm_home_vector(uint64_t h,int32_t k,int32_t x,int32_t y,int32_t rol
  else if(k==1){cairo_move_to(c,1,5);cairo_line_to(c,7,5);cairo_line_to(c,9,7);cairo_line_to(c,17,7);cairo_line_to(c,17,16);cairo_line_to(c,1,16);cairo_close_path(c);cairo_stroke(c);}
  else {for(int i=0;i<4;i++){cairo_rectangle(c,2+(i%2)*8,2+(i/2)*8,6,6);cairo_stroke(c);}}
  cairo_new_path(c);cairo_restore(c);}
-static void home_places_refresh(struct host*s){g_strfreev(s->home_place_ids);s->home_place_ids=cfg_start_places_enabled()?cfg_start_places_ids():g_new0(char*,1);}
-int32_t sangui_shm_home_places(uint64_t h){struct host*s=host(h);if(!s->home_place_ids)home_places_refresh(s);return (int)g_strv_length(s->home_place_ids);}
+static void home_places_refresh(struct host*s){g_strfreev(s->home_place_ids);s->home_place_ids=cfg_start_places_enabled()?cfg_start_places_ids():g_new0(char*,1);s->home_places_revision=config_revision;}
+int32_t sangui_shm_home_places(uint64_t h){struct host*s=host(h);if(!s->home_place_ids||s->home_places_revision!=config_revision)home_places_refresh(s);return (int)g_strv_length(s->home_place_ids);}
 int32_t sangui_shm_home_place_label(uint64_t h,int32_t i,uint8_t*out,uint64_t cap){struct host*s=host(h);int n=sangui_shm_home_places(h);if(i<0||i>=n)return 0;char*l=cfg_start_place_label(s->home_place_ids[i]);int len=home_raw(out,cap,l);g_free(l);return len;}
-int32_t sangui_shm_home_places_enable(uint64_t h,int32_t enable){struct host*s=host(h);int rc=cfg_start_places_set_enabled(enable);if(!rc)home_places_refresh(s);return rc;}
+int32_t sangui_shm_home_places_enable(uint64_t h,int32_t enable){struct host*s=host(h);int rc=cfg_start_places_set_enabled(enable);if(!rc){config_revision++;home_places_refresh(s);}return rc;}
 int32_t sangui_shm_home_grid_rows(void){return cfg_start_grid_rows();}
 int32_t sangui_shm_home_places_enabled(void){return cfg_start_places_enabled();}
-void sangui_shm_home_place_icon(uint64_t h,int32_t i,int32_t x,int32_t y,int32_t size){struct host*s=host(h);if(!s->cr||i<0||i>=sangui_shm_home_places(h))return;const char*id=s->home_place_ids[i];if(!strcmp(id,"home")||!strcmp(id,"downloads")||!strcmp(id,"documents")){int glyph=!strcmp(id,"home")?10:!strcmp(id,"downloads")?7:0;sangui_shm_home_vector(h,glyph,x+(size-18)/2,y+(size-18)/2,C_MUTED);return;}char*name=cfg_start_place_icon(id);GIcon*icon=NULL;if(name&&g_path_is_absolute(name)&&g_file_test(name,G_FILE_TEST_IS_REGULAR)){GFile*f=g_file_new_for_path(name);icon=g_file_icon_new(f);g_object_unref(f);}else if(name)icon=g_themed_icon_new_with_default_fallbacks(name);int ok=icon&&icon_draw(s->cr,icon,x,y,size);if(icon)g_object_unref(icon);g_free(name);if(!ok)sangui_shm_home_vector(h,1,x+(size-18)/2,y+(size-18)/2,C_MUTED);}
+int32_t sangui_shm_home_places_fixture_change(uint64_t h,int32_t kind){
+ struct host*s=host(h);if(!s||s->display||s->mode!=1)return 0;
+ if(kind==0){if(!semantic_live_set_pack("gear"))return 0;config_revision++;return 1;}
+ if(kind==1){char**ids=cfg_start_places_ids();int n=(int)g_strv_length(ids);bool ok=n>=3&&!strcmp(ids[0],"home")&&!strcmp(ids[2],"documents");if(ok){char*t=ids[0];ids[0]=ids[2];ids[2]=t;ok=cfg_start_places_set_ids((const char*const*)ids,n)==0;}g_strfreev(ids);if(ok)config_revision++;return ok;}
+ return 0;
+}
+static const char*place_semantic_role(const char*id){return !strcmp(id,"home")?"place-home":!strcmp(id,"downloads")?"place-downloads":!strcmp(id,"documents")?"place-documents":NULL;}
+static int place_icon_draw(struct host*s,const char*id,int x,int y,int size,uint32_t fg){
+ const char*role=place_semantic_role(id);if(role)return semantic_live_draw(s->cr,role,x,y,size,fg);
+ char*name=cfg_start_place_icon(id);GIcon*icon=NULL;
+ if(name&&g_path_is_absolute(name)&&g_file_test(name,G_FILE_TEST_IS_REGULAR)){GFile*f=g_file_new_for_path(name);icon=g_file_icon_new(f);g_object_unref(f);}
+ else if(name&&!g_path_is_absolute(name))icon=g_themed_icon_new_with_default_fallbacks(name);
+ int ok=icon&&icon_draw(s->cr,icon,x,y,size);if(icon)g_object_unref(icon);g_free(name);
+ return ok||semantic_live_draw(s->cr,"folder",x,y,size,fg);
+}
+void sangui_shm_home_place_icon(uint64_t h,int32_t i,int32_t x,int32_t y,int32_t size){
+ struct host*s=host(h);if(!s->cr||i<0||i>=sangui_shm_home_places(h))return;
+ const char*id=s->home_place_ids[i];if(place_icon_draw(s,id,x,y,size,cfg_color(C_MUTED)))return;
+ int glyph=!strcmp(id,"home")?10:!strcmp(id,"downloads")?7:!strcmp(id,"documents")?0:1;
+ sangui_shm_home_vector(h,glyph,x+(size-18)/2,y+(size-18)/2,C_MUTED);
+}
+
 /* Profile Settings owns writes. Weak hooks allow the independent Start preview to consume the same keys until merged. */
 static void home_profile_load(struct host*s){if(s->home_profile_name)return;s->home_profile_name=cfg_profile_name();if(!s->home_profile_name||!*s->home_profile_name){g_free(s->home_profile_name);s->home_profile_name=g_strdup(s->display?g_get_user_name():"Profile");}}
 int32_t sangui_shm_home_profile_name(uint64_t h,uint8_t*out,uint64_t cap){struct host*s=host(h);home_profile_load(s);return home_raw(out,cap,s->home_profile_name);}
@@ -3419,9 +3440,8 @@ static void draw_settings_nav(struct host*s){
 void sangui_shm_host_dynamic_icon(uint64_t h,int32_t kind,int32_t index,int32_t x,int32_t y,uint32_t fg){
  struct host*s=host(h);cairo_t*cr=s->cr;
  if(kind==0){if(!profile_avatar_draw(cr,x,y,72))sg_group_icon(s,SG_PROFILE_GROUP,x+27,y+27,fg);return;}
- if(kind==1){if(index<0||index>=s->settings_place_count)return;const char*id=s->settings_place_ids[index];char*icon=cfg_start_place_icon(id);
-   GIcon*g=icon&&*icon?(g_path_is_absolute(icon)?NULL:g_themed_icon_new(icon)):NULL;
-   if(!g||!icon_draw(cr,g,x,y,22)){color(cr,fg);cairo_set_line_width(cr,1.5);cairo_rectangle(cr,x+1,y+4,19,12);cairo_stroke(cr);cairo_rectangle(cr,x+1,y+1,8,3);cairo_fill(cr);}if(g)g_object_unref(g);g_free(icon);return;
+ if(kind==1){if(index<0||index>=s->settings_place_count)return;const char*id=s->settings_place_ids[index];
+   if(!place_icon_draw(s,id,x,y,22,fg)){color(cr,fg);cairo_set_line_width(cr,1.5);cairo_rectangle(cr,x+1,y+4,19,12);cairo_stroke(cr);cairo_rectangle(cr,x+1,y+1,8,3);cairo_fill(cr);}return;
  }
  if(kind==2){settings_browse_icon(s,x,y,34,32,index);return;}
  if(kind==3){color(cr,fg);cairo_set_line_width(cr,1.5);cairo_set_line_cap(cr,CAIRO_LINE_CAP_ROUND);
@@ -3472,10 +3492,10 @@ static int settings_place_change(struct host*s,int target){
    char id[49];if(*s->settings_place_id)g_strlcpy(id,s->settings_place_id,sizeof id);else{char*uuid=g_uuid_string_random();snprintf(id,sizeof id,"custom-%s",uuid);g_free(uuid);}
    int rc=cfg_start_place_set(id,s->settings_place_label,s->settings_place_path,s->settings_place_icon);
    if(rc){snprintf(s->notice,sizeof s->notice,"Enter a label and an existing absolute local directory. Check icon name/path.");return 1;}
-   s->settings_place_form=false;s->notice[0]=0;s->selected=1;return 1;
+   icons_clear();config_revision++;s->settings_place_form=false;s->notice[0]=0;s->selected=1;return 1;
  }
  if(target==24004){settings_picker_cancel(s);s->settings_place_revision++;s->settings_place_form=false;s->selected=1;return 1;}
- if(target==24000)return cfg_start_places_set_enabled(!cfg_start_places_enabled())==0;
+ if(target==24000){if(cfg_start_places_set_enabled(!cfg_start_places_enabled())==0){config_revision++;return 1;}return 0;}
  if(target==24001){settings_place_edit(s,NULL);return 1;}
  char**ids=cfg_start_places_ids();int n=ids?g_strv_length(ids):0,result=0;
  if(target==24002){
@@ -3490,7 +3510,7 @@ static int settings_place_change(struct host*s,int target){
      else if((action==1&&i>0)||(action==2&&i+1<n)){int j=i+(action==1?-1:1);char*tmp=ids[i];ids[i]=ids[j];ids[j]=tmp;result=cfg_start_places_set_ids((const char*const*)ids,n)==0;if(result)s->selected=3+j;}
    }
  }
- g_strfreev(ids);return result;
+ g_strfreev(ids);if(result)config_revision++;return result;
 }
 void sangui_shm_settings(uint64_t h){
  struct host*s=host(h);
