@@ -5,7 +5,7 @@ binary=pathlib.Path(sys.argv[1]).resolve()
 cases={
  "clipboard":"48,54","wallpaper video":"28,29,30,31,33,32",
  "absolutely no such setting":"","PROFILE NAME":"0","  panel  gap  ":"39,35",
- "lock motion":"63,64","file chooser":"51","  ICONS ":"42,16",
+ "lock motion":"63,64","file chooser":"51","  ICONS ":"42,16,69",
  "motion motion":"63,64,6","\t\n":"","background":"5,60,23,28",
  "Settings":"21","Plugins & permissions":"67","name":"0","rotation":"",
 }
