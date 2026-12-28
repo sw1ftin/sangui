@@ -78,10 +78,15 @@ priv fn host_settings_body(page:i32,advanced:bool,y:i32)->i32 {
         if page==13&&advanced&&host_y_row(y,288,448,56,48) {return 2+(y-288)/56}
     } else if page==14 {
         if y>=128&&y<176 {return 0};if y>=184&&y<232 {return 2};if y>=260&&y<308 {return 1}
+        if host_y_row(y,312,552,40,36) {return 3+(y-312)/40}
     } else if page==15 {
-        if y>=128&&y<176 {return 0};if y>=184&&y<232 {return 1};if y>=268&&y<324 {return 2};if y>=336&&y<392 {return 3}
+        if y>=128&&y<176 {return 0};if y>=184&&y<232 {return 1};if y>=268&&y<324 {return 2};if y>=336&&y<392 {return 3};if y>=444&&y<492 {return 4};if y>=500&&y<548 {return 5}
     } else if page==20 {
         if y>=128&&y<176 {return 0}
+    } else if page==22 {
+        if y>=128&&y<176 {return 0}
+        if host_y_row(y,244,370,42,38) {return 1+(y-244)/42}
+        if host_y_row(y,418,544,42,38) {return 4+(y-418)/42}
     } else if page==21 {
         if host_y_row(y,128,352,56,48) {return (y-128)/56}
     } else if page==17 {
@@ -102,7 +107,7 @@ priv fn host_settings_rows_abi(page:i32,h:i32)->i32 {host_settings_rows(page,h)}
 priv fn host_settings_rows(page:i32,h:i32)->i32 {host_clamp((h-(if page==1 {202} else {164})-56)/40,1,16)}
 priv fn host_settings_total(page:i32,advanced:bool,plugins:i32,themes:i32)->i32 {
     match page {
-        11=>8,10=>3,20=>1,21=>4,7=>if advanced {7} else {6},12=>22,13=>if advanced {5} else {2},14=>3,15=>4,
+        11=>8,10=>3,20=>1,21=>4,22=>7,7=>if advanced {7} else {6},12=>22,13=>if advanced {5} else {2},14=>9,15=>6,
         0=>19+plugins,1=>themes+1,2=>10,3=>3,4=>1,5=>1+plugins,6=>6,8=>if advanced {12} else {8},9=>4,17=>7,_=>6
     }
 }
@@ -329,7 +334,7 @@ priv fn host_settings_click(page:i32,ht:i32,advanced:bool,x:i32,py:i32,scroll:i3
     }
     if page==6&&y>=156&&y<200 {return host_act(2,0)}
     if page==6&&y>=212&&y<492 {return host_act(12,(y-212)/56+1)}
-    if page==8||page==10||page==11||page==12||page==13||page==14||page==15||page==20||page==21 {
+    if page==8||page==10||page==11||page==12||page==13||page==14||page==15||page==20||page==21||page==22 {
         let row=host_settings_body(page,advanced,y);if row>=0&&x>=20&&x<580 {return host_act(1,row)}
     }
     host_act(0,0)

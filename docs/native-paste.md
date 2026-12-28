@@ -1,6 +1,6 @@
 # Focused text paste
 
-Ctrl+V works in the Agent Hub's project directory, custom argv and prompt/session-ID fields, and in the shell's ordinary focused text entries. The Cyrillic keyboard equivalent is also supported. It uses the compositor's core Wayland data-device selection, independently of optional clipboard history.
+Ctrl+V works in the Agent Hub's project directory, custom argv and prompt/session-ID fields, in the read-only shortcut search, and in the shell's ordinary focused text entries. The Cyrillic keyboard equivalent is also supported. It uses the compositor's core Wayland data-device selection, independently of optional clipboard history.
 
 Only an explicit shortcut in a focused editable field requests bytes. MIME announcements contain metadata only; no selection payload is fetched in the background. The transfer is nonblocking, capped at 255 bytes and 2 seconds, and accepted only as valid single-line UTF-8. Oversized data, embedded NUL, controls and line separators are rejected without partially changing the field. The normal Blood text editor replaces the selection atomically and updates the caret. Field/focus/selection changes cancel outstanding transfers. Paste never executes the input, enables history, accesses the network or logs clipboard data. The separate secure lockscreen is intentionally excluded.
 

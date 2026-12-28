@@ -17,6 +17,7 @@ Sangui combines *sanguis* (Latin for “blood”) and GUI. Built around Blood, W
 - **Start & Quick Run** — customizable Home, app grid, folders, Places, aliases, Cyrillic/Latin search and explicit commands/providers
 - **Personalization** — visual panel designer, searchable Settings, themes, wallpaper palettes, per-role icons, transparency and motion
 - **Tools** — frozen region/screen capture, annotation and Save As, optional RAM-only clipboard history and notifications
+- **Idle manager** — opt-in AC and battery profiles for automatic lock, display power and suspend ([guide](docs/idle-manager.md))
 - **Extensions** — optional Blood plugin SDK and guarded panel/action integration, local ACP Agent Hub
 - **Wallpaper & lock** — optional static/video wallpaper management and separate experimental PAM/session-lock client
 
@@ -181,7 +182,7 @@ clock=true
 media=true
 resources=true
 all-outputs=false
-# Empty output follows the configured primary panel display.
+# Empty output follows the configured primary panel display (including fallback).
 output=DP-1
 # If an explicitly chosen display disappears, widgets stay dormant by default.
 fallback=false
@@ -196,3 +197,35 @@ resources-y=312
 ```
 
 Per-display positions persist on a completed drop. On smaller outputs positions are clamped; cards that cannot fit stay dormant. No weather or network provider runs implicitly. CPU/memory sampling and MPRIS share the panel's existing demand-driven services, and disabled desktop widgets add no timers or surfaces.
+
+### Workspace overview (Hyprland)
+
+Run `sangui overview` to open a transient overview on the focused monitor.
+It lists existing regular workspaces from all monitors, including empty ones,
+with mapped, non-hidden windows. Drag a window card onto another workspace
+to move it without switching focus. Use the wheel or Page Up / Page Down
+to browse more cards; Esc or losing keyboard focus closes the overlay.
+
+Window cards use icons and titles by default. To explicitly allow a short,
+in-memory capture of up to four currently visible windows, run
+`sangui overview --thumbnails`. Unknown/inactive/locked sessions, unsupported
+capture protocols and other workspaces use the icon/title fallback. Captures
+are not stored on disk, are discarded with snapshot changes and stop on exit.
+No periodic capture or background service is added.
+
+Example manual Hyprland bind (choose a free key):
+`bind = SUPER, TAB, exec, sangui overview`.
+The shell never edits your compositor configuration.
+
+### Keyboard shortcuts (Hyprland)
+
+Run `sangui shortcuts` for a searchable, read-only snapshot of your active
+Hyprland bindings. Search by key combination, action, submap or flags; Page
+Up / Page Down and the scroll wheel browse matching rows, Esc closes.
+Descriptions supplied by Hyprland are shown when available. Opaque Lua
+callbacks and command bindings without descriptions are labeled generically;
+raw command arguments are intentionally not displayed or searched. No bind
+is executed and no compositor configuration is loaded or changed.
+
+Example manual bind (choose a free key):
+`bind = SUPER, F1, exec, sangui shortcuts`.

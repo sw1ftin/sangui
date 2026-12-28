@@ -19,11 +19,11 @@ its compact, separate popup; click it again or press Escape to close.
 Clipped icons do not accept actions. An unavailable device or backend
 is indicated in grey, with an explicit unavailable state in its popup.
 The controls never request credentials or change device settings until
-a valid left-button press/release on the relevant control.
+a valid left-button press/release or explicit keyboard action on the relevant control.
 
 The battery shows the observed charge and state plus advertised profiles.
-Audio has a volume slider and mute/unmute; brightness is bounded to
-1–100%. Wi-Fi and Bluetooth toggle only their radio/adapter property.
+Audio has a master volume slider and mute/unmute, plus compact Apps, Output and Input tabs. Apps list observed playback streams with independent volume and mute. Device tabs select the default playback/recording device (existing streams may stay routed by their audio server). Tab switches tabs, Up/Down focuses rows, Left/Right adjusts app volume, Enter toggles mute or selects a device. Mouse volume changes commit once at release. The mixer is enabled by default when Controls is present; disable it in Settings → Tools & Services → System services → Audio mixer, or set `[controls] mixer=false`. Brightness is bounded to
+1–100%. Wi-Fi and Bluetooth retain their radio toggle and add cached network/device lists. Scan is explicit; known Wi-Fi profiles and paired Bluetooth devices are actionable. Unconfigured secured Wi-Fi and unpaired Bluetooth say to configure/pair in system settings; Sangui does not handle credentials. Set `[controls] connections=false` or switch off the Connection picker in Settings → Tools & Services → System services for the original radio-only popup.
 Caffeine is a session-only inhibitor, not a persisted setting.
 If caffeine is on, removing the strip does not silently cancel the
 user's inhibitor: add the strip again and toggle caffeine off, or
@@ -61,10 +61,7 @@ Negative means unavailable, not off or zero. Battery reads UPower's
 DisplayDevice IsPresent, Percentage and State; PPD reads advertised
 Profiles and ActiveProfile through the current or legacy D-Bus service.
 A desktop without a battery can still have a supported power profile.
-NetworkManager radio state is explicitly labeled Wi-Fi radio: it is not
-a connected SSID, scan or connection picker and never accesses passwords.
-BlueZ controls the first lexicographically sorted available adapter's
-Powered property only. No pairing or device scanning takes place.
+The connection picker reads cached NetworkManager access points and relevant saved device profiles, and BlueZ known devices on the first adapter. Wi-Fi scan requests and Bluetooth discovery only begin on explicit action; Bluetooth discovery is stopped for Sangui’s own D-Bus sender on hide or after 15 seconds. Open unconfigured Wi-Fi uses a volatile, nonpersistent connection; no passwords or secret APIs. Bluetooth pairing is left to the system agent. Battery is shown only when BlueZ reports Battery1.Percentage. Async calls are bounded; D-Bus unique service owner and exact target are revalidated before explicit connect/disconnect.
 Caffeine obtains a logind Inhibit idle:sleep block descriptor on explicit
 on; this is a real inhibitor, not guaranteed against policy override.
 Process exit closes the descriptor even if graceful shutdown is skipped.
@@ -72,7 +69,7 @@ Process exit closes the descriptor even if graceful shutdown is skipped.
 Audio queries the current default sink with wpctl. It accepts 0–100%
 volume and mute; amplified levels above 100% are represented at the 100%
 end of this bounded control. One pactl subscribe child is active only with
-audio demand; sink/server events coalesce for 100ms. The adapter does not
+audio demand; sink/source/server events coalesce for 100ms. The advanced mixer uses optional pactl JSON support (PulseAudio or PipeWire Pulse server); rows are bounded to 48 per tab. Explicit refresh and observed audio events refresh only an open mixer; bounded subprocess operations run off the UI thread, canceled on close. Every edit checks the rendered revision and re-reads the exact target identity before dispatch. Unsupported or disconnected backends show unavailable rather than synthetic devices. No recording is initiated, and no shell is used. The basic master slider remains the wpctl control. The adapter does not
 claim device-level PipeWire recording status. Brightness reads the first
 usable kernel backlight's current/max sysfs properties and uses explicit
 brightnessctl arguments (1–100%, never intentionally sets a black screen).
@@ -81,7 +78,7 @@ not all drivers emit useful events. No screen gamma/night-light or
 mic/camera/screenshare indicator is exposed because a functioning backend
 has not been verified. This is intentionally not a false off state.
 Local D-Bus calls use no service auto-start and a 500ms call deadline;
-optional subprocesses get a 600ms execution bound. No network access.
+optional subprocesses get a bounded execution window. No direct network requests; NetworkManager or BlueZ performs only explicit user-selected connection actions.
 
 ## Tests and fixture preview
 
@@ -104,6 +101,12 @@ blood build --release -o ./sangui
 ./sangui --preview-control-strip strip.png
 ./sangui --preview-control-center 0 battery.png
 ./sangui --preview-control-center 5 audio.png
+./sangui --preview-audio-mixer 0 apps.png
+./sangui --preview-audio-mixer 1 outputs.png
+./sangui --preview-audio-mixer 2 inputs.png
+./sangui --preview-connections 0 wifi.png
+./sangui --preview-connections 1 bluetooth.png
+sh tests/connections_native.sh
 ./sangui --preview-control-osd osd.png
 python3 tests/control_center_integration.py ./sangui
 sh tests/blood_config_fixture.sh

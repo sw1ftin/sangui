@@ -4,8 +4,8 @@ from mock_wayland import Server,words,read_string
 import os,socket,struct,subprocess,sys,tempfile,time
 from pathlib import Path
 class Desktop(Server):
-    def __init__(self,conn):
-        super().__init__(conn);self.globals.append((6,'wp_cursor_shape_manager_v1',1))
+    def __init__(self,conn,scale):
+        super().__init__(conn);self.scale=scale;self.callbacks=0;self.frame_times=[];self.globals.append((6,'wp_cursor_shape_manager_v1',1))
         self.regions={};self.input=[];self.inputs=[];self.margins=[];self.initial=False;self.sent_drag=False
     def request(self,oid,op,p):
         kind=self.objects[oid];vals=struct.unpack('='+'I'*(len(p)//4),p)
@@ -23,37 +23,54 @@ class Desktop(Server):
             self.send(self.surface,0,words(self.output));self.serial+=1;self.send(self.layer,0,words(self.serial,240,108));return
         if kind=='wl_surface' and op==6 and self.pending_buffer:
             super().request(oid,op,p);ident,w,h,stride,pixels,scale=self.frames[-1]
-            assert (w,h)==(240,108);self.send(ident,0)
+            assert (w,h)==(240*self.scale,108*self.scale);self.frame_times.append(time.monotonic());self.send(ident,0)
             if self.input and not self.sent_drag:
                 self.sent_drag=True;self.send(self.pointer,0,words(25,self.surface,16*256,20*256))
                 self.send(self.pointer,3,words(26,0,0x110,1));self.send(self.pointer,2,words(0,118*256,92*256));self.send(self.pointer,3,words(27,0,0x110,0))
             return
         if kind=='wl_surface' and op==6:return
         if kind=='wl_surface' and op==3:
-            self.objects[vals[0]]='frame';self.send(vals[0],0,words(0));self.delete(vals[0]);return
+            self.callbacks+=1;self.objects[vals[0]]='frame';self.send(vals[0],0,words(0));self.delete(vals[0]);return
         if kind=='wp_cursor_shape_manager_v1' and op==1:
             self.objects[vals[0]]='cursor_shape_device';return
         if kind=='cursor_shape_device' and op==1:return
         if kind in ('wp_cursor_shape_manager_v1','cursor_shape_device') and op==0:self.delete(oid);return
         super().request(oid,op,p)
 binary=Path(sys.argv[1]).resolve()
+capture=Path(sys.argv[2]) if len(sys.argv)>2 else None
 with tempfile.TemporaryDirectory() as d:
-    a,b=socket.socketpair();env=dict(os.environ,XDG_CONFIG_HOME=d,WAYLAND_SOCKET=str(a.fileno()));env.pop('WAYLAND_DISPLAY',None);env.pop('DBUS_SESSION_BUS_ADDRESS',None)
-    proc=subprocess.Popen([binary,'--desktop-widget-protocol'],env=env,pass_fds=(a.fileno(),),stderr=subprocess.PIPE);a.close()
-    server=Desktop(b)
-    try:
-        until=time.monotonic()+8
-        while proc.poll() is None and time.monotonic()<until:
-            try:server.pump(until)
-            except (ConnectionError,TimeoutError):break
-            except AssertionError as e:
-                if str(e)=='client disconnected unexpectedly':break
-                raise
-        assert proc.wait(timeout=2)==0,proc.stderr.read()
-        assert len(server.frames)>=2 and server.sent_drag
-        assert any(not r for r in server.inputs) and any(r for r in server.inputs)
-        assert server.margins==[(36,0,0,24),(108,0,0,132)],server.margins
-    finally:
-        if proc.poll() is None:proc.kill();proc.wait()
-        server.close();b.close()
-print('PASS: desktop widget bottom layer, no keyboard/exclusive zone, passive input, edit drop geometry')
+    env=dict(os.environ,XDG_CONFIG_HOME=d);env.pop('WAYLAND_DISPLAY',None);env.pop('WAYLAND_SOCKET',None);env.pop('DBUS_SESSION_BUS_ADDRESS',None)
+    subprocess.run([binary,'--desktop-widget-history-lifecycle'],env=env,check=True)
+print('PASS: desktop resource disable/re-enable starts a fresh history')
+for scale in (1,2):
+    with tempfile.TemporaryDirectory() as d:
+        a,b=socket.socketpair();env=dict(os.environ,XDG_CONFIG_HOME=d,WAYLAND_SOCKET=str(a.fileno()));env.pop('WAYLAND_DISPLAY',None);env.pop('DBUS_SESSION_BUS_ADDRESS',None)
+        proc=subprocess.Popen([binary,'--desktop-widget-protocol'],env=env,pass_fds=(a.fileno(),),stderr=subprocess.PIPE);a.close()
+        server=Desktop(b,scale)
+        try:
+            until=time.monotonic()+8
+            # Drain requests already written to the socket even if the client exits immediately after its final commit.
+            while len(server.margins)<2 and time.monotonic()<until:
+                try:server.pump(until)
+                except (ConnectionError,TimeoutError):break
+                except AssertionError as e:
+                    if str(e)=='client disconnected unexpectedly':break
+                    raise
+            assert proc.wait(timeout=2)==0,proc.stderr.read()
+            assert len(server.frames)>=2 and server.sent_drag
+            assert any(not r for r in server.inputs) and any(r for r in server.inputs)
+            assert server.margins==[(36,0,0,24),(108,0,0,132)],server.margins
+            assert server.frame_times[1]-server.frame_times[0]>=.15,server.frame_times
+            assert server.callbacks==0,server.callbacks
+            if capture:
+                capture.mkdir(parents=True,exist_ok=True)
+                for name,frame in [('passive',server.frames[0]),('edit',server.frames[-1])]:
+                    _,w,h,stride,pixels,_=frame;rgb=bytearray()
+                    for y in range(h):
+                        for x in range(w):
+                            off=y*stride+x*4;bb,g,r=pixels[off:off+3];rgb.extend((r,g,bb))
+                    (capture/f'{name}-{scale}x.ppm').write_bytes(f'P6\n{w} {h}\n255\n'.encode()+rgb)
+        finally:
+            if proc.poll() is None:proc.kill();proc.wait()
+            server.close();b.close()
+    print(f'PASS: {scale}x desktop widget bottom layer, no keyboard/exclusive zone, passive input, edit drop geometry, settled no frame callbacks')

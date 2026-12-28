@@ -2,7 +2,7 @@
 uint64_t sangui_shm_desktop_revision(void){return cfg_desktop_revision();}
 int32_t sangui_shm_desktop_flags(void){
  int32_t flags=0;for(int i=0;i<6;i++)if(cfg_desktop_flag(i))flags|=1<<i;
- return flags|(cfg_desktop_edit()?64:0);
+ return flags|(cfg_desktop_edit()?64:0)|(cfg_desktop_explicit_output()?128:0);
 }
 int32_t sangui_shm_desktop_preferred(uint8_t*out,uint64_t cap){
  char*p=cfg_desktop_output();size_t n=strlen(p);if(n>=cap)n=0;

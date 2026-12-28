@@ -44,24 +44,28 @@ priv fn desktop_draw(h:u64,kind:i32,editing:bool,held:bool,date:std.time.DateTim
     if editing {
         ShmHost.paint_outline(h,1,1,ShmHost.width(h)-2,ShmHost.height(h)-2,10,if held {25} else {15},accent)
         ShmHost.cursor_region(h,0,0,ShmHost.width(h),ShmHost.height(h),if held {CURSOR_GRABBING} else {CURSOR_GRAB})
-        // Two small grip dots sit in the card corner; the full rounded card is the drag target.
-        ShmHost.paint_round(h,ShmHost.width(h)-17,7,3,3,3,accent)
-        ShmHost.paint_round(h,ShmHost.width(h)-11,7,3,3,3,accent)
+        // Familiar six-dot handle identifies the full rounded card as a drag target.
+        for row in 0..3i32 {
+            for col in 0..2i32 {
+                ShmHost.paint_round(h,ShmHost.width(h)-17+col*6,7+row*6,3,3,3,accent)
+            }
+        }
     }
     if ShmHost.present(h)<0 {return -1}
     1
 }
-priv fn desktop_preview(path:str,kind:i32)->u8 needs {ShmHost} {
+priv fn desktop_preview(path:str,kind:i32)->u8 needs {ShmHost} {desktop_preview_state(path,kind,1,1)}
+priv fn desktop_preview_state(path:str,kind:i32,scale:i32,state:i32)->u8 needs {ShmHost} {
     let r=desktop_size(kind)
-    if r.w==0 {return 2u8}
-    let h=ShmHost.preview(r.w,r.h)
+    if r.w==0||(scale!=1&&scale!=2)||state<0||state>3 {return 2u8}
+    let h=ShmHost.preview_scaled(r.w,r.h,scale)
     if h==0 {return 2u8}
     defer ShmHost.close(h)
     ShmHost.mode(h,DESKTOP_CLOCK)
     let date=std.time.at_offset(std.time.Timestamp{ns:1798372800000000000},0)
     let history=desktop_history()
-    for i in 0..32i32 {history=desktop_history_push(history,(i+1).to_u64()*1000,18+(i*19)%50,48+(i*3)%15)}
-    let result=desktop_draw(h,kind,false,false,date,history,widget_resource_fixture(),31,"Example track","Local player fixture")
+    if state!=0 {for i in 0..32i32 {history=desktop_history_push(history,(i+1).to_u64()*1000,18+(i*19)%50,48+(i*3)%15)}}
+    let result=desktop_draw(h,kind,state>=2,state==3,date,history,if state==0 {widget_resources_new()} else {widget_resource_fixture()},if state==0 {0} else {31},if state==0 {""} else {"Example track"},if state==0 {""} else {"Local player fixture"})
     if result!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
     0u8
 }
@@ -72,13 +76,20 @@ priv fn desktop_protocol_fixture()->u8 needs {ShmHost} {
     defer ShmHost.close(h)
     let date=std.time.at_offset(std.time.Timestamp{ns:1798372800000000000},0)
     let editing=false;let state=desktop_interaction();let start=ShmHost.now_ms()
+    let idle_until=0u64;let dirty=true
     loop {
-        if ShmHost.now_ms()-start>6000 {return 3u8}
-        let result=desktop_draw(h,DESKTOP_CLOCK,editing,state.pressed,date,desktop_history(),widget_resources_new(),0,"","")
-        if result<0 {return 4u8}
-        if result==1 {editing=true}
-        let event=ShmHost.poll(h,16)
+        let now=ShmHost.now_ms()
+        if now-start>6000 {return 3u8}
+        if !editing&&idle_until!=0&&now>=idle_until {editing=true;dirty=true}
+        if dirty {
+            let result=desktop_draw(h,DESKTOP_CLOCK,editing,state.pressed,date,desktop_history(),widget_resources_new(),0,"","")
+            if result<0 {return 4u8}
+            if result==1 {dirty=false;if idle_until==0 {idle_until=ShmHost.now_ms()+180}}
+        }
+        let wait=if !editing&&idle_until>now {std.num.min(180u64,idle_until-now).to_i32()} else {32}
+        let event=ShmHost.poll(h,wait)
         if (event&1)!=0 {return 5u8}
+        if (event&2)!=0 {dirty=true}
         let e=ShmHost.editor_input(h)
         while e!=0 {
             let step=desktop_input_step(state,editing,DESKTOP_CLOCK,0,(e>>32).to_i32(),((e>>16)&65535).to_i16().to_i32(),(e&65535).to_i16().to_i32(),r,1920,1080)

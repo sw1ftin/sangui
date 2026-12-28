@@ -1,5 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "control_center.h"
+#include "audio_mixer.h"
+#include "connections.h"
 #include "service_policy.h"
 #include <gio/gio.h>
 #include <gio/gunixfdlist.h>
@@ -152,14 +154,14 @@ static void audio(void) {
     put(CC_AUDIO,n>1?100:(int)(n*100+0.5));put(CC_MUTE,strstr(s,"[MUTED]")!=NULL);
 }
 static gboolean audio_event_refresh(gpointer user) {
-    (void)user;audio_debounce=0;if(mask&CC_AUDIO_MASK)audio();return G_SOURCE_REMOVE;
+    (void)user;audio_debounce=0;if(mask&CC_AUDIO_MASK){audio();sangui_shm_mixer_refresh();}return G_SOURCE_REMOVE;
 }
 static void audio_read(GObject *source,GAsyncResult *r,gpointer user) {
     unsigned gen=GPOINTER_TO_UINT(user);gsize len=0;GError *error=NULL;
     char *line=g_data_input_stream_read_line_finish(G_DATA_INPUT_STREAM(source),r,&len,&error);
     if(gen==audio_generation&&audio_stream) {
         if(line) {
-            if((strstr(line,"sink")||strstr(line,"server"))&&!audio_debounce)audio_debounce=g_timeout_add(100,audio_event_refresh,NULL);
+            if((strstr(line,"sink")||strstr(line,"source")||strstr(line,"server"))&&!audio_debounce)audio_debounce=g_timeout_add(100,audio_event_refresh,NULL);
             g_data_input_stream_read_line_async(audio_stream,G_PRIORITY_DEFAULT,audio_cancel,audio_read,user);
         } else {put(CC_AUDIO,-1);put(CC_MUTE,-1);}
     }
@@ -167,7 +169,7 @@ static void audio_read(GObject *source,GAsyncResult *r,gpointer user) {
 }
 static void audio_start(void) {
     const char *argv[]={"pactl","subscribe",NULL};
-    char *wp=g_find_program_in_path("wpctl");if(!wp)return;g_free(wp);
+    char *p=g_find_program_in_path("pactl");if(!p)return;g_free(p);
     audio_events=g_subprocess_newv(argv,G_SUBPROCESS_FLAGS_STDOUT_PIPE|G_SUBPROCESS_FLAGS_STDERR_SILENCE,NULL);
     if(!audio_events)return;
     audio_generation++;audio_cancel=g_cancellable_new();
@@ -241,14 +243,14 @@ static void signal_change(GDBusConnection *c,const gchar *sender,const gchar *pa
     if(!strcmp(signal,"NameOwnerChanged")){
         const char *name,*old,*new_owner;g_variant_get(params,"(&s&s&s)",&name,&old,&new_owner);(void)old;
         if(!strcmp(name,UP)||!strcmp(name,"net.hadess.PowerProfiles")||!strcmp(name,"org.freedesktop.UPower.PowerProfiles"))sangui_shm_cc_refresh(CC_POWER_MASK);
-        else if(!strcmp(name,NM))sangui_shm_cc_refresh(CC_WIFI_MASK);
-        else if(!strcmp(name,BT))sangui_shm_cc_refresh(CC_BT_MASK);
+        else if(!strcmp(name,NM)){sangui_shm_cc_refresh(CC_WIFI_MASK);sangui_shm_conn_event(0);}
+        else if(!strcmp(name,BT)){sangui_shm_cc_refresh(CC_BT_MASK);sangui_shm_conn_event(1);}
         else if(!strcmp(name,LOG)&&(mask&CC_CAFFEINE_MASK)){if(!*new_owner)caffeine_off();else if(inhibitor<0)put(CC_CAFFEINE,0);}
     } else if(path&&g_str_has_prefix(path,"/org/freedesktop/UPower"))sangui_shm_cc_refresh(CC_POWER_MASK);
     else if(path&&g_str_has_prefix(path,"/net/hadess/PowerProfiles"))sangui_shm_cc_refresh(CC_POWER_MASK);
-    else if(path&&g_str_has_prefix(path,NM_PATH))sangui_shm_cc_refresh(CC_WIFI_MASK);
-    else if(path&&g_str_has_prefix(path,"/org/bluez"))sangui_shm_cc_refresh(CC_BT_MASK);
-    else if(!strcmp(signal,"InterfacesAdded")||!strcmp(signal,"InterfacesRemoved"))sangui_shm_cc_refresh(CC_BT_MASK);
+    else if(path&&g_str_has_prefix(path,NM_PATH)){if(!strcmp(path,NM_PATH))sangui_shm_cc_refresh(CC_WIFI_MASK);sangui_shm_conn_event(0);}
+    else if(path&&g_str_has_prefix(path,"/org/bluez")){if(!strstr(path,"/dev_"))sangui_shm_cc_refresh(CC_BT_MASK);sangui_shm_conn_event(1);}
+    else if(!strcmp(signal,"InterfacesAdded")||!strcmp(signal,"InterfacesRemoved")){const char*object=NULL;if(g_variant_is_of_type(params,G_VARIANT_TYPE("(oa{sa{sv}})"))||g_variant_is_of_type(params,G_VARIANT_TYPE("(oas)")))g_variant_get_child(params,0,"&o",&object);if(object&&g_str_has_prefix(object,"/org/bluez")){if(!strstr(object,"/dev_"))sangui_shm_cc_refresh(CC_BT_MASK);sangui_shm_conn_event(1);}}
 }
 void sangui_shm_cc_enable(int next) {
     next&=63;if(next==mask)return;
@@ -281,8 +283,8 @@ int sangui_shm_cc_action(int field,int value) {
     int command_id=sangui_shm_service_cc_command(field,value,values[field],values[CC_PROFILES],bt_path!=NULL,backlight!=NULL);
     int result=-1;
     if(command_id==1){if(value)result=caffeine_on();else{caffeine_off();result=0;}}
-    else if(command_id==2){result=set_prop(NM,NM_PATH,NM,"WirelessEnabled",g_variant_new_boolean(value));wifi();}
-    else if(command_id==3){result=set_prop(BT,bt_path,"org.bluez.Adapter1","Powered",g_variant_new_boolean(value));bluetooth();}
+    else if(command_id==2){result=set_prop(NM,NM_PATH,NM,"WirelessEnabled",g_variant_new_boolean(value));wifi();sangui_shm_conn_event(0);}
+    else if(command_id==3){result=set_prop(BT,bt_path,"org.bluez.Adapter1","Powered",g_variant_new_boolean(value));bluetooth();sangui_shm_conn_event(1);}
     else if(command_id==4){
         const char *name="org.freedesktop.UPower.PowerProfiles",*path="/org/freedesktop/UPower/PowerProfiles";
         GVariant *present=property(name,path,name,"ActiveProfile");

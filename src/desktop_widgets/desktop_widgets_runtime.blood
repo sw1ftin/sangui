@@ -18,7 +18,7 @@ priv fn desktop_close_slot(mut slot:DesktopSlot) needs {ShmHost} {
 }
 priv fn desktop_close(mut d:DesktopRuntime) needs {ShmHost} {
     for i in 0..d.slots.len() {desktop_close_slot(mut d.slots[i])}
-    d.visible=0
+    desktop_visible(mut d)
 }
 priv fn desktop_visible(mut d:DesktopRuntime) {
     d.visible=0
@@ -85,7 +85,7 @@ priv fn desktop_sync(mut d:DesktopRuntime,probe:u64,force:bool) needs {ShmHost} 
             }
         }
     }
-    let plan=desktop_output_plan(outputs,target,true,(flags&16)!=0,(flags&32)!=0)
+    let plan=desktop_output_plan(outputs,target,true,(flags&16)!=0,(flags&32)!=0||(flags&128)==0)
     for i in 0..16i32 {
         let key=plan.keys[i.to_u64()]
         let name=""
@@ -139,4 +139,18 @@ priv fn desktop_poll(mut d:DesktopRuntime,status:i32) needs {ShmHost,WidgetHost}
     if d.visible==0 {return}
     for i in 0..d.slots.len() {desktop_poll_slot(mut d.slots[i],d.editing,status)}
     desktop_visible(mut d)
+}
+
+// Native CLI regression uses the same close and fresh-sample paths as the daemon.
+priv fn desktop_history_lifecycle_fixture()->u8 needs {ShmHost} {
+    let d=desktop_runtime()
+    d.visible=4
+    d.history=desktop_history_push(desktop_history(),1000,25,40)
+    desktop_close(mut d)
+    if d.visible!=0||d.history.count!=0||d.history.stamp!=0 {return 2u8}
+    d.visible=4
+    let sample=widget_resources_new();sample.stamp=2000;sample.cpu=75;sample.memory=60
+    desktop_resources_step(mut d,sample)
+    if d.history.count!=1||d.history.cpu[0]!=75||d.history.memory[0]!=60||d.history.stamp!=2000 {return 3u8}
+    0u8
 }

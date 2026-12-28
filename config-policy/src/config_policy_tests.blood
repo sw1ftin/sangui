@@ -193,3 +193,20 @@ test "lock idle settings default enabled and five seconds, with bounded delay" {
     assert config_lock_numeric(11,1,99000)==60000
     assert config_lock_write_value(11,5000)==5000
 }
+
+test "idle manager requires explicit opt-in and bounded profile values" {
+    assert config_idle_read(0,0,0)==0
+    assert config_idle_read(0,1,1)==1
+    assert config_idle_read(0,2,1)==0
+    assert config_idle_read(1,0,0)==300
+    assert config_idle_read(2,0,0)==600
+    assert config_idle_read(3,0,0)==0
+    assert config_idle_read(4,0,0)==180
+    assert config_idle_read(5,0,0)==300
+    assert config_idle_read(6,0,0)==0
+    assert config_idle_read(1,1,-1)==0
+    assert config_idle_read(1,1,86401)==0
+    assert config_idle_read(1,2,200)==0
+    assert config_idle_write(1,86400)==86400
+    assert config_idle_write(1,86401)==-1
+}

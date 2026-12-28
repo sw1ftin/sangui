@@ -32,9 +32,24 @@ int ipc_task_index(const char*address);
 const char *ipc_task_address(int i);
 const char *ipc_task_initial_class(int i);
 unsigned ipc_task_revision(void);
+int ipc_task_snapshot_valid(void);
 void ipc_preview(void);
 void ipc_preview_group(void);
 void ipc_preview_count(int count);
 void ipc_preview_drag(void);
 int ipc_focus(int i);
+int ipc_idle_dpms(int on);
+int ipc_idle_supported(void);
+/* Canonical Hyprland overview (not the filtered panel output). */
+int ipc_overview_supported(void);
+int ipc_overview_count(void);
+long long ipc_overview_id(int i);
+const char *ipc_overview_monitor(int i);
+int ipc_overview_active(int i);
+long long ipc_overview_task_workspace(int i);
+int ipc_overview_task_visible(int i);
+int ipc_overview_capture_valid(int i,unsigned revision);
+const char *ipc_overview_focused_monitor(void);
+int ipc_overview_move(const char *address,long long source,long long target,unsigned revision);
+void ipc_overview_fixture(void);
 #endif
