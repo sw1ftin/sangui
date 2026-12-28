@@ -1,0 +1,71 @@
+namespace sangui
+
+priv const CONN_HEIGHT:i32=360
+priv const CONN_ROWS:i32=4
+@derive(Copy,Eq)
+priv struct ConnHit {op:i32,row:i32}
+@derive(Copy,Eq)
+priv struct ConnUi {page:i32,focus:i32,painted:u32}
+priv fn conn_new()->ConnUi {ConnUi{page:0,focus:-3,painted:0}}
+priv fn conn_none()->ConnHit {ConnHit{op:-1,row:-1}}
+priv fn conn_page(count:i32,page:i32)->i32 {std.num.max(0,std.num.min(std.num.max(0,(count-1)/CONN_ROWS),page))}
+priv fn conn_focus(count:i32,candidate:i32)->i32 {std.num.max(-3,std.num.min(std.num.max(-1,count-1),candidate))}
+priv fn conn_hit(kind:i32,page:i32,count:i32,x:i32,y:i32)->ConnHit {
+    if kind<0||kind>1||x<16||x>=284 {return conn_none()}
+    if y>=57&&y<89 {return ConnHit{op:5,row:-1}}
+    if y>=100&&y<132 {
+        if x<146 {return ConnHit{op:1,row:-1}}
+        if x>=154 {return ConnHit{op:2,row:-1}}
+        return conn_none()
+    }
+    if y>=328&&y<352 {
+        if x>=202&&x<240&&page>0 {return ConnHit{op:3,row:-1}}
+        if x>=246&&(page+1)*CONN_ROWS<count {return ConnHit{op:4,row:-1}}
+        return conn_none()
+    }
+    if y<142||y>=318 {return conn_none()}
+    let offset=y-142;let row=page*CONN_ROWS+offset/44
+    if row<0||row>=count||offset%44>=40 {return conn_none()}
+    ConnHit{op:0,row:row}
+}
+priv fn conn_gesture(kind:i32,page:i32,count:i32,xy:[i32;4])->ConnHit {
+    let a=conn_hit(kind,page,count,xy[0],xy[1]);let b=conn_hit(kind,page,count,xy[2],xy[3])
+    if a==b {b} else {conn_none()}
+}
+priv struct ConnRow {label:str,strength:i32,connected:i32,secured:i32,actionable:i32,battery:i32,paired:i32}
+priv fn conn_rows()->Vec<ConnRow> needs {CcHost} {
+    let rows:Vec<ConnRow>=[]
+    let buf:[u8;128]=[0;128];let row:[i32;6]=[0;6]
+    let i=0i32;let count=std.num.max(0,std.num.min(48,CcHost.conn_count()))
+    while i<count {
+        let n=CcHost.conn_label(i,mut buf)
+        if n<0||n>128||CcHost.conn_row(i,mut row)==0 {break}
+        rows.push(ConnRow{label:std.text.from_utf8_lossy(buf[0..n.to_u64()]),strength:row[0],connected:row[1],secured:row[2],actionable:row[3],battery:row[4],paired:row[5]})
+        i=i+1
+    }
+    rows
+}
+priv fn conn_apply(mut ui:ConnUi,hit:ConnHit)->bool needs {CcHost} {
+    let count=CcHost.conn_count()
+    if hit.op==3||hit.op==4 {ui.page=conn_page(count,ui.page+if hit.op==3 {-1} else {1});ui.focus=-1;return true}
+    if hit.op==2 {CcHost.conn_refresh();return true}
+    if hit.op==1 {return CcHost.conn_action(-1,if CcHost.conn_discovering()!=0 {2} else {1},ui.painted)==0}
+    if hit.op==0&&hit.row>=0&&hit.row<count {
+        let ok=CcHost.conn_action(hit.row,0,ui.painted)==0
+        if ok {ui.focus=hit.row}
+        return ok
+    }
+    false
+}
+priv fn conn_keyboard(mut ui:ConnUi,count:i32,key:i32)->ConnHit {
+    if key==2||key==3||key==6 {
+        let next=ui.focus+if key==2 {-1} else {1}
+        ui.focus=if key==6&&next>=count {-3} else {conn_focus(count,next)}
+        if ui.focus>=0 {ui.page=ui.focus/CONN_ROWS}
+    } else if key==4||key==5 {ui.page=conn_page(count,ui.page+if key==4 {-1} else {1});ui.focus=-1}
+    else if key==1 {
+        return if ui.focus==-3 {ConnHit{op:5,row:-1}} else if ui.focus==-2 {ConnHit{op:1,row:-1}}
+            else if ui.focus==-1 {ConnHit{op:2,row:-1}} else if ui.focus<count {ConnHit{op:0,row:ui.focus}} else {conn_none()}
+    }
+    conn_none()
+}
