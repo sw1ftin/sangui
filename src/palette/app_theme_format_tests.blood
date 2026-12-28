@@ -55,8 +55,8 @@ test "terminal semantic colors are readable on dark and light backgrounds" {
 test "only fixed application export formats exist" {
     let p=export_dark_fixture()
     assert app_theme_format(-1,p)==""
-    assert app_theme_format(4,p)==""
-    assert app_theme_mask("all")==15&&app_theme_mask("gtk")==1&&app_theme_mask("qt")==2&&app_theme_mask("kitty")==4&&app_theme_mask("wezterm")==8
+    assert app_theme_format(5,p)==""
+    assert app_theme_mask("all")==31&&app_theme_mask("gtk")==1&&app_theme_mask("qt")==2&&app_theme_mask("kitty")==4&&app_theme_mask("wezterm")==8&&app_theme_mask("ghostty")==16
     assert app_theme_mask("../kitty")==0&&app_theme_mask("unknown")==0&&app_theme_mask("")==0
 }
 
@@ -70,4 +70,33 @@ test "auto exports only enabled target revisions and newly enabled formats" {
     assert app_theme_auto_plan(mut state,2,3)==2
     assert app_theme_auto_plan(mut state,3,0)==0
     assert app_theme_auto_plan(mut state,3,8)==8
+    assert app_theme_auto_plan(mut state,3,24)==16
+}
+
+test "Qt foreground roles independently contrast against mixed-polarity surfaces" {
+    let a=export_dark_fixture();a[1]=0xeeeeee
+    let b=export_light_fixture();b[2]=0x181a24
+    for p in [a,b] {
+        let c=app_qt_colors(p)
+        assert c[9]==p[0]&&c[10]==p[1]&&c[1]==p[2]&&c[18]==p[2]
+        assert contrast(c[0],c[10])>=4.5
+        assert contrast(c[6],c[9])>=4.5
+        assert contrast(c[8],c[1])>=4.5
+        assert contrast(c[7],c[1])>=4.5
+        assert contrast(c[19],c[18])>=4.5
+        assert contrast(c[6],c[16])>=4.5
+    }
+}
+
+test "Ghostty exports only explicit terminal palette and semantic colors" {
+    let p=export_dark_fixture()
+    let text=app_theme_format(4,p)
+    assert text.contains("background = #181a24\n")
+    assert text.contains("foreground = #f5f2f7\n")
+    assert text.contains("cursor-color = #f5f2f7\n")
+    assert text.contains("cursor-text = #181a24\n")
+    assert text.contains("selection-background = #f48fa4\n")
+    assert text.contains("selection-foreground = #000000\n")
+    let c=app_terminal_colors(p)
+    for i in 0..16u64 {assert text.contains("palette = ${i}=#${hex6(c[i])}\n")}
 }

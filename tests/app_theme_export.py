@@ -13,6 +13,31 @@ def run(binary, env, *args, ok=True):
     p = subprocess.run([binary, *args], env=env, capture_output=True, timeout=10)
     assert (p.returncode == 0) == ok, (args, p.returncode, p.stderr.decode(errors="replace"))
 
+def luminance(color):
+    rgb=[int(color[i:i+2],16)/255 for i in (1,3,5)]
+    def linear(v):return v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4
+    return sum(c*w for c,w in zip(map(linear,rgb),(.2126,.7152,.0722)))
+
+def contrast(a,b):
+    lo,hi=sorted((luminance(a),luminance(b)));return (hi+.05)/(lo+.05)
+
+def assert_mixed(binary, env, root, generated):
+    themes=root/"themes";themes.mkdir()
+    cfg=root/"config.ini";cfg.write_text("[appearance]\ntheme=Mixed\n")
+    for bg,panel,card,text in (("191b21","eeeeee","242735","f5f2f7"),("eeeeee","242735","191b21","191b21")):
+        (themes/"Mixed.ini").write_text(f"[colors]\nbackground=#{bg}\npanel=#{panel}\ncard=#{card}\ntext=#{text}\n")
+        run(binary,env,"theme","export-apps","all")
+        css=dict(re.findall(r"@define-color ([a-z_]+) (#[0-9a-f]{6});",(generated/"gtk-colors.css").read_text()))
+        assert css["theme_bg_color"]=="#"+panel and css["theme_base_color"]=="#"+bg and css["card_bg_color"]=="#"+card
+        for a,b in (("theme_fg_color","theme_bg_color"),("theme_text_color","theme_base_color"),("theme_unfocused_fg_color","theme_unfocused_bg_color"),("theme_unfocused_text_color","theme_unfocused_base_color"),("window_fg_color","window_bg_color"),("view_fg_color","view_bg_color"),("card_fg_color","card_bg_color"),("headerbar_fg_color","headerbar_bg_color"),("popover_fg_color","popover_bg_color"),("dialog_fg_color","dialog_bg_color"),("insensitive_fg_color","insensitive_bg_color"),("theme_selected_fg_color","theme_selected_bg_color")):
+            assert contrast(css[a],css[b])>=4.5,(a,b,css[a],css[b],contrast(css[a],css[b]))
+        qt=configparser.ConfigParser();qt.read(generated/"qt-colors.conf")
+        for group in ("active_colors","inactive_colors","disabled_colors"):
+            c=["#"+v[3:] for v in qt["ColorScheme"][group].split(", ")]
+            assert c[9]=="#"+bg and c[10]=="#"+panel and c[1]==c[18]=="#"+card
+            for a,b in ((0,10),(6,9),(8,1),(7,1),(19,18),(6,16),(13,12)):
+                assert contrast(c[a],c[b])>=4.5,(group,a,b,c[a],c[b],contrast(c[a],c[b]))
+
 def main():
     binary = Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory(prefix="sangui-app-colors-") as tmp:
@@ -24,8 +49,10 @@ def main():
         run(binary,env,"theme","export-apps","../kitty",ok=False)
         assert not root.exists()
         run(binary,env,"theme","export-apps","gtk")
-        files=["gtk-colors.css","qt-colors.conf","kitty-colors.conf","wezterm-colors.toml"]
+        files=["gtk-colors.css","qt-colors.conf","kitty-colors.conf","wezterm-colors.toml","ghostty-colors.conf"]
         assert {p.name for p in generated.iterdir()}=={files[0]}
+        run(binary,env,"theme","export-apps","ghostty")
+        assert {p.name for p in generated.iterdir()}=={files[0],files[4]}
         run(binary,env,"theme","export-apps","all")
         assert {p.name for p in generated.iterdir()}==set(files)
         assert not (root/"config.ini").exists()
@@ -43,6 +70,13 @@ def main():
         assert wez["colors"]["foreground"]==kitty["foreground"]
         assert wez["colors"]["ansi"]==[kitty[f"color{i}"] for i in range(8)]
         assert wez["colors"]["brights"]==[kitty[f"color{i}"] for i in range(8,16)]
+        ghost_lines=[line.split(" = ",1) for line in (generated/files[4]).read_text().splitlines() if not line.startswith("#")]
+        ghost=dict((k,v) for k,v in ghost_lines if k!="palette")
+        assert set(ghost)=={"background","foreground","cursor-color","cursor-text","selection-background","selection-foreground"}
+        assert ghost["background"]==kitty["background"] and ghost["foreground"]==kitty["foreground"]
+        assert ghost["selection-background"]==kitty["selection_background"] and ghost["selection-foreground"]==kitty["selection_foreground"]
+        assert [v for k,v in ghost_lines if k=="palette"]==[f"{i}={kitty[f'color{i}']}" for i in range(16)]
+
         assert sentinel.read_text()=="user config\n"
         before={p.name:(p.stat().st_ino,p.stat().st_mtime_ns,p.read_bytes()) for p in generated.iterdir()}
         run(binary,env,"theme","export-apps","all")
@@ -51,9 +85,10 @@ def main():
         run(binary,env,"theme","export-apps","all")
         paper=tomllib.loads((generated/files[3]).read_text()); assert paper["colors"]["background"]!=wez["colors"]["background"]
         assert cfg_file.read_text()=="[appearance]\ntheme=Paper\n"
+        assert_mixed(binary,env,root,generated)
         target=generated/files[2]; target.unlink(); target.symlink_to(sentinel)
         run(binary,env,"theme","export-apps","kitty",ok=False);assert target.is_symlink() and sentinel.read_text()=="user config\n"
         target.unlink(); target.write_text("manual palette\n")
         run(binary,env,"theme","export-apps","kitty",ok=False);assert target.read_text()=="manual palette\n"
-        print("PASS: actual CLI exports four parseable deterministic palettes; manual/global/symlink files untouched")
+        print("PASS: actual CLI exports five parseable deterministic palettes; manual/global/symlink files untouched")
 if __name__=="__main__":main()
