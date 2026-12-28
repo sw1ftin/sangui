@@ -1,0 +1,61 @@
+namespace sangui
+
+test "recorder starts only after user selects valid capture and visible indicator" {
+    let s=recording_state()
+    assert s.phase==REC_READY
+    assert !recording_start(mut s,1u64,false,true,true)
+    assert !recording_start(mut s,1u64,true,false,true)
+    assert !recording_start(mut s,1u64,true,true,false)
+    assert recording_start(mut s,1u64,true,true,true)
+    assert s.phase==REC_STARTING
+    assert !recording_start(mut s,2u64,true,true,true)
+    assert !recording_started(mut s,2u64,true)
+    assert recording_started(mut s,1u64,true)
+    assert s.phase==REC_RECORDING
+}
+test "recorder stop requires matching session and explicit save" {
+    let s=recording_state()
+    assert recording_start(mut s,10u64,true,true,true)
+    assert recording_started(mut s,10u64,true)
+    assert !recording_save(mut s)
+    assert recording_stop(mut s)
+    assert s.phase==REC_STOPPING
+    assert !recording_finished(mut s,11u64,true)
+    assert recording_finished(mut s,10u64,true)
+    assert s.phase==REC_REVIEW
+    assert recording_save(mut s)
+    assert s.phase==REC_SAVING
+    recording_saved(mut s,false)
+    assert s.phase==REC_REVIEW
+    assert recording_save(mut s)
+    recording_saved(mut s,true)
+    assert s.phase==REC_DONE
+}
+test "recorder lock or indicator loss aborts recording and never saves" {
+    let s=recording_state()
+    assert recording_start(mut s,8u64,true,true,true)
+    assert recording_started(mut s,8u64,true)
+    assert recording_invalidate(mut s)
+    assert s.phase==REC_ABORTING
+    assert recording_finished(mut s,8u64,true)
+    assert s.phase==REC_READY
+    assert !recording_save(mut s)
+    assert recording_start(mut s,9u64,true,true,true)
+    assert recording_started(mut s,9u64,true)
+    assert recording_finished(mut s,9u64,true)
+    assert s.phase==REC_ERROR
+    assert !recording_save(mut s)
+}
+test "recorder region fits only one explicit output and finite allowed formats" {
+    let output=Rect{x:-1920,y:0,w:1920,h:1080}
+    assert recording_region_fits(output,Rect{x:-1900,y:20,w:200,h:100})
+    assert !recording_region_fits(output,Rect{x:-10,y:20,w:200,h:100})
+    assert !recording_region_fits(output,Rect{x:-1900,y:0,w:0,h:100})
+    assert !recording_region_fits(output,Rect{x:2147483640,y:0,w:200,h:50})
+    assert recording_options_valid(30,1,false,"")
+    assert recording_options_valid(60,2,true,"alsa_input.mic")
+    assert !recording_options_valid(240,1,false,"")
+    assert !recording_options_valid(30,1,true,"")
+    assert !recording_options_valid(30,1,true,"alsa_output.monitor")
+    assert !recording_options_valid(30,99,false,"")
+}
