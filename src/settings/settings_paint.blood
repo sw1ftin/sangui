@@ -50,7 +50,7 @@ priv fn paint_setting(h:u64,s:SettingSlot) needs {ShmHost} {
         if selected {ShmHost.paint_outline(h,x+8+pos-8,cy-8,16,16,16,10,fg)}
         panel_center(h,"${value}%",Rect{x:x+w-58,y:y,w:58,h:ht},13,1,fg)
     } else if s.kind==KIND_ACTION {
-        ShmHost.paint_round(h,x,y,w,ht,14,bg);panel_center(h,if s.code==156 {"Use defaults"} else if s.code==311 {"Open"} else {"Retry player"},Rect{x:x,y:y,w:w,h:ht},13,1,fg)
+        ShmHost.paint_round(h,x,y,w,ht,14,bg);panel_center(h,if s.code==156 {"Use defaults"} else if s.code==310||s.code==311 {"Open"} else {"Retry player"},Rect{x:x,y:y,w:w,h:ht},13,1,fg)
     } else if s.kind==KIND_TEXT {
         let placeholder=setting_placeholder(s.code);ShmHost.paint_round(h,x,y,w,ht,14,bg)
         if edit {ShmHost.paint_outline(h,x,y,w,ht,14,10,ShmHost.color(10));ShmHost.setting_entry(h,x+10,y,w-20,ht,0,std.bytes.of_str(placeholder))}

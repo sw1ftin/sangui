@@ -31,9 +31,13 @@ run idle-engine tests/idle_engine_test.c native/idle_engine.c
 python3 tests/mock_idle_notifier.py "$work/idle-notifier"
 run ipc tests/ipc_test.c native/input_snapshot.c native/input_layout_cycle.c $json $gio
 run shortcuts tests/shortcuts_test.c native/shortcuts.c $json $gio
+"$CC" $flags tests/display_snapshot_test.c native/display_snapshot.c native/wlr-output-management-unstable-v1-protocol.c $(pkg-config --cflags --libs wayland-client wayland-server glib-2.0) -o "$work/display-snapshot"
+"$work/display-snapshot"
+"$CC" $flags tests/display_guardian_test.c native/display_guardian.c $(pkg-config --cflags wayland-client) -o "$work/display-guardian"
+"$work/display-guardian"
 "$CC" $flags tests/input_snapshot_test.c native/input_snapshot.c $json $gio -lm -o "$work/input-snapshot"
-run input-layout-cycle tests/input_layout_cycle_test.c native/input_layout_cycle.c native/input_snapshot.c $json $gio
 "$work/input-snapshot"
+run input-layout-cycle tests/input_layout_cycle_test.c native/input_layout_cycle.c native/input_snapshot.c $json $gio
 run paste-policy tests/paste_transport_test.c native/paste_transport.c $clip
 run paste-host -ffunction-sections -fdata-sections -Wl,--gc-sections -Wno-unused-function tests/paste_host_test.c native/config.c native/paste_transport.c $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-server wayland-client)
 
@@ -61,6 +65,7 @@ run idle-settings tests/idle_settings_test.c native/config.c native/settings_con
 run app-icons tests/app_icon_theme_test.c native/config.c native/icons.c native/settings_controls.c $img
 "$work/app-icons" --no-mime
 run notice-output -ffunction-sections -fdata-sections -Wl,--gc-sections -Wno-unused-function tests/notice_output_test.c $img $json $clip
+sh tests/brightness_native.sh
 sh tests/blood_config_fixture.sh
 lib="$work/clipboard-ui.a"
 sh tests/build_blood_test_abi.sh "$lib" --clipboard

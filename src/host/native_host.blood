@@ -49,6 +49,7 @@ priv extern service ShmHost {
     fn cc_osd_enabled()->i32 = "sangui_shm_cc_osd_enabled"
     fn cc_panel_hit(h:u64)->u64 = "sangui_shm_cc_panel_hit"
     fn cc_press_state(h:u64,mut out:[i32])->i32 = "sangui_shm_cc_press_state"
+    fn cc_drag_state(h:u64,mut out:[i32])->i32 = "sangui_shm_cc_drag_state"
     fn cc_motion_frames(h:u64,active:i32) = "sangui_shm_cc_motion_frames"
     fn cc_scroll(h:u64)->i32 = "sangui_shm_cc_scroll"
     fn cc_app_icon(h:u64,name:[u8],x:i32,y:i32,size:i32)->i32 = "sangui_shm_cc_app_icon"

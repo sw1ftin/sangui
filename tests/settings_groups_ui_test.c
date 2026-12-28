@@ -11,7 +11,11 @@ int main(int argc,char**argv){
    s->inside=false;assert(sangui_shm_begin(handle)==1);sangui_shm_fill(handle,cfg_color(C_BG));sangui_shm_settings(handle);assert(sangui_shm_present(handle)==0);
    assert(sangui_shm_save(handle,(const uint8_t*)argv[2],strlen(argv[2]))==0);sangui_shm_close(handle);icons_clear();cfg_close();return 0;
  }
- assert(!settings_picker_kind(SET_INPUT_INSPECT));
+ assert(!settings_picker_kind(SET_INPUT_INSPECT)&&!settings_picker_kind(SET_DISPLAY_INSPECT));
+ assert(settings_group_for_page(SG_PHYSICAL_DISPLAYS)==SG_DISPLAY_GROUP&&settings_group_first_page(SG_DISPLAY_GROUP)==SG_PHYSICAL_DISPLAYS);
+ assert(settings_search_page(104)==SG_INPUT&&settings_search_page(105)==SG_PHYSICAL_DISPLAYS);
+ assert(settings_nav_hit(s,20,84+6*48+5)==20100+SG_DISPLAY_GROUP);click(s,20,84+6*48+5);assert(s->settings_tab==SG_PHYSICAL_DISPLAYS);
+ assert(!setting_apply(s,SET_DISPLAY_INSPECT,1,1));
  assert(settings_group_for_page(SG_INPUT)==SG_TOOLS_GROUP);
  uint8_t absent_page[32];assert(!sangui_shm_host_nav_meta(1,999,absent_page,sizeof absent_page));
  for(int page=0;page<(int)G_N_ELEMENTS(sg_pages);page++)if(!sg_pages[page].title){assert(settings_group_for_page(page)==-1);assert(!sangui_shm_host_nav_meta(1,page,absent_page,sizeof absent_page));}
