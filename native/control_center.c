@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "control_center.h"
+#include "audio_mixer.h"
 #include "service_policy.h"
 #include <gio/gio.h>
 #include <gio/gunixfdlist.h>
@@ -152,14 +153,14 @@ static void audio(void) {
     put(CC_AUDIO,n>1?100:(int)(n*100+0.5));put(CC_MUTE,strstr(s,"[MUTED]")!=NULL);
 }
 static gboolean audio_event_refresh(gpointer user) {
-    (void)user;audio_debounce=0;if(mask&CC_AUDIO_MASK)audio();return G_SOURCE_REMOVE;
+    (void)user;audio_debounce=0;if(mask&CC_AUDIO_MASK){audio();sangui_shm_mixer_refresh();}return G_SOURCE_REMOVE;
 }
 static void audio_read(GObject *source,GAsyncResult *r,gpointer user) {
     unsigned gen=GPOINTER_TO_UINT(user);gsize len=0;GError *error=NULL;
     char *line=g_data_input_stream_read_line_finish(G_DATA_INPUT_STREAM(source),r,&len,&error);
     if(gen==audio_generation&&audio_stream) {
         if(line) {
-            if((strstr(line,"sink")||strstr(line,"server"))&&!audio_debounce)audio_debounce=g_timeout_add(100,audio_event_refresh,NULL);
+            if((strstr(line,"sink")||strstr(line,"source")||strstr(line,"server"))&&!audio_debounce)audio_debounce=g_timeout_add(100,audio_event_refresh,NULL);
             g_data_input_stream_read_line_async(audio_stream,G_PRIORITY_DEFAULT,audio_cancel,audio_read,user);
         } else {put(CC_AUDIO,-1);put(CC_MUTE,-1);}
     }
@@ -167,7 +168,7 @@ static void audio_read(GObject *source,GAsyncResult *r,gpointer user) {
 }
 static void audio_start(void) {
     const char *argv[]={"pactl","subscribe",NULL};
-    char *wp=g_find_program_in_path("wpctl");if(!wp)return;g_free(wp);
+    char *p=g_find_program_in_path("pactl");if(!p)return;g_free(p);
     audio_events=g_subprocess_newv(argv,G_SUBPROCESS_FLAGS_STDOUT_PIPE|G_SUBPROCESS_FLAGS_STDERR_SILENCE,NULL);
     if(!audio_events)return;
     audio_generation++;audio_cancel=g_cancellable_new();
