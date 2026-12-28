@@ -1,0 +1,59 @@
+namespace sangui
+
+priv const DESKTOP_CLOCK:i32=160
+priv const DESKTOP_MEDIA:i32=161
+priv const DESKTOP_RESOURCES:i32=162
+priv const DESKTOP_GRID:i64=12
+priv const DESKTOP_HISTORY:u64=32
+
+// Connector identity is stable across output slots; a missing explicit target
+// is dormant unless the user enabled fallback.
+priv fn desktop_output_plan(outputs:Vec<PanelOutput>,preferred:str,enabled:bool,all:bool,fallback:bool)->PanelPlan {
+    if !enabled {return PanelPlan{primary:-1,keys:[0u32;16]}}
+    if !all&&!fallback&&preferred!="" {
+        let found=false
+        for o in outputs {if o.name==preferred&&o.key!=0&&o.slot>=0&&o.slot<16 {found=true;break}}
+        if !found {return PanelPlan{primary:-1,keys:[0u32;16]}}
+    }
+    panel_plan(outputs,preferred,all)
+}
+priv fn desktop_snap(value:i64,limit:i32)->i32 {
+    let clamped=std.num.max(0i64,std.num.min(value,limit.to_i64()))
+    if clamped==0||clamped==limit.to_i64() {return clamped.to_i32()}
+    std.num.min(limit,((clamped+DESKTOP_GRID/2)/DESKTOP_GRID*DESKTOP_GRID).to_i32())
+}
+priv fn desktop_size(kind:i32)->Rect {
+    if kind==DESKTOP_CLOCK {return Rect{x:0,y:0,w:240,h:108}}
+    if kind==DESKTOP_MEDIA {return Rect{x:0,y:0,w:300,h:156}}
+    if kind==DESKTOP_RESOURCES {return Rect{x:0,y:0,w:300,h:176}}
+    Rect{x:0,y:0,w:0,h:0}
+}
+priv fn desktop_fit(r:Rect,ow:i32,oh:i32,x:i64,y:i64)->Rect {
+    if r.w<=0||r.h<=0||r.w>ow||r.h>oh {return Rect{x:0,y:0,w:0,h:0}}
+    Rect{x:desktop_snap(x,ow-r.w),y:desktop_snap(y,oh-r.h),w:r.w,h:r.h}
+}
+priv fn desktop_place(kind:i32,ow:i32,oh:i32,x:i32,y:i32)->Rect {
+    desktop_fit(desktop_size(kind),ow,oh,x.to_i64(),y.to_i64())
+}
+priv fn desktop_drop(r:Rect,ow:i32,oh:i32,px:i32,py:i32,x:i32,y:i32)->Rect {
+    desktop_fit(r,ow,oh,r.x.to_i64()+x.to_i64()-px.to_i64(),r.y.to_i64()+y.to_i64()-py.to_i64())
+}
+priv fn desktop_widget_demand(visible:i32)->WidgetDemand {
+    WidgetDemand{metrics:if (visible&4)!=0 {3} else {0},media:(visible&2)!=0}
+}
+
+@derive(Copy)
+priv struct DesktopHistory {stamp:u64,count:u64,cpu:[i32;32],memory:[i32;32]}
+priv fn desktop_history()->DesktopHistory {DesktopHistory{stamp:0,count:0,cpu:[-1;32],memory:[-1;32]}}
+priv fn desktop_valid_percent(value:i32)->i32 {if value>=0&&value<=100 {value} else {-1}}
+priv fn desktop_history_push(s:DesktopHistory,stamp:u64,cpu:i32,memory:i32)->DesktopHistory {
+    let s=s.clone()
+    if s.count>0&&stamp<=s.stamp {return s}
+    if s.count==DESKTOP_HISTORY {
+        let i=1u64
+        while i<DESKTOP_HISTORY {s.cpu[i-1]=s.cpu[i];s.memory[i-1]=s.memory[i];i=i+1}
+        s.count=s.count-1
+    }
+    s.cpu[s.count]=desktop_valid_percent(cpu);s.memory[s.count]=desktop_valid_percent(memory);s.count=s.count+1;s.stamp=stamp
+    s
+}
