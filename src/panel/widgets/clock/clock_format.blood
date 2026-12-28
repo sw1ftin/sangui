@@ -114,3 +114,8 @@ priv fn clock_measured_width(mode:i32,primary:i32,secondary:i32)->i32 {
     let baseline=if mode==1||mode==3 {94} else if mode==0 {58} else {72}
     36+std.num.min(320,std.num.max(baseline,std.num.max(primary,secondary)+12))
 }
+
+priv fn clock_seconds_wait(ns:i64)->i32 {
+    let fraction=(ns%1000000000+1000000000)%1000000000
+    ((1000000000-fraction+999999)/1000000).to_i32()
+}

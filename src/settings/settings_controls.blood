@@ -102,6 +102,10 @@ priv fn setting_slots(tab:i32,ox:i32,delta:i32,widget:i32)->Vec<SettingSlot> {
             a.push(slot(91+i,KIND_NUMBER,1+i,ox+418,246+i*42,146,30))
             a.push(slot(94+i,KIND_NUMBER,4+i,ox+418,420+i*42,146,30))
         }
+    } else if tab==23 {
+        let codes=[150i32,155,152,153,151,154,156]
+        let kinds=[KIND_SELECT,KIND_SELECT,KIND_SELECT,KIND_TOGGLE,KIND_TEXT,KIND_TEXT,KIND_ACTION]
+        for i in 0..7i32 {a.push(slot(codes[i.to_u64()],kinds[i.to_u64()],i,x,136+i*56,260,32))}
     } else if tab==21 {
         a.push(slot(81,KIND_SELECT,0,x,136,260,32))
         a.push(slot(82,KIND_SELECT,1,x,192,260,32))

@@ -3,6 +3,7 @@ namespace sangui
 priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost, ShortcutHost } {
     ShmHost.cfg_open()
     defer ShmHost.cfg_close()
+    defer ShmHost.clock_locale_clear()
     refresh_palette()
     let args = std.os.args()
     if args.len()!=0 {return run_command(args.view_of())}
@@ -64,8 +65,9 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     let date=widget_current_date()
     let clock=clock_label(date)
     let calendar=widget_month_today(date)
+    let calendar_instance=0i32
     let resources=widget_resources_new()
-    let demand=WidgetDemand{metrics:0,media:false}
+    let demand=WidgetDemand{metrics:0,media:false,seconds:false}
     let sampled_mask=0i32
     let media_enabled=false
     let media_revision=WidgetHost.media_revision()
@@ -186,6 +188,10 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             let dt=if osd.until<=now_ms {0} else {(osd.until-now_ms).to_i32()}
             timeout=if timeout<0 {dt} else {std.num.min(timeout,dt)}
         }
+        if demand.seconds {
+            let second_wait=clock_seconds_wait(std.sys.Clock.wall().ns)
+            if timeout<0||second_wait<timeout {timeout=second_wait}
+        }
         ShmHost.wait(probe,menu,settings,wallpaper,tooltip,notice_runtime_wait(notifications,now_ms,palette_wait(palette,timeout)))
         notice_runtime_poll(mut notifications,ShmHost.now_ms())
         if osd_surface!=0 {
@@ -205,7 +211,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         let input=panel_poll(mut panels)
         ShmHost.panel_context(probe)
         if control==7&&ShmHost.layout_refresh()!=0 {dirty=true}
-        if control==4 {ShmHost.cfg_reload();ShmHost.clip_sync(probe);notice_runtime_relocate(mut notifications);refresh_palette();let _export=export_hyprland(false);dirty=true;menu_dirty=true;settings_dirty=true;plan_dirty=true;retry_panels=true}
+        if control==4 {ShmHost.cfg_reload();ShmHost.clock_locale_clear();ShmHost.clip_sync(probe);notice_runtime_relocate(mut notifications);refresh_palette();let _export=export_hyprland(false);dirty=true;menu_dirty=true;settings_dirty=true;plan_dirty=true;retry_panels=true}
         // A popup retains its originating monitor, while IPC commands are scoped to the clicked panel.
         let control_toggle=(control>=1&&control<=3)||control==6||control==72
         let origin=if control_toggle {primary} else {input.clicked}
@@ -252,7 +258,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             else {
                 if menu != 0 { ShmHost.close(menu) }
                 mode = toggle
-                if mode==WIDGET_CAL_MODE {calendar=widget_month_today(date)}
+                if mode==WIDGET_CAL_MODE {calendar=widget_month_today(date);calendar_instance=ShmHost.clock_origin(h)}
                 menu = open_popup(h, mode);menu_parent=h
                 if mode==2 {runner_from=RUNNER_FIELD;runner_to=RUNNER_FIELD;runner_started=ShmHost.now_ms()}
                 menu_dirty = true
@@ -270,7 +276,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                 let result=if mode==CC_POPUP&&cc_kind==CC_AUDIO&&ShmHost.height(menu)==MIXER_HEIGHT {mixer_live_draw(menu,cc_state,mut mixer,cc_failed)}
                     else if mode==CC_POPUP&&(cc_kind==CC_WIFI||cc_kind==CC_BLUETOOTH)&&ShmHost.height(menu)==CONN_HEIGHT {conn_live_draw(menu,cc_state,cc_kind,mut conn,cc_failed)}
                     else if mode==CC_POPUP {cc_draw(menu,cc_state,cc_kind,cc_failed)}
-                    else if mode==WIDGET_CAL_MODE {widget_draw_calendar(menu,calendar,date)}
+                    else if mode==WIDGET_CAL_MODE {widget_draw_calendar_locale(menu,calendar,date,clock_cfg_text(calendar_instance,0))}
                     else if mode==WIDGET_RESOURCE_MODE {widget_draw_resources(menu,resources)}
                     else if mode==WIDGET_MEDIA_MODE {widget_draw_media(menu,media_status,media_title,media_artist)}
                     else {draw_menu(menu,mode)}
@@ -542,11 +548,10 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         }
         }
         let today=widget_current_date()
-        let now=clock_label(today)
-        if now!=clock||today.date!=date.date {
-            date=today;clock=move now;dirty=true
-            if menu!=0&&mode==WIDGET_CAL_MODE {menu_dirty=true}
-        }
+        let day_changed=today.date!=date.date
+        if clock_redraw_due(date,today,demand.seconds) {clock=clock_label(today);dirty=true}
+        date=today
+        if day_changed&&menu!=0&&mode==WIDGET_CAL_MODE {menu_dirty=true}
     }
     video_slots_close(mut video)
     if menu != 0 { ShmHost.close(menu) }

@@ -6,6 +6,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 
 struct locale_item {char name[65];locale_t locale;bool used;};
@@ -42,7 +43,9 @@ int clock_locale_week_start(const char*name){
 }
 static int utf8(locale_t l,char*raw,size_t len,char*out,size_t cap){
  if(!cap)return -1;
- iconv_t converter=iconv_open("UTF-8",nl_langinfo_l(CODESET,l));if(converter==(iconv_t)-1)return -1;
+ const char*codeset=nl_langinfo_l(CODESET,l);
+ if(!strcasecmp(codeset,"UTF-8")){if(len>=cap)return -1;memcpy(out,raw,len);out[len]=0;return (int)len;}
+ iconv_t converter=iconv_open("UTF-8",codeset);if(converter==(iconv_t)-1)return -1;
  char*src=raw,*dest=out;size_t left=len,space=cap-1;
  int n=-1;
  if(iconv(converter,&src,&left,&dest,&space)!=(size_t)-1&&!left){*dest=0;n=(int)(dest-out);}

@@ -5,7 +5,7 @@ namespace sangui
 @derive(Copy, Eq)
 priv enum SettingOptionSet {
     NoOptions, Zones, Positions, Presets, Align, LockBackground, ColorSources,
-    CaptureBehavior, Keyboard, ClockFormat, WidgetClock, WidgetLanguage,
+    CaptureBehavior, Keyboard, ClockFormat, ClockTime, WidgetClock, WidgetLanguage,
     WidgetMetric, WidgetMedia, FileChooser, StartRows, NoticeBell
 }
 @derive(Copy, Eq)
@@ -22,7 +22,8 @@ priv fn setting_option_set(code:i32)->SettingOptionSet {
         29 => .CaptureBehavior,
         32 => .Keyboard,
         41 => .ClockFormat,
-        46 => .WidgetClock,
+        46|155 => .WidgetClock,
+        152 => .ClockTime,
         47 => .WidgetLanguage,
         48 => .WidgetMetric,
         49 => .WidgetMedia,
@@ -35,7 +36,7 @@ priv fn setting_option_set(code:i32)->SettingOptionSet {
 priv fn setting_option_set_count(set:SettingOptionSet)->i32 {
     match set {
         .NoOptions => 0,
-        .WidgetClock => 6,
+        .WidgetClock => 12,
         .WidgetMedia => 4,
         .Zones|.Positions|.Align|.ClockFormat|.WidgetLanguage => 3,
         _ => 2
@@ -56,7 +57,8 @@ priv fn setting_fixed_label(code:i32,option:i32)->str {
         .CaptureBehavior => ["Editor","Direct save"][i].clone(),
         .Keyboard => ["English if available","Last used"][i].clone(),
         .ClockFormat => ["27 Dec","27.12","12/27"][i].clone(),
-        .WidgetClock => ["HH:MM","HH:MM:SS","HH:MM + DD.MM","DD.MM.YYYY","HH:MM + DD Mon","HH:MM + MM/DD"][i].clone(),
+        .WidgetClock => ["HH:MM","HH:MM:SS","HH:MM + DD.MM","DD.MM.YYYY","HH:MM + DD Mon","HH:MM + MM/DD","HH:MM + DD.MM.YY","HH:MM + DD.MM.YYYY","HH:MM + ISO date","HH:MM + full month","HH:MM + locale date","HH:MM + custom"][i].clone(),
+        .ClockTime => ["24-hour","12-hour"][i].clone(),
         .WidgetLanguage => ["Full name","EN / RU","Flag"][i].clone(),
         .WidgetMetric => ["Label and value","Value only"][i].clone(),
         .WidgetMedia => ["Title","Artist and title","Controls only","Status only"][i].clone(),
@@ -109,7 +111,7 @@ priv fn setting_policy_step_abi(code:i32,value:i32,direction:i32)->i32 {setting_
 
 test "settings fixed option labels and counts match the stable control ABI" {
     let codes:[i32;17]=[4,5,9,18,19,25,27,29,32,41,45,46,47,48,49,74,78]
-    let counts:[i32;17]=[3,3,2,3,2,3,2,2,2,3,3,6,3,2,4,2,2]
+    let counts:[i32;17]=[3,3,2,3,2,3,2,2,2,3,3,12,3,2,4,2,2]
     for i in 0..codes.len() {
         let c=codes[i];let count=setting_fixed_options(c)
         assert count==counts[i]

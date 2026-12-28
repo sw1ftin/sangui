@@ -1,0 +1,105 @@
+namespace sangui
+
+priv struct ClockLocaleResult {names:ClockNames,week_start:i32,available:bool}
+priv fn clock_cfg_text(id:i32,field:i32)->str needs {ShmHost} {
+    let out:[u8;64]=[0;64]
+    let n=ShmHost.clock_cfg_text(id,field,mut out)
+    std.text.from_utf8_lossy(out[0..std.num.max(0,std.num.min(n,64)).to_u64()])
+}
+priv fn clock_day_of_year(year:i32,month:i32,day:i32)->i32 {
+    let n=day-1
+    let m=1i32
+    while m<month {n=n+widget_month_days(year,m);m=m+1}
+    n
+}
+priv fn clock_local_token(locale:str,year:i32,month:i32,day:i32,token:i32)->Option<str> needs {ShmHost} {
+    let out:[u8;256]=[0;256]
+    let weekday=(widget_month_start(year,month)+day-1)%7
+    let n=ShmHost.clock_locale_read(std.bytes.of_str(locale),year,month,day,weekday,clock_day_of_year(year,month,day),token,mut out)
+    if n<0||n>255 {return .None}
+    .Some(std.text.from_utf8_lossy(out[0..n.to_u64()]))
+}
+priv fn clock_locale_resolve(d:std.time.DateTime,locale:str)->ClockLocaleResult needs {ShmHost} {
+    if locale==""||locale=="en"||locale=="ru" {return ClockLocaleResult{names:clock_builtin_names(d,locale=="ru"),week_start:0,available:true}}
+    let week=ShmHost.clock_locale_week(std.bytes.of_str(locale))
+    let fallback=ClockLocaleResult{names:clock_builtin_names(d,false),week_start:0,available:false}
+    if week<0||week>6 {return fallback}
+    let names=clock_builtin_names(d,false)
+    for i in 0..7i32 {
+        let v=clock_local_token(locale,d.date.year,d.date.month.to_i32(),d.date.day.to_i32(),i) ?? ""
+        if i<5&&v=="" {return fallback}
+        if i==0 {names.short_month=v}
+        else if i==1 {names.full_month=v}
+        else if i==2 {names.short_weekday=v}
+        else if i==3 {names.full_weekday=v}
+        else if i==4 {names.local_date=v}
+        else if i==5 {names.am=v}
+        else {names.pm=v}
+    }
+    ClockLocaleResult{names:names,week_start:week,available:true}
+}
+priv fn clock_locale_week_start(locale:str)->i32 needs {ShmHost} {
+    if locale==""||locale=="en"||locale=="ru" {return 0}
+    let week=ShmHost.clock_locale_week(std.bytes.of_str(locale))
+    if week>=0&&week<=6 {week} else {0}
+}
+priv fn clock_calendar_month_live(year:i32,month:i32,locale:str)->str needs {ShmHost} {
+    if locale==""||locale=="en"||locale=="ru" {return clock_calendar_month(month,locale=="ru")}
+    let value=clock_local_token(locale,year,month,1,7) ?? ""
+    if value=="" {clock_calendar_month(month,false)} else {value}
+}
+priv fn clock_calendar_weekday_live(index:i32,locale:str)->str needs {ShmHost} {
+    if locale==""||locale=="en"||locale=="ru" {return clock_calendar_weekday(index,locale=="ru")}
+    let value=clock_local_token(locale,1970,1,index+5,2) ?? ""
+    if value=="" {clock_calendar_weekday(index,false)} else {value}
+}
+
+priv struct ClockPanelValue {index:i32,render:ClockRender,width:i32}
+priv fn clock_render_instance(d:std.time.DateTime,id:i32,mode:i32,label:str)->ClockRender needs {ShmHost} {
+    let twelve=ShmHost.clock_cfg_flag(id,0)!=0
+    let names=clock_locale_resolve(d,clock_cfg_text(id,0))
+    let result=clock_render(d,mode,twelve,ShmHost.clock_cfg_flag(id,1)!=0,names.names,clock_cfg_text(id,1))
+    if !twelve&&!result.seconds&&mode!=3 {result.primary=label.clone()}
+    result
+}
+priv fn clock_panel_values(h:u64,d:std.time.DateTime,label:str)->Vec<ClockPanelValue> needs {ShmHost} {
+    let values:Vec<ClockPanelValue>=[]
+    for i in 0..ShmHost.modules() {
+        if ShmHost.module_kind(i)!=6 {continue}
+        let mode=ShmHost.module_option(i)
+        let render=clock_render_instance(d,ShmHost.designer_module_id(i),mode,label)
+        let a=ShmHost.text_width(h,std.bytes.of_str(render.primary),14,1)
+        let b=ShmHost.text_width(h,std.bytes.of_str(render.secondary),10,0)
+        values.push(ClockPanelValue{index:i,render:render,width:clock_measured_width(mode,a,b)})
+    }
+    values
+}
+priv fn clock_panel_width(values:[ClockPanelValue],index:i32)->i32 {
+    for v in values {if v.index==index {return v.width}}
+    108
+}
+priv fn clock_panel_draw(h:u64,values:[ClockPanelValue],index:i32,x:i32,w:i32)->bool needs {ShmHost} {
+    for v in values {
+        if v.index==index {widget_draw_clock_strings(h,v.render.primary,v.render.secondary,x,w);return v.render.seconds}
+    }
+    false
+}
+priv fn clock_format_fixture(id:i32)->u8 needs {ShmHost,std.sys.Stdio} {
+    let d=std.time.utc(std.time.Timestamp{ns:1798376706000000000})
+    let mode=ShmHost.clock_cfg_mode(id)
+    if mode<0 {return 2u8}
+    let locale=clock_locale_resolve(d,clock_cfg_text(id,0))
+    let r=clock_render(d,mode,ShmHost.clock_cfg_flag(id,0)!=0,ShmHost.clock_cfg_flag(id,1)!=0,locale.names,clock_cfg_text(id,1))
+    try {std.sys.Stdio.write_out(std.bytes.of_str("${r.primary}\t${r.secondary}\t${locale.week_start}\t${if locale.available {1i32} else {0i32}}\n"))?} catch {std.sys.IoError {..}=>return 2u8}
+    0u8
+}
+priv fn clock_calendar_preview(id:i32,scale:i32,path:str)->u8 needs {ShmHost} {
+    if ShmHost.clock_cfg_mode(id)<0 {return 2u8}
+    let h=ShmHost.preview_scaled(300,WIDGET_CAL_H,scale)
+    if h==0 {return 2u8}
+    defer ShmHost.close(h)
+    ShmHost.mode(h,WIDGET_CAL_MODE)
+    let d=std.time.utc(std.time.Timestamp{ns:1798376706000000000})
+    if widget_draw_calendar_locale(h,widget_month_today(d),d,clock_cfg_text(id,0))!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
+    0u8
+}

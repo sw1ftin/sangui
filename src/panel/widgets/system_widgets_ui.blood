@@ -58,7 +58,9 @@ priv fn widget_draw_clock(h:u64,dt:std.time.DateTime,show:bool,format:i32,x:i32,
     widget_draw_clock_label(h,clock_label(dt),dt,show,format,x,w)
 }
 priv fn widget_draw_clock_label(h:u64,label:str,dt:std.time.DateTime,show:bool,format:i32,x:i32,w:i32) needs {ShmHost} {
-    let date=widget_date_label(dt,format,show)
+    widget_draw_clock_strings(h,label,widget_date_label(dt,format,show),x,w)
+}
+priv fn widget_draw_clock_strings(h:u64,label:str,date:str,x:i32,w:i32) needs {ShmHost} {
     if date=="" {widget_center(h,label,x,0,w,40,14,1,ShmHost.color(4));return}
     widget_center(h,label,x,1,w,21,14,1,ShmHost.color(4))
     widget_center(h,date,x,20,w,16,10,0,ShmHost.color(5))
@@ -70,15 +72,23 @@ priv fn widget_calendar_click(m:WidgetMonth,today:WidgetMonth,x:i32,y:i32)->Widg
     m
 }
 priv fn widget_draw_calendar(h:u64,m:WidgetMonth,today:std.time.DateTime)->i32 needs {ShmHost} {
+    widget_draw_calendar_locale(h,m,today,clock_cfg_text(0,0))
+}
+priv fn widget_draw_calendar_locale(h:u64,m:WidgetMonth,today:std.time.DateTime,locale:str)->i32 needs {ShmHost} {
     let ready=ShmHost.begin(h)
     if ready<=0 {return ready}
     ShmHost.fill(h,ShmHost.color(1))
+    widget_calendar_body(h,m,today,locale)
+    if ShmHost.present(h)<0 {return -1}
+    1
+}
+priv fn widget_calendar_body(h:u64,m:WidgetMonth,today:std.time.DateTime,locale:str) needs {ShmHost} {
     let fg=ShmHost.color(4)
     let muted=ShmHost.color(5)
     let accent=ShmHost.color(3)
     let edge=ShmHost.color(6)
     let calendar_icon=ShmHost.semantic_icon(h,std.bytes.of_str("calendar"),16,16,20,accent)!=0
-    widget_label(h,"${WIDGET_MONTH_FULL[(m.month-1).to_u64()]} ${m.year}",if calendar_icon {43} else {16},10,if calendar_icon {175} else {202},32,20,1,fg)
+    widget_label(h,"${clock_calendar_month_live(m.year,m.month,locale)} ${m.year}",if calendar_icon {43} else {16},10,if calendar_icon {175} else {202},32,20,1,fg)
     widget_hover_button(h,Rect{x:222,y:11,w:30,h:30},true)
     widget_hover_button(h,Rect{x:254,y:11,w:30,h:30},true)
     if ShmHost.semantic_icon(h,std.bytes.of_str("chevron-left"),228,17,18,fg)==0 {ShmHost.home_vector(h,13,228,17,4)}
@@ -86,14 +96,14 @@ priv fn widget_draw_calendar(h:u64,m:WidgetMonth,today:std.time.DateTime)->i32 n
     ShmHost.control_tip(h,222,11,30,30,std.bytes.of_str("Previous month"))
     ShmHost.control_tip(h,254,11,30,30,std.bytes.of_str("Next month"))
     ShmHost.rect(h,16,51,268,1,edge)
-    let weekdays:[str;7]=["Mo","Tu","We","Th","Fr","Sa","Su"]
+    let week_start=clock_locale_week_start(locale)
     let i=0i32
     while i<7 {
-        widget_center(h,weekdays[i.to_u64()],17+i*38,58,38,27,11,1,muted)
+        widget_center(h,clock_calendar_weekday_live((i+week_start)%7,locale),17+i*38,58,38,27,11,1,muted)
         i=i+1
     }
     let d=1i32
-    let start=widget_month_start(m.year,m.month)
+    let start=clock_calendar_offset(m.year,m.month,week_start)
     while d<=widget_month_days(m.year,m.month) {
         let cell=d-1+start
         let x=17+(cell%7)*38
@@ -106,9 +116,9 @@ priv fn widget_draw_calendar(h:u64,m:WidgetMonth,today:std.time.DateTime)->i32 n
     ShmHost.rect(h,16,255,268,1,edge)
     let other=m!=widget_month_today(today)
     widget_hover_button(h,Rect{x:16,y:262,w:268,h:28},other)
-    widget_center(h,"Today · ${widget_date_label(today,0,true)}",16,263,268,28,12,1,if other {fg} else {muted})
-    if ShmHost.present(h)<0 {return -1}
-    1
+    let names=clock_locale_resolve(today,locale)
+    let today_label=clock_date_label(today,4,names.names)
+    widget_center(h,"${if locale=="ru" {"Сегодня"} else {"Today"}} · ${today_label}",16,263,268,28,12,1,if other {fg} else {muted})
 }
 priv fn widget_draw_resources(h:u64,s:WidgetResources)->i32 needs {ShmHost} {
     let ready=ShmHost.begin(h)

@@ -280,6 +280,13 @@ int cfg_clear_clock_overrides(int id){
  return rc;
 }
 
+int32_t sangui_shm_clock_cfg_text(int32_t id,int32_t field,uint8_t*out,uint64_t cap){
+ char*v=cfg_clock_text(id,field);size_t n=v?strlen(v):0;if(n>cap)n=0;
+ if(n)memcpy(out,v,n);g_free(v);return (int32_t)n;
+}
+int32_t sangui_shm_clock_cfg_flag(int32_t id,int32_t field){return cfg_clock_flag(id,field);}
+int32_t sangui_shm_clock_cfg_mode(int32_t id){return id==0?cfg_clock_default_mode():clock_instance(id)?cfg_instance_option(id):-1;}
+
 int cfg_nmodules(void){return nm;}
 int cfg_cc_connections(void){return key&&(!g_key_file_has_key(key,"controls","connections",NULL)||g_key_file_get_boolean(key,"controls","connections",NULL));}
 int32_t sangui_shm_cc_connections_enabled(void){return cfg_cc_connections();}
