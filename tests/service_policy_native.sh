@@ -81,3 +81,6 @@ if [ "${WORKSPACE:-}" = "$root" ]; then
         python3 tests/mock_palette_wallpaper.py "$daemon"
     fi
 fi
+
+# Verify taskbar press routing across an already mapped preview.
+sh tests/taskbar_preview_transport.sh

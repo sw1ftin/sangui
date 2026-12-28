@@ -986,13 +986,19 @@ static void notice_event(struct host*s,int kind){
  s->notice_events[s->notice_tail].kind=kind;s->notice_events[s->notice_tail].x=s->px;s->notice_events[s->notice_tail].y=s->py;s->notice_events[s->notice_tail].time=millis();
  s->notice_tail=n;s->pending|=REDRAW;
 }
+/* Opt-in geometry/event diagnostics: never emit app names, titles, IDs or input text. */
+static void taskbar_pointer_trace(struct host*s,const char*event){
+ static int enabled=-1;if(enabled<0){const char*v=getenv("SANGUI_TASKBAR_TRACE");enabled=v&&!strcmp(v,"1");}
+ if(!enabled||(s->mode!=0&&s->mode!=82))return;
+ fprintf(stderr,"sangui-taskbar: %lu %s %s inside=%d x=%d y=%d width=%d height=%d pressed=%d armed=%d dragging=%d\n",(unsigned long)millis(),s->mode==82?"preview":"panel",event,s->inside,s->px,s->py,s->width,s->height,s->pointer_pressed,s->pressed_task[0]!=0,s->task_dragged);
+}
 static void pointer_enter(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *surface, wl_fixed_t x, wl_fixed_t y) {
     (void)p; (void)serial;
     struct host *s = d;
     s->inside = surface == s->surface;s->pointer_cursor.serial=s->inside?serial:0;
-    s->px = wl_fixed_to_int(x); s->py = wl_fixed_to_int(y)-s->open_offset;if(s->mode==72){clip_pointer_update(s);cursor_update(s);return;}if(notice_mode(s)){notice_event(s,1);cursor_update(s);return;}if(s->mode==7&&!s->settings_chooser)editor_event(s,5);hover_update(s);cursor_update(s);
+    s->px = wl_fixed_to_int(x); s->py = wl_fixed_to_int(y)-s->open_offset;taskbar_pointer_trace(s,"enter");if(s->mode==72){clip_pointer_update(s);cursor_update(s);return;}if(notice_mode(s)){notice_event(s,1);cursor_update(s);return;}if(s->mode==7&&!s->settings_chooser)editor_event(s,5);hover_update(s);cursor_update(s);
 }
-static void pointer_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *surface) { (void)p; (void)serial; (void)surface; struct host*s=d;s->inside=false;s->control_down=false;feedback_update(s);if(s->home_drag_armed){s->home_drag_suppress=true;home_drag_cancel(s);}if(s->mode==1){s->start_scroll_drag=false;s->start_press_active=false;}if(settings_picker_native(s))s->settings_native_down=false;if(s->mode==7&&!s->editor_down&&!s->settings_chooser)editor_event(s,6);if(s->mode==150)s->pointer_pressed=false;if(s->mode==85){s->pointer_pressed=false;editor_event(s,4);}if(s->mode==71)s->agent_pressed=false;if(s->mode==83)s->cc_pressed=false;pointer_cursor_leave(&s->pointer_cursor);if(s->mode==72){s->clip_pressed=false;s->clip_click_valid=false;clip_pointer_update(s);return;}if(notice_mode(s)){s->hover_zone=-1;notice_event(s,4);return;}if(!s->pointer_pressed&&s->mode==3){if(s->widget_dragged)s->pending|=REDRAW;s->pressed_widget=0;s->widget_dragged=false;s->widget_zone=-1;}hover_update(s); }
+static void pointer_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *surface) { (void)p; (void)serial; (void)surface; struct host*s=d;s->inside=false;taskbar_pointer_trace(s,"leave");s->control_down=false;feedback_update(s);if(s->home_drag_armed){s->home_drag_suppress=true;home_drag_cancel(s);}if(s->mode==1){s->start_scroll_drag=false;s->start_press_active=false;}if(settings_picker_native(s))s->settings_native_down=false;if(s->mode==7&&!s->editor_down&&!s->settings_chooser)editor_event(s,6);if(s->mode==150)s->pointer_pressed=false;if(s->mode==85){s->pointer_pressed=false;editor_event(s,4);}if(s->mode==71)s->agent_pressed=false;if(s->mode==83)s->cc_pressed=false;pointer_cursor_leave(&s->pointer_cursor);if(s->mode==72){s->clip_pressed=false;s->clip_click_valid=false;clip_pointer_update(s);return;}if(notice_mode(s)){s->hover_zone=-1;notice_event(s,4);return;}if(!s->pointer_pressed&&s->mode==3){if(s->widget_dragged)s->pending|=REDRAW;s->pressed_widget=0;s->widget_dragged=false;s->widget_zone=-1;}hover_update(s); }
 static void pointer_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t x, wl_fixed_t y) {
     (void)p; (void)t;
     struct host *s = d;
@@ -1013,7 +1019,7 @@ static void pointer_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t
     if(s->mode==71){cursor_update(s);return;}
     if(s->mode==7){cursor_update(s);editor_event(s,s->editor_down?2:5);return;}
     if(s->pointer_pressed&&s->mode==3&&s->settings_tab==0&&(s->pressed_widget||s->widget_zone>=0)&&(abs(s->px-s->press_x)>6||abs(s->py-s->press_y)>6)){s->widget_dragged=true;s->pending|=REDRAW;}
-    if(s->pointer_pressed&&s->pressed_task[0]&&(s->task_dragged||abs(s->px-s->press_x)>8||abs(s->py-s->press_y)>8)){s->task_dragged=true;s->pending|=REDRAW;cursor_update(s);return;}
+    if(s->pointer_pressed&&s->pressed_task[0]&&(s->task_dragged||abs(s->px-s->press_x)>8||abs(s->py-s->press_y)>8)){if(!s->task_dragged){s->task_dragged=true;taskbar_pointer_trace(s,"drag-start");}s->pending|=REDRAW;cursor_update(s);return;}
     if(s->pressed_tray&&(abs(s->px-s->press_x)>6||abs(s->py-s->press_y)>6)){s->tray_dragged=true;s->pending|=REDRAW;}
     hover_update(s);cursor_update(s);
 }
@@ -1058,7 +1064,7 @@ static void pointer_button(void *d, struct wl_pointer *p, uint32_t serial, uint3
       if(button==0x111){if(down&&s->inside){s->notice_right_pressed=true;notice_event(s,5);}else if(!down&&s->notice_right_pressed){s->notice_right_pressed=false;notice_event(s,6);}}
       return;
     }
-    if(s->mode==82){if(button==0x110){if(!s->inside){s->px=s->py=-1;}editor_event(s,state==WL_POINTER_BUTTON_STATE_PRESSED?1:2);}else if(state==WL_POINTER_BUTTON_STATE_PRESSED){s->pending|=CLOSED;}return;}
+    if(s->mode==82){if(button==0x110){taskbar_pointer_trace(s,state==WL_POINTER_BUTTON_STATE_PRESSED?"press":"release");if(!s->inside){s->px=s->py=-1;}editor_event(s,state==WL_POINTER_BUTTON_STATE_PRESSED?1:2);}else if(state==WL_POINTER_BUTTON_STATE_PRESSED){s->pending|=CLOSED;}return;}
     if(s->mode==83){
       if(button!=0x110)return;
       if(state==WL_POINTER_BUTTON_STATE_PRESSED){s->cc_pressed=s->inside&&s->control_down;s->cc_press_token=s->cc_render_token;s->press_x=s->px;s->press_y=s->py;}
@@ -1097,7 +1103,7 @@ static void pointer_button(void *d, struct wl_pointer *p, uint32_t serial, uint3
       if(hit.action==3&&input_click(s,s->px,s->py))return;
       s->clip_click_target=hit;s->click_x=s->px;s->click_y=s->py;s->click_button=button;s->clip_click_valid=true;s->pending|=CLICK;return;
     }
-    if(button==0x110){s->pointer_pressed=state==WL_POINTER_BUTTON_STATE_PRESSED;if(start_home_active(s))s->pending|=REDRAW;}
+    if(button==0x110){s->pointer_pressed=state==WL_POINTER_BUTTON_STATE_PRESSED;taskbar_pointer_trace(s,s->pointer_pressed?"press":"release");if(start_home_active(s))s->pending|=REDRAW;}
     if(s->mode==3&&button==0x110){
       if(state==WL_POINTER_BUTTON_STATE_PRESSED&&s->inside){
         int target=zone(s,s->px,s->py);s->settings_pressed=target;s->settings_pressed_place_id[0]=0;if(target>=24100&&target<24148)g_strlcpy(s->settings_pressed_place_id,s->settings_place_ids[(target-24100)/4],sizeof s->settings_pressed_place_id);
@@ -1127,9 +1133,9 @@ static void pointer_button(void *d, struct wl_pointer *p, uint32_t serial, uint3
       if(s->mode==3&&s->settings_tab==0){int pick=widget_hit_at(s,s->px,s->py);if(pick>=0){s->pressed_widget=s->widget_hits[pick].id;s->widget_zone=s->widget_hits[pick].z;}else if(s->py>=140&&s->py<164)s->widget_zone=widget_zone_at(s,s->px,s->py);}
       if(s->mode==0){s->pressed_tray=tray_token(0,tray_panel_slot(s,s->px,s->py));s->hover_tray_block=s->pressed_tray;}
       else if(s->mode==6)s->pressed_tray=tray_token(1,overflow_slot(s,s->px,s->py));
-      int i=task_hit_at(s,s->px);if(!s->menu&&i>=0){snprintf(s->pressed_task,sizeof s->pressed_task,"%s",s->task_hits[i].key);s->task_press_offset=s->px-s->task_hits[i].x;s->pending|=REDRAW;}
+      int i=task_hit_at(s,s->px);if(!s->menu&&i>=0){snprintf(s->pressed_task,sizeof s->pressed_task,"%s",s->task_hits[i].key);s->task_press_offset=s->px-s->task_hits[i].x;taskbar_pointer_trace(s,"armed");s->pending|=REDRAW;}
     }
-    if(!s->inside&&button==0x110&&state==WL_POINTER_BUTTON_STATE_RELEASED){if(s->pressed_task[0])s->pending|=REDRAW;s->pressed_task[0]=0;s->task_dragged=false;}
+    if(!s->inside&&button==0x110&&state==WL_POINTER_BUTTON_STATE_RELEASED){if(s->pressed_task[0]){taskbar_pointer_trace(s,"drop-cancel");s->pending|=REDRAW;}s->pressed_task[0]=0;s->task_dragged=false;}
     if(s->inside&&button==0x110&&state==WL_POINTER_BUTTON_STATE_RELEASED&&input_click(s,s->px,s->py))return;
     if ((s->inside||(button==0x110&&(s->pressed_tray||s->pressed_widget||(s->mode==3&&s->widget_zone>=0)))) && (button>=0x110&&button<=0x112) && state == WL_POINTER_BUTTON_STATE_RELEASED) {
         s->click_x = s->px; s->click_y = s->py; s->click_button=button; s->pending |= CLICK;
@@ -2949,7 +2955,7 @@ int32_t sangui_shm_panel_click(uint64_t h){
    if(ti>=0&&s->click_y>=0&&s->click_y<s->height){const char*dest=s->task_hits[ti].key;
      if(drag)taskbar_move(s->pressed_task,dest);
      else if(!strcmp(s->pressed_task,dest))taskbar_activate(dest);}
-   s->pressed_task[0]=0;s->task_dragged=false;s->pending|=REDRAW;return 0;
+   taskbar_pointer_trace(s,ti>=0&&s->click_y>=0&&s->click_y<s->height?"drop-target":"drop-cancel");s->pressed_task[0]=0;s->task_dragged=false;s->pending|=REDRAW;return 0;
  }
  if(ti>=0){
    if(s->click_button==0x111){
