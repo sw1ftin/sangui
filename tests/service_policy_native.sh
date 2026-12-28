@@ -25,16 +25,21 @@ run idle-engine tests/idle_engine_test.c native/idle_engine.c
 "$CC" $flags tests/idle_notifier_test.c native/idle_engine.c native/ext-idle-notify-v1-protocol.c $(pkg-config --cflags --libs gio-unix-2.0 wayland-client) "$lib" $libs -o "$work/idle-notifier"
 python3 tests/mock_idle_notifier.py "$work/idle-notifier"
 run ipc tests/ipc_test.c $json
+run shortcuts tests/shortcuts_test.c native/shortcuts.c $json $gio
+run paste-policy tests/paste_transport_test.c native/paste_transport.c $clip
+run paste-host -ffunction-sections -fdata-sections -Wl,--gc-sections -Wno-unused-function tests/paste_host_test.c native/config.c native/paste_transport.c $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-server wayland-client)
+
 run recording-sources tests/recording_sources_test.c native/recording_sources.c $json $gio
 run recording-indicator -ffunction-sections -fdata-sections -Wl,--gc-sections -Wno-unused-function tests/recording_indicator_test.c $img $json $clip
 CC="$CC" sh tests/recording_backend.sh
 run output-view tests/output_view_test.c native/taskbar.c native/config.c native/icons.c $img $json
 run media tests/media_widget_test.c native/media_widget.c $gio
-run cc tests/control_center_test.c native/control_center.c native/audio_mixer.c $gio $json
-"$CC" $flags tests/control_center_process_test.c native/control_center.c native/audio_mixer.c $gio $json "$lib" $libs -o "$work/cc-process"
+run cc tests/control_center_test.c native/control_center.c native/audio_mixer.c native/connections.c $gio $json
+"$CC" $flags tests/control_center_process_test.c native/control_center.c native/audio_mixer.c native/connections.c $gio $json "$lib" $libs -o "$work/cc-process"
 python3 tests/control_center_process.py "$work/cc-process"
 "$CC" $flags tests/audio_mixer_test.c native/audio_mixer.c $gio $json $libs -o "$work/mixer-process"
 python3 tests/audio_mixer_process.py "$work/mixer-process"
+if [ "${WORKSPACE:-}" = "$root" ] || [ "${1:-}" = --session ]; then sh tests/connections_native.sh; fi
 for name in bus mutes privacy; do run "notice-$name" "tests/notifications_${name}_test.c" native/notifications_bus.c $gio; done
 run notice-peer tests/notifications_peer_test.c $gio
 run tray tests/tray_test.c native/config.c native/icons.c $img
@@ -60,7 +65,7 @@ if [ "${1:-}" = --session ]; then
     # person's desktop session. Restricted sandboxes may deny bind().
     "$CC" $flags tests/media_widget_bus_test.c native/media_widget.c $gio "$lib" $libs -o "$work/media-bus"
     env -u DBUS_SESSION_BUS_ADDRESS timeout 10 dbus-run-session -- "$work/media-bus"
-    "$CC" $flags tests/control_center_bus_test.c native/control_center.c native/audio_mixer.c $gio $json "$lib" $libs -o "$work/cc-bus"
+    "$CC" $flags tests/control_center_bus_test.c native/control_center.c native/audio_mixer.c native/connections.c $gio $json "$lib" $libs -o "$work/cc-bus"
     env -u DBUS_SESSION_BUS_ADDRESS timeout 10 dbus-run-session -- "$work/cc-bus"
     "$CC" $flags tests/notifications_session_test.c native/notifications_bus.c $gio "$lib" $libs -o "$work/notice-session"
     env -u DBUS_SESSION_BUS_ADDRESS timeout 10 dbus-run-session -- "$work/notice-session" --isolated-session

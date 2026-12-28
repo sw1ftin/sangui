@@ -269,7 +269,8 @@ struct host {
     int last_selected;uint64_t animation_start;
     struct wl_callback *frame_callback;
     RecorderSession *recording_process;
-    uint64_t recording_frame_at,recording_started_at;
+    uint64_t recording_frame_at,recording_started_at,recording_arm_epoch,recording_request_epoch;
+    bool recording_armed,recording_start_confirmed;
     uint32_t recording_target_token;
     int recording_surface_entered;
     RecorderRect recording_bounds;
@@ -325,7 +326,7 @@ static bool clipboard_sync(struct host*s){
 void sangui_shm_clip_sync(uint64_t h){clipboard_sync(clipboard_owner(host(h)));}
 static bool settings_picker_native(struct host*s);
 static bool settings_native_text(struct host*s);
-static bool paste_mode(int mode){return mode==1||mode==2||mode==3||mode==7||mode==71||mode==72;}
+static bool paste_mode(int mode){return mode==1||mode==2||mode==3||mode==7||mode==71||mode==72||mode==150;}
 static int focused_paste_field(struct host*s){
  if(settings_picker_native(s))return s->focused&&settings_native_text(s)&&!(s->pending&CLOSED)?0:-1;
  if(s->settings_chooser||(s->mode==72&&!cfg_clipboard_enabled()))return -1;
@@ -429,12 +430,17 @@ static void clipboard_thumbnail_step(struct host*s){
  if(session_owner(s))clip_thumb_reap_cancelled();
  if(s->mode==72&&s->clip_panel&&clip_panel_thumbnail_event(s->clip_panel))s->pending|=REDRAW;
 }
+static void recording_frame_observed(struct host*s){
+ if(!s->recording_frame_at)s->pending|=REDRAW;
+ s->recording_frame_at=millis();
+ if(s->recording_armed&&!s->recording_start_confirmed){
+   if(s->recording_request_epoch==s->recording_arm_epoch)s->recording_start_confirmed=true;
+   s->pending|=REDRAW;
+ }
+}
 static void frame_done(void*d,struct wl_callback*cb,uint32_t time){
  (void)time;struct host*s=d;wl_callback_destroy(cb);s->frame_callback=NULL;
- if(s->mode==171){
-  if(!s->recording_frame_at)s->pending|=REDRAW;
-  s->recording_frame_at=millis();
- }
+ if(s->mode==171)recording_frame_observed(s);
  if(s->mode==7&&s->shot_frame_waiting){s->shot_frame_waiting=false;s->pending|=REDRAW;}
  if(s->animating){if(motion_progress(s)>=1){s->animating=false;s->home_folder_anim_view=0;}s->pending|=REDRAW;}if(s->start_scroll_active||s->home_drag_time||s->feedback_animating||s->drag_visual_frames)s->pending|=REDRAW;if(s->open_animating||s->notice_frames||s->runner_frames||s->task_frames||s->agent_shift||s->mode==72)s->pending|=REDRAW;
 }
@@ -1013,7 +1019,7 @@ static void pointer_enter(void *d, struct wl_pointer *p, uint32_t serial, struct
     s->inside = surface == s->surface;s->pointer_cursor.serial=s->inside?serial:0;
     s->px = wl_fixed_to_int(x); s->py = wl_fixed_to_int(y)-s->open_offset;if(s->mode==72){clip_pointer_update(s);cursor_update(s);return;}if(notice_mode(s)){notice_event(s,1);cursor_update(s);return;}if(s->mode==7&&!s->settings_chooser)editor_event(s,5);hover_update(s);cursor_update(s);
 }
-static void pointer_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *surface) { (void)p; (void)serial; (void)surface; struct host*s=d;s->inside=false;s->control_down=false;feedback_update(s);if(s->home_drag_armed){s->home_drag_suppress=true;home_drag_cancel(s);}if(s->mode==1){s->start_scroll_drag=false;s->start_press_active=false;}if(settings_picker_native(s))s->settings_native_down=false;if(s->mode==7&&!s->editor_down&&!s->settings_chooser)editor_event(s,6);if(s->mode==170||s->mode==171){s->pointer_pressed=false;editor_event(s,4);}if(s->mode==85){s->pointer_pressed=false;editor_event(s,4);}if(s->mode==71)s->agent_pressed=false;if(s->mode==83)s->cc_pressed=false;pointer_cursor_leave(&s->pointer_cursor);if(s->mode==72){s->clip_pressed=false;s->clip_click_valid=false;clip_pointer_update(s);return;}if(notice_mode(s)){s->hover_zone=-1;notice_event(s,4);return;}if(!s->pointer_pressed&&s->mode==3){if(s->widget_dragged)s->pending|=REDRAW;s->pressed_widget=0;s->widget_dragged=false;s->widget_zone=-1;}hover_update(s); }
+static void pointer_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *surface) { (void)p; (void)serial; (void)surface; struct host*s=d;s->inside=false;s->control_down=false;feedback_update(s);if(s->home_drag_armed){s->home_drag_suppress=true;home_drag_cancel(s);}if(s->mode==1){s->start_scroll_drag=false;s->start_press_active=false;}if(settings_picker_native(s))s->settings_native_down=false;if(s->mode==7&&!s->editor_down&&!s->settings_chooser)editor_event(s,6);if(s->mode==150)s->pointer_pressed=false;if(s->mode==170||s->mode==171){s->pointer_pressed=false;editor_event(s,4);}if(s->mode==85){s->pointer_pressed=false;editor_event(s,4);}if(s->mode==71)s->agent_pressed=false;if(s->mode==83)s->cc_pressed=false;pointer_cursor_leave(&s->pointer_cursor);if(s->mode==72){s->clip_pressed=false;s->clip_click_valid=false;clip_pointer_update(s);return;}if(notice_mode(s)){s->hover_zone=-1;notice_event(s,4);return;}if(!s->pointer_pressed&&s->mode==3){if(s->widget_dragged)s->pending|=REDRAW;s->pressed_widget=0;s->widget_dragged=false;s->widget_zone=-1;}hover_update(s); }
 static void pointer_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t x, wl_fixed_t y) {
     (void)p; (void)t;
     struct host *s = d;
@@ -1028,7 +1034,7 @@ static void pointer_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t
     }
     if(s->mode==3&&s->opacity_drag){slider_update(s,s->px);cursor_update(s);return;}
     if(s->mode==82){hover_update(s);cursor_update(s);return;}
-    if(s->mode==170||s->mode==171){cursor_update(s);return;}
+    if(s->mode==150||s->mode==170||s->mode==171){cursor_update(s);return;}
     if(s->mode==85){if(s->pointer_pressed)editor_event(s,2);return;}
     if(s->mode==70){cursor_update(s);editor_event(s,27);return;}
     if(s->mode==71){cursor_update(s);return;}
@@ -1089,6 +1095,13 @@ static void pointer_button(void *d, struct wl_pointer *p, uint32_t serial, uint3
     if(s->mode==170||s->mode==171){
       if(button==0x110&&s->inside){s->pointer_pressed=state==WL_POINTER_BUTTON_STATE_PRESSED;editor_event(s,s->pointer_pressed?1:3);}
       else s->pointer_pressed=false;
+      return;
+    }
+    if(s->mode==150){
+      if(button==0x110&&s->inside){
+        if(state==WL_POINTER_BUTTON_STATE_PRESSED){if(input_click(s,s->px,s->py))return;s->pointer_pressed=true;}
+        else if(s->pointer_pressed){s->pointer_pressed=false;editor_event(s,3);}
+      }else s->pointer_pressed=false;
       return;
     }
     if(s->mode==85){if(button==0x110){s->pointer_pressed=state==WL_POINTER_BUTTON_STATE_PRESSED;if(!s->inside){s->px=s->py=-1;}editor_event(s,s->pointer_pressed?1:3);}return;}
@@ -1164,7 +1177,7 @@ static void pointer_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t axi
    if(n){s->clip_pressed=false;s->clip_click_valid=false;clip_panel_select(s->clip_panel,CLAMP(i+(value>0?1:-1),0,n-1));s->pending|=REDRAW;}
    return;
  }
- if(s->mode==85&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value)editor_event(s,value<0?5:6);return;}
+ if((s->mode==85||s->mode==150)&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value)editor_event(s,value<0?5:6);return;}
  if(s->mode==7&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value&&!s->settings_chooser)editor_event(s,value<0?8:9);return;}
  if(s->app_context)return;
  if(s->mode==1&&!start_home_active(s)&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value){s->start_press_active=false;double base=s->start_scroll_active?s->start_scroll_target:s->start_scroll;start_scroll_set(s,base+wl_fixed_to_double(value)*3.,false);}return;}
@@ -1201,7 +1214,7 @@ static void keymap(void *d, struct wl_keyboard *k, uint32_t format, int fd, uint
     s->keymap=km; s->keys=xkb_state_new(km);
 }
 static bool caret_eligible(struct host*s){
- bool text=(!start_home_active(s)&&(s->mode==1||s->mode==2||s->mode==72)&&(s->app_context==2||(s->app_context==0&&s->entry_focus)))||(s->mode==3&&(s->setting_edit||s->settings_search_focus));
+ bool text=(!start_home_active(s)&&(s->mode==1||s->mode==2||s->mode==72)&&(s->app_context==2||(s->app_context==0&&s->entry_focus)))||(s->mode==3&&(s->setting_edit||s->settings_search_focus))||s->mode==150;
  int field=s->app_context==2||(s->mode==3&&!s->settings_search_focus);
  return s->focused&&(s->mode!=72||cfg_clipboard_enabled())&&(text||((s->mode==7||s->mode==71)&&s->editor_entry_active))&&s->cursor[field]==s->anchor[field];
 }
@@ -1274,6 +1287,14 @@ static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,
    return;
  }
  paste_cancel(s);
+ if(s->mode==150){
+   if(sym==XKB_KEY_Escape)s->pending|=CLOSED;
+   else if(sym==XKB_KEY_Page_Up||sym==XKB_KEY_Up)editor_event(s,5);
+   else if(sym==XKB_KEY_Page_Down||sym==XKB_KEY_Down)editor_event(s,6);
+   else if(!xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_ALT,XKB_STATE_MODS_EFFECTIVE)&&
+           !xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_LOGO,XKB_STATE_MODS_EFFECTIVE))text_key(s,0,sym,key,ctrl,shift);
+   return;
+ }
  if(s->mode==1&&!repeat&&s->focused){
    bool plain=!ctrl&&!shift&&xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_ALT,XKB_STATE_MODS_EFFECTIVE)<=0&&xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_LOGO,XKB_STATE_MODS_EFFECTIVE)<=0;
    unsigned code=0;
@@ -1409,7 +1430,7 @@ static void global(void *d, struct wl_registry *reg, uint32_t name, const char *
         s->seat = wl_registry_bind(reg, name, &wl_seat_interface, 1);
         s->seat_name = name;
         if (s->seat) wl_seat_add_listener(s->seat, &seat_listener, s);
-    } else if (!strcmp(iface,sangui_xdg_output_manager.name)&&(s==panel_probe_host||s->mode==0||s->mode==7||s->mode==9||s->mode==85||s->mode==170||s->mode==171||notice_mode(s))) {
+    } else if (!strcmp(iface,sangui_xdg_output_manager.name)&&(s==panel_probe_host||s->mode==0||s->mode==7||s->mode==9||s->mode==85||s->mode==150||s->mode==170||s->mode==171||notice_mode(s))) {
         s->output_manager=wl_registry_bind(reg,name,&sangui_xdg_output_manager,MIN(2,version));
         for(int i=0;i<OUTPUT_COUNT;i++)output_attach(s,&s->outputs[i]);
     } else if (!strcmp(iface, wl_output_interface.name)) {
@@ -1541,7 +1562,7 @@ static void destroy(struct host *s) {
 /* Native transport only: the Blood caller decides runner placement. */
 static void layer_initial_commit(struct host*s){
     int mode=s->mode;bool menu=s->menu;
-    zwlr_layer_surface_v1_set_keyboard_interactivity(s->layer, mode==171?(wl_proxy_get_version((struct wl_proxy*)s->layer)>=4?ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND:ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE):mode==81?ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE:mode==80?(wl_proxy_get_version((struct wl_proxy*)s->layer)>=4?ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND:ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE):menu&&mode!=10&&mode!=84&&(mode!=82||wl_proxy_get_version((struct wl_proxy*)s->layer)>=4)?(mode!=7&&mode!=85&&wl_proxy_get_version((struct wl_proxy*)s->layer)>=4?ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND:ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE):ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);
+    zwlr_layer_surface_v1_set_keyboard_interactivity(s->layer, mode==171?(wl_proxy_get_version((struct wl_proxy*)s->layer)>=4?ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND:ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE):mode==81?ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE:mode==80?(wl_proxy_get_version((struct wl_proxy*)s->layer)>=4?ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND:ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE):menu&&mode!=10&&mode!=84&&(mode!=82||wl_proxy_get_version((struct wl_proxy*)s->layer)>=4)?(mode!=7&&mode!=85&&mode!=150&&wl_proxy_get_version((struct wl_proxy*)s->layer)>=4?ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND:ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE):ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);
     if(notice_mode(s))notice_surfaces[mode-80]=s;
     wl_surface_commit(s->surface); /* initial commit must have no buffer */
  }
@@ -1612,7 +1633,7 @@ static uint64_t open_layer_for(int32_t height,int mode,struct host*parent,int le
         if(ow<=0||oh<=0||width+(mode==80?12:2*cfg_notification_margin(1))>ow||height+2*cfg_notification_margin(0)+(parent?parent->height:0)>oh){destroy(s);return 0;}
       }
     }
-    s->layer = zwlr_layer_shell_v1_get_layer_surface(s->layer_shell, s->surface, target, mode==9?ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND:mode==7||mode==71||mode==84||mode==85||mode==170||mode==171?ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY:ZWLR_LAYER_SHELL_V1_LAYER_TOP, mode==9?"sangui-wallpaper":mode==71?"sangui-agent-hub":"sangui");
+    s->layer = zwlr_layer_shell_v1_get_layer_surface(s->layer_shell, s->surface, target, mode==9?ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND:mode==7||mode==71||mode==84||mode==85||mode==150||mode==170||mode==171?ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY:ZWLR_LAYER_SHELL_V1_LAYER_TOP, mode==9?"sangui-wallpaper":mode==71?"sangui-agent-hub":"sangui");
     if (!s->layer) { destroy(s); return 0; }
     zwlr_layer_surface_v1_add_listener(s->layer, &layer_listener, s);
     if(mode==7||mode==9){
@@ -1624,7 +1645,7 @@ static uint64_t open_layer_for(int32_t height,int mode,struct host*parent,int le
       zwlr_layer_surface_v1_set_anchor(s->layer,mode==81?(ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP|ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT):(ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM|ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT));
       zwlr_layer_surface_v1_set_exclusive_zone(s->layer,0);
       zwlr_layer_surface_v1_set_margin(s->layer,mode==81?cfg_notification_margin(0):0,mode==81?cfg_notification_margin(1):0,mode==80?cfg_notification_margin(0):0,mode==80?left:0);
-    }else if(mode==85||mode==170||mode==171){
+    }else if(mode==85||mode==150||mode==170||mode==171){
       for(int i=0;i<OUTPUT_COUNT;i++)if((s->outputs[i].wl==target&&target)||(mode==170&&!target&&s->outputs[i].wl)){
         struct output*o=&s->outputs[i];int ow=o->logical_w>0?o->logical_w:((o->transform&1)?o->mode_h:o->mode_w)/MAX(1,o->scale);
         int oh=logical_height(o);if(ow>0)width=MIN(width,MAX(1,ow-24));if(oh>0)height=MIN(height,MAX(1,oh-24));
@@ -1659,6 +1680,7 @@ static uint64_t open_layer_for(int32_t height,int mode,struct host*parent,int le
     layer_initial_commit(s);
     return (uint64_t)(uintptr_t)s;
 }
+uint64_t sangui_shm_shortcuts_open(void){return open_layer_for(600,150,NULL,0,840,0,NULL,false);}
 uint64_t sangui_shm_overview_open(void){
  const char*name=ipc_overview_focused_monitor();
  return ipc_overview_supported()?open_layer_for(640,85,NULL,0,1040,0,*name?name:NULL,false):0;
@@ -2093,7 +2115,10 @@ int32_t sangui_shm_present(uint64_t h) {
              (d.x+d.w+s->scale-1)/s->scale-d.x/s->scale,(d.y+d.h+s->scale-1)/s->scale-d.y/s->scale);
         s->shown=b;s->shown_scale=s->scale;b->busy=true;
     }
-    if((s->mode==7||s->mode==171||(s->animating&&cfg_animation_enabled(transition_component(s)))||s->start_scroll_active||s->home_drag_time||s->drag_visual_frames||feedback_frames(s)||s->open_animating||s->notice_frames||s->runner_frames||s->task_frames||s->agent_shift||clipboard_frames(s))&&!s->frame_callback){s->frame_callback=wl_surface_frame(s->surface);if(s->frame_callback)wl_callback_add_listener(s->frame_callback,&frame_listener,s);}
+    if((s->mode==7||s->mode==171||(s->animating&&cfg_animation_enabled(transition_component(s)))||s->start_scroll_active||s->home_drag_time||s->drag_visual_frames||feedback_frames(s)||s->open_animating||s->notice_frames||s->runner_frames||s->task_frames||s->agent_shift||clipboard_frames(s))&&!s->frame_callback){
+      if(s->mode==171)s->recording_request_epoch=s->recording_arm_epoch;
+      s->frame_callback=wl_surface_frame(s->surface);if(s->frame_callback)wl_callback_add_listener(s->frame_callback,&frame_listener,s);
+    }
     wl_surface_commit(s->surface);
     if(s->focus_manager&&!s->focus_grab&&!s->settings_chooser)s->focus_grab=focus_grab_start(s->focus_manager,s->surface,grab_cleared,s);
     if (wl_display_flush(s->display) < 0 && errno != EAGAIN) return -1;
@@ -2290,12 +2315,15 @@ static void draw_input(struct host*s,int field,int start,int x,int y,int w,int h
  cairo_restore(s->cr);
  if(active||(!field&&(s->mode==1||s->mode==2||s->mode==72)&&s->app_context==0)){s->input_field=field;s->input_start=start;s->input_x=x;s->input_y=y;s->input_w=w;s->input_h=h;}
 }
+void sangui_shm_shortcuts_entry(uint64_t h,int32_t x,int32_t y,int32_t w,int32_t height){
+ struct host*s=host(h);if(s&&s->mode==150&&s->cr&&w>0)draw_input(s,0,0,x,y,w,height,14,false,"Search keys, actions or submaps…",true);
+}
 void sangui_shm_agent_entry(uint64_t handle,const uint8_t*text,uint64_t n,int32_t x,int32_t y,int32_t w,int32_t h){
  struct host*s=host(handle);if(!s->display&&n<sizeof s->query){memcpy(s->query,text,n);s->query[n]=0;s->cursor[0]=s->anchor[0]=n;}
  if(s->mode==71||!s->display)draw_input(s,0,0,x,y,w,h,13,false,"Type here…",true);
 }
 static bool input_click(struct host*s,int x,int y){
- if(!(((s->mode==1||s->mode==2||s->mode==72)&&s->app_context!=1)||((s->mode==7||s->mode==71)&&s->editor_entry_active)||(s->mode==3&&(s->setting_edit||s->settings_search_focus))))return false;
+ if(!(s->mode==150||((s->mode==1||s->mode==2||s->mode==72)&&s->app_context!=1)||((s->mode==7||s->mode==71)&&s->editor_entry_active)||(s->mode==3&&(s->setting_edit||s->settings_search_focus))))return false;
  if((s->app_context==2||(s->mode==3&&!s->settings_search_focus))&&s->input_field!=1)return false;
  if(s->mode==3&&s->settings_search_focus&&s->input_field!=0)return false;
  if(s->app_context==0&&s->mode!=3&&s->input_field!=0)return false;
@@ -4223,11 +4251,21 @@ int32_t sangui_shm_recording_guard(uint64_t h){
  }
  return 1;
 }
+int32_t sangui_shm_recording_arm(uint64_t h){
+ struct host*s=host(h);if(!s||!sangui_shm_recording_guard(h)||s->recording_armed)return -1;
+ if(s->recording_process){int state=recorder_poll(s->recording_process);if(state>0&&state!=RECORDER_SAVED)return -1;}
+ if(++s->recording_arm_epoch==0)++s->recording_arm_epoch;
+ s->recording_armed=true;s->recording_start_confirmed=false;return 0;
+}
+int32_t sangui_shm_recording_confirmed(uint64_t h){
+ struct host*s=host(h);return s&&s->recording_armed&&s->recording_start_confirmed&&sangui_shm_recording_guard(h);
+}
 int32_t sangui_shm_recording_start(uint64_t h,int32_t fps,int32_t format,const uint8_t*source,uint64_t n){
- struct host*s=host(h);if(recording_lockfd<0||!s||!sangui_shm_recording_guard(h)||n>128||(n&&(!source||memchr(source,0,n))))return -1;
+ struct host*s=host(h);if(recording_lockfd<0||!s||!sangui_shm_recording_confirmed(h)||n>128||(n&&(!source||memchr(source,0,n))))return -1;
  char mic[129]={0};if(n)memcpy(mic,source,n);
- if(n){RecordingSources fresh;if(recording_sources_read(&fresh)<0||!recording_sources_has(&fresh,mic))return -1;}
- if(wl_display_roundtrip(s->display)<0||!sangui_shm_recording_guard(h))return -1;
+ if(n){RecordingSources fresh;if(recording_sources_read(&fresh)<0||!recording_sources_has(&fresh,mic)){s->recording_armed=false;return -1;}}
+ if(wl_display_roundtrip(s->display)<0||!sangui_shm_recording_confirmed(h)){s->recording_armed=false;return -1;}
+ s->recording_armed=false;s->recording_start_confirmed=false;
  if(s->recording_process){int old=recorder_poll(s->recording_process);if(old>0&&old!=RECORDER_SAVED)return -1;recorder_close(s->recording_process);s->recording_process=NULL;}
  const char*videos=g_get_user_special_dir(G_USER_DIRECTORY_VIDEOS);
  char*base=videos&&g_path_is_absolute(videos)?g_strdup(videos):g_build_filename(g_get_home_dir(),"Videos",NULL);
@@ -4240,7 +4278,7 @@ int32_t sangui_shm_recording_start(uint64_t h,int32_t fps,int32_t format,const u
 }
 int32_t sangui_shm_recording_status(uint64_t h){struct host*s=host(h);return s&&s->recording_process?recorder_poll(s->recording_process):RECORDER_FAILED;}
 int32_t sangui_shm_recording_stop(uint64_t h){struct host*s=host(h);return s&&s->recording_process?recorder_stop(s->recording_process):-1;}
-void sangui_shm_recording_abort(uint64_t h){struct host*s=host(h);if(s&&s->recording_process)recorder_abort(s->recording_process);}
+void sangui_shm_recording_abort(uint64_t h){struct host*s=host(h);if(s){s->recording_armed=false;s->recording_start_confirmed=false;if(s->recording_process)recorder_abort(s->recording_process);}}
 int32_t sangui_shm_recording_save(uint64_t h,uint8_t*out,uint64_t cap){
  struct host*s=host(h);if(!s||!s->recording_process||!out||cap>4096||!sangui_shm_recording_guard(h))return -1;
  char path[4096];if(recorder_save(s->recording_process,path,MIN(cap,sizeof path))<0)return -1;

@@ -187,6 +187,19 @@ Example manual Hyprland bind (choose a free key):
 `bind = SUPER, TAB, exec, sangui overview`.
 The shell never edits your compositor configuration.
 
+### Keyboard shortcuts (Hyprland)
+
+Run `sangui shortcuts` for a searchable, read-only snapshot of your active
+Hyprland bindings. Search by key combination, action, submap or flags; Page
+Up / Page Down and the scroll wheel browse matching rows, Esc closes.
+Descriptions supplied by Hyprland are shown when available. Opaque Lua
+callbacks and command bindings without descriptions are labeled generically;
+raw command arguments are intentionally not displayed or searched. No bind
+is executed and no compositor configuration is loaded or changed.
+
+Example manual bind (choose a free key):
+`bind = SUPER, F1, exec, sangui shortcuts`.
+
 ### Screen recording (optional)
 
 Run `sangui record`. Choose an exact output, 15/30/60 FPS and MP4 or MKV,

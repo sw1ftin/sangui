@@ -79,7 +79,7 @@ priv fn host_settings_body(page:i32,advanced:bool,y:i32)->i32 {
         if y>=128&&y<176 {return 0};if y>=184&&y<232 {return 2};if y>=260&&y<308 {return 1}
         if host_y_row(y,312,552,40,36) {return 3+(y-312)/40}
     } else if page==15 {
-        if y>=128&&y<176 {return 0};if y>=184&&y<232 {return 1};if y>=268&&y<324 {return 2};if y>=336&&y<392 {return 3};if y>=444&&y<492 {return 4}
+        if y>=128&&y<176 {return 0};if y>=184&&y<232 {return 1};if y>=268&&y<324 {return 2};if y>=336&&y<392 {return 3};if y>=444&&y<492 {return 4};if y>=500&&y<548 {return 5}
     } else if page==20 {
         if y>=128&&y<176 {return 0}
     } else if page==22 {
@@ -106,7 +106,7 @@ priv fn host_settings_rows_abi(page:i32,h:i32)->i32 {host_settings_rows(page,h)}
 priv fn host_settings_rows(page:i32,h:i32)->i32 {host_clamp((h-(if page==1 {202} else {164})-56)/40,1,16)}
 priv fn host_settings_total(page:i32,advanced:bool,plugins:i32,themes:i32)->i32 {
     match page {
-        11=>2,10=>3,20=>1,21=>4,22=>7,7=>if advanced {7} else {6},12=>22,13=>if advanced {5} else {2},14=>9,15=>5,
+        11=>2,10=>3,20=>1,21=>4,22=>7,7=>if advanced {7} else {6},12=>22,13=>if advanced {5} else {2},14=>9,15=>6,
         0=>19+plugins,1=>themes+1,2=>10,3=>3,4=>1,5=>1+plugins,6=>6,8=>if advanced {12} else {8},9=>4,17=>7,_=>6
     }
 }

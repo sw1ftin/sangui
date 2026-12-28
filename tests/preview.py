@@ -100,10 +100,20 @@ def main():
         render(["--preview-hover-fallback"],"hover-fallback.png",(300,72))
         overview=render(["--preview-overview"],"workspace-overview.png",(1040,640))
         assert overview[100]!=overview[500], "overview must paint real workspace cards"
-        rec=render(["--preview-recording","setup"],"recording-setup.png",(540,410))
-        active=render(["--preview-recording","active"],"recording-active.png",(500,160))
-        review=render(["--preview-recording","review"],"recording-review.png",(500,160))
-        assert active!=review and len(rec)>0, "recording control states must render differently"
+        shortcuts=render(["--preview-shortcuts"],"shortcuts.png",(840,600))
+        filtered=render(["--preview-shortcuts-search","super+shift"],"shortcuts-filtered.png",(840,600))
+        missing=render(["--preview-shortcuts-search","private-command"],"shortcuts-redacted.png",(840,600))
+        empty=render(["--preview-shortcuts-search","no matching synthetic shortcut"],"shortcuts-empty.png",(840,600))
+        assert shortcuts[90:560]!=filtered[90:560], "shortcut filtering must change rendered rows"
+        assert missing[130:540]==empty[130:540], "raw exec arguments must not be searchable"
+
+        for scale in (1,2):
+            rec=render(["--preview-recording","setup",str(scale)],f"recording-setup-{scale}.png",(540*scale,410*scale))
+            empty_rec=render(["--preview-recording","empty",str(scale)],f"recording-empty-{scale}.png",(540*scale,410*scale))
+            active=render(["--preview-recording","active",str(scale)],f"recording-active-{scale}.png",(500*scale,160*scale))
+            review=render(["--preview-recording","review",str(scale)],f"recording-review-{scale}.png",(500*scale,160*scale))
+            error=render(["--preview-recording","error",str(scale)],f"recording-error-{scale}.png",(500*scale,160*scale))
+            assert rec!=empty_rec and active!=review and review!=error, "recording control states must render differently"
         # Controlled config must affect actual native rendering.
         root=Path(env["XDG_CONFIG_HOME"])/"sangui";root.mkdir(parents=True)
         (root/"config.ini").write_text("[appearance]\ntheme=Paper\n[panel]\nmodules=start;clock;settings;\n[folders]\nWork=Telegram.desktop;\n")

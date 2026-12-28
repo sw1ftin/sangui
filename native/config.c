@@ -219,6 +219,14 @@ int cfg_clock_date_format(void){int v=g_key_file_get_integer(key,"clock","date_f
 int cfg_set_clock_date(int show){if(show!=0&&show!=1)return -1;g_key_file_set_boolean(key,"clock","show_date",show);return cfg_save();}
 int cfg_set_clock_date_format(int format){if(format<0||format>2)return -1;g_key_file_set_integer(key,"clock","date_format",format);return cfg_save();}
 int cfg_nmodules(void){return nm;}
+int cfg_cc_connections(void){return key&&(!g_key_file_has_key(key,"controls","connections",NULL)||g_key_file_get_boolean(key,"controls","connections",NULL));}
+int32_t sangui_shm_cc_connections_enabled(void){return cfg_cc_connections();}
+int cfg_set_cc_connections(int enabled){
+ if(!key||enabled<0||enabled>1)return -1;
+ char *old=g_key_file_get_value(key,"controls","connections",NULL);
+ g_key_file_set_boolean(key,"controls","connections",enabled!=0);int r=cfg_save();
+ if(r){if(old)g_key_file_set_value(key,"controls","connections",old);else g_key_file_remove_key(key,"controls","connections",NULL);}g_free(old);return r;
+}
 int cfg_cc_mixer(void){return key&&(!g_key_file_has_key(key,"controls","mixer",NULL)||g_key_file_get_boolean(key,"controls","mixer",NULL));}
 int cfg_set_cc_mixer(int enabled){
  if(!key||enabled<0||enabled>1)return -1;

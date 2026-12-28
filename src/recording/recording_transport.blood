@@ -14,6 +14,8 @@ priv extern service RecordingHost {
     fn ready(h:u64)->i32 = "sangui_shm_recording_ready"
     fn privacy()->i32 = "sangui_shm_recording_privacy"
     fn guard(h:u64)->i32 = "sangui_shm_recording_guard"
+    fn arm(h:u64)->i32 = "sangui_shm_recording_arm"
+    fn confirmed(h:u64)->i32 = "sangui_shm_recording_confirmed"
     fn launch(h:u64,fps:i32,format:i32,source:[u8])->i32 = "sangui_shm_recording_start"
     fn status(h:u64)->i32 = "sangui_shm_recording_status"
     fn stop(h:u64)->i32 = "sangui_shm_recording_stop"

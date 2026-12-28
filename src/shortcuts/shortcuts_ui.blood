@@ -1,0 +1,133 @@
+namespace sangui
+priv const SHORTCUT_MODE:i32=150
+priv struct ShortcutRow {key:str,action:str,detail:str,search:str}
+priv fn shortcuts_rows()->Vec<ShortcutRow> needs {ShortcutHost} {
+    let out:Vec<ShortcutRow>=[]
+    let n=std.num.max(0,std.num.min(1024,ShortcutHost.count()))
+    let i=0i32
+    while i<n {
+        let flags=ShortcutHost.number(i,2)
+        let raw=shortcut_text(i,0)
+        let key=shortcuts_key(ShortcutHost.number(i,0),raw,ShortcutHost.number(i,1),flags&16!=0)
+        let dispatcher=shortcut_text(i,2)
+        let action=shortcuts_action(dispatcher,shortcut_text(i,1),shortcut_text(i,4))
+        let submap=shortcut_text(i,3)
+        let tags=shortcuts_flags(flags)
+        let detail=if submap==""||submap=="reset" {"Global"} else {"Submap: ${submap}"}
+        if tags!="" {detail.push(" · ");detail.push(tags)}
+        let aliases=if raw=="Return"||raw=="RETURN" {"Enter"} else if raw=="Escape" {"Esc"} else {""}
+        let search=shortcut_fold("${key} ${action} ${detail} ${dispatcher} ${aliases}")
+        out.push(ShortcutRow{key:key,action:action,detail:detail,search:search})
+        i=i+1
+    }
+    out
+}
+priv fn shortcuts_query(h:u64)->str needs {ShmHost} {
+    let b=Vec.filled<u8>(256,0)
+    let n=std.num.max(0,std.num.min(255,ShmHost.edit_read(h,0,mut b.view_of_mut())))
+    std.text.from_utf8_lossy(b.view_of()[0..n.to_u64()])
+}
+priv fn shortcuts_filter(rows:[ShortcutRow],query:str)->Vec<i32> {
+    let matches:Vec<i32>=[]
+    for i in 0..rows.len() {
+        if shortcuts_match(query,rows[i].search) {matches.push(i.to_i32())}
+    }
+    matches
+}
+priv fn shortcuts_draw(h:u64,rows:[ShortcutRow],matches:[i32],page:ShortcutsPage,available:bool)->i32 needs {ShmHost,ShortcutHost} {
+    let ready=ShmHost.begin(h)
+    if ready<=0 {return ready}
+    let w=ShmHost.width(h);let height=ShmHost.height(h)
+    ShmHost.fill(h,ShmHost.color(1))
+    ShmHost.text(h,std.bytes.of_str("Keyboard shortcuts"),16,7,28,23,1,ShmHost.color(4))
+    let label=if available {"Hyprland · Read-only session snapshot"} else {"Hyprland binding metadata unavailable"}
+    ShmHost.text(h,std.bytes.of_str(label),16,34,19,12,0,ShmHost.color(5))
+    if w>=160 {
+        ShmHost.home_round(h,14,55,w-28,32,8,2,0)
+        ShortcutHost.entry(h,24,55,w-48,32)
+    }
+    let i=0i32
+    while i<page.count&&w>=200 {
+        let r=rows[matches[(page.first+i).to_u64()].to_u64()]
+        let y=90+i*43
+        let kw=std.num.min(292,std.num.max(78,(w-42)*42/100))
+        ShmHost.home_round(h,14,y,w-28,40,7,2,0)
+        ShmHost.home_round(h,20,y+6,kw,28,6,0,0)
+        let key=group_preview_fit_text(h,r.key,kw-14)
+        ShmHost.text(h,std.bytes.of_str(key),27,y+6,28,12,1,ShmHost.color(4))
+        let aw=w-kw-54
+        let action=group_preview_fit_text(h,r.action,aw)
+        let detail=group_preview_fit_text(h,r.detail,aw)
+        ShmHost.text(h,std.bytes.of_str(action),kw+32,y+2,21,12,1,ShmHost.color(4))
+        ShmHost.text(h,std.bytes.of_str(detail),kw+32,y+22,15,10,0,ShmHost.color(5))
+        i=i+1
+    }
+    if matches.len()==0&&w>=160 {
+        let t=if !available {"Could not read j/binds. No configuration files were executed."} else if rows.len()==0 {"No usable bindings in the current snapshot"} else {"No matching shortcuts"}
+        ShmHost.home_center(h,std.bytes.of_str(t),18,96,w-36,std.num.max(40,height-134),14,5)
+    }
+    let total=rows.len()
+    let count=matches.len()
+    let omitted=ShortcutHost.omitted()
+    let suffix=if ShortcutHost.truncated()!=0||omitted>0 {" · list bounded / malformed rows omitted"} else {""}
+    let status=group_preview_fit_text(h,"${count} / ${total} bindings${suffix}",std.num.max(0,w-178))
+    ShmHost.text(h,std.bytes.of_str(status),16,height-26,22,12,0,ShmHost.color(5))
+    if w>=200 {
+        let pages=std.num.max(1,page.pages)
+        ShmHost.text(h,std.bytes.of_str("‹  ${page.page+1} / ${pages}  ›"),w-140,height-30,24,14,1,ShmHost.color(4))
+    }
+    if ShmHost.present(h)<0 {return -1}
+    1
+}
+priv fn shortcuts_preview(path:str,query:str)->u8 needs {ShmHost,ShortcutHost} {
+    if ShortcutHost.fixture()!=0 {return 2u8}
+    defer ShortcutHost.close()
+    let h=ShmHost.preview(840,600)
+    if h==0 {return 2u8}
+    defer ShmHost.close(h)
+    ShmHost.mode(h,SHORTCUT_MODE)
+    let n=query.floor_char_boundary(std.num.min(query.len(),255u64))
+    ShmHost.edit_write(h,0,std.bytes.of_str(query[0..n]),n.to_i32(),n.to_i32())
+    let rows=shortcuts_rows()
+    let matches=shortcuts_filter(rows.view_of(),shortcut_fold(query))
+    let page=shortcuts_page(600,matches.len().to_i32(),0)
+    if shortcuts_draw(h,rows.view_of(),matches.view_of(),page,true)!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
+    0u8
+}
+priv fn shortcuts_run()->u8 needs {ShmHost,ShortcutHost,std.sys.Stdio} {
+    let available=ShortcutHost.load()==0
+    defer ShortcutHost.close()
+    let h=ShortcutHost.open()
+    if h==0 {std.sys.Stdio.eprintln("sangui: cannot open shortcut layer surface");return 2u8}
+    defer ShmHost.close(h)
+    let rows=shortcuts_rows()
+    let matches=shortcuts_filter(rows.view_of(),"")
+    let query=""
+    let page=0i32
+    let dirty=true
+    loop {
+        let l=shortcuts_page(ShmHost.height(h),matches.len().to_i32(),page);page=l.page
+        if dirty {
+            if shortcuts_draw(h,rows.view_of(),matches.view_of(),l,available)<0 {return 2u8}
+            dirty=false
+        }
+        let event=ShmHost.poll(h,-1)
+        if event&1!=0 {return 0u8}
+        if event&2!=0||event&4!=0 {dirty=true}
+        apply_text_input(h)
+        let new_query=shortcut_fold(shortcuts_query(h))
+        if new_query!=query {query=new_query;matches=shortcuts_filter(rows.view_of(),query);page=0;dirty=true}
+        let input=ShmHost.editor_input(h)
+        while input!=0 {
+            let kind=(input>>32).to_i32()
+            let x=((input>>16)&65535).to_i16().to_i32()
+            let y=(input&65535).to_i16().to_i32()
+            let w=ShmHost.width(h)
+            if kind==5 {page=page-1}
+            else if kind==6 {page=page+1}
+            else if kind==3&&x>=w-150&&y>=ShmHost.height(h)-35 {page=page+(if x<w-74 {-1} else {1})}
+            dirty=true;input=ShmHost.editor_input(h)
+        }
+    }
+    0u8
+}

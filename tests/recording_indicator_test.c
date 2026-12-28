@@ -16,5 +16,9 @@ int main(void){
  s.outputs[0].connector_token=42;s.outputs[0].entered=false;assert(!sangui_shm_recording_ready(h));
  s.outputs[0].entered=true;s.pending=CLOSED;assert(!sangui_shm_recording_ready(h));
  s.pending=0;assert(sangui_shm_recording_ready(h));
+ /* A frame requested before explicit Start cannot authorize recording. */
+ s.recording_armed=true;s.recording_arm_epoch=2;s.recording_request_epoch=1;
+ recording_frame_observed(&s);assert(!s.recording_start_confirmed);
+ s.recording_request_epoch=2;recording_frame_observed(&s);assert(s.recording_start_confirmed);
  puts("PASS: recorder requires actual mapped frame, exact output identity/geometry and live visible indicator");
 }
