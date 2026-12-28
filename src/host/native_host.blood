@@ -360,6 +360,7 @@ priv extern service ShmHost {
     fn local_provider_record(h:u64,index:i32,field:i32,mut out:[u8])->i32 = "sangui_shm_local_provider_record"
     fn local_provider_dispatch(h:u64,kind:i32)->i32 = "sangui_shm_local_provider_dispatch"
     fn local_provider_fixture_pick(h:u64,index:i32)->i32 = "sangui_shm_local_provider_fixture_pick"
+    fn local_window_fixture_guard(h:u64,drain:i32) = "sangui_shm_local_window_fixture_guard"
     fn provider_dispatch(h:u64,args:[u8])->i32 = "sangui_shm_provider_dispatch"
     fn provider_fixture_click(h:u64)->i32 = "sangui_shm_provider_fixture_click"
     fn catalog_aliases(h:u64,i:i32,mut out:[u8])->i32 = "sangui_shm_catalog_aliases"

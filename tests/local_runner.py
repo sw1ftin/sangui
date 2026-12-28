@@ -65,38 +65,49 @@ with tempfile.TemporaryDirectory() as tmp:
     assert log.read_text()==str(files/'Report.txt')
     assert run('--local-window-fixture','win blender').splitlines()==['0x1\tPreview: Blender']
     assert run('--local-window-fixture','win missing')==''
-print('PASS: bounded scoped file names, hidden/symlink/executable exclusion, actual window state ranking and explicit file opening')
+    run('--local-window-guard-fixture','win preview')
+print('PASS: bounded scoped file names, hidden/symlink/executable exclusion, actual window state ranking and painted selection guard')
 
 if os.environ.get('SANGUI_TEST_SOCKET') == '1':
     import socket, threading, json
-    with tempfile.TemporaryDirectory() as tmp:
-        root=pathlib.Path(tmp);cfg=root/'config'/'sangui';cfg.mkdir(parents=True)
-        (cfg/'config.ini').write_text('[runner-providers]\nwindows=true\n')
-        hypr=root/'hypr'/'fixture';hypr.mkdir(parents=True)
-        command=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM);command.bind(str(hypr/'.socket.sock'));command.listen(4);command.settimeout(.2)
-        events=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM);events.bind(str(hypr/'.socket2.sock'));events.listen(1);events.settimeout(.2)
-        state={'done':False,'actions':[],'error':None}
-        replies={'j/activewindow':{'address':'0xcafe','title':'Example Window'},'j/clients':[{'address':'0xcafe','mapped':True,'class':'fixture','title':'Example Window'}],'j/monitors':[],'j/activeworkspace':{'id':1},'j/workspaces':[{'id':1}],'j/devices':{'keyboards':[]}}
-        def serve():
+    def window_socket(stale=False,refresh=False):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=pathlib.Path(tmp);cfg=root/'config'/'sangui';cfg.mkdir(parents=True)
+            (cfg/'config.ini').write_text('[runner-providers]\nwindows=true\n')
+            hypr=root/'hypr'/'fixture';hypr.mkdir(parents=True)
+            command=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM);command.bind(str(hypr/'.socket.sock'));command.listen(4);command.settimeout(.2)
+            events=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM);events.bind(str(hypr/'.socket2.sock'));events.listen(1);events.settimeout(4)
+            state={'done':False,'actions':[],'error':None}
+            replies={'j/activewindow':{'address':'0xcafe','title':'Example Window'},'j/clients':[{'address':'0xcafe','mapped':True,'class':'fixture','title':'Example Window'}],'j/monitors':[],'j/activeworkspace':{'id':1},'j/workspaces':[{'id':1}],'j/devices':{'keyboards':[]}}
+            def serve():
+                try:
+                    event,_=events.accept()
+                    with event:
+                        while not state['done']:
+                            try:c,_=command.accept()
+                            except socket.timeout:continue
+                            with c:
+                                c.settimeout(1);b=b''
+                                while part:=c.recv(4096):b+=part
+                                q=b.decode()
+                                if q.startswith('/dispatch '):state['actions'].append(q);c.sendall(b'ok')
+                                else:
+                                    c.sendall(json.dumps(replies[q]).encode())
+                                    if stale and q=='j/devices':
+                                        replies['j/activewindow']={'address':'0xbeef','title':'Example Window'}
+                                        replies['j/clients']=[{'address':'0xbeef','mapped':True,'class':'fixture','title':'Example Window'}]
+                                        event.sendall(b'closewindow>>cafe\n')
+                except BaseException as e:state['error']=e
+            thread=threading.Thread(target=serve);thread.start()
+            env=dict(os.environ,XDG_CONFIG_HOME=str(cfg.parent),XDG_RUNTIME_DIR=tmp,HOME=tmp,HYPRLAND_INSTANCE_SIGNATURE='fixture');env.pop('NIRI_SOCKET',None)
             try:
-                while not state['done']:
-                    try:c,_=command.accept()
-                    except socket.timeout:continue
-                    with c:
-                        c.settimeout(1);b=b''
-                        while part:=c.recv(4096):b+=part
-                        q=b.decode()
-                        if q.startswith('/dispatch '):state['actions'].append(q);c.sendall(b'ok')
-                        else:c.sendall(json.dumps(replies[q]).encode())
-            except BaseException as e:state['error']=e
-        thread=threading.Thread(target=serve);thread.start()
-        env=dict(os.environ,XDG_CONFIG_HOME=str(cfg.parent),XDG_RUNTIME_DIR=tmp,HOME=tmp,HYPRLAND_INSTANCE_SIGNATURE='fixture');env.pop('NIRI_SOCKET',None)
-        try:
-            subprocess.run([binary,'--local-window-action-fixture','win Example'],env=env,check=True,timeout=12)
-            assert state['actions']==['/dispatch hl.dsp.focus({ window = "address:0xcafe" })'],state
-            assert subprocess.run([binary,'--local-window-action-fixture','win absent'],env=env,timeout=12).returncode==2
-            assert len(state['actions'])==1
-        finally:
-            state['done']=True;thread.join(2);command.close();events.close()
-        assert state['error'] is None
-    print('PASS: actual Hyprland mock IPC focus dispatch on selected current window only')
+                args=[binary,'--local-window-action-fixture','win Example']
+                if refresh:args.append('refresh')
+                result=subprocess.run(args,env=env,timeout=12)
+                assert result.returncode==(2 if stale else 0),state
+                assert state['actions']==([] if stale else ['/dispatch hl.dsp.focus({ window = "address:0xcafe" })']),state
+            finally:
+                state['done']=True;thread.join(2);command.close();events.close()
+            assert state['error'] is None
+    window_socket();window_socket(stale=True);window_socket(stale=True,refresh=True)
+    print('PASS: actual Hyprland mock focus only for painted window, rejects stale replacement before or during activation')

@@ -156,7 +156,10 @@ struct host {
     char query[256];
     char provider_id[33],provider_label[129];
     int local_provider_kind,local_provider_count;
-    unsigned local_window_revision,local_file_revision;
+    unsigned local_window_revision,local_file_revision,local_window_painted_revision;
+    bool local_window_painted_valid,local_window_fixture_guard;
+    int local_window_painted_selected;
+    char local_window_painted_query[256],local_window_painted_value[7][40];
     char*local_file_root;GPtrArray*local_file_names;
     struct {char *label,*value;} local_provider_rows[7];
     GList *apps;
@@ -1451,7 +1454,7 @@ static bool new_buffer(struct host *s, struct buffer *b, int w, int h) {
 }
 static void local_provider_clear(struct host*s){
  for(int i=0;i<7;i++){g_clear_pointer(&s->local_provider_rows[i].label,g_free);g_clear_pointer(&s->local_provider_rows[i].value,g_free);}
- s->local_provider_kind=s->local_provider_count=0;
+ s->local_provider_kind=s->local_provider_count=0;s->local_window_painted_valid=false;
 }
 static void destroy(struct host *s) {
     if (!s) return;
@@ -1971,6 +1974,22 @@ static void region_rounded(struct wl_region*region,int x,int y,int w,int h,int r
  if(h>2*r)wl_region_add(region,x,y+r,w,h-2*r);
  for(int j=0;j<r;j++){int dx=(int)ceil(r-sqrt(r*r-(r-j-.5)*(r-j-.5)));if(w>2*dx){wl_region_add(region,x+dx,y+j,w-2*dx,1);wl_region_add(region,x+dx,y+h-j-1,w-2*dx,1);}}
 }
+static void local_window_capture_painted(struct host*s){
+ if(s->mode!=2||s->local_provider_kind!=4||s->local_window_revision!=ipc_task_revision()){s->local_window_painted_valid=false;return;}
+ s->local_window_painted_revision=s->local_window_revision;s->local_window_painted_selected=s->selected;
+ g_strlcpy(s->local_window_painted_query,s->query,sizeof s->local_window_painted_query);memset(s->local_window_painted_value,0,sizeof s->local_window_painted_value);
+ for(int j=0;j<s->runner_hit_count;j++){
+   int i=s->runner_hits[j].index;if(i>=0&&i<s->local_provider_count&&s->runner_hits[j].h>=42){const char*v=s->local_provider_rows[i].value;
+     if(v&&strlen(v)<sizeof s->local_window_painted_value[i])g_strlcpy(s->local_window_painted_value[i],v,sizeof s->local_window_painted_value[i]);}
+ }
+ s->local_window_painted_valid=true;
+}
+static bool local_window_pick_valid(struct host*s,int i,bool keyboard){
+ if(!s->display&&!s->local_window_fixture_guard)return true;
+ return s->local_window_painted_valid&&s->local_window_painted_revision==ipc_task_revision()&&s->local_window_revision==s->local_window_painted_revision
+  &&!strcmp(s->local_window_painted_query,s->query)&&i>=0&&i<s->local_provider_count&&i<7&&s->local_window_painted_value[i][0]
+  &&(!keyboard||s->local_window_painted_selected==i)&&!strcmp(s->local_window_painted_value[i],s->local_provider_rows[i].value);
+}
 int32_t sangui_shm_present(uint64_t h) {
     struct host *s = host(h);
     if (!s->cr || !s->drawing) return -1;
@@ -1981,13 +2000,13 @@ int32_t sangui_shm_present(uint64_t h) {
     struct buffer *b = s->drawing; s->drawing = NULL;
     cairo_surface_flush(b->image);
     if (status != CAIRO_STATUS_SUCCESS || cairo_surface_status(b->image) != CAIRO_STATUS_SUCCESS) return -1;
-    if (!s->display) return 0; /* preview uses the same buffer and draw code */
+    if (!s->display) {local_window_capture_painted(s);return 0;} /* preview uses the same buffer and draw code */
     cursor_update(s);
     struct damage d=(s->mode==9||(s->mode==7&&!s->editor_entry_active))?(struct damage){0,0,b->w,b->h}:frame_damage(s->shown_scale==s->scale?s->shown:NULL,b);
     bool animate=((s->animating&&cfg_animation_enabled(transition_component(s)))||s->start_scroll_active||s->home_drag_time||s->drag_visual_frames||feedback_frames(s)||s->open_animating||s->notice_frames||s->runner_frames||s->task_frames||s->agent_shift||clipboard_frames(s))&&!s->frame_callback;
     if(s->input_context!=s->app_context||s->input_context_x!=s->context_x||s->input_context_y!=s->context_y||s->input_context_w!=s->context_w||s->input_context_h!=s->context_h)s->input_dirty=true;
     if(s->mode==71&&s->agent_input_shift!=s->agent_shift)s->input_dirty=true;
-    if(!d.w&&!animate&&!s->input_dirty)return 0;
+    if(!d.w&&!animate&&!s->input_dirty){local_window_capture_painted(s);return 0;}
     wl_surface_set_buffer_scale(s->surface,s->scale);
     if(s->mode==71&&s->agent_input_shift!=s->agent_shift){s->input_dirty=true;s->agent_input_shift=s->agent_shift;}
     if(s->input_dirty){
@@ -2018,7 +2037,7 @@ int32_t sangui_shm_present(uint64_t h) {
     wl_surface_commit(s->surface);
     if(s->focus_manager&&!s->focus_grab&&!s->settings_chooser)s->focus_grab=focus_grab_start(s->focus_manager,s->surface,grab_cleared,s);
     if (wl_display_flush(s->display) < 0 && errno != EAGAIN) return -1;
-    return 0;
+    local_window_capture_painted(s);return 0;
 }
 
 /* Offscreen preview uses the same Cairo/memfd buffer and Blood layout, without
@@ -2142,7 +2161,10 @@ static bool local_file_open(struct host*s,const char*path){
 int32_t sangui_shm_local_provider_dispatch(uint64_t h,int32_t kind){
  struct host*s=host(h);if(!s||s->mode!=2||s->local_provider_kind!=kind||kind<1||kind>5||!cfg_runner_provider_enabled(local_provider_id(kind))||s->selected<0||s->selected>=s->local_provider_count)return -1;
  const char*value=s->local_provider_rows[s->selected].value;
- if(kind==4){if(ipc_task_focus_address(value)==0)return 0;g_strlcpy(s->notice,"Window unavailable",sizeof s->notice);return -1;}
+ if(kind==4){
+   if(s->display||s->local_window_fixture_guard){if(ipc_events()&&panel_probe_host)panel_probe_host->pending|=REDRAW;if(!local_window_pick_valid(s,s->selected,false)){s->local_window_painted_valid=false;s->filter_valid=false;s->pending|=REDRAW;return -1;}}
+   if(ipc_task_focus_address(value)==0)return 0;g_strlcpy(s->notice,"Window unavailable",sizeof s->notice);return -1;
+ }
  if(kind==5){if(local_file_open(s,value))return 0;g_strlcpy(s->notice,"File unavailable or outside selected folder",sizeof s->notice);return -1;}
  gchar*argv[]={"wl-copy","--type","text/plain;charset=utf-8","--",(char*)value,NULL};
  bool ok=g_spawn_async(NULL,argv,NULL,G_SPAWN_SEARCH_PATH|G_SPAWN_STDOUT_TO_DEV_NULL|G_SPAWN_STDERR_TO_DEV_NULL,NULL,NULL,NULL,NULL);
@@ -2393,12 +2415,15 @@ static int runner_event(struct host*s,int event){
  if(event&KEY){if(s->keycode==1)pick=s->selected;else if(s->keycode==2||s->keycode==3){int delta=s->keycode==2?-1:1;if(runner_bottom(s))delta=-delta;s->selected=CLAMP(s->selected+delta,0,MAX(0,total-1));}}
  if(event&CLICK){int field_y=runner_bottom(s)?s->height-60:0;if(s->click_button==0x110&&s->click_x>=s->width-52&&s->click_x<s->width-16&&s->click_y>=field_y+18&&s->click_y<field_y+42)return 1;if(s->click_x>=8&&s->click_x<s->width-8)for(int j=0;j<s->runner_hit_count;j++)if(s->click_y>=s->runner_hits[j].y&&s->click_y<s->runner_hits[j].y+s->runner_hits[j].h){pick=s->runner_hits[j].index;break;}}
  if(pick<0||pick>=total||!s->query[0])return 0;
- if(s->provider_id[0]){if((event&KEY)||(event&CLICK&&s->click_button==0x110)){s->selected=pick;return 4;}return 0;}
+ if(s->provider_id[0]){if((event&KEY)||(event&CLICK&&s->click_button==0x110)){
+   if(s->local_provider_kind==4&&!local_window_pick_valid(s,pick,(event&KEY)!=0)){s->pending|=REDRAW;return 0;}
+   s->selected=pick;return 4;}return 0;}
  if(s->click_button==0x111&&(event&CLICK)&&s->query[0]!='>'){open_app_context(s,g_app_info_get_id(s->results[pick]),s->click_x,s->click_y);return 0;}
  if((event&CLICK)&&s->click_button!=0x110)return 0;
  if(s->query[0]=='>'){GError*err=NULL;gchar**argv=NULL;gint argc=0;bool ok=g_shell_parse_argv(s->query+1,&argc,&argv,&err)&&argc>0&&g_spawn_async(NULL,argv,NULL,G_SPAWN_SEARCH_PATH,NULL,NULL,NULL,&err);g_strfreev(argv);if(err){snprintf(s->notice,sizeof s->notice,"Could not run command: %.130s",err->message);g_error_free(err);}return ok?1:0;}
  return start_launch(s,g_app_info_get_id(s->results[pick]))==0?1:0;
 }
+void sangui_shm_local_window_fixture_guard(uint64_t h,int32_t drain){struct host*s=host(h);if(!s||s->display||s->mode!=2)return;s->local_window_fixture_guard=true;if(drain)ipc_events();}
 int32_t sangui_shm_local_provider_fixture_pick(uint64_t h,int32_t index){struct host*s=host(h);if(s->display||s->mode!=2||!s->local_provider_kind||index<0||index>=s->local_provider_count)return 0;s->selected=index;s->keycode=1;return runner_event(s,KEY);}
 int32_t sangui_shm_provider_fixture_click(uint64_t h){struct host*s=host(h);if(s->display||s->mode!=2||!s->provider_id[0])return 0;s->keycode=1;return runner_event(s,KEY);}
 void sangui_shm_start_search_icon(uint64_t h,int32_t x,int32_t y){ui_search(host(h)->cr,x,y,cfg_color(C_MUTED));}
