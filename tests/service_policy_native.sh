@@ -21,6 +21,10 @@ run() {
     "$work/$name"
 }
 run system-widgets tests/system_widgets_test.c native/system_widgets.c
+lib="$work/app-preferences.a"
+sh tests/build_blood_test_abi.sh "$lib" "$root/src/settings/app_preferences/app_preferences.blood"
+run app-preferences tests/app_preferences_native_test.c native/app_preferences.c $gio
+lib="$work/policy.a"
 "$CC" $flags tests/app_theme_writer_test.c native/app_theme_writer.c -o "$work/app-theme-writer"
 "$work/app-theme-writer"
 run clock-locale tests/clock_locale_test.c native/clock_locale.c $gio
