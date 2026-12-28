@@ -1,0 +1,68 @@
+namespace sangui
+
+priv fn weather_fixture_location()->WeatherLocation {WeatherLocation{label:"Helsinki",lat_e6:60169800,lon_e6:24938800,confirmed:true}}
+priv fn weather_fixture_config()->WeatherConfig {WeatherConfig{enabled:true,network:true,location:weather_fixture_location(),fahrenheit:false,days:5}}
+
+test "weather demand is disabled by default and requires explicit network and selected city" {
+    let c=weather_fixture_config();let s=weather_state(c)
+    assert weather_request_due(s,0,true)
+    assert !weather_request_due(s,0,false)
+    c.enabled=false;weather_reconfigure(mut s,c)
+    assert !weather_request_due(s,0,true)&&weather_status(s,0)==WEATHER_OFF
+    c.enabled=true;c.network=false;weather_reconfigure(mut s,c)
+    assert !weather_request_due(s,0,true)&&weather_status(s,0)==WEATHER_OFFLINE
+    c.network=true;c.location.confirmed=false;weather_reconfigure(mut s,c)
+    assert !weather_request_due(s,0,true)&&weather_status(s,0)==WEATHER_LOCATION
+}
+
+test "weather location is explicitly chosen and fixed within validated earth coordinates" {
+    let loc=weather_fixture_location();assert weather_location_valid(loc)
+    loc.confirmed=false;assert !weather_location_valid(loc)
+    loc.confirmed=true;loc.lat_e6=90000001;assert !weather_location_valid(loc)
+    loc.lat_e6=-90000000;loc.lon_e6=-180000000;assert weather_location_valid(loc)
+    loc.lon_e6=-180000001;assert !weather_location_valid(loc)
+    loc.lon_e6=0;loc.label="";assert !weather_location_valid(loc)
+    loc.label="city\nother";assert !weather_location_valid(loc)
+    loc.label="Екатеринбург";assert weather_location_valid(loc)
+}
+
+test "weather requests cannot overlap and old completion cannot mutate a new city" {
+    let c=weather_fixture_config();let s=weather_state(c)
+    let first=weather_begin(mut s,10,true);assert first!=0&&weather_status(s,10)==WEATHER_LOADING
+    assert weather_begin(mut s,10,true)==0
+    c.location.label="Tampere";c.location.lat_e6=61498000;weather_reconfigure(mut s,c)
+    let second=weather_begin(mut s,10,true);assert second!=0&&second!=first
+    assert !weather_fail(mut s,first,11)
+    assert weather_status(s,11)==WEATHER_LOADING
+    assert weather_fail(mut s,second,12)
+    assert weather_status(s,12)==WEATHER_ERROR
+    assert !weather_request_due(s,12+59999,true)
+    assert weather_request_due(s,12+60000,true)
+}
+
+test "weather disabling cancels pending request and demand never schedules while idle" {
+    let c=weather_fixture_config();let s=weather_state(c)
+    let token=weather_begin(mut s,0,true);assert token!=0
+    c.enabled=false;weather_reconfigure(mut s,c)
+    assert !weather_fail(mut s,token,5)
+    assert weather_status(s,5)==WEATHER_OFF
+    c.enabled=true;weather_reconfigure(mut s,c)
+    assert weather_begin(mut s,10,false)==0
+    assert weather_begin(mut s,10,true)!=0
+}
+
+test "weather WMO codes map only documented families and temperature units are rounded" {
+    assert weather_condition(0)==WEATHER_CLEAR
+    assert weather_condition(3)==WEATHER_CLOUDY
+    assert weather_condition(45)==WEATHER_FOG
+    assert weather_condition(51)==WEATHER_RAIN
+    assert weather_condition(66)==WEATHER_SLEET
+    assert weather_condition(73)==WEATHER_SNOW
+    assert weather_condition(95)==WEATHER_STORM
+    assert weather_condition(123)==WEATHER_UNKNOWN
+    assert weather_temperature(0,false)=="0°"
+    assert weather_temperature(253,false)=="25°"
+    assert weather_temperature(-257,false)=="-26°"
+    assert weather_temperature(0,true)=="32°"
+    assert weather_temperature(-400,true)=="-40°"
+}

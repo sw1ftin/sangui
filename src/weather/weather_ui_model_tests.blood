@@ -1,0 +1,34 @@
+namespace sangui
+
+test "weather forecast popup geometry stays compact with readable three and five day rows" {
+    let three=weather_geometry(300,3,true);let five=weather_geometry(300,5,true);let empty=weather_geometry(300,5,false)
+    assert three.valid&&five.valid&&empty.valid
+    assert three.height==264&&five.height==336&&empty.height==180
+    assert weather_row_rect(three,0)==Rect{x:12,y:108,w:276,h:34}
+    assert weather_row_rect(five,4).y+weather_row_rect(five,4).h<five.height-38
+    assert weather_row_rect(three,3).w==0&&weather_row_rect(empty,0).w==0
+    assert !weather_geometry(180,5,true).valid
+}
+
+test "weather status labels never claim data or silently hide stale cache" {
+    let c=weather_fixture_config();let s=weather_state(c)
+    assert weather_status_label(s,0)=="Ready to refresh"&&weather_panel_label(s,0)=="—"
+    let token=weather_begin(mut s,0,true);assert weather_status_label(s,0)=="Updating…"
+    assert weather_accept(mut s,token,1,weather_fixture_forecast())
+    assert weather_panel_label(s,1)=="12°"&&weather_status_label(s,1)=="Updated just now"
+    assert weather_status_label(s,60001)=="Updated 1 min ago"
+    assert weather_status_label(s,7200001).contains("Stale")
+    c.network=false;weather_reconfigure(mut s,c);assert weather_status_label(s,7200001).contains("Offline")
+    c.enabled=false;weather_reconfigure(mut s,c);assert weather_panel_label(s,0)=="—"&&weather_status_label(s,0)=="Disabled"
+}
+
+test "weather condition roles provide explicit meaning for each known WMO family and unknown" {
+    assert weather_icon_role(0)=="weather-clear"
+    assert weather_icon_role(1)=="weather-partly-cloudy"
+    assert weather_icon_role(2)=="weather-partly-cloudy"
+    assert weather_icon_role(3)=="weather-cloudy"
+    assert weather_icon_role(45)=="weather-fog"&&weather_icon_role(61)=="weather-rain"
+    assert weather_icon_role(66)=="weather-sleet"&&weather_icon_role(71)=="weather-snow"
+    assert weather_icon_role(95)=="weather-storm"&&weather_icon_role(123)=="weather-unknown"
+    assert weather_condition_label(123)=="Unknown conditions"
+}

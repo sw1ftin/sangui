@@ -1,0 +1,52 @@
+namespace sangui
+
+priv struct WeatherLocations {valid:bool,choices:Vec<WeatherLocation>}
+priv fn weather_search_url(enabled:bool,network:bool,submitted:bool,query:str,locale:str)->str {
+    if !enabled||!network||!submitted||query.len()>96 {return ""}
+    for b in std.bytes.of_str(query) {if b<32u8||b==127u8 {return ""}}
+    let name=std.text.trim(query)
+    if name.len()<2 {return ""}
+    let lang=if locale=="ru" {"ru"} else {"en"}
+    "https://geocoding-api.open-meteo.com/v1/search?name=${runner_provider_encode(name)}&count=5&language=${lang}&format=json"
+}
+priv fn weather_locations_bad()->WeatherLocations {WeatherLocations{valid:false,choices:[]}}
+priv fn weather_decode_locations(text:str)->WeatherLocations {
+    if text.len()==0||text.len()>32768 {return weather_locations_bad()}
+    try {
+        let bytes=std.bytes.of_str(text);let check=std.json.Cursor.new(bytes);check.skip_value()?
+        if !check.at_end() {return weather_locations_bad()}
+        let root=std.json.Cursor.new(bytes)
+        if root.bool_or("error",false)? {return weather_locations_bad()}
+        let r=WeatherLocations{valid:true,choices:[]}
+        if root.get_field("results")? is .Some(values) {
+            let list=values
+            let count=0i32
+            loop {
+                let next=list.next_elem()?
+                if next is .Some(e) {
+                    count+=1;if count>5 {return weather_locations_bad()}
+                    let name=e.field("name")?.as_str()?
+                    let area=e.str_or("admin1","")?;let country=e.str_or("country","")?
+                    let latitude=e.field("latitude")?.as_f64()?;let longitude=e.field("longitude")?.as_f64()?
+                    if name.len()==0||!std.f64.is_finite(latitude)||!std.f64.is_finite(longitude)||latitude< -90.0||latitude>90.0||longitude< -180.0||longitude>180.0 {return weather_locations_bad()}
+                    let label=name.clone()
+                    if area.len()>0&&area!=name {label.push(", ");label.push(area)}
+                    if country.len()>0&&country!=name&&country!=area {label.push(", ");label.push(country)}
+                    let choice=WeatherLocation{label:label,lat_e6:std.f64.round(latitude*1000000.0).to_i32(),lon_e6:std.f64.round(longitude*1000000.0).to_i32(),confirmed:true}
+                    if !weather_location_valid(choice) {return weather_locations_bad()}
+                    choice.confirmed=false
+                    let duplicate=false
+                    for old in r.choices {if old.label==choice.label&&old.lat_e6==choice.lat_e6&&old.lon_e6==choice.lon_e6 {duplicate=true;break}}
+                    if !duplicate {r.choices.push(move choice)}
+                }else {break}
+            }
+        }
+        r
+    }catch {std.json.Bad{..}=>weather_locations_bad()}
+}
+priv fn weather_choose_location(r:WeatherLocations,index:i32)->Option<WeatherLocation> {
+    if !r.valid||index<0||index>=r.choices.len().to_i32() {return .None}
+    let choice=r.choices[index.to_u64()].clone();choice.confirmed=true
+    if !weather_location_valid(choice) {return .None}
+    .Some(move choice)
+}

@@ -1,0 +1,49 @@
+namespace sangui
+
+@derive(Copy)
+priv struct WeatherGeometry {valid:bool,height:i32,width:i32,rows:i32}
+priv fn weather_geometry(w:i32,days:i32,data:bool)->WeatherGeometry {
+    if w<240||w>480||(days!=3&&days!=5) {return WeatherGeometry{valid:false,height:0,width:w,rows:0}}
+    WeatherGeometry{valid:true,height:if data {156+days*36} else {180},width:w,rows:if data {days} else {0}}
+}
+priv fn weather_row_rect(g:WeatherGeometry,i:i32)->Rect {
+    if !g.valid||i<0||i>=g.rows {return Rect{x:0,y:0,w:0,h:0}}
+    Rect{x:12,y:108+i*36,w:g.width-24,h:34}
+}
+priv fn weather_age_label(s:WeatherState,now:u64)->str {
+    if now<s.updated {return "time changed"}
+    let age=(now-s.updated)/60000
+    if age==0 {return "just now"}
+    if age<60 {return "${age} min ago"}
+    if age<1440 {return "${age/60} h ago"}
+    "${age/1440} d ago"
+}
+priv fn weather_status_label(s:WeatherState,now:u64)->str {
+    let status=weather_status(s,now)
+    if status==WEATHER_OFF {return "Disabled"}
+    if status==WEATHER_OFFLINE {return "Network access off"}
+    if status==WEATHER_LOCATION {return "Choose a city in Settings"}
+    if status==WEATHER_LOADING {return "Updating…"}
+    if status==WEATHER_ERROR {return "Weather unavailable"}
+    if status==WEATHER_WAITING {return "Ready to refresh"}
+    if status==WEATHER_REFRESHING {return "Refreshing…"}
+    if status==WEATHER_STALE {return "${if s.config.network {"Stale"} else {"Offline"}} · updated ${weather_age_label(s,now)}"}
+    "Updated ${weather_age_label(s,now)}"
+}
+priv fn weather_panel_label(s:WeatherState,now:u64)->str {
+    if !s.config.enabled||!s.has_forecast {return "—"}
+    weather_temperature(s.forecast.current,s.config.fahrenheit)
+}
+priv fn weather_icon_role(code:i32)->str {
+    if code==1||code==2 {return "weather-partly-cloudy"}
+    match weather_condition(code) {
+        WEATHER_CLEAR=>"weather-clear",WEATHER_CLOUDY=>"weather-cloudy",WEATHER_FOG=>"weather-fog",WEATHER_RAIN=>"weather-rain",WEATHER_SLEET=>"weather-sleet",WEATHER_SNOW=>"weather-snow",WEATHER_STORM=>"weather-storm",_=>"weather-unknown"
+    }
+}
+priv fn weather_condition_label(code:i32)->str {
+    if code==1 {return "Mostly clear"}
+    if code==2 {return "Partly cloudy"}
+    match weather_condition(code) {
+        WEATHER_CLEAR=>"Clear",WEATHER_CLOUDY=>"Cloudy",WEATHER_FOG=>"Fog",WEATHER_RAIN=>"Rain",WEATHER_SLEET=>"Freezing rain",WEATHER_SNOW=>"Snow",WEATHER_STORM=>"Thunderstorm",_=>"Unknown conditions"
+    }
+}
