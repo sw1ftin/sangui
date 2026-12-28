@@ -48,12 +48,12 @@ priv fn host_notice_label(enabled:bool,status:i32)->str {
     else if status == 1 {"Active · history stays in RAM"}
     else {"Unavailable · toggle off/on to retry"}
 }
-priv fn host_page_painted(page:i32)->bool {page==2||page==3||page==4||page==6||page==8||page==9||page==11||page==12||page==13||page==14||page==15||page==17||page==20||page==21}
+priv fn host_page_painted(page:i32)->bool {page==2||page==3||page==4||page==6||page==8||page==9||page==11||page==12||page==13||page==14||page==15||page==17||page==20||page==21||page==22}
 @derive(Copy)
 priv struct HostPageState {
     selected:i32,advanced:bool,height:i32,notifications:bool,notice_status:i32,language:i32,
     tray_visible:i32,tray_hidden:i32,display_unavailable:bool,lock_solid:bool,lock_motion:bool,
-    video_phase:i32,video_outputs:i32,wallpaper_managed:bool
+    video_phase:i32,video_outputs:i32,wallpaper_managed:bool,idle_status:i32
 }
 priv fn hp_body(h:u64,page:i32,s:HostPageState) needs {HostPagePaint} {
     if page==12 {
@@ -92,6 +92,18 @@ priv fn hp_body(h:u64,page:i32,s:HostPageState) needs {HostPagePaint} {
         for i in 0..5i32 {HostPagePaint.dynamic_icon(h,6,i,50+i*108,254,HostPagePaint.color(5))}
         hp_fit(h,"Installed themes only. Type to filter the dropdown.",20,346,560,28,12,0,5)
         hp_fit(h,"Missing icons use inherited icons or default fallback.",20,376,560,28,12,0,5)
+    } else if page==22 {
+        hp_row(h,"Enable idle manager","Off until explicitly enabled",128,48,0)
+        let status=if s.idle_status==1 {"AC profile armed"} else if s.idle_status==2 {"Battery profile armed"} else if s.idle_status==3 {"Paused by Caffeine"} else if s.idle_status==0 {"Off"} else if s.idle_status== -2 {"Power source unavailable · no actions"} else if s.idle_status== -3 {"Headless preview · no actions"} else {"Backend unavailable · no actions"}
+        hp_fit(h,status,20,184,560,26,12,1,5)
+        hp_text(h,"Plugged in",20,216,24,14,1,4)
+        hp_text(h,"On battery",20,390,24,14,1,4)
+        let names=["Lock after","Display off after","Suspend after"]
+        for i in 0..3i32 {
+            hp_row(h,names[i.to_u64()],"",244+i*42,38,1+i)
+            hp_row(h,names[i.to_u64()],"",418+i*42,38,4+i)
+        }
+        hp_fit(h,"0 s disables an action. Display off and suspend require confirmed Pulse Lock.",20,552,560,36,11,0,5)
     } else if page==21 {
         hp_row(h,"Bell position","Relative to the panel clock",128,48,0)
         hp_row(h,"Notification display","Automatic uses an available display",184,48,1)
@@ -172,7 +184,7 @@ priv fn hp_body(h:u64,page:i32,s:HostPageState) needs {HostPagePaint} {
 @c_fn("sangui_shm_host_paint_settings")
 priv fn host_paint_settings_abi(h:u64,page:i32,raw:[i32])->i32 needs {HostPagePaint} {
     if raw.len()<14||!host_page_painted(page) {return 0}
-    let s=HostPageState{selected:raw[0],advanced:raw[1]!=0,height:raw[2],notifications:raw[3]!=0,notice_status:raw[4],language:raw[5],tray_visible:raw[6],tray_hidden:raw[7],display_unavailable:raw[8]!=0,lock_solid:raw[9]!=0,lock_motion:raw[10]!=0,video_phase:raw[11],video_outputs:raw[12],wallpaper_managed:raw[13]!=0}
+    let s=HostPageState{selected:raw[0],advanced:raw[1]!=0,height:raw[2],notifications:raw[3]!=0,notice_status:raw[4],language:raw[5],tray_visible:raw[6],tray_hidden:raw[7],display_unavailable:raw[8]!=0,lock_solid:raw[9]!=0,lock_motion:raw[10]!=0,video_phase:raw[11],video_outputs:raw[12],wallpaper_managed:raw[13]!=0,idle_status:if raw.len()>14 {raw[14]}else{0}}
     hp_body(h,page,s);1
 }
 

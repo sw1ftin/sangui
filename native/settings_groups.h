@@ -6,7 +6,7 @@
 /* Stable internal page IDs shared with the existing controls and CLI routing. */
 enum { SG_PANEL=0, SG_THEMES, SG_LEGACY, SG_LANGUAGE, SG_TRAY, SG_PLUGINS,
  SG_TRANSPARENCY, SG_WALLPAPER, SG_LOCK, SG_SCREENSHOT, SG_PROFILE, SG_DISPLAYS,
- SG_STYLE, SG_PANEL_BEHAVIOR, SG_LAUNCHER, SG_SERVICES, SG_PLACES, SG_VIDEO, SG_ICONS, SG_UPDATES, SG_APP_ICONS, SG_NOTIFICATIONS };
+ SG_STYLE, SG_PANEL_BEHAVIOR, SG_LAUNCHER, SG_SERVICES, SG_PLACES, SG_VIDEO, SG_ICONS, SG_UPDATES, SG_APP_ICONS, SG_NOTIFICATIONS, SG_IDLE };
 enum { SG_PROFILE_GROUP, SG_APPEARANCE_GROUP, SG_PANEL_GROUP, SG_LAUNCHER_GROUP,
  SG_TOOLS_GROUP, SG_SECURITY_GROUP };
 struct sg_group {const char*name;int pages[6];};
@@ -16,7 +16,7 @@ static const struct sg_group sg_groups[]={
  {"Panel & Displays",{SG_PANEL,SG_PANEL_BEHAVIOR,SG_LANGUAGE,SG_TRAY,SG_DISPLAYS,-1}},
  {"Launcher",{SG_LAUNCHER,SG_PLACES,-1}},
  {"Tools & Services",{SG_SERVICES,SG_NOTIFICATIONS,SG_SCREENSHOT,SG_UPDATES,-1}},
- {"Security & Plugins",{SG_LOCK,SG_PLUGINS,-1}},
+ {"Security & Plugins",{SG_LOCK,SG_IDLE,SG_PLUGINS,-1}},
 };
 struct sg_page {int group;const char*title,*description,*short_title;};
 static const struct sg_page sg_pages[]={
@@ -42,6 +42,7 @@ static const struct sg_page sg_pages[]={
  [SG_ICONS]={SG_APPEARANCE_GROUP,"Shell icons","Choose a semantic icon pack or customize each shell role","Shell icons"},
  [SG_APP_ICONS]={SG_APPEARANCE_GROUP,"Application icons","Use installed XDG icon themes for applications","App icons"},
  [SG_NOTIFICATIONS]={SG_TOOLS_GROUP,"Notification placement","Choose position and spacing for notifications","Notices"},
+ [SG_IDLE]={SG_SECURITY_GROUP,"Idle manager","Automatic lock, display power and sleep","Idle manager"},
 };
 static inline int settings_group_count(void){return (int)G_N_ELEMENTS(sg_groups);}
 static inline int settings_group_for_page(int page){return page>=0&&page<(int)G_N_ELEMENTS(sg_pages)?sg_pages[page].group:-1;}
@@ -130,6 +131,13 @@ static const struct sg_item sg_items[]={
  {SG_LOCK,10,"Hide password field when idle","empty password idle lockscreen clock animation"},
  {SG_LOCK,11,"Idle delay","idle hide password seconds milliseconds lockscreen"},
  {SG_SERVICES,4,"Audio mixer","per app audio playback volume mute input output sound device"},
+ {SG_IDLE,0,"Idle manager","automatic inactivity lock screen sleep power AC battery caffeine"},
+ {SG_IDLE,1,"AC lock timeout","idle power adapter lock"},
+ {SG_IDLE,2,"AC display timeout","idle DPMS screen off plugged in"},
+ {SG_IDLE,3,"AC suspend timeout","idle sleep plugged in"},
+ {SG_IDLE,4,"Battery lock timeout","idle battery lock"},
+ {SG_IDLE,5,"Battery display timeout","idle battery DPMS screen off"},
+ {SG_IDLE,6,"Battery suspend timeout","idle battery sleep"},
  {SG_LAUNCHER,3,"Calculator","quick run arithmetic math calc"},
  {SG_LAUNCHER,4,"Unit converter","quick run measurement conversion"},
  {SG_LAUNCHER,5,"Emoji picker","quick run emoji smile"},

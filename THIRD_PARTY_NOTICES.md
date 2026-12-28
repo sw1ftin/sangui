@@ -162,3 +162,8 @@ The individual upstream SVG sources are available in that project and are
 not bundled here. See [the gallery generation script](docs/screenshots/render.py)
 for the exact icon names. Application names and logos belong to their
 respective owners.
+
+## ext-idle-notify-v1
+
+Generated from [wayland-protocols 1.44](https://gitlab.freedesktop.org/wayland/wayland-protocols/-/blob/1.44/staging/ext-idle-notify/ext-idle-notify-v1.xml).
+Copyright © 2015 Martin Gräßlin and © 2022 Simon Ser. The MIT notice is preserved in the generated protocol header and source.

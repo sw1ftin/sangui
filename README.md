@@ -17,6 +17,7 @@ Sangui combines *sanguis* (Latin for “blood”) and GUI. Built around Blood, W
 - **Start & Quick Run** — customizable Home, app grid, folders, Places, aliases, Cyrillic/Latin search and explicit commands/providers
 - **Personalization** — visual panel designer, searchable Settings, themes, wallpaper palettes, per-role icons, transparency and motion
 - **Tools** — frozen region/screen capture, annotation and Save As, optional RAM-only clipboard history and notifications
+- **Idle manager** — opt-in AC and battery profiles for automatic lock, display power and suspend ([guide](docs/idle-manager.md))
 - **Extensions** — optional Blood plugin SDK and guarded panel/action integration, local ACP Agent Hub
 - **Wallpaper & lock** — optional static/video wallpaper management and separate experimental PAM/session-lock client
 

@@ -122,6 +122,15 @@ static void check_niri_output_state(void){
  ipc_close();kind=0;
 }
 int main(void){
+ {
+  int pair[2];assert(socketpair(AF_UNIX,SOCK_STREAM,0,pair)==0);
+  kind=2;strcpy(hyprpath,"/tmp/fixture-not-a-compositor");eventfd=pair[0];
+  assert(ipc_idle_supported());
+  assert(send(pair[1],"event",5,0)==5);assert(ipc_idle_supported());
+  assert(shutdown(pair[1],SHUT_WR)==0);assert(!ipc_idle_supported());
+  close(pair[1]);assert(!ipc_idle_supported());ipc_close();
+  assert(!ipc_idle_supported());kind=0;
+ }
  check_niri_focus();
  check_overview_capture();
  check_overview_fullscreen_event();
