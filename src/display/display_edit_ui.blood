@@ -1,6 +1,6 @@
 namespace sangui
 priv fn display_draft_geometry(d:DisplayDraft)->Rect needs {DisplayHost} {
-    display_geometry(d.x,d.y,DisplayHost.mode(d.head,d.mode,0),DisplayHost.mode(d.head,d.mode,1),d.scale,d.rotation)
+    display_edit_geometry(d.x,d.y,DisplayHost.mode(d.head,d.mode,0),DisplayHost.mode(d.head,d.mode,1),d.scale,d.rotation)
 }
 priv fn display_draft_bounds(rows:[DisplayRow],d:DisplayDraft)->Rect needs {DisplayHost} {
     let v:Vec<Rect>=[]
@@ -127,6 +127,8 @@ priv fn display_edit_draw(h:u64,rows:[DisplayRow],d:DisplayDraft,drop:i32,offset
 priv fn display_edit_preview(path:str,scenario:str,scale:i32)->u8 needs {ShmHost,DisplayHost} {
     let _fixture=DisplayHost.fixture(0);let rows=display_rows()
     let d=display_draft(0,rows[0]);d.mode=1
+    if scenario=="arranged" {d.x= -1920;d.y=1160}
+    if scenario=="overlap" {d.x= -500}
     let tx=display_txn()
     let drop=if scenario=="modes" {1}else if scenario=="scale" {2}else if scenario=="rotation" {3}else{0}
     if scenario=="confirm" {tx.phase=DISPLAY_CONFIRM;tx.deadline=15000}
@@ -136,7 +138,7 @@ priv fn display_edit_preview(path:str,scenario:str,scale:i32)->u8 needs {ShmHost
     let h=ShmHost.preview_scaled(if scenario=="compact" {320}else{720},if scenario=="compact" {340}else if tx.phase!=DISPLAY_IDLE {206}else if drop!=0 {display_edit_choices_height(display_edit_choice_count(d,rows[0].modes,drop))}else{400},if scale==2 {2}else{1})
     if h==0 {return 2u8};defer ShmHost.close(h)
     ShmHost.mode(h,DISPLAY_MODE)
-    if display_edit_draw(h,rows.view_of(),d,drop,0,-1,true,tx,3000)!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
+    if display_edit_draw(h,rows.view_of(),d,drop,0,-1,scenario!="overlap",tx,3000)!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
     0u8
 }
 priv fn display_edit_run(h:u64,selected_name:str)->i32 needs {ShmHost,DisplayHost} {
@@ -215,6 +217,18 @@ priv fn display_edit_run(h:u64,selected_name:str)->i32 needs {ShmHost,DisplayHos
             if drag&&(kind==2||kind==3) {
                 let (dx,dy)=display_drag_delta(drag_bounds,drag_frame,x-px,y-py)
                 d.x=std.num.max(-32768i64,std.num.min(32768i64,start.x.to_i64()+dx.to_i64())).to_i32();d.y=std.num.max(-32768i64,std.num.min(32768i64,start.y.to_i64()+dy.to_i64())).to_i32()
+                if dx!=0||dy!=0 {
+                    let peers:Vec<Rect>=[]
+                    for i in 0..rows.len() {
+                        let row=rows[i]
+                        if i.to_i32()!=d.head&&row.enabled {
+                            peers.push(display_edit_geometry(row.geometry.x,row.geometry.y,DisplayHost.mode(i.to_i32(),row.current,0),DisplayHost.mode(i.to_i32(),row.current,1),row.scale,row.rotation))
+                        }
+                    }
+                    let (tolerance,_unused)=display_drag_delta(drag_bounds,drag_frame,6,6)
+                    let snapped=display_snap(display_draft_geometry(d),peers.view_of(),std.num.max(1,std.num.min(128,tolerance)))
+                    d.x=snapped.x;d.y=snapped.y
+                }
             }
             if kind==4&&drag {d=start}
             if kind==3||kind==4 {pressed = -1;drag=false}

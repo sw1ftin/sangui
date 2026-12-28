@@ -46,3 +46,42 @@ test "Display staged options and map drag never mutate the original" {
     assert display_header_button(280,true).x>=100&&display_header_button(280,true).x+display_header_button(280,true).w<display_header_button(280,false).x
     assert display_edit_choices_height(4)==250&&display_edit_choices_height(128)==442
 }
+// Nearest edge/alignment within the projected drag tolerance. Never moves a
+// peer, never changes size, never mutates the compositor, and never resolves
+// an overlap silently. The exact guardian validates the resulting draft.
+priv fn display_snap_axis(value:i32,extent:i32,peers:[Rect],vertical:bool,tolerance:i32)->i32 {
+    let best=value.to_i64();let distance=tolerance.to_i64()+1
+    for peer in peers {
+        let start=if vertical {peer.y.to_i64()}else{peer.x.to_i64()}
+        let size=if vertical {peer.h.to_i64()}else{peer.w.to_i64()}
+        if size<=0 {continue}
+        let candidates=[start-extent.to_i64(),start,start+size-extent.to_i64(),start+size]
+        for c in candidates {
+            let diff=c-value.to_i64();let delta=if diff<0 {-diff}else{diff}
+            if delta<distance&&delta<=tolerance.to_i64()&&c>= -32768&&c<=32768 {best=c;distance=delta}
+        }
+    }
+    best.to_i32()
+}
+priv fn display_snap(r:Rect,peers:[Rect],tolerance:i32)->Rect {
+    if r.w<=0||r.h<=0||tolerance<1 {return r}
+    Rect{x:display_snap_axis(r.x,r.w,peers,false,tolerance),y:display_snap_axis(r.y,r.h,peers,true,tolerance),w:r.w,h:r.h}
+}
+priv fn display_edit_geometry(x:i32,y:i32,w:i32,h:i32,scale:i32,transform:i32)->Rect {
+    if w<=0||h<=0||w>32768||h>32768||scale<=0||scale>4096||transform<0||transform>7 {return display_empty_rect()}
+    let dw=if transform%2!=0 {h}else{w};let dh=if transform%2!=0 {w}else{h}
+    let lw=(dw.to_i64()*256+scale.to_i64()-1)/scale.to_i64()
+    let lh=(dh.to_i64()*256+scale.to_i64()-1)/scale.to_i64()
+    if x.to_i64()+lw>2147483647||y.to_i64()+lh>2147483647 {return display_empty_rect()}
+    Rect{x:x,y:y,w:lw.to_i32(),h:lh.to_i32()}
+}
+test "Display draft edge snap preserves peer geometry and rejects distant movement" {
+    let peers=[Rect{x:-1920,y:80,w:1920,h:1080}]
+    let candidate=Rect{x:12,y:83,w:2048,h:1280}
+    let snapped=display_snap(candidate,peers,24)
+    assert snapped.x==0&&snapped.y==80&&snapped.w==2048&&snapped.h==1280
+    assert display_snap(Rect{x:500,y:500,w:2048,h:1280},peers,24).x==500
+    assert display_snap(Rect{x:-1908,y:1166,w:2048,h:1280},peers,24).x== -1920
+    assert display_snap(Rect{x:-1908,y:1166,w:2048,h:1280},peers,24).y==1160
+    assert display_edit_geometry(0,0,1000,1000,384,0).w==667
+}
