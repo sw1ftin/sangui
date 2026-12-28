@@ -1,0 +1,105 @@
+namespace sangui
+
+priv const QUICK_OVERVIEW:i32=12
+priv const QUICK_ROWS:i32=4
+@derive(Copy,Eq)
+priv struct QuickLayout {w:i32,h:i32,capacity:i32,page:i32,pages:i32}
+@derive(Copy,Eq)
+priv struct QuickHit {op:i32,kind:i32,value:i32}
+priv fn quick_none()->QuickHit {QuickHit{op:-1,kind:-1,value:-1}}
+priv fn quick_layout(work_w:i32,work_h:i32,requested_page:i32)->QuickLayout {
+    let w=std.num.min(324,std.num.max(0,work_w-24))
+    let max_h=std.num.min(520,std.num.max(0,work_h-24))
+    if w<220||max_h<142 {return QuickLayout{w:0,h:0,capacity:0,page:0,pages:0}}
+    let full=48+QUICK_ROWS*58+6
+    let capacity=if max_h>=full {QUICK_ROWS} else {std.num.min(QUICK_ROWS-1,std.num.max(1,(max_h-48-36)/58))}
+    let pages=(QUICK_ROWS+capacity-1)/capacity
+    let page=std.num.max(0,std.num.min(pages-1,requested_page))
+    let visible=std.num.min(capacity,QUICK_ROWS-page*capacity)
+    let h=std.num.min(max_h,48+visible*58+if pages>1 {36} else {6})
+    QuickLayout{w:w,h:h,capacity:capacity,page:page,pages:pages}
+}
+priv fn quick_row(l:QuickLayout,index:i32)->Rect {
+    let i=index-l.page*l.capacity
+    if i<0||i>=l.capacity||index>=QUICK_ROWS {return Rect{x:0,y:0,w:0,h:0}}
+    Rect{x:14,y:48+i*58,w:l.w-28,h:50}
+}
+priv fn quick_tile(l:QuickLayout,index:i32,column:i32)->Rect {
+    let r=quick_row(l,index)
+    if r.w<=0||column<0||column>1 {return Rect{x:0,y:0,w:0,h:0}}
+    let w=(r.w-8)/2
+    Rect{x:r.x+column*(w+8),y:r.y,w:if column==0 {w} else {r.w-w-8},h:r.h}
+}
+priv fn quick_slider(l:QuickLayout,index:i32)->Rect {
+    let r=quick_row(l,index)
+    if r.w<=0 {return r}
+    Rect{x:r.x+40,y:r.y+2,w:r.w-118,h:r.h-4}
+}
+priv fn quick_detail(l:QuickLayout,index:i32)->Rect {
+    let r=quick_row(l,index)
+    if r.w<=0 {return r}
+    Rect{x:r.x+r.w-34,y:r.y,w:34,h:r.h}
+}
+priv fn quick_icon_cell(l:QuickLayout,index:i32)->Rect {
+    let r=quick_row(l,index)
+    if r.w<=0 {return r}
+    Rect{x:r.x,y:r.y,w:38,h:r.h}
+}
+priv fn quick_page_button(l:QuickLayout,next:bool)->Rect {
+    if l.pages<=1 {return Rect{x:0,y:0,w:0,h:0}}
+    Rect{x:if next {l.w/2+40} else {l.w/2-76},y:l.h-32,w:36,h:28}
+}
+priv fn quick_value(r:Rect,x:i32,minimum:i32)->i32 {
+    let width=std.num.max(1,r.w-16)
+    std.num.max(minimum,std.num.min(100,(std.num.max(0,std.num.min(width,x-r.x-8))*100+width/2)/width))
+}
+priv fn quick_hit(l:QuickLayout,s:[i32;12],x:i32,y:i32)->QuickHit {
+    if l.w<=0 {return quick_none()}
+    if pulse_rect_hit(Rect{x:l.w-46,y:8,w:32,h:32},x,y) {return QuickHit{op:4,kind:-1,value:0}}
+    for row in 0..2i32 {
+        for col in 0..2i32 {
+            if pulse_rect_hit(quick_tile(l,row,col),x,y) {
+                let kind=[CC_WIFI,CC_BLUETOOTH,CC_NIGHT,CC_BATTERY][(row*2+col).to_u64()]
+                return QuickHit{op:0,kind:kind,value:0}
+            }
+        }
+    }
+    for i in 2..4i32 {
+        let kind=if i==2 {CC_AUDIO} else {CC_BRIGHTNESS}
+        if pulse_rect_hit(quick_detail(l,i),x,y) {return QuickHit{op:0,kind:kind,value:0}}
+        if i==2&&s[CC_MUTE.to_u64()]>=0&&pulse_rect_hit(quick_icon_cell(l,i),x,y) {return QuickHit{op:1,kind:CC_MUTE,value:1-s[CC_MUTE.to_u64()]}}
+        let r=quick_slider(l,i)
+        if s[kind.to_u64()]>=0&&pulse_rect_hit(r,x,y) {return QuickHit{op:1,kind:kind,value:quick_value(r,x,if i==3 {1} else {0})}}
+    }
+    if l.page>0&&pulse_rect_hit(quick_page_button(l,false),x,y) {return QuickHit{op:3,kind:-1,value:l.page-1}}
+    if l.page+1<l.pages&&pulse_rect_hit(quick_page_button(l,true),x,y) {return QuickHit{op:3,kind:-1,value:l.page+1}}
+    quick_none()
+}
+priv fn quick_gesture(l:QuickLayout,s:[i32;12],xy:[i32;4])->QuickHit {
+    let a=quick_hit(l,s,xy[0],xy[1]);let b=quick_hit(l,s,xy[2],xy[3])
+    if a==b||(a.op==1&&b.op==1&&a.kind==b.kind&&(b.kind==CC_AUDIO||b.kind==CC_BRIGHTNESS)) {b} else {quick_none()}
+}
+priv fn quick_cluster_width(battery:i32,option:i32)->i32 {
+    if option==1 {CC_STRIP_WIDTH} else if battery>=0 {94} else {60}
+}
+
+test "quick settings grows within work area and pages only when necessary" {
+    let full=quick_layout(1920,1080,0)
+    assert full.w==324&&full.h==286&&full.capacity==4&&full.pages==1
+    let compact=quick_layout(320,260,0)
+    assert compact.w==296&&compact.h<=236&&compact.capacity==2&&compact.pages==2
+    let second=quick_layout(320,260,2)
+    assert second.page==1&&quick_row(second,0).w==0
+    let r=quick_row(second,3);assert r.y+r.h<=second.h-32
+    assert quick_layout(200,100,0).w==0
+}
+test "quick settings actions are disjoint, unavailable sliders inactive, gestures exact" {
+    let l=quick_layout(1920,1080,0);let s=cc_fixture()
+    let a=quick_tile(l,0,0);let b=quick_tile(l,0,1)
+    assert quick_hit(l,s,a.x+5,a.y+5).kind==CC_WIFI
+    assert quick_gesture(l,s,[a.x+5,a.y+5,b.x+5,b.y+5])==quick_none()
+    let r=quick_slider(l,3);assert quick_hit(l,s,r.x,r.y+4)==QuickHit{op:1,kind:CC_BRIGHTNESS,value:1}
+    assert quick_hit(l,cc_empty(),r.x,r.y+4)==quick_none()
+    let q=quick_detail(l,3);assert quick_hit(l,cc_empty(),q.x+5,q.y+4).kind==CC_BRIGHTNESS
+    assert quick_cluster_width(76,0)==94&&quick_cluster_width(-1,0)==60&&quick_cluster_width(76,1)==CC_STRIP_WIDTH
+}

@@ -1,0 +1,106 @@
+namespace sangui
+
+priv fn quick_wired(h:u64,x:i32,y:i32,size:i32,c:u32) needs {ShmHost} {
+    let p=std.num.max(1,size/11);let x1=x+size/6;let x2=x+size-size/6
+    let top=y+size/6;let bottom=y+size*2/3;let mid=x+size/2
+    ShmHost.rect(h,x1,top,x2-x1,p,c)
+    ShmHost.rect(h,x1,top,p,bottom-top,c);ShmHost.rect(h,x2-p,top,p,bottom-top,c)
+    ShmHost.rect(h,x1,bottom-p,mid-x1-size/8,p,c);ShmHost.rect(h,mid+size/8,bottom-p,x2-mid-size/8,p,c)
+    ShmHost.rect(h,mid-size/8,bottom-p,p,size/6+p,c);ShmHost.rect(h,mid+size/8-p,bottom-p,p,size/6+p,c)
+    ShmHost.rect(h,mid-size/8,bottom+size/6-p,size/4,p,c)
+    ShmHost.rect(h,mid-p/2,bottom+size/6,p,size/6,c)
+    for i in 0..3i32 {ShmHost.rect(h,mid+(i-1)*(size/6)-p/2,top+p+size/9,p,size/6,c)}
+}
+priv fn quick_moon(h:u64,x:i32,y:i32,size:i32,c:u32) needs {ShmHost} {
+    ShmHost.cc_arc(h,x+size/2,y+size/2,size/2-3,35,275,2,c)
+    ShmHost.cc_arc(h,x+size*3/4,y+size/4,size/2-3,94,189,2,c)
+}
+priv fn quick_control_icon(h:u64,kind:i32,x:i32,y:i32,size:i32,network:i32,muted:bool,charging:bool,c:u32) needs {ShmHost} {
+    if kind==CC_WIFI&&network==1 {quick_wired(h,x,y,size,c)}
+    else if kind==CC_NIGHT {quick_moon(h,x,y,size,c)}
+    else {pulse_icon(h,if kind==CC_WIFI {"wifi"} else if kind==CC_BLUETOOTH {"bluetooth"} else if kind==CC_AUDIO {if muted {"volume-muted"} else {"volume"}} else if kind==CC_BRIGHTNESS {"brightness"} else if charging {"battery-charging"} else {"battery"},x,y,size,c)}
+}
+priv fn quick_cluster_draw(h:u64,s:[i32;12],network:i32,x:i32,w:i32,ht:i32) needs {ShmHost} {
+    if w<24 {return}
+    let fg=ShmHost.color(4);let muted=ShmHost.color(5);let base=ShmHost.color(1)
+    let bar=Rect{x:x+2,y:4,w:w-4,h:ht-8}
+    pulse_clickable(h,bar,base,true,"Quick settings")
+    let y=(ht-20)/2
+    let net_valid=network==1||network==2
+    quick_control_icon(h,CC_WIFI,x+5,y,20,network,false,false,if net_valid {fg} else {muted})
+    if w>=56 {quick_control_icon(h,CC_AUDIO,x+31,y,20,network,s[CC_MUTE.to_u64()]==1,false,if s[CC_AUDIO.to_u64()]>=0 {fg} else {muted})}
+    if w>=80&&s[CC_BATTERY.to_u64()]>=0 {
+        quick_control_icon(h,CC_BATTERY,x+59,y,20,network,false,s[CC_CHARGING.to_u64()]==1,fg)
+        if w>=106 {pulse_text(h,"${s[CC_BATTERY.to_u64()]}%",x+80,0,w-82,ht,11,1,fg)}
+    }
+}
+priv fn quick_tile_draw(h:u64,r:Rect,kind:i32,title:str,sub:str,on:bool,network:i32,charging:bool,enabled:bool) needs {ShmHost} {
+    if r.w<=0 {return}
+    let fg=ShmHost.color(4);let muted=ShmHost.color(5);let accent=ShmHost.color(3)
+    let base=if on {palette_mix(ShmHost.color(2),accent,16)} else {ShmHost.color(2)}
+    pulse_clickable(h,r,base,enabled,title)
+    quick_control_icon(h,kind,r.x+10,r.y+14,21,network,false,charging,if on {accent} else {muted})
+    pulse_text(h,title,r.x+37,r.y+3,r.w-53,25,12,1,fg)
+    pulse_text(h,sub,r.x+37,r.y+26,r.w-53,19,10,0,muted)
+    pulse_icon(h,"chevron-right",r.x+r.w-15,r.y+19,12,muted)
+}
+priv fn quick_volume_draw(h:u64,l:QuickLayout,s:[i32;12],row:i32) needs {ShmHost} {
+    let r=quick_row(l,row);if r.w<=0 {return}
+    let kind=if row==2 {CC_AUDIO} else {CC_BRIGHTNESS};let value=s[kind.to_u64()];let muted=s[CC_MUTE.to_u64()]==1&&row==2
+    let fg=ShmHost.color(4);let dim=ShmHost.color(5);let base=ShmHost.color(2)
+    pulse_round(h,r,9,base)
+    let icon=quick_icon_cell(l,row)
+    if row==2&&s[CC_MUTE.to_u64()]>=0 {pulse_clickable(h,icon,base,true,if muted {"Unmute"} else {"Mute"})}
+    quick_control_icon(h,kind,icon.x+9,icon.y+14,22,0,muted,false,if value>=0 {fg} else {dim})
+    let slide=quick_slider(l,row);mixer_slider(h,slide,value,false,muted,value>=0,1.0)
+    let label=if value>=0 {"${value}%"} else {"N/A"}
+    pulse_text(h,label,slide.x+slide.w+5,r.y,39,r.h,11,1,if value>=0 {fg} else {dim})
+    let d=quick_detail(l,row);pulse_clickable(h,d,base,true,if row==2 {"Audio mixer"} else {"Display brightness"})
+    pulse_icon(h,"chevron-right",d.x+10,d.y+17,15,dim)
+}
+priv fn quick_overview_draw(h:u64,l:QuickLayout,s:[i32;12],network:i32,night:i32)->i32 needs {ShmHost} {
+    let ready=ShmHost.begin(h);if ready<=0 {return ready}
+    ShmHost.fill(h,ShmHost.color(1))
+    let fg=ShmHost.color(4);let dim=ShmHost.color(5);let accent=ShmHost.color(3)
+    pulse_text(h,"Quick controls",14,8,l.w-72,32,17,1,fg)
+    let settings=Rect{x:l.w-46,y:8,w:32,h:32}
+    pulse_clickable(h,settings,ShmHost.color(1),true,"Settings");pulse_icon(h,"settings",settings.x+6,settings.y+6,20,dim)
+    let net=if network==1 {"Ethernet"} else {"Wi-Fi"}
+    let net_status=if network==1||network==2 {"Connected"} else if s[CC_WIFI.to_u64()]<0 {"Unavailable"} else if s[CC_WIFI.to_u64()]==1 {"On"} else {"Off"}
+    quick_tile_draw(h,quick_tile(l,0,0),CC_WIFI,net,net_status,network==1||network==2,network,false,true)
+    let bt=s[CC_BLUETOOTH.to_u64()]
+    quick_tile_draw(h,quick_tile(l,0,1),CC_BLUETOOTH,"Bluetooth",if bt<0 {"Unavailable"} else if bt==1 {"On"} else {"Off"},bt==1,network,false,true)
+    quick_tile_draw(h,quick_tile(l,1,0),CC_NIGHT,"Night Light",if night<0 {"Unavailable"} else if night==0 {"Off"} else if night==1 {"On"} else {"Scheduled"},night>0,network,false,true)
+    let battery=s[CC_BATTERY.to_u64()];let p=s[CC_PROFILE.to_u64()]
+    let power=if battery>=0 {"${battery}%"} else {"Power"}
+    let pd=if battery>=0 {if s[CC_CHARGING.to_u64()]==1 {"Charging"} else if s[CC_CHARGING.to_u64()]==2 {"Discharging"} else {"Battery"}} else if p>=0&&p<3 {["Saver","Balanced","Performance"][p.to_u64()].clone()} else {"Unavailable"}
+    quick_tile_draw(h,quick_tile(l,1,1),CC_BATTERY,power,pd,battery>=0,network,s[CC_CHARGING.to_u64()]==1,true)
+    quick_volume_draw(h,l,s,2);quick_volume_draw(h,l,s,3)
+    if l.pages>1 {
+        let a=quick_page_button(l,false);let b=quick_page_button(l,true)
+        pulse_clickable(h,a,ShmHost.color(1),l.page>0,"Previous page")
+        pulse_clickable(h,b,ShmHost.color(1),l.page+1<l.pages,"Next page")
+        pulse_icon(h,"chevron-left",a.x+10,a.y+6,16,if l.page>0 {fg} else {dim})
+        pulse_icon(h,"chevron-right",b.x+10,b.y+6,16,if l.page+1<l.pages {fg} else {dim})
+        panel_center(h,"${l.page+1} / ${l.pages}",Rect{x:l.w/2-38,y:l.h-32,w:76,h:28},11,1,accent)
+    }
+    if ShmHost.present(h)<0 {-1} else {1}
+}
+priv fn quick_design_preview(path:str,scenario:i32,scale:i32,work_w:i32,work_h:i32,page:i32)->u8 needs {ShmHost} {
+    let s=if scenario==2 {cc_empty()} else {cc_fixture()}
+    if scenario==1 {s[CC_BATTERY.to_u64()]=-1;s[CC_CHARGING.to_u64()]=-1;s[CC_BLUETOOTH.to_u64()]=1;s[CC_BRIGHTNESS.to_u64()]=-1}
+    let net=if scenario==2 {-1} else if scenario==1 {1} else {2}
+    let night=if scenario==2 {-1} else if scenario==1 {0} else {2}
+    let l=quick_layout(work_w,work_h,page)
+    let h=ShmHost.preview_scaled(l.w,l.h,scale);if h==0 {return 2u8};defer ShmHost.close(h)
+    ShmHost.mode(h,CC_POPUP)
+    if quick_overview_draw(h,l,s,net,night)!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8};0u8
+}
+priv fn quick_cluster_preview(path:str,scenario:i32,scale:i32)->u8 needs {ShmHost} {
+    let s=if scenario==2 {cc_empty()} else {cc_fixture()}
+    if scenario==1 {s[CC_BATTERY.to_u64()]=-1;s[CC_CHARGING.to_u64()]=-1}
+    let w=quick_cluster_width(s[CC_BATTERY.to_u64()],0)
+    let h=ShmHost.preview_scaled(w,40,scale);if h==0 {return 2u8};defer ShmHost.close(h)
+    if ShmHost.begin(h)!=1 {return 2u8};ShmHost.fill(h,ShmHost.color(1));quick_cluster_draw(h,s,if scenario==1 {1}else if scenario==0 {2}else{-1},0,w,40)
+    if ShmHost.present(h)<0||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8};0u8
+}
