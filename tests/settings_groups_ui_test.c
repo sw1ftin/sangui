@@ -77,6 +77,7 @@ int main(int argc,char**argv){
  click(s,origin+552,401);assert(cfg_lock_setting(11)==6000);
  click(s,origin+490,401);assert(s->setting_edit==SET_LOCK_IDLE_DELAY);strcpy(s->edit_value,"8500");
  s->keycode=1;assert(sangui_shm_settings_event(handle,KEY)==1&&cfg_lock_setting(11)==8500);
+ assert(sangui_shm_settings_event(handle,0)==4); /* consume pending visual update */
  s->selected=11;s->settings_advanced=true;s->keycode=3;assert(sangui_shm_settings_event(handle,KEY)==1&&s->selected==4);
  s->keycode=7;assert(sangui_shm_settings_event(handle,KEY)==1&&!s->settings_advanced&&s->selected==0);
  settings_navigate(s,SG_WALLPAPER,0);click(s,settings_origin(s)+450,125);assert(s->video_settings&&s->selected==0);
