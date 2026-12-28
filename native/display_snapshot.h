@@ -8,6 +8,8 @@
 typedef struct {int32_t width,height,mhz;bool preferred;} DisplayMode;
 typedef struct {
     char name[128],description[256],make[128],model[128],serial[128];
+    /* Nonzero only for a persistent guardian-owned session; never reuse on hotplug. */
+    uint64_t token;
     bool enabled,adaptive_known;
     int32_t x,y,scale,transform,current,adaptive;
     int32_t mode_count;
