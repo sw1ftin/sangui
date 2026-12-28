@@ -25,6 +25,8 @@ int main(int argc,char**argv){
  char*browser=g_build_filename(apps,"browser.desktop",NULL),*system=g_build_filename(sa,"browser.desktop",NULL),*startup=g_build_filename(ua,"browser.desktop",NULL),*ext=g_build_filename(ua,"external.desktop",NULL),*sentinel=g_build_filename(root,"untouched",NULL);
  char*cache=g_build_filename(apps,"mimeinfo.cache",NULL);file(cache,"[MIME Cache]\nx-scheme-handler/http=browser.desktop;\nx-scheme-handler/https=browser.desktop;\ntext/html=browser.desktop;\n");
  file(browser,desktop);file(system,desktop);file(ext,desktop);file(sentinel,"untouched\n");
+ char*terminal=g_build_filename(apps,"terminal.desktop",NULL);
+ file(terminal,"[Desktop Entry]\nType=Application\nName=Inert Terminal\nExec=/bin/true\nCategories=TerminalEmulator;\n");
  int32_t state[3];assert(app_pref_autostart_fact("browser.desktop",state)==0&&state[0]==0&&state[1]==1&&state[2]==1);
  GPtrArray*rows=app_pref_startup_list();assert(rows&&rows->len==2);
  bool saw_system=false,saw_external=false;for(guint i=0;i<rows->len;i++){AppPrefRow*r=g_ptr_array_index(rows,i);if(!strcmp(r->id,"browser.desktop")){assert(r->active&&r->editable);saw_system=true;}if(!strcmp(r->id,"external.desktop")){assert(r->active&&!r->editable);saw_external=true;}}
@@ -60,8 +62,7 @@ int main(int argc,char**argv){
  contains(mime,"x-scheme-handler/http=browser.desktop;old.desktop;");contains(mime,"x-scheme-handler/https=browser.desktop;");contains(mime,"text/html=browser.desktop;");contains(mime,"text/plain=editor.desktop;");contains(mime,"# keep comment");char*current=app_pref_current(0);assert(!strcmp(current,"Inert Fixture Browser"));g_free(current);
  char*self=g_file_read_link("/proc/self/exe",NULL);assert(self);char*query[]={self,"--query",NULL};int status=0;
  assert(g_spawn_sync(NULL,query,NULL,0,NULL,NULL,NULL,NULL,&status,NULL)&&g_spawn_check_wait_status(status,NULL));g_free(self);
- char*terminal=g_build_filename(apps,"terminal.desktop",NULL),*bin=g_build_filename(root,"bin",NULL),*xte=g_build_filename(bin,"xdg-terminal-exec",NULL),*term_list=g_build_filename(cfg,"xdg-terminals.list",NULL),*term_specific=g_build_filename(cfg,"hyprland-xdg-terminals.list",NULL);
- file(terminal,"[Desktop Entry]\nType=Application\nName=Inert Terminal\nExec=/bin/true\nCategories=TerminalEmulator;\n");
+ char*bin=g_build_filename(root,"bin",NULL),*xte=g_build_filename(bin,"xdg-terminal-exec",NULL),*term_list=g_build_filename(cfg,"xdg-terminals.list",NULL),*term_specific=g_build_filename(cfg,"hyprland-xdg-terminals.list",NULL);
  assert(g_mkdir(bin,0700)==0);const char*oldpath=g_getenv("PATH");char*saved=g_strdup(oldpath?oldpath:"");g_setenv("PATH",bin,1);
  assert(app_pref_default_set(8,"terminal.desktop",true)!=0&&access(term_list,F_OK)!=0);
  file(xte,"");assert(g_chmod(xte,0700)==0);file(term_list,"# keep terminal choices\nold.desktop\n");
