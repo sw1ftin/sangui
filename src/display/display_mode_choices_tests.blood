@@ -1,0 +1,26 @@
+namespace sangui
+
+test "display groups advertised exact dimensions separately from valid refresh rates" {
+    let modes=[DisplayAdvertisedMode{index:0,w:1920,h:1080,mhz:60000,preferred:true},DisplayAdvertisedMode{index:1,w:1920,h:1080,mhz:144000,preferred:false},DisplayAdvertisedMode{index:2,w:2560,h:1440,mhz:59940,preferred:false},DisplayAdvertisedMode{index:3,w:2560,h:1440,mhz:144000,preferred:true},DisplayAdvertisedMode{index:4,w:1920,h:1080,mhz:60000,preferred:false},DisplayAdvertisedMode{index:5,w:0,h:1440,mhz:60000,preferred:false}]
+    let sizes=display_resolution_choices(modes)
+    assert sizes.len()==2&&sizes[0].w==1920&&sizes[1].w==2560
+    let rates=display_rate_choices(modes,1920,1080,4)
+    assert rates.len()==2&&rates[0].mhz==60000&&rates[0].index==4&&rates[1].mhz==144000
+    let other=display_rate_choices(modes,2560,1440,1)
+    assert other.len()==2&&other[0].mhz==59940&&other[1].mhz==144000
+    assert display_choose_resolution(modes,1,2560,1440)==3
+    assert display_choose_resolution(modes,0,2560,1440)==3
+    assert display_choose_resolution(modes,4,1920,1080)==4
+    assert display_choose_resolution(modes,0,1280,720)== -1
+    assert display_choose_rate(modes,1,60000)==0
+    assert display_choose_rate(modes,3,60000)== -1
+}
+
+test "display mode grouping never invents refresh or preferred mode" {
+    let modes=[DisplayAdvertisedMode{index:0,w:1920,h:1080,mhz:60000,preferred:false},DisplayAdvertisedMode{index:1,w:1280,h:720,mhz:0,preferred:false},DisplayAdvertisedMode{index:2,w:1280,h:720,mhz:75000,preferred:false},DisplayAdvertisedMode{index:3,w:1280,h:720,mhz:90000,preferred:false},DisplayAdvertisedMode{index:4,w:1280,h:720,mhz:75000,preferred:true}]
+    let rates=display_rate_choices(modes,1280,720,0)
+    assert rates.len()==3&&rates[0].mhz==0&&rates[1].index==4
+    assert display_choose_resolution(modes,0,1280,720)==4
+    assert display_choose_rate(modes,1,0)==1
+    assert display_choose_rate(modes,-1,60000)== -1
+}

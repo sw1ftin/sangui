@@ -1,0 +1,58 @@
+namespace sangui
+
+@derive(Copy, Eq)
+priv struct DisplayAdvertisedMode {index:i32,w:i32,h:i32,mhz:i32,preferred:bool}
+@derive(Copy, Eq)
+priv struct DisplayResolution {w:i32,h:i32}
+priv fn display_advertised_valid(m:DisplayAdvertisedMode)->bool {
+    m.index>=0&&m.index<128&&m.w>0&&m.w<=32768&&m.h>0&&m.h<=32768&&m.mhz>=0
+}
+priv fn display_resolution_choices(modes:[DisplayAdvertisedMode])->Vec<DisplayResolution> {
+    let out:Vec<DisplayResolution>=[]
+    if modes.len()>128 {return out}
+    for m in modes {
+        if !display_advertised_valid(m) {continue}
+        let size=DisplayResolution{w:m.w,h:m.h}
+        let known=false
+        for r in out {if r==size {known=true}}
+        if !known {out.push(size)}
+    }
+    out
+}
+priv fn display_rate_choices(modes:[DisplayAdvertisedMode],w:i32,h:i32,current:i32)->Vec<DisplayAdvertisedMode> {
+    let out:Vec<DisplayAdvertisedMode>=[]
+    if modes.len()>128 {return out}
+    for m in modes {
+        if !display_advertised_valid(m)||m.w!=w||m.h!=h {continue}
+        let existing = -1i32
+        for i in 0..out.len() {if out[i].mhz==m.mhz {existing=i.to_i32()}}
+        if existing<0 {out.push(m)}
+        else {
+            let old=out[existing.to_u64()]
+            if m.index==current||old.index!=current&&m.preferred&&!old.preferred {out[existing.to_u64()]=m}
+        }
+    }
+    out
+}
+priv fn display_find_mode(modes:[DisplayAdvertisedMode],index:i32)->DisplayAdvertisedMode {
+    for m in modes {if display_advertised_valid(m)&&m.index==index {return m}}
+    DisplayAdvertisedMode{index:-1,w:0,h:0,mhz:0,preferred:false}
+}
+priv fn display_choose_resolution(modes:[DisplayAdvertisedMode],current:i32,w:i32,h:i32)->i32 {
+    let old=display_find_mode(modes,current)
+    let options=display_rate_choices(modes,w,h,current)
+    let best = -1i32
+    let rank = -1i32
+    let refresh = -1i32
+    for m in options {
+        if m.index==current {return current}
+        let r=if old.index>=0&&m.mhz==old.mhz {2} else if m.preferred {1} else {0}
+        if r>rank||r==rank&&m.mhz>refresh {best=m.index;rank=r;refresh=m.mhz}
+    }
+    best
+}
+priv fn display_choose_rate(modes:[DisplayAdvertisedMode],current:i32,mhz:i32)->i32 {
+    let old=display_find_mode(modes,current);if old.index<0 {return -1}
+    for m in display_rate_choices(modes,old.w,old.h,current) {if m.mhz==mhz {return m.index}}
+    -1
+}
