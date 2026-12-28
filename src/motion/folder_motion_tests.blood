@@ -1,0 +1,36 @@
+namespace sangui
+
+test "folder retarget reverses continuously and keeps spatial velocity" {
+    let v:[f64;16]=[0.0;16];let m:[u64;11]=[0;11];let out:[f64;2]=[0.0;2]
+    assert folder_native_frame(1,0,180,0,mut v,mut m,mut out)==1
+    assert out[0]==0.22&&out[1]==0.0
+    assert folder_native_frame(1,0,180,40000,mut v,mut m,mut out)==1
+    let scale=out[0];let dim=out[1];let velocity=v[1]
+    assert scale>0.22&&scale<1.0&&dim>0.0&&dim<1.0&&velocity>0.0
+    assert folder_native_frame(0,0,180,40000,mut v,mut m,mut out)==1
+    assert out[0]==scale&&out[1]==dim&&v[1]==velocity
+    let prev=out[1]
+    for i in 41..311u64 {
+        let _=folder_native_frame(0,0,180,i*1000,mut v,mut m,mut out)
+        assert out[0]>=0.20&&out[0]<=1.02&&out[1]>=0.0&&out[1]<=prev
+        prev=out[1]
+    }
+    assert folder_native_frame(0,0,180,311000,mut v,mut m,mut out)==0
+    assert out[0]==0.22&&out[1]==0.0
+}
+
+test "folder animation reduced and off snap geometry and effects" {
+    let v:[f64;16]=[0.0;16];let m:[u64;11]=[0;11];let out:[f64;2]=[0.0;2]
+    let _=folder_native_frame(1,2,180,0,mut v,mut m,mut out)
+    assert out[0]==1.0
+    assert folder_native_frame(1,2,180,70000,mut v,mut m,mut out)==0
+    assert out[0]==1.0&&out[1]==1.0
+    assert folder_native_frame(0,3,180,70000,mut v,mut m,mut out)==0
+    assert out[0]==0.22&&out[1]==0.0
+}
+
+test "folder visible geometry inverse maps exactly to logical card coordinates" {
+    assert folder_inverse_axis(100.0,100.0,0.22)==100.0
+    assert std.f64.abs(folder_inverse_axis(120.0,100.0,0.5)-140.0)<0.000001
+    assert std.f64.abs(folder_inverse_axis(78.0,100.0,0.22)-0.0)<0.000001
+}
