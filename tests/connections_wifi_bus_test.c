@@ -123,5 +123,5 @@ int main(void){
  char*log=NULL;assert(g_file_get_contents(counter,&log,NULL,NULL)&&!strcmp(log,"1 1 1 1\n"));g_free(log);
  assert(sangui_shm_conn_network(network,5)==0);
  kill(child,SIGTERM);waitpid(child,NULL,0);for(int i=0;i<5;i++){unlink(markers[i]);g_free(markers[i]);}unlink(stale);g_free(stale);unlink(counter);rmdir(tmp);g_free(counter);g_free(tmp);
- puts("Private NM: cached APs, saved and volatile-open explicit connect, secured unsaved disabled, disconnect and explicit scan");
+ puts("Private NM: wired primary/speed independently observed, Wi-Fi off/absent, cached APs, explicit saved/open connect and scan only");
 }
