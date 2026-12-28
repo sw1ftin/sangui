@@ -279,4 +279,3 @@ never published as a recording.
 ## Calendar and tasks
 
 Click a panel clock to open Calendar. A wide display shows events and tasks beside the month; a narrow display has a Calendar/Events switch. Pick a date and add an all-day event, time (`HH:MM`) or time range, or a task. Click a row to edit it; repeating events support daily, weekly, monthly or yearly recurrence with an optional end date. Editing or deleting a repeating event applies to the whole series. Click the task checkbox to complete it; deletion requires confirmation. Local Calendar and tasks are enabled by default and do not connect to a network, run a service, or request an account. Disable them in Settings → Clock. Local edits are stored in `$XDG_STATE_HOME/sangui/agenda.tsv` (or `~/.local/state/sangui/agenda.tsv`); disabling the feature preserves them. Invalid or inaccessible data is reported without overwriting it.
-

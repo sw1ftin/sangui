@@ -16,3 +16,6 @@ done
 python3 tests/mock_start_motion.py "$work/motion"
 
 python3 tests/mock_pulse_resize.py "$work/motion"
+
+"${CC:-cc}" -std=c17 -O0 -Inative -ffunction-sections -fdata-sections -Wl,--gc-sections tests/night_runtime_test.c $sources "$work/host.a" $flags -lm -pthread -ldl -o "$work/night-runtime"
+python3 tests/mock_night_gamma.py "$work/night-runtime" --host

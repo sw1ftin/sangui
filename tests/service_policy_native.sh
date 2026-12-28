@@ -64,6 +64,10 @@ run notice-peer tests/notifications_peer_test.c $gio
 run tray tests/tray_test.c native/config.c native/icons.c $img
 run desktop-config tests/desktop_widgets_config_test.c native/config.c $img
 run mixer-settings tests/mixer_settings_test.c native/config.c native/settings_controls.c native/icons.c $img
+run night-settings tests/night_settings_test.c native/config.c native/settings_controls.c native/icons.c $img
+sh tests/build_blood_test_abi.sh "$work/night.a" "$root/src/controls/night_policy.blood"
+"$CC" $flags tests/night_gamma_test.c native/night_gamma.c native/wlr-gamma-control-unstable-v1-protocol.c "$work/night.a" $(pkg-config --cflags --libs wayland-client) $libs -o "$work/night-gamma"
+python3 tests/mock_night_gamma.py "$work/night-gamma"
 run idle-settings tests/idle_settings_test.c native/config.c native/settings_controls.c native/icons.c $img
 run app-icons tests/app_icon_theme_test.c native/config.c native/icons.c native/settings_controls.c $img
 "$work/app-icons" --no-mime
