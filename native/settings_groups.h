@@ -118,6 +118,7 @@ static const struct sg_item sg_items[]={
  {SG_LOCK,9,"Keyboard on lock","keyboard language input"},
  {SG_PLUGINS,-1,"Local plugins","manager plugin permission optional actions native SDK"},
  {SG_UPDATES,-1,"Updates","release version check install package manager"},
+ {SG_STYLE,20,"Theme color animation","palette transitions smooth duration"},
 };
 static inline int settings_search_page(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].page:-1;}
 static inline int settings_search_row(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].row:-1;}

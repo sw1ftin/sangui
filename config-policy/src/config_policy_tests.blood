@@ -176,3 +176,11 @@ test "bounded list stream stops when visible capacity fills without consuming la
     assert config_list_stream(2,1,3,2,mut state)==2&&state[0]==3&&state[3]==3
     assert config_list_stream(2,1,4,2,mut state)==2&&state[0]==3
 }
+
+test "palette transition defaults to 220 ms and supports explicit disable" {
+    assert config_motion_options(9)==2
+    assert config_motion_default(9)==1
+    assert config_motion_duration(9)==220
+    assert config_motion_read_duration(9,220)==220
+    assert config_motion_read_duration(9,0)==0
+}

@@ -68,9 +68,9 @@ priv fn setting_slots(tab:i32,ox:i32,delta:i32,widget:i32)->Vec<SettingSlot> {
     } else if tab==12 {
         a.push(slot(1,KIND_SELECT,0,x,136,260,32))
         a.push(slot(3,KIND_TOGGLE,1,x,192,260,32))
-        for i in 0..9i32 {
-            a.push(slot(130+i,KIND_SELECT,2+2*i,x,244+i*38,116,28))
-            a.push(slot(140+i,KIND_NUMBER,3+2*i,ox+430,244+i*38,134,28))
+        for i in 0..10i32 {
+            a.push(slot(130+i,KIND_SELECT,2+2*i,x,241+i*34,116,28))
+            a.push(slot(140+i,KIND_NUMBER,3+2*i,ox+430,241+i*34,134,28))
         }
     } else if tab==13 {
         a.push(slot(2,KIND_TOGGLE,0,x,136,260,32))

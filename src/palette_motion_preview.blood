@@ -1,0 +1,21 @@
+namespace sangui
+
+priv fn preview_palette_motion(prefix:str,scale:i32)->u8 needs {ShmHost,ClipboardHost} {
+    if scale<1||scale>2||prefix=="" {return 2u8}
+    let panel=ShmHost.preview_scaled(1280,BAR_HEIGHT,scale)
+    if panel==0 {return 2u8};defer ShmHost.close(panel)
+    let start=ShmHost.preview_scaled(620,620,scale)
+    if start==0 {return 2u8};defer ShmHost.close(start)
+    ShmHost.mode(start,1);ShmHost.ipc_preview();defer ShmHost.ipc_close()
+    let state=palette_transition(current_palette_target())
+    let base:[u32;7]=[ShmHost.palette_swatch(1,0),ShmHost.palette_swatch(1,1),ShmHost.palette_swatch(1,2),ShmHost.palette_swatch(1,3),ShmHost.palette_swatch(1,4),ShmHost.palette_swatch(1,5),ShmHost.palette_swatch(1,6)]
+    set_palette_roles(base)
+    let target=current_palette_target()
+    for age in [0u64,55,110,165,220] {
+        let _changed=palette_step(mut state,target,age,220)
+        ShmHost.palette_present(state.current)
+        if draw(panel,.Niri,"09:41")!=1||ShmHost.save(panel,std.bytes.of_str("${prefix}-panel-${age}.png"))!=0 {return 2u8}
+        if draw_menu(start,1)!=1||ShmHost.save(start,std.bytes.of_str("${prefix}-start-${age}.png"))!=0 {return 2u8}
+    }
+    0u8
+}

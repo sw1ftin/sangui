@@ -1,0 +1,54 @@
+namespace sangui
+
+@derive(Copy)
+priv struct PaletteTransition {
+    from:[u32;11],target:[u32;11],current:[u32;11],started:u64,duration:u64
+}
+priv fn palette_equal(a:[u32;11],b:[u32;11])->bool {
+    for i in 0..11u64 {if a[i]!=b[i] {return false}}
+    true
+}
+priv fn palette_transition(initial:[u32;11])->PaletteTransition {
+    PaletteTransition{from:initial,target:initial,current:initial,started:0,duration:0}
+}
+priv fn palette_channel(a:u32,b:u32,elapsed:u64,duration:u64)->u32 {
+    ((a.to_u64()*(duration-elapsed)+b.to_u64()*elapsed)/duration).to_u32()
+}
+priv fn palette_frame(a:[u32;11],b:[u32;11],elapsed:u64,duration:u64)->[u32;11] {
+    if duration==0||elapsed>=duration {return b}
+    if elapsed==0 {return a}
+    let out=a
+    for i in 0..11u64 {
+        let x=a[i];let y=b[i]
+        let r=palette_channel((x>>16)&255,(y>>16)&255,elapsed,duration)
+        let g=palette_channel((x>>8)&255,(y>>8)&255,elapsed,duration)
+        let bl=palette_channel(x&255,y&255,elapsed,duration)
+        out[i]=(r<<16)|(g<<8)|bl
+    }
+    out
+}
+@c_fn("sangui_shm_palette_sample")
+priv fn palette_sample_abi(a:[u32],b:[u32],elapsed:u64,duration:u64,mut out:[u32]) {
+    if a.len()!=11||b.len()!=11||out.len()!=11 {return}
+    let first:[u32;11]=[a[0],a[1],a[2],a[3],a[4],a[5],a[6],a[7],a[8],a[9],a[10]]
+    let last:[u32;11]=[b[0],b[1],b[2],b[3],b[4],b[5],b[6],b[7],b[8],b[9],b[10]]
+    let sample=palette_frame(first,last,elapsed,std.num.min(duration,300u64))
+    for i in 0..11u64 {out[i]=sample[i]}
+}
+priv fn palette_step(mut s:PaletteTransition,target:[u32;11],now:u64,duration:u64)->bool {
+    let previous=s.current
+    if duration==0 {s=palette_transition(target);return !palette_equal(previous,target)}
+    if s.duration!=0 {
+        let age=if now>=s.started {now-s.started} else {0u64}
+        s.current=palette_frame(s.from,s.target,age,s.duration)
+        if age>=s.duration {s.duration=0}
+    }
+    if !palette_equal(s.target,target) {
+        s.from=s.current;s.target=target;s.started=now
+        s.duration=if palette_equal(s.from,target) {0} else {duration}
+    }
+    !palette_equal(previous,s.current)
+}
+priv fn palette_wait(s:PaletteTransition,timeout:i32)->i32 {
+    if s.duration==0 {timeout} else if timeout<0 {16} else {std.num.min(timeout,16)}
+}

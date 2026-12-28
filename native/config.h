@@ -126,6 +126,9 @@ int cfg_set_widget_width(int id,int width);
 
 uint32_t cfg_theme_swatch(int index,int role);
 uint32_t cfg_color(int type);
+uint32_t cfg_target_color(int type);
+void sangui_shm_palette_target(uint32_t *out,uint64_t count);
+void sangui_shm_palette_present(const uint32_t *values,uint64_t count);
 const char *cfg_theme(void);
 const char *cfg_icon_theme(void);
 int cfg_theme_count(void);
@@ -133,7 +136,7 @@ const char *cfg_theme_at(int i);
 int cfg_set_theme(int i);
 int cfg_lang_mode(void);
 int cfg_labels(void);
-enum { MOTION_START=0,MOTION_RUNNER_OPEN,MOTION_RUNNER_RESULTS,MOTION_POPUP,MOTION_HOVER,MOTION_DRAG,MOTION_FOLDER,MOTION_NOTICE,MOTION_AGENT,MOTION_COUNT };
+enum { MOTION_START=0,MOTION_RUNNER_OPEN,MOTION_RUNNER_RESULTS,MOTION_POPUP,MOTION_HOVER,MOTION_DRAG,MOTION_FOLDER,MOTION_NOTICE,MOTION_AGENT,MOTION_PALETTE,MOTION_COUNT };
 int cfg_animation_options(int component);
 int cfg_animation_style(int component);
 const char *cfg_animation_style_label(int component,int option);

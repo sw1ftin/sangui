@@ -112,4 +112,7 @@ def main():
 
 
 
-if __name__ == '__main__': main()
+if __name__ == '__main__':
+    main()
+    from palette_motion_preview import check_palette_motion
+    check_palette_motion(sys.argv[1])

@@ -39,6 +39,20 @@ int main(int argc,char**argv){
  updates_fixture(8);assert(zone(s,update_origin+260,300)==26003);
  click(s,update_origin+260,300);assert(updates_status()==UPDATE_STAGED); /* no real staged digest in UI fixture */
  updates_fixture(10);assert(zone(s,update_origin+40,300)<0&&zone(s,update_origin+260,300)<0);
+ // The actual theme and motion callbacks preserve the displayed frame until Blood advances it.
+ uint32_t old_palette[11],target_palette[11];sangui_shm_palette_target(old_palette,11);sangui_shm_palette_present(old_palette,11);
+ settings_navigate(s,SG_THEMES,0);assert(sangui_shm_begin(handle)==1);sangui_shm_settings(handle);assert(sangui_shm_present(handle)==0);
+ click(s,settings_origin(s)+40,242);assert(!strcmp(cfg_theme(),"Tundra"));sangui_shm_palette_target(target_palette,11);
+ assert(target_palette[C_ACCENT]!=old_palette[C_ACCENT]&&cfg_color(C_ACCENT)==old_palette[C_ACCENT]);
+ sangui_shm_palette_present(target_palette,11);assert(cfg_color(C_ACCENT)==target_palette[C_ACCENT]);
+ settings_navigate(s,SG_STYLE,20);assert(sangui_shm_begin(handle)==1);sangui_shm_settings(handle);sangui_shm_setting_begin(handle);
+ int origin=settings_origin(s);sangui_shm_setting_register(handle,139,SETTING_SELECT,20,origin+284,547,116,28);
+ sangui_shm_setting_register(handle,149,SETTING_NUMBER,21,origin+430,547,134,28);assert(sangui_shm_present(handle)==0);
+ click(s,origin+442,560);assert(cfg_animation_ms(MOTION_PALETTE)==210);
+ click(s,origin+300,560);assert(s->setting_dropdown==139);s->keycode=2;assert(sangui_shm_settings_event(handle,KEY)==0);s->keycode=1;
+ assert(sangui_shm_settings_event(handle,KEY)==1&&!cfg_animation_enabled(MOTION_PALETTE));
+ assert(!cfg_set_animation_style(MOTION_PALETTE,1)&&!cfg_set_animation_ms(MOTION_PALETTE,220));
+ assert(!cfg_set_theme(0));sangui_shm_palette_target(old_palette,11);sangui_shm_palette_present(old_palette,11);
  settings_navigate(s,SG_PANEL_BEHAVIOR,0);assert(!s->settings_advanced);
  assert(sangui_shm_begin(handle)==1);sangui_shm_settings(handle);sangui_shm_setting_begin(handle);
  sangui_shm_setting_register(handle,SET_DELAY,SETTING_NUMBER,4,658,408,146,32);assert(!s->setting_hit_count);assert(sangui_shm_present(handle)==0);

@@ -36,6 +36,8 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     let _ipc = ShmHost.ipc_open()
     defer ShmHost.ipc_close()
     let _theme_export=export_hyprland(false)
+    let palette=palette_transition(current_palette_target())
+    ShmHost.palette_present(palette.current)
     let wallpaper=if ShmHost.wallpaper_managed()!=0 { ShmHost.wallpaper_open() } else { 0u64 }
     let wall_rev=ShmHost.wallpaper_revision()
     let wall_dirty=wallpaper!=0
@@ -84,6 +86,12 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     let osd_dirty=false
     defer CcHost.enable(0)
     loop {
+        let duration=if ShmHost.animation_enabled(9)!=0 {ShmHost.animation_ms(9).to_u64()} else {0u64}
+        if palette_step(mut palette,current_palette_target(),ShmHost.now_ms(),duration) {
+            ShmHost.palette_present(palette.current)
+            dirty=true;menu_dirty=true;settings_dirty=true;tooltip_dirty=true;wall_dirty=true;osd_dirty=true
+            notifications.center_dirty=true;notifications.toast_dirty=true
+        }
         if plan_dirty {plan=panel_plan_live(probe);plan_dirty=false}
         if panel_removing(panels,plan,0) {
             if menu!=0&&panel_removing(panels,plan,menu_parent) {ShmHost.close(menu);menu=0u64;menu_parent=0u64}
@@ -164,7 +172,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             let dt=if osd.until<=now_ms {0} else {(osd.until-now_ms).to_i32()}
             timeout=if timeout<0 {dt} else {std.num.min(timeout,dt)}
         }
-        ShmHost.wait(probe,menu,settings,wallpaper,tooltip,notice_runtime_wait(notifications,now_ms,timeout))
+        ShmHost.wait(probe,menu,settings,wallpaper,tooltip,notice_runtime_wait(notifications,now_ms,palette_wait(palette,timeout)))
         notice_runtime_poll(mut notifications,ShmHost.now_ms())
         if osd_surface!=0 {
             let oe=ShmHost.poll(osd_surface,0)
@@ -338,6 +346,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                         let p=fit_popup(ShmHost.width(h),ShmHost.tray_menu_width(),ShmHost.popup_center(h,4))
                         ShmHost.resize_popup(menu,p.width,ShmHost.tray_menu_height(),p.x)
                     }
+                    if mode == 3 && outcome == 1 {refresh_palette();let _export=export_hyprland(false)}
                     if (mode == 3 && outcome == 1) || outcome == 3 { dirty = true; menu_dirty = true }
                     if (me & 2) != 0 || (me & 4) != 0 { menu_dirty = true }
                 }

@@ -21,6 +21,7 @@ static void video_clear(void);
 static int modules[32], nm, language, labels, motion;
 static int undo_nm=-1;
 static char *theme,*icons,*background,*runner_manifest;
+static uint32_t display_colors[11];static bool display_palette;
 static uint32_t colors[7],on_accent,focus_color,focus_override;static bool on_accent_valid,focus_override_valid;
 static const char*names[]={NULL,"workspaces","start","tasks","wm-layout","language","clock","settings","tray","spacer","screenshot","runner",[M_AGENT_HUB]="agent-hub",[M_CLIPBOARD]="clipboard",[M_CPU]="cpu",[M_MEMORY]="memory",[M_GPU]="gpu",[M_DISK]="disk",[M_NETWORK]="network",[M_MEDIA]="media"};
 static const char*color_names[]={"background","panel","card","accent","text","muted","line"};
@@ -134,7 +135,7 @@ void cfg_load(void){
  else {int def[]={M_WORKSPACES,M_START,M_RUNNER,M_TASKS,M_WM_LAYOUT,M_LANGUAGE,M_TRAY,M_CLOCK};nm=sizeof def/sizeof def[0];memcpy(modules,def,sizeof def);}
  wi_load();theme_load();video_reload();animation_load();char*bell=g_key_file_get_string(key,"notifications","bell-side",NULL);notification_bell_left=g_strcmp0(bell,"right")!=0;g_free(bell);
 }
-void cfg_close(void){g_clear_pointer(&profile_valid_path,g_free);video_clear();if(key)g_key_file_unref(key);key=NULL;free_strings();g_clear_pointer(&root,g_free);g_clear_pointer(&file,g_free);g_clear_pointer(&theme_dir,g_free);g_clear_pointer(&bg_dir,g_free);}
+void cfg_close(void){display_palette=false;g_clear_pointer(&profile_valid_path,g_free);video_clear();if(key)g_key_file_unref(key);key=NULL;free_strings();g_clear_pointer(&root,g_free);g_clear_pointer(&file,g_free);g_clear_pointer(&theme_dir,g_free);g_clear_pointer(&bg_dir,g_free);}
 int cfg_save(void){
  if(!key||g_mkdir_with_parents(root,0700)<0)return -1;
  if(!wi_save())return -1;const char*list[32];for(int i=0;i<nm;i++)list[i]=cfg_module_name(wi_type(items+i));
@@ -222,7 +223,7 @@ int cfg_module(int i){return i>=0&&i<nm?wi_type(items+i):0;}
 const char*cfg_module_name(int id){if(id==M_CONTROLS)return "controls";if(id>0&&id<=M_MEDIA&&names[id]&&id!=M_SCREENSHOT)return names[id];if(id>=M_PLUGIN&&id<M_PLUGIN+np&&plugins[id-M_PLUGIN].active)return plugins[id-M_PLUGIN].id;return "";}
 int cfg_toggle(int id){int i=wi_find(id);return i>=0?cfg_remove_widget(cfg_instance(i)):cfg_add_instance(id,wi_legacy_zone(id),0)?0:-1;}
 int cfg_move(int id,int delta){int i=wi_find(id);return i<0||wi_apply(5,items[i].id,delta,0,NULL,0,true)<0?-1:0;}
-uint32_t cfg_color(int t){
+uint32_t cfg_target_color(int t){
  if(t>=0&&t<7)return colors[t];
  if(t==C_HOVER)return sangui_shm_cfg_mix_color(colors[C_CARD],colors[C_TEXT],9);
  if(t==C_SELECTED)return sangui_shm_cfg_mix_color(colors[C_CARD],colors[C_ACCENT],20);
@@ -230,6 +231,9 @@ uint32_t cfg_color(int t){
  if(t==C_ON_ACCENT){if(on_accent_valid)return on_accent;return sangui_shm_cfg_on_accent(colors[C_ACCENT]);}
  return 0;
 }
+uint32_t cfg_color(int t){return display_palette&&t>=0&&t<11?display_colors[t]:cfg_target_color(t);}
+void sangui_shm_palette_target(uint32_t*out,uint64_t count){if(out&&count==11)for(int i=0;i<11;i++)out[i]=cfg_target_color(i);}
+void sangui_shm_palette_present(const uint32_t*values,uint64_t count){if(values&&count==11){for(int i=0;i<11;i++)display_colors[i]=values[i]&0xffffff;display_palette=true;}}
 const char*cfg_theme(void){return theme?theme:"Sangui";}
 const char*cfg_icon_theme(void){return icons?icons:"hicolor";}
 int cfg_theme_count(void){return themes?(int)themes->len:0;}
@@ -379,20 +383,20 @@ int cfg_toggle_pin(const char*id){
 }
 
 int cfg_labels(void){return labels;}
-static const char*motion_names[]={"start","runner-open","runner-results","popup","hover","drag","folder","notifications","agent-drawer"};
+static const char*motion_names[]={"start","runner-open","runner-results","popup","hover","drag","folder","notifications","agent-drawer","palette"};
 static const char*motion_keys[]={"none","fade","expand","smooth","slide"};
 static const char*motion_labels[]={"None","Fade","Expand","Smooth","Slide"};
 int cfg_animation_options(int c){return sangui_shm_cfg_motion_options(c);}
 static const char*animation_style_key(int c,int option){return motion_keys[sangui_shm_cfg_motion_style(c,option)];}
 const char*cfg_animation_style_label(int c,int option){return motion_labels[sangui_shm_cfg_motion_style(c,option)];}
 static int animation_styles[MOTION_COUNT],animation_ms[MOTION_COUNT];static bool animation_loaded;
-static void animation_load(void){for(int c=0;c<MOTION_COUNT;c++){char*k=g_strdup_printf("%s-style",motion_names[c]);char*v=key?g_key_file_get_string(key,"animations",k,NULL):NULL;g_free(k);animation_styles[c]=sangui_shm_cfg_motion_default(c);for(int i=0;v&&i<cfg_animation_options(c);i++)if(!strcmp(v,animation_style_key(c,i)))animation_styles[c]=i;g_free(v);k=g_strdup_printf("%s-duration",motion_names[c]);int n=key&&g_key_file_has_key(key,"animations",k,NULL)?g_key_file_get_integer(key,"animations",k,NULL):0;g_free(k);animation_ms[c]=sangui_shm_cfg_motion_read_duration(c,n);}animation_loaded=true;}
+static void animation_load(void){for(int c=0;c<MOTION_COUNT;c++){char*k=g_strdup_printf("%s-style",motion_names[c]);char*v=key?g_key_file_get_string(key,"animations",k,NULL):NULL;g_free(k);animation_styles[c]=sangui_shm_cfg_motion_default(c);for(int i=0;v&&i<cfg_animation_options(c);i++)if(!strcmp(v,animation_style_key(c,i)))animation_styles[c]=i;g_free(v);k=g_strdup_printf("%s-duration",motion_names[c]);GError*err=NULL;int n=key?g_key_file_get_integer(key,"animations",k,&err):-1;if(err){n=-1;g_error_free(err);}g_free(k);animation_ms[c]=sangui_shm_cfg_motion_read_duration(c,n);}animation_loaded=true;}
 int cfg_animation_style(int c){return c>=0&&c<MOTION_COUNT?(animation_loaded?animation_styles[c]:sangui_shm_cfg_motion_default(c)):0;}
 int cfg_animation_ms(int c){return c>=0&&c<MOTION_COUNT&&animation_loaded?animation_ms[c]:sangui_shm_cfg_motion_duration(c);}
 int cfg_animation_enabled(int c){return motion&&cfg_animation_style(c)!=0;}
 static int motion_write(int c,const char*suffix,const char*value){char*k=g_strdup_printf("%s-%s",motion_names[c],suffix),*old=g_key_file_get_string(key,"animations",k,NULL);g_key_file_set_string(key,"animations",k,value);int rc=cfg_save();if(rc){if(old)g_key_file_set_string(key,"animations",k,old);else g_key_file_remove_key(key,"animations",k,NULL);}g_free(old);g_free(k);return rc;}
 int cfg_set_animation_style(int c,int option){if(!key||option<0||option>=cfg_animation_options(c))return -1;int rc=motion_write(c,"style",animation_style_key(c,option));if(!rc)animation_styles[c]=option;return rc;}
-int cfg_set_animation_ms(int c,int duration){if(!key||c<0||c>=MOTION_COUNT)return -1;char n[16];duration=CLAMP(duration,60,300);snprintf(n,sizeof n,"%d",duration);int rc=motion_write(c,"duration",n);if(!rc)animation_ms[c]=duration;return rc;}
+int cfg_set_animation_ms(int c,int duration){if(!key||c<0||c>=MOTION_COUNT)return -1;char n[16];duration=CLAMP(duration,c==MOTION_PALETTE?0:60,300);snprintf(n,sizeof n,"%d",duration);int rc=motion_write(c,"duration",n);if(!rc)animation_ms[c]=duration;return rc;}
 int cfg_motion(void){return motion;}
 void cfg_toggle_labels(void){labels=!labels;cfg_save();}
 void cfg_toggle_motion(void){motion=!motion;cfg_save();}
@@ -610,7 +614,7 @@ int cfg_set_color_source(int from_wallpaper){g_key_file_set_boolean(key,"wallpap
 void cfg_toggle_auto_palette(void){cfg_set_color_source(!cfg_auto_palette());}
 void cfg_set_palette(const uint32_t*p,int count){if(count==8){for(int i=0;i<7;i++)colors[i]=p[i]&0xffffff;on_accent=p[7]&0xffffff;on_accent_valid=true;}}
 void cfg_set_focus_color(uint32_t color){focus_color=color&0xffffff;}
-uint32_t cfg_theme_border(void){char*v=g_key_file_get_string(key,"theme_export","active_border",NULL);uint32_t c=parse_color(v,cfg_color(C_FOCUS));g_free(v);return c;}
+uint32_t cfg_theme_border(void){char*v=g_key_file_get_string(key,"theme_export","active_border",NULL);uint32_t c=parse_color(v,cfg_target_color(C_FOCUS));g_free(v);return c;}
 int cfg_theme_export_enabled(void){return g_key_file_get_boolean(key,"theme_export","hyprland",NULL);}
 void cfg_toggle_theme_export(void){g_key_file_set_boolean(key,"theme_export","hyprland",!cfg_theme_export_enabled());palette_rev++;cfg_save();}
 int cfg_write_theme_export(const char*legacy,const char*lua){

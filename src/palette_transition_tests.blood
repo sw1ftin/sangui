@@ -1,0 +1,34 @@
+namespace sangui
+
+priv fn palette_fixture_a()->[u32;11] {[0x101010,0x202020,0x303030,0x404040,0x505050,0x606060,0x707070,0x808080,0x909090,0xa0a0a0,0xb0b0b0]}
+priv fn palette_fixture_b()->[u32;11] {[0xb0b0b0,0xa0a0a0,0x909090,0x808080,0x707070,0x606060,0x505050,0x404040,0x303030,0x202020,0x101010]}
+
+test "semantic palette endpoints and midpoint change every role together" {
+    let a=palette_fixture_a();let b=palette_fixture_b()
+    let first=palette_frame(a,b,0,220);let middle=palette_frame(a,b,110,220);let last=palette_frame(a,b,220,220)
+    let quarter=palette_frame(a,b,55,220);let late=palette_frame(a,b,165,220)
+    for i in 0..11u64 {
+        assert first[i]==a[i]&&last[i]==b[i]&&middle[i]==0x606060
+        if a[i]<=b[i] {assert first[i]<=quarter[i]&&quarter[i]<=middle[i]&&middle[i]<=late[i]&&late[i]<=last[i]}
+        else {assert first[i]>=quarter[i]&&quarter[i]>=middle[i]&&middle[i]>=late[i]&&late[i]>=last[i]}
+    }
+    assert palette_frame(a,b,1,0)[0]==b[0]
+}
+test "palette retarget samples the in-flight value and settles without an idle wake" {
+    let a=palette_fixture_a();let b=palette_fixture_b();let state=palette_transition(a)
+    assert !palette_step(mut state,a,100,220)&&palette_wait(state,-1)==-1
+    assert !palette_step(mut state,b,100,220)&&palette_wait(state,-1)==16
+    assert palette_step(mut state,b,210,220)&&state.current[0]==0x606060
+    let sampled=state.current[0]
+    assert !palette_step(mut state,a,210,220)&&state.current[0]==sampled
+    assert palette_step(mut state,a,320,220)&&state.current[0]==0x383838
+    assert palette_step(mut state,a,430,220)&&state.current[0]==a[0]
+    assert !palette_step(mut state,a,451,220)&&palette_wait(state,-1)==-1
+    assert palette_step(mut state,b,452,0)&&state.current[0]==b[0]&&palette_wait(state,-1)==-1
+}
+test "palette disable settles an already active transition" {
+    let a=palette_fixture_a();let b=palette_fixture_b();let state=palette_transition(a)
+    assert !palette_step(mut state,b,10,220)
+    assert palette_step(mut state,b,30,220)
+    assert palette_step(mut state,b,31,0)&&state.current[0]==b[0]&&palette_wait(state,-1)==-1
+}

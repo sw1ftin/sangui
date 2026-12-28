@@ -17,7 +17,7 @@ test "settings layout uses the same margins on both sides of wide breakpoint" {
 test "settings rows exclude inter-row gaps and hidden advanced controls" {
     assert host_settings_body(8,false,116)==8&&host_settings_body(8,false,154)==-1
     assert host_settings_body(8,false,416)==-1&&host_settings_body(8,true,416)==4
-    assert host_settings_body(12,false,240)==2&&host_settings_body(12,false,277)==-1
+    assert host_settings_body(12,false,240)==2&&host_settings_body(12,false,271)==-1&&host_settings_body(12,false,546)==20
     assert host_settings_body(14,false,184)==2&&host_settings_body(14,false,260)==1
     assert host_settings_body(17,false,190)==2&&host_settings_body(17,true,410)==5
     assert host_settings_advanced(17,5)&&!host_settings_advanced(17,6)
@@ -126,7 +126,7 @@ test "Places keyboard routing chooses only existing rows and explicit save or re
 
 test "settings click policy preserves disabled advanced actions and row geometry" {
     assert host_settings_click(12,680,false,25,240,0,3).kind==1
-    assert host_settings_click(12,680,false,25,277,0,3).kind==0
+    assert host_settings_click(12,680,false,25,271,0,3).kind==0
     assert host_settings_click(7,680,false,25,545,0,3).kind==0
     assert host_settings_click(7,680,true,25,545,0,3).kind==7
     assert host_settings_click(17,680,false,450,125,0,3).kind==5

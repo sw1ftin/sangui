@@ -104,12 +104,22 @@ priv fn hex6(c:u32) -> str {
     std.text.from_utf8_lossy(out.view_of())
 }
 
+priv fn current_palette_target() -> [u32;11] needs {ShmHost} {
+    let values:[u32;11]=[0;11]
+    ShmHost.palette_target(mut values)
+    values
+}
+
 priv fn refresh_palette() needs { ShmHost } {
     let samples=Vec.filled<u32>(1024,0)
     let n=ShmHost.palette_pixels(mut samples.view_of_mut())
+    let target=current_palette_target()
     let palette: [u32;7] = if n>0 { derive_palette(samples.view_of()[0..n.to_u64()]) } else {
-        [ShmHost.color(0),ShmHost.color(1),ShmHost.color(2),ShmHost.color(3),ShmHost.color(4),ShmHost.color(5),ShmHost.color(6)]
+        [target[0],target[1],target[2],target[3],target[4],target[5],target[6]]
     }
+    set_palette_roles(palette)
+}
+priv fn set_palette_roles(palette:[u32;7]) needs {ShmHost} {
     let ink:u32=if contrast(palette[3],0x000000)>contrast(palette[3],0xffffff) { 0x000000 } else { 0xffffff }
     let colors:[u32;8]=[palette[0],palette[1],palette[2],palette[3],palette[4],palette[5],palette[6],ink]
     ShmHost.palette_set(colors)
@@ -118,8 +128,9 @@ priv fn refresh_palette() needs { ShmHost } {
 priv fn export_hyprland(force:bool) -> i32 needs { ShmHost } {
     if !force&&ShmHost.theme_export_needed()==0 { return 0 }
     let a=hex6(ShmHost.theme_border())
-    let i=hex6(ShmHost.color(6))
-    let s=hex6(palette_mix(ShmHost.color(1),0x000000,80))
+    let target=current_palette_target()
+    let i=hex6(target[6])
+    let s=hex6(palette_mix(target[1],0x000000,80))
     let legacy="# Generated Sangui palette. Include manually.\ngeneral {\n    col.active_border = rgba(${a}ff)\n    col.inactive_border = rgba(${i}cc)\n}\ndecoration {\n    shadow {\n        color = rgba(${s}55)\n        color_inactive = rgba(${s}33)\n    }\n}\n"
     let lua="-- Generated Sangui palette. Include manually.\nhl.config({ general = { col = { active_border = \"rgba(${a}ff)\", inactive_border = \"rgba(${i}cc)\" } }, decoration = { shadow = { color = \"rgba(${s}55)\", color_inactive = \"rgba(${s}33)\" } } })\n"
     ShmHost.theme_export_write(std.bytes.of_str(legacy),std.bytes.of_str(lua))
