@@ -26,6 +26,7 @@ run idle-engine tests/idle_engine_test.c native/idle_engine.c
 python3 tests/mock_idle_notifier.py "$work/idle-notifier"
 run ipc tests/ipc_test.c $json
 run shortcuts tests/shortcuts_test.c native/shortcuts.c $json $gio
+run shortcuts-layout -ffunction-sections -fdata-sections -Wl,--gc-sections -Wno-unused-function tests/shortcuts_layout_test.c $img $json $clip
 run paste-policy tests/paste_transport_test.c native/paste_transport.c $clip
 run paste-host -ffunction-sections -fdata-sections -Wl,--gc-sections -Wno-unused-function tests/paste_host_test.c native/config.c native/paste_transport.c $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-server wayland-client)
 run output-view tests/output_view_test.c native/taskbar.c native/config.c native/icons.c $img $json

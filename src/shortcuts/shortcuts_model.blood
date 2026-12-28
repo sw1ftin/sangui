@@ -1,17 +1,17 @@
 namespace sangui
 
-priv fn shortcuts_key(mask:i32,key:str,code:i32,catch_all:bool)->str {
+priv fn shortcuts_keycaps(mask:i32,key:str,code:i32,catch_all:bool)->Vec<str> {
     let labels:[str;8]=["Super","Ctrl","Alt","Shift","Caps","Mod2","Mod3","Mod5"]
     let bits:[i32;8]=[64,4,8,1,2,16,32,128]
-    let out=""
-    for i in 0..8u64 {
-        if mask&bits[i]!=0 {
-            if out!="" {out.push(" + ")}
-            out.push(labels[i])
-        }
-    }
-    if out!="" {out.push(" + ")}
+    let out:Vec<str>=[]
+    for i in 0..8u64 {if mask&bits[i]!=0 {out.push(labels[i].clone())}}
     out.push(if catch_all {"Any key"} else if key!="" {key.clone()} else if code>0 {"Code ${code}"} else {"Unknown key"})
+    out
+}
+priv fn shortcuts_key(mask:i32,key:str,code:i32,catch_all:bool)->str {
+    let out=""
+    let caps=shortcuts_keycaps(mask,key,code,catch_all)
+    for t in caps {if out!="" {out.push(" + ")};out.push(t.clone())}
     out
 }
 // Caller supplies UTF-8 casefolded metadata; the query accepts ordinary
@@ -35,12 +35,29 @@ priv fn shortcuts_match(query:str,folded:str)->bool {
     }
     true
 }
+priv fn shortcuts_direction(arg:str)->str {
+    if arg=="l" {"left"} else if arg=="r" {"right"} else if arg=="u" {"up"} else if arg=="d" {"down"} else {""}
+}
 priv fn shortcuts_action(dispatcher:str,description:str,safe_arg:str)->str {
     if description!="" {return description.clone()}
     if dispatcher=="exec"||dispatcher=="execr" {return "Run command"}
     if dispatcher=="__lua" {return "Lua action"}
+    if dispatcher=="workspace" {return if safe_arg!="" {"Switch to workspace ${safe_arg}"} else {"Switch workspace"}}
+    if dispatcher=="movetoworkspace" {return if safe_arg!="" {"Move window to workspace ${safe_arg}"} else {"Move window to workspace"}}
+    if dispatcher=="movetoworkspacesilent" {return if safe_arg!="" {"Move window silently to workspace ${safe_arg}"} else {"Move window silently"}}
+    if dispatcher=="movefocus" {let d=shortcuts_direction(safe_arg);return if d!="" {"Focus ${d}"} else {"Move focus"}}
+    if dispatcher=="movewindow" {let d=shortcuts_direction(safe_arg);return if d!="" {"Move window ${d}"} else {"Move window"}}
+    if dispatcher=="killactive" {return "Close active window"}
+    if dispatcher=="togglefloating" {return "Toggle floating"}
+    if dispatcher=="fullscreen" {return "Toggle fullscreen"}
+    if dispatcher=="focusmonitor" {return if safe_arg!="" {"Focus monitor ${safe_arg}"} else {"Focus monitor"}}
     if dispatcher=="" {return "Compositor action"}
     if safe_arg!="" {"${dispatcher} ${safe_arg}"} else {dispatcher.clone()}
+}
+priv fn shortcuts_height(n:i32,limit:i32)->i32 {
+    let bounded=std.num.max(0,std.num.min(1000,limit))
+    let wanted=std.num.max(176,116+std.num.min(16,std.num.max(0,n))*43)
+    std.num.min(bounded,wanted)
 }
 @derive(Copy, Eq)
 priv struct ShortcutsPage {rows:i32,page:i32,pages:i32,first:i32,count:i32}

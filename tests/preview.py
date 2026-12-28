@@ -100,12 +100,13 @@ def main():
         render(["--preview-hover-fallback"],"hover-fallback.png",(300,72))
         overview=render(["--preview-overview"],"workspace-overview.png",(1040,640))
         assert overview[100]!=overview[500], "overview must paint real workspace cards"
-        shortcuts=render(["--preview-shortcuts"],"shortcuts.png",(840,600))
-        filtered=render(["--preview-shortcuts-search","super+shift"],"shortcuts-filtered.png",(840,600))
-        missing=render(["--preview-shortcuts-search","private-command"],"shortcuts-redacted.png",(840,600))
-        empty=render(["--preview-shortcuts-search","no matching synthetic shortcut"],"shortcuts-empty.png",(840,600))
-        assert shortcuts[90:560]!=filtered[90:560], "shortcut filtering must change rendered rows"
-        assert missing[130:540]==empty[130:540], "raw exec arguments must not be searchable"
+        for scale in (1,2):
+            shortcuts=render(["--preview-shortcuts-search","",str(scale)],f"shortcuts-{scale}.png",(840*scale,589*scale))
+            filtered=render(["--preview-shortcuts-search","super+shift",str(scale)],f"shortcuts-filtered-{scale}.png",(840*scale,202*scale))
+            missing=render(["--preview-shortcuts-search","private-command",str(scale)],f"shortcuts-redacted-{scale}.png",(840*scale,176*scale))
+            empty=render(["--preview-shortcuts-search","no matching synthetic shortcut",str(scale)],f"shortcuts-empty-{scale}.png",(840*scale,176*scale))
+            assert shortcuts[90*scale:173*scale]!=filtered[90*scale:173*scale], "shortcut filtering must change rendered rows"
+            assert missing[90*scale:148*scale]==empty[90*scale:148*scale], "raw exec arguments must not be searchable"
         # Controlled config must affect actual native rendering.
         root=Path(env["XDG_CONFIG_HOME"])/"sangui";root.mkdir(parents=True)
         (root/"config.ini").write_text("[appearance]\ntheme=Paper\n[panel]\nmodules=start;clock;settings;\n[folders]\nWork=Telegram.desktop;\n")

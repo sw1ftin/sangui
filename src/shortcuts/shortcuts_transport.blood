@@ -1,6 +1,8 @@
 namespace sangui
 priv extern service ShortcutHost {
-    fn open()->u64 = "sangui_shm_shortcuts_open"
+    fn open(height:i32)->u64 = "sangui_shm_shortcuts_open"
+    fn limit(h:u64)->i32 = "sangui_shm_shortcuts_limit"
+    fn resize(h:u64,height:i32)->i32 = "sangui_shm_shortcuts_resize"
     fn close() = "sangui_shm_shortcuts_close"
     fn load()->i32 = "sangui_shm_shortcuts_load"
     fn fixture()->i32 = "sangui_shm_shortcuts_fixture"

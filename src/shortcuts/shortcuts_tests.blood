@@ -27,7 +27,7 @@ test "shortcut action description never reconstructs opaque Lua or exec command"
     assert shortcuts_action("exec","","")=="Run command"
     assert shortcuts_action("__lua","","")=="Lua action"
     assert shortcuts_action("__lua","Open terminal","")=="Open terminal"
-    assert shortcuts_action("workspace","","3")=="workspace 3"
+    assert shortcuts_action("workspace","","3")=="Switch to workspace 3"
 }
 
 test "shortcut flags and unrelated command data stay descriptive" {
@@ -35,4 +35,27 @@ test "shortcut flags and unrelated command data stay descriptive" {
     assert shortcuts_action("exec","","SECRET")=="Run command"
     assert shortcuts_action("__lua","","SECRET")=="Lua action"
     assert shortcuts_match("терминал","super t открыть терминал")
+}
+
+test "shortcut height follows filtered content while respecting output-safe limit" {
+    assert shortcuts_height(0,600)==176
+    assert shortcuts_height(1,600)==176
+    assert shortcuts_height(2,600)==202
+    assert shortcuts_height(11,600)==589
+    assert shortcuts_height(200,600)==600
+    assert shortcuts_height(200,320)==320
+    assert shortcuts_height(1,120)==120
+}
+test "known shortcut labels are friendly without reconstructing executable args" {
+    assert shortcuts_action("movetoworkspace","","2")=="Move window to workspace 2"
+    assert shortcuts_action("workspace","","3")=="Switch to workspace 3"
+    assert shortcuts_action("movefocus","","l")=="Focus left"
+    assert shortcuts_action("__lua","","secret")=="Lua action"
+    assert shortcuts_action("exec","","private-command")=="Run command"
+}
+test "shortcut keycaps preserve raw key names and separate modifier labels" {
+    let keys=shortcuts_keycaps(65,"Return",-1,false)
+    assert keys.len()==3&&keys[0]=="Super"&&keys[1]=="Shift"&&keys[2]=="Return"
+    let single=shortcuts_keycaps(0,"+",-1,false)
+    assert single.len()==1&&single[0]=="+"
 }

@@ -1612,13 +1612,14 @@ static uint64_t open_layer_for(int32_t height,int mode,struct host*parent,int le
       zwlr_layer_surface_v1_set_exclusive_zone(s->layer,0);
       zwlr_layer_surface_v1_set_margin(s->layer,mode==81?cfg_notification_margin(0):0,mode==81?cfg_notification_margin(1):0,mode==80?cfg_notification_margin(0):0,mode==80?left:0);
     }else if(mode==85||mode==150){
-      for(int i=0;i<OUTPUT_COUNT;i++)if(s->outputs[i].wl==target&&target){
+      for(int i=0;i<OUTPUT_COUNT;i++)if((s->outputs[i].wl==target&&target)||(mode==150&&!target&&s->outputs[i].wl)){
         struct output*o=&s->outputs[i];int ow=o->logical_w>0?o->logical_w:((o->transform&1)?o->mode_h:o->mode_w)/MAX(1,o->scale);
-        int oh=logical_height(o);if(ow>0)width=MIN(width,MAX(1,ow-24));if(oh>0)height=MIN(height,MAX(1,oh-24));
+        int oh=logical_height(o);if(ow>0)width=MIN(width,MAX(1,ow-24));if(oh>0)height=MIN(height,MAX(1,oh-(mode==150?64:24)));
       }
       zwlr_layer_surface_v1_set_size(s->layer,width,height);
-      zwlr_layer_surface_v1_set_anchor(s->layer,0);
+      zwlr_layer_surface_v1_set_anchor(s->layer,mode==150?ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP:0);
       zwlr_layer_surface_v1_set_exclusive_zone(s->layer,0);
+      if(mode==150){s->requested_w=width;s->requested_h=height;s->bar_height=height;zwlr_layer_surface_v1_set_margin(s->layer,40,0,0,0);}
     }else if(mode==84){
       zwlr_layer_surface_v1_set_size(s->layer,parent?(uint32_t)width:300,(uint32_t)height);
       zwlr_layer_surface_v1_set_anchor(s->layer,ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP|(parent?ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT:0));
@@ -1645,7 +1646,29 @@ static uint64_t open_layer_for(int32_t height,int mode,struct host*parent,int le
     layer_initial_commit(s);
     return (uint64_t)(uintptr_t)s;
 }
-uint64_t sangui_shm_shortcuts_open(void){return open_layer_for(600,150,NULL,0,840,0,NULL,false);}
+uint64_t sangui_shm_shortcuts_open(int32_t height){return open_layer_for(CLAMP(height,1,804),150,NULL,0,840,0,NULL,false);}
+int32_t sangui_shm_shortcuts_limit(uint64_t h){
+ struct host*s=host(h);if(!s||s->mode!=150)return 0;
+ int limit=804,known=0;
+ for(int i=0;i<OUTPUT_COUNT;i++)if(s->outputs[i].wl&&s->outputs[i].entered){
+   int oh=logical_height(&s->outputs[i]);if(oh>0){limit=MIN(limit,MAX(1,oh-64));known=1;}
+ }
+ if(!known)for(int i=0;i<OUTPUT_COUNT;i++)if(s->outputs[i].wl){
+   int oh=logical_height(&s->outputs[i]);if(oh>0){limit=MIN(limit,MAX(1,oh-64));known=1;}
+ }
+ return known?limit:600;
+}
+int32_t sangui_shm_shortcuts_resize(uint64_t h,int32_t height){
+ struct host*s=host(h);if(!s||s->mode!=150||!s->layer||!s->display)return 0;
+ int limit=sangui_shm_shortcuts_limit(h);if(limit<=0)return 0;
+ height=CLAMP(height,1,limit);
+ if(s->requested_h==height)return 1;
+ s->requested_h=height;s->bar_height=height;
+ zwlr_layer_surface_v1_set_size(s->layer,MAX(1,s->requested_w),height);
+ s->configured=false;
+ wl_surface_commit(s->surface);
+ return wl_display_flush(s->display)>=0||errno==EAGAIN;
+}
 uint64_t sangui_shm_overview_open(void){
  const char*name=ipc_overview_focused_monitor();
  return ipc_overview_supported()?open_layer_for(640,85,NULL,0,1040,0,*name?name:NULL,false):0;
