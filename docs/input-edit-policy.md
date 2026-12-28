@@ -1,0 +1,58 @@
+# Session input edits (test-only policy checkpoint)
+
+The existing Input inspector is read-only. This checkpoint does not add a live
+mutation entrypoint, host linking, or change settings navigation.
+
+## Capability and scope
+
+Hyprland v0.57.2 has a read-only `j/status` reply containing `configProvider`.
+The tagged implementation registers `eval` only for the Lua config manager;
+its IPC refresh path reapplies pointer and keyboard configurations. Sources:
+[status](https://github.com/hyprwm/Hyprland/blob/v0.57.2/src/helpers/SystemInfo.cpp#L31-L65),
+[eval and registration](https://github.com/hyprwm/Hyprland/blob/v0.57.2/src/ipc/s1/Commands.cpp).
+The device list does not establish reliable per-device write/readback and
+hardware capability. Unknown providers, missing or malformed options,
+legacy paths without a verified capability, and Niri stay read-only.
+
+First edit scope: global pointer sensitivity (-1..1), acceleration profile
+(flat/adaptive, no default guess), natural scrolling; global touchpad tap,
+disable while typing, natural scrolling, scroll factor (0.10..5.00),
+clickfinger; global keyboard repeat rate (1..100 Hz) and delay (100..2000 ms).
+For undo, a known old value must fall within the same supported domain;
+non-representable old fractional values are unavailable. Configured layout
+lists, XKB options, per-device overrides, device enable/disable, and raw
+configuration are excluded. Existing keyboard cycling stays independent.
+
+## Inert transaction contract
+
+1. User explicitly chooses one proposed value. Obtain a fresh positive provider
+   capability, same nonzero compositor identity, and typed current option.
+2. Reject stale, unknown, out-of-domain or unchanged values. UI control changes
+   alone must never issue an IPC write.
+3. Future transport must use an option-ID allowlist and fixed literal values
+   only, no user-controlled text, command concatenation, arbitrary Lua, shell,
+   retries, batched writes, or user configuration file access.
+4. A single exact acknowledgment plus matching fresh typed observation from
+   the same compositor is required to report observed success. No physical
+   device effect is asserted. A lost/late ACK, stale identity, unknown or
+   mismatched readback is an unknown result, never automatically retried.
+5. Undo is explicit and available only for a prior verified observation, while
+   a fresh comparison still matches that exact applied value in the same
+   session. Comparison and write are not atomic in Hyprland IPC; a concurrent
+   external change may race them. Never describe this as an atomic CAS or claim
+   guaranteed rollback. Unknown results must require a refresh before further
+   edits and must not expose automatic undo.
+
+No configuration files are written; runtime values can reset with compositor
+reload or restart and per-device overrides may still differ. Optional durable
+settings would require a separately reviewed generated include that the user
+manually sources, never rewriting an existing compositor config.
+
+## Development gate
+
+Pure Blood policy verifies bounded values, stale/missing capability, exact
+acknowledgment plus readback, failure and explicit conditional undo. A separate
+inert transport fixture will establish a bounded one-request transaction with
+mock observations and no live IPC. Production wiring requires independent
+review, exact latest-base native previews and unaffected parity, all three
+Linux CI jobs and strict release gate. No real device mutation in tests.

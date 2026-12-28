@@ -1,0 +1,36 @@
+namespace sangui
+
+// Session-only, one explicitly selected global option at a time.
+// IDs match input_snapshot.h; floats are exact hundredths on this bounded UI.
+priv const INPUT_EDIT_READY:i32=1
+priv const INPUT_EDIT_UNAVAILABLE:i32=2
+priv const INPUT_EDIT_STALE:i32=3
+priv const INPUT_EDIT_NO_CHANGE:i32=4
+priv const INPUT_EDIT_OBSERVED:i32=5
+priv const INPUT_EDIT_UNKNOWN:i32=6
+
+priv fn input_edit_valid(id:i32,value:i32)->bool {
+    match id {
+        0=>value>=-100&&value<=100,
+        1=>value==0||value==1,
+        2|3|4|5|7=>value==0||value==1,
+        6=>value>=10&&value<=500,
+        9=>value>=1&&value<=100,
+        10=>value>=100&&value<=2000,
+        _=>false,
+    }
+}
+priv fn input_edit_preflight(capable:bool,known:bool,session:u64,fresh_session:u64,id:i32,old:i32,fresh:i32,target:i32)->i32 {
+    if !capable||!known||!input_edit_valid(id,old)||!input_edit_valid(id,fresh)||!input_edit_valid(id,target) {return INPUT_EDIT_UNAVAILABLE}
+    if session==0||fresh_session!=session||fresh!=old {return INPUT_EDIT_STALE}
+    if target==old {return INPUT_EDIT_NO_CHANGE}
+    INPUT_EDIT_READY
+}
+priv fn input_edit_result(ack:bool,known:bool,session:u64,fresh_session:u64,id:i32,target:i32,fresh:i32)->i32 {
+    if !ack||!known||session==0||session!=fresh_session||!input_edit_valid(id,target)||!input_edit_valid(id,fresh)||target!=fresh {return INPUT_EDIT_UNKNOWN}
+    INPUT_EDIT_OBSERVED
+}
+priv fn input_edit_undo(result:i32,capable:bool,known:bool,session:u64,fresh_session:u64,id:i32,old:i32,applied:i32,fresh:i32)->i32 {
+    if result!=INPUT_EDIT_OBSERVED {return INPUT_EDIT_UNAVAILABLE}
+    input_edit_preflight(capable,known,session,fresh_session,id,applied,fresh,old)
+}
