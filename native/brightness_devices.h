@@ -8,7 +8,7 @@ struct brightness_devices {int count;struct brightness_device rows[SANGUI_BRIGHT
 typedef int (*brightness_dispatch)(const char*const*,void*);
 int brightness_devices_read(const char*,struct brightness_devices*);
 int brightness_device_apply(const char*,const struct brightness_device*,int,brightness_dispatch,void*);
-struct brightness_ddc {uint32_t bus;uint64_t connector_device,connector_inode,bus_device,bus_inode;char connector[96],edid_sha256[65];};
+struct brightness_ddc {uint32_t bus;uint64_t connector_device,connector_inode,bus_device,bus_inode;char connector[96],edid_sha256[65],model[16];};
 struct brightness_ddc_list {int count;struct brightness_ddc rows[SANGUI_BRIGHTNESS_LIMIT];};
 int brightness_ddc_read(const char*,struct brightness_ddc_list*);
 int brightness_ddc_matches(const char*,const struct brightness_ddc*);

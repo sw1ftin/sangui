@@ -15,7 +15,7 @@
 
 #define LIMIT 48
 #define OUTPUT_CAP (256*1024)
-struct row {int32_t id,volume,mute,selected;char label[128],identity[512];};
+struct row {int32_t id,volume,mute,selected;char label[128],identity[512],icon[128];};
 struct snapshot {int count[3];struct row rows[3][LIMIT];int denied;};
 struct job {unsigned generation;int action,kind,value;struct row target;};
 static struct snapshot current;
@@ -83,6 +83,11 @@ static int identity(json_object*o,int kind,char*out,size_t cap){
  int n=snprintf(out,cap,"%d",client);if(n<0||(size_t)n>=cap)return 0;size_t used=(size_t)n;
  for(int i=0;i<4;i++){n=snprintf(out+used,cap-used,":%zu:%s",strlen(v[i]),v[i]);if(n<0||(size_t)n>=cap-used)return 0;used+=(size_t)n;}return 1;
 }
+static int valid_icon(const char*s){
+ if(!s||!*s||s[0]=='.'||strlen(s)>=128)return 0;
+ for(;*s;s++)if(!g_ascii_isalnum(*s)&&*s!='.'&&*s!='_'&&*s!='-'&&*s!='+')return 0;
+ return 1;
+}
 static int read_kind(struct snapshot*s,int kind,const char*default_name,GCancellable*c){
  const char*const args[]={"pactl","--format=json","list",list_names[kind],NULL};char*raw=run(args,c);
  json_object*list=parse(raw,json_type_array);g_free(raw);if(!list)return -1;
@@ -94,6 +99,11 @@ static int read_kind(struct snapshot*s,int kind,const char*default_name,GCancell
   const char*name=kind?str_field(o,"description"):str_field(field(o,"properties"),"application.name");
   if(!name||!*name)name=kind?str_field(o,"name"):str_field(field(o,"properties"),"media.name");
   display_label(r.label,sizeof r.label,name);if(!*r.label)snprintf(r.label,sizeof r.label,"%s %d",kind?"Device":"Application",r.id);
+  if(!kind){
+   json_object*p=field(o,"properties");const char*icon=str_field(p,"application.icon_name");
+   if(!valid_icon(icon))icon=str_field(p,"application.process.binary");
+   if(valid_icon(icon))g_strlcpy(r.icon,icon,sizeof r.icon);
+  }
   int duplicate=0;for(int j=0;j<s->count[kind];j++)if(s->rows[kind][j].id==r.id)duplicate=1;
   if(!duplicate)s->rows[kind][s->count[kind]++]=r;
  }
@@ -145,8 +155,9 @@ uint32_t sangui_shm_mixer_revision(void){return revision;}
 int sangui_shm_mixer_status(void){return status;}
 int sangui_shm_mixer_count(int kind){return visible&&kind>=0&&kind<3?current.count[kind]:0;}
 static struct row*row_at(int kind,int i){return i>=0&&i<sangui_shm_mixer_count(kind)?&current.rows[kind][i]:NULL;}
-int sangui_shm_mixer_row(int kind,int i,int32_t*out,uint64_t len){struct row*r=row_at(kind,i);if(!r||!out||len<4)return 0;out[0]=r->id;out[1]=r->volume;out[2]=r->mute;out[3]=r->selected;return 1;}
+int sangui_shm_mixer_row(int kind,int i,int32_t*out,uint64_t len){struct row*r=row_at(kind,i);if(!r||!out||len<4)return 0;out[0]=r->id;out[1]=r->volume;out[2]=r->mute;out[3]=r->selected;if(len>=5)out[4]=(int32_t)g_str_hash(r->identity);return 1;}
 int sangui_shm_mixer_label(int kind,int i,uint8_t*out,uint64_t len){struct row*r=row_at(kind,i);if(!r||!out)return -1;size_t n=strlen(r->label);if(n>len)return -1;memcpy(out,r->label,n);return (int)n;}
+int sangui_shm_mixer_icon(int kind,int i,uint8_t*out,uint64_t len){struct row*r=row_at(kind,i);if(!r||!out)return -1;size_t n=strlen(r->icon);if(n>len)return -1;memcpy(out,r->icon,n);return (int)n;}
 int sangui_shm_mixer_action(int kind,int i,int action,int value,uint32_t rev){
  struct row*r=row_at(kind,i);if(!r||(status!=2&&status!=3)||rev!=revision)return -1;
  if(kind==0){if(action==0){if(value<0||value>100||r->volume<0)return -1;}else if(action==1){if(value<0||value>1||r->mute<0)return -1;}else return -1;}

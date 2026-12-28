@@ -15,15 +15,6 @@ priv fn brightness_request(t:BrightnessTarget,kind:i32,id:u32,revision:u32,perce
     if !t.readable||id==0||kind!=t.kind||id!=t.id||revision!=t.revision {return -1}
     brightness_raw(percent,t.max,kind)
 }
-priv fn night_active(mode:i32,start:i32,end:i32,minute:i32)->bool {
-    if mode==1 {return true}
-    if mode!=2||start<0||end<0||minute<0||start>=1440||end>=1440||minute>=1440||start==end {return false}
-    if start<end {minute>=start&&minute<end} else {minute>=start||minute<end}
-}
-priv fn night_gamma_allowed(supported:bool,size:i32,kelvin:i32)->bool {
-    supported&&size>=2&&size<=65536&&kelvin>=3000&&kelvin<=6500
-}
-
 priv fn ddc_decimal(text:str)->i32 {
     let b=std.bytes.of_str(text);if b.len()==0||b.len()>5 {return -1}
     let value=0i32

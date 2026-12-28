@@ -11,7 +11,7 @@ int cfg_instance_kind(int id){int i=wi_find(id);return i>=0?wi_type(items+i):id<
 static int wi_default_zone(int type){return type==M_WORKSPACES||type==M_SPACER?0:type==M_START||type==M_RUNNER||type==M_TASKS?1:2;}
 static int wi_legacy_zone(int type){const char*n=cfg_module_name(type);if(!*n)return 0;GError*err=NULL;int z=g_key_file_get_integer(key,"zones",n,&err);if(err){g_error_free(err);return wi_default_zone(type);}return z>=0&&z<=2?z:wi_default_zone(type);}
 static int wi_legacy_width(int type){int w=g_key_file_get_integer(key,"widget-width",cfg_module_name(type),NULL);return w>=32&&w<=320?w:0;}
-static int wi_default_option(int type){if(type==M_LANGUAGE)return language;if(type==M_CLOCK)return !cfg_clock_date()?0:cfg_clock_date_format()==0?4:cfg_clock_date_format()==1?2:5;return 0;}
+static int wi_default_option(int type){if(type==M_LANGUAGE)return language;if(type==M_CLOCK)return cfg_clock_default_mode();return 0;}
 static struct wi wi_create(int type,int id,int zone){struct wi w={.id=id,.zone=zone,.width=0,.min_width=0,.gap=cfg_gap(),.align=0,.option=wi_default_option(type)};const char*n=cfg_module_name(type);g_snprintf(w.kind,sizeof w.kind,"%s%s",type>=M_PLUGIN?"plugin:":"",type==M_CONTROLS?"control-center":n);return w;}
 _Static_assert(offsetof(struct wi,kind)==7*sizeof(int32_t),"widget ABI scalar layout");
 struct wi_snapshot {int32_t meta[3],fields[64*7];uint8_t kinds[64*80];};

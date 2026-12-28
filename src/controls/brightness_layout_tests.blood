@@ -9,11 +9,11 @@ test "display controls grow only for observed devices and bound overflow to work
 }
 test "display slider maps bounded drag to original backend index and nonzero screen raw" {
     let l=brightness_layout(20,320,280);let r=brightness_slider_rect(l,0)
-    let a=brightness_hit(l,1,20,r.x+6,r.y+4);let b=brightness_hit(l,1,20,r.x+r.w-6,r.y+4)
+    let a=brightness_hit(l,1,20,r.x+16,r.y+4);let b=brightness_hit(l,1,20,r.x+r.w-16,r.y+4)
     assert a.op==0&&a.row==l.capacity&&a.percent==0
     assert b.op==0&&b.row==a.row&&b.percent==100
-    assert brightness_gesture(l,1,20,[r.x+6,r.y+4,r.x+r.w-6,r.y+4])==b
-    assert brightness_gesture(l,1,20,[r.x+6,r.y+4,0,0]).op==-1
+    assert brightness_gesture(l,1,20,[r.x+16,r.y+4,r.x+r.w-16,r.y+4])==b
+    assert brightness_gesture(l,1,20,[r.x+16,r.y+4,0,0]).op==-1
     assert brightness_raw(std.num.max(1,a.percent),3,1)==1&&brightness_raw(a.percent,3,3)==0
 }
 test "keyboard backlight uses actual discrete raw steps without pretending percentages are continuous" {

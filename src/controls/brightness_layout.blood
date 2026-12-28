@@ -39,7 +39,7 @@ priv fn brightness_hit(l:BrightnessLayout,page:i32,n:i32,x:i32,y:i32)->Brightnes
     for i in 0..l.capacity {
         let row=p*l.capacity+i;let box=brightness_slider_rect(l,i)
         if row<n&&brightness_inside(box,x,y) {
-            let travel=std.num.max(1,box.w-12);let pos=std.num.max(0,std.num.min(travel,x-box.x-6))
+            let travel=std.num.max(1,box.w-32);let pos=std.num.max(0,std.num.min(travel,x-box.x-16))
             return BrightnessHit{op:0,row:row,percent:(pos*100+travel/2)/travel}
         }
     }

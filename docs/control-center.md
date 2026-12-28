@@ -4,7 +4,7 @@ Blood owns the control state, explicit pointer-hit actions, status labels,
 OSD transition/deadline, and Cairo-host UI. Linux transport is
 `native/control_center.c`; it requires only the existing GIO/GLib dependencies.
 Optional commands: WirePlumber's `wpctl`, PulseAudio-compatible `pactl`
-for event subscription, and `brightnessctl` for brightness changes. No
+for event subscription, and `brightnessctl` / `ddcutil` for brightness changes. No
 commands execute when controls are not requested, apart from explicitly
 enabled caffeine holding its descriptor.
 
@@ -14,16 +14,15 @@ Open Settings → Panel layout → Widget library, select **Controls**, and
 add or drag it to the panel. This opt-in strip is off by default; the
 clock remains a separate widget. Its 214 logical pixels contain six
 independent controls in order: battery/power profiles, audio,
-brightness, Wi-Fi radio, Bluetooth and caffeine. Click one icon for
+display/keyboard brightness, network, Bluetooth and caffeine. Click one icon for
 its compact, separate popup; click it again or press Escape to close.
 Clipped icons do not accept actions. An unavailable device or backend
 is indicated in grey, with an explicit unavailable state in its popup.
 The controls never request credentials or change device settings until
 a valid left-button press/release or explicit keyboard action on the relevant control.
 
-The battery shows the observed charge and state plus advertised profiles.
-Audio has a master volume slider and mute/unmute, plus compact Apps, Output and Input tabs. Apps list observed playback streams with independent volume and mute. Device tabs select the default playback/recording device (existing streams may stay routed by their audio server). Tab switches tabs, Up/Down focuses rows, Left/Right adjusts app volume, Enter toggles mute or selects a device. Mouse volume changes commit once at release. The mixer is enabled by default when Controls is present; disable it in Settings → Tools & Services → System services → Audio mixer, or set `[controls] mixer=false`. Brightness is bounded to
-1–100%. Wi-Fi and Bluetooth retain their radio toggle and add cached network/device lists. Scan is explicit; known Wi-Fi profiles and paired Bluetooth devices are actionable. Unconfigured secured Wi-Fi and unpaired Bluetooth say to configure/pair in system settings; Sangui does not handle credentials. Set `[controls] connections=false` or switch off the Connection picker in Settings → Tools & Services → System services for the original radio-only popup.
+The adaptive Power popup shows the observed charge, state, and positive compatible time estimate (only when provided by UPower), the actually advertised power profiles, and the Keep awake session inhibitor. On a desktop without a battery, battery details are omitted.
+Sound combines a compact master volume/mute row, current output and input selectors, and observed app streams. The default **Mixing desk** uses vertical channel faders; **Channel rack** uses horizontal controls. Choose Settings → Tools & Services → System services → Mixer layout, or set `[controls] mixer_layout=desk` (default) or `rack`. Both share the same actual backend and settings. Inner sizing/fader/press motion follows the global motion scheme and the Hover feedback setting, separately from popup-opening effects. The popup grows with observed contents up to available screen space and a compact maximum; wheel/paging controls appear only for additional rows/columns. Outputs with less than 300 logical pixels of available popup height use the space-efficient rack temporarily, preserving the saved desk preference and at least 40 logical pixels of fader travel whenever the desk is shown. Clicking an output/input opens the observed device list; clicking the same header returns to applications. Tab cycles views, Up/Down focuses rows, Left/Right adjusts volume, Enter toggles mute or selects a device. Mouse volume changes commit once at release. The mixer is enabled by default when Controls is present; disable it in Settings → Tools & Services → System services → Audio mixer, or set `[controls] mixer=false`. Display brightness uses independently observed kernel and optional DDC/CI monitor devices; keyboard backlight appears only for actual supported keyboard LED devices. The content-sized Display popup uses the same tactile sliders and shared motion, explicit refresh, and actual value/max. Screen brightness is bounded to nonzero hardware raw values; keyboard may be turned off. Network and Bluetooth menus grow with their observed cached network/device rows, within the output work area, and page only beyond capacity. Network and Power share the same bounded content-size spring and Hover feedback setting as Sound; input is disabled until the compositor confirms the settled geometry. Network distinguishes observed Ethernet state, link speed and NetworkManager primary connection, including when Wi-Fi radio is off. Wi-Fi and Bluetooth retain their radio toggle. Bluetooth device symbols and battery values use reported device properties. Scan is explicit; known Wi-Fi profiles and paired Bluetooth devices are actionable. Unconfigured secured Wi-Fi and unpaired Bluetooth say to configure/pair in system settings; Sangui does not handle credentials. Set `[controls] connections=false` or switch off the Connection picker in Settings → Tools & Services → System services for the original radio-only popup.
 Caffeine is a session-only inhibitor, not a persisted setting.
 If caffeine is on, removing the strip does not silently cancel the
 user's inhibitor: add the strip again and toggle caffeine off, or
@@ -36,6 +35,8 @@ pointer or keyboard focus. This option is independent of panel visibility
 and off by default. Without a supported event source, open the relevant
 control popup to refresh the state; not all hardware provides
 reliable unsolicited backlight events.
+
+Mixer app icons use bounded theme icon names from observed audio-server metadata, never arbitrary file paths. The selected stream is revalidated by the audio backend before dispatch, and a geometry revision invalidates presses across resizes. Visual animation does not change hit targets or optimistic device values.
 
 The panel module is serialized as `controls` in the existing INI layout
 and its OSD preference as `[controls] osd=true`. These settings configure
@@ -70,9 +71,7 @@ Audio queries the current default sink with wpctl. It accepts 0–100%
 volume and mute; amplified levels above 100% are represented at the 100%
 end of this bounded control. One pactl subscribe child is active only with
 audio demand; sink/source/server events coalesce for 100ms. The advanced mixer uses optional pactl JSON support (PulseAudio or PipeWire Pulse server); rows are bounded to 48 per tab. Explicit refresh and observed audio events refresh only an open mixer; bounded subprocess operations run off the UI thread, canceled on close. Every edit checks the rendered revision and re-reads the exact target identity before dispatch. Unsupported or disconnected backends show unavailable rather than synthetic devices. No recording is initiated, and no shell is used. The basic master slider remains the wpctl control. The adapter does not
-claim device-level PipeWire recording status. Brightness reads the first
-usable kernel backlight's current/max sysfs properties and uses explicit
-brightnessctl arguments (1–100%, never intentionally sets a black screen).
+claim device-level PipeWire recording status. The basic brightness OSD remains best-effort on the first usable kernel backlight. The advanced Display popup reads actual kernel device scales, standard keyboard backlight LEDs, and external DRM-linked DDC targets (using monitor model only when supplied in the actual EDID), with optional `brightnessctl` and `ddcutil` commands. It uses exact target identity, observed raw scale, no shell, and explicit user gestures. DDC reads are targeted only for connected real DRM/EDID/bus identities while the popup is open; no broad hidden scan. Unsupported tools expose read-only observed rows or N/A, not a fabricated off state.
 A file monitor and explicit refresh provide best-effort event delivery;
 not all drivers emit useful events. No screen gamma/night-light or
 mic/camera/screenshare indicator is exposed because a functioning backend
@@ -107,6 +106,8 @@ blood build --release -o ./sangui
 ./sangui --preview-connections 0 wifi.png
 ./sangui --preview-connections 1 bluetooth.png
 sh tests/connections_native.sh
+sh tests/brightness_native.sh
+./sangui --preview-brightness 0 2 1920 1080 display.png
 ./sangui --preview-control-osd osd.png
 python3 tests/control_center_integration.py ./sangui
 sh tests/blood_config_fixture.sh

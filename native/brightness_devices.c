@@ -75,6 +75,12 @@ static bool valid_edid(const uint8_t*data,ssize_t n){
  if(n<128||n>1024||n%128||memcmp(data,header,sizeof header)||data[126]!=(uint8_t)(n/128-1))return false;
  for(ssize_t p=0;p<n;p+=128){unsigned sum=0;for(int i=0;i<128;i++)sum+=data[p+i];if(sum&255)return false;}return true;
 }
+static void edid_model(const uint8_t*data,char out[16]){
+ for(int off=54;off<=108;off+=18){const uint8_t*d=data+off;if(d[0]||d[1]||d[2]||d[3]!=0xfc||d[4])continue;
+  int n=0;for(int i=5;i<18;i++){unsigned c=d[i];if(c==10||c==0)break;if(c<32||c>126){n=0;break;}out[n++]=(char)c;}
+  while(n>0&&out[n-1]==' ')n--;out[n]=0;if(n>0)return;
+ }
+}
 static bool read_ddc(const char*root,const char*name,struct brightness_ddc*out){
  if(!root||!drm_connector_name(name))return false;
  char*path=g_build_filename(root,name,NULL);int fd=open(path,O_RDONLY|O_DIRECTORY|O_CLOEXEC);g_free(path);if(fd<0)return false;
@@ -86,7 +92,7 @@ static bool read_ddc(const char*root,const char*name,struct brightness_ddc*out){
  close(b);close(fd);if(!valid)return false;
  char*hash=g_compute_checksum_for_data(G_CHECKSUM_SHA256,edid,(gsize)ne);if(!hash)return false;
  *out=(struct brightness_ddc){.bus=(uint32_t)bus,.connector_device=(uint64_t)cst.st_dev,.connector_inode=(uint64_t)cst.st_ino,.bus_device=(uint64_t)bst.st_dev,.bus_inode=(uint64_t)bst.st_ino};
- g_strlcpy(out->connector,name,sizeof out->connector);g_strlcpy(out->edid_sha256,hash,sizeof out->edid_sha256);g_free(hash);return true;
+ g_strlcpy(out->connector,name,sizeof out->connector);g_strlcpy(out->edid_sha256,hash,sizeof out->edid_sha256);edid_model(edid,out->model);g_free(hash);return true;
 }
 static int compare_ddc(const void*a,const void*b){const struct brightness_ddc*x=a,*y=b;return strcmp(x->connector,y->connector);}
 int brightness_ddc_read(const char*root,struct brightness_ddc_list*out){

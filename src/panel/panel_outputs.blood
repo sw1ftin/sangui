@@ -34,7 +34,7 @@ priv fn panel_plan_live(probe:u64)->PanelPlan needs {ShmHost} {
 }
 priv struct PanelSlot {key:u32,handle:u64,dead:bool,dirty:bool,demand:WidgetDemand,drag:TaskDragMotion}
 priv fn panel_slot(key:u32)->PanelSlot {
-    PanelSlot{key:key,handle:0,dead:false,dirty:false,demand:WidgetDemand{metrics:0,media:false},drag:task_drag_new()}
+    PanelSlot{key:key,handle:0,dead:false,dirty:false,demand:WidgetDemand{metrics:0,media:false,seconds:false},drag:task_drag_new()}
 }
 priv fn panel_slots()->Vec<PanelSlot> {
     let slots:Vec<PanelSlot>=[]
@@ -52,7 +52,7 @@ priv fn panel_apply_slot(mut s:PanelSlot,probe:u64,index:i32,key:u32,retry:bool)
     let changed=false
     if s.dead {
         if s.handle!=0 {ShmHost.close(s.handle);changed=true}
-        s.handle=0;s.dirty=false;s.demand=WidgetDemand{metrics:0,media:false}
+        s.handle=0;s.dirty=false;s.demand=WidgetDemand{metrics:0,media:false,seconds:false}
     }
     if s.key!=key||retry&&s.handle==0 {
         if s.handle!=0 {ShmHost.close(s.handle);changed=true}
@@ -89,20 +89,20 @@ priv fn panel_has_dirty(slots:Vec<PanelSlot>)->bool {
     for s in slots {if s.handle!=0&&!s.dead&&s.dirty {return true}}
     false
 }
-priv fn panel_paint_slot(mut s:PanelSlot,all:bool,compositor:Compositor,clock:str,date:std.time.DateTime,resources:WidgetResources,media:i32,media_title:str,media_artist:str,now:u64,controls:[i32;12])->WidgetDemand needs {ShmHost} {
-    if s.handle==0||s.dead {return WidgetDemand{metrics:0,media:false}}
+priv fn panel_paint_slot(mut s:PanelSlot,all:bool,compositor:Compositor,clock:str,date:std.time.DateTime,resources:WidgetResources,media:i32,media_title:str,media_artist:str,now:u64,controls:[i32;12],network_type:i32)->WidgetDemand needs {ShmHost} {
+    if s.handle==0||s.dead {return WidgetDemand{metrics:0,media:false,seconds:false}}
     if all||s.dirty {
-        let painted=draw_panel_widgets(s.handle,compositor,clock,date,resources,media,media_title,media_artist,mut s.demand,mut s.drag,now,controls)
-        if painted<0 {s.dead=true;s.demand=WidgetDemand{metrics:0,media:false}}
+        let painted=draw_panel_widgets(s.handle,compositor,clock,date,resources,media,media_title,media_artist,mut s.demand,mut s.drag,now,controls,network_type)
+        if painted<0 {s.dead=true;s.demand=WidgetDemand{metrics:0,media:false,seconds:false}}
         s.dirty=false
     }
     s.demand
 }
-priv fn panel_paint(mut slots:Vec<PanelSlot>,all:bool,compositor:Compositor,clock:str,date:std.time.DateTime,resources:WidgetResources,media:i32,media_title:str,media_artist:str,now:u64,controls:[i32;12])->WidgetDemand needs {ShmHost} {
-    let demand=WidgetDemand{metrics:0,media:false}
+priv fn panel_paint(mut slots:Vec<PanelSlot>,all:bool,compositor:Compositor,clock:str,date:std.time.DateTime,resources:WidgetResources,media:i32,media_title:str,media_artist:str,now:u64,controls:[i32;12],network_type:i32)->WidgetDemand needs {ShmHost} {
+    let demand=WidgetDemand{metrics:0,media:false,seconds:false}
     for i in 0..slots.len() {
-        let part=panel_paint_slot(mut slots[i],all,compositor,clock,date,resources,media,media_title,media_artist,now,controls)
-        demand.metrics=demand.metrics|part.metrics;demand.media=demand.media||part.media
+        let part=panel_paint_slot(mut slots[i],all,compositor,clock,date,resources,media,media_title,media_artist,now,controls,network_type)
+        demand.metrics=demand.metrics|part.metrics;demand.media=demand.media||part.media;demand.seconds=demand.seconds||part.seconds
     }
     demand
 }

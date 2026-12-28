@@ -55,7 +55,7 @@ static struct brightness_snapshot*read_snapshot(const struct brightness_job*j,st
   const struct brightness_device*d=&k.rows[i];struct brightness_row*r=&s->rows[s->count];r->kind=d->kind;r->raw=d->value;r->max=d->max;r->actionable=kernel_available;r->id=++s->count;r->kernel=*d;g_strlcpy(r->label,d->name,sizeof r->label);
  }
  struct brightness_ddc_list ddc;if(brightness_ddc_read(j->drm_root,&ddc)>=0)for(int i=0;i<ddc.count&&s->count<SANGUI_BRIGHTNESS_LIMIT&&!g_cancellable_is_cancelled(t->cancel);i++){
-  struct brightness_row*r=&s->rows[s->count];r->kind=2;r->raw=r->max=-1;r->id=++s->count;r->ddc=ddc.rows[i];g_strlcpy(r->label,r->ddc.connector,sizeof r->label);
+  struct brightness_row*r=&s->rows[s->count];r->kind=2;r->raw=r->max=-1;r->id=++s->count;r->ddc=ddc.rows[i];if(*r->ddc.model)snprintf(r->label,sizeof r->label,"%s · %.72s",r->ddc.model,r->ddc.connector);else g_strlcpy(r->label,r->ddc.connector,sizeof r->label);
   struct brightness_ddc_value v;if(ddc_available&&brightness_ddc_probe(j->drm_root,&r->ddc,exchange,t,&v)==0){r->raw=v.raw;r->max=v.max;r->actionable=1;g_strlcpy(r->reply,v.reply,sizeof r->reply);}
  }
  if(g_cancellable_is_cancelled(t->cancel)){g_free(s);return NULL;}return s;

@@ -8,7 +8,7 @@
 #include <unistd.h>
 
 static void write_edid(const char*path,unsigned variant){
- unsigned char bytes[128]={0,255,255,255,255,255,255,0};bytes[8]=(unsigned char)variant;unsigned sum=0;for(int i=0;i<127;i++)sum+=bytes[i];bytes[127]=(unsigned char)(0-sum);
+ unsigned char bytes[128]={0,255,255,255,255,255,255,0};bytes[8]=(unsigned char)variant;bytes[57]=0xfc;memcpy(bytes+59,"Desk Monitor\n",13);unsigned sum=0;for(int i=0;i<127;i++)sum+=bytes[i];bytes[127]=(unsigned char)(0-sum);
  assert(g_file_set_contents(path,(const char*)bytes,sizeof bytes,NULL));
 }
 struct exchange {int reads,writes,raw,max;const char*edid;int mutate;};
@@ -24,7 +24,7 @@ int main(void){
  char*status=g_build_filename(connector,"status",NULL),*edid=g_build_filename(connector,"edid",NULL),*ddc=g_build_filename(connector,"ddc",NULL);
  assert(g_file_set_contents(status,"connected\n",-1,NULL));write_edid(edid,1);assert(!symlink(bus,ddc));
  struct brightness_ddc_list found;assert(brightness_ddc_read(drm,&found)==1&&found.count==1);
- struct brightness_ddc observed=found.rows[0];assert(observed.bus==7&&!strcmp(observed.connector,"card0-DP-1")&&strlen(observed.edid_sha256)==64);
+ struct brightness_ddc observed=found.rows[0];assert(observed.bus==7&&!strcmp(observed.connector,"card0-DP-1")&&strlen(observed.edid_sha256)==64&&!strcmp(observed.model,"Desk Monitor"));
  assert(brightness_ddc_matches(drm,&observed));
  struct exchange exchange={.raw=50,.max=100,.edid=edid};struct brightness_ddc_value value;
  assert(!brightness_ddc_probe(drm,&observed,fake_exchange,&exchange,&value)&&value.raw==50&&value.max==100&&exchange.reads==1&&!exchange.writes);

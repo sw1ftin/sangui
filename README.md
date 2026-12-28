@@ -83,7 +83,7 @@ install -Dm644 assets/pulse.jpg "$HOME/.local/share/sangui/wallpapers/pulse.jpg"
 install -Dm644 assets/pulse-angular.jpg "$HOME/.local/share/sangui/wallpapers/pulse-angular.jpg"
 ```
 
-Optional extras: `grim`, `slurp`, `wl-clipboard` for capture; an app icon theme such as Breeze; `wpctl`, `pactl`, `brightnessctl` for device controls; `mpvpaper` for video wallpaper. Install only what you use.
+Optional extras: `grim`, `slurp`, `wl-clipboard` for capture; an app icon theme such as Breeze; `wpctl`, `pactl`, `brightnessctl` for device controls; `ddcutil` for displays with DDC/CI; `mpvpaper` for video wallpaper. Install only what you use.
 
 ## Quick start
 

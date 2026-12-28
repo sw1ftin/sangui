@@ -1,0 +1,119 @@
+namespace sangui
+
+@derive(Copy, Eq)
+priv enum MotionScheme { Expressive, Standard, Reduced, Off }
+@derive(Copy, Eq)
+priv enum MotionSpeed { Fast, Default, Slow }
+@derive(Copy, Eq)
+priv enum MotionChannel { Spatial, Effects }
+@derive(Copy)
+priv struct SpringSpec {
+    scheme:MotionScheme,speed:MotionSpeed,channel:MotionChannel,
+    omega:f64,damping:f64,overshoot_limit:f64,overshoot_ratio:f64,deadline_us:u64
+}
+priv struct SpringState {
+    value:f64,velocity:f64,target:f64,origin:f64,initial_velocity:f64,
+    lower:f64,upper:f64,epsilon:f64,started:u64,last_us:u64,
+    spec:SpringSpec,active:bool
+}
+
+priv fn spring_spec(scheme:MotionScheme,speed:MotionSpeed,channel:MotionChannel,duration_override_ms:u64,overshoot_limit:f64)->SpringSpec {
+    let base:u64=match speed {.Fast=>100,.Default=>145,.Slow=>200}
+    let milliseconds=if duration_override_ms==0 {base} else {std.num.max(60u64,std.num.min(300u64,duration_override_ms))}
+    let reduced=scheme==.Reduced
+    let snap=scheme==.Off||reduced&&channel==.Spatial
+    let spatial=channel==.Spatial
+    let expressive=scheme==.Expressive&&spatial
+    let period=if reduced {std.num.min(milliseconds,70u64)} else {milliseconds}
+    let limit=if std.f64.is_finite(overshoot_limit) {std.f64.max(0.0,std.f64.min(overshoot_limit,if expressive {6.0} else {2.0}))} else {0.0}
+    SpringSpec{
+        scheme:scheme,speed:speed,channel:channel,
+        omega:if snap {0.0} else {(if expressive {8.5} else {9.0})*1000.0/period.to_f64()},
+        damping:if expressive {0.74} else {1.0},
+        overshoot_limit:if spatial&&!snap {limit} else {0.0},
+        overshoot_ratio:if spatial&&!snap {if expressive {0.045} else {0.015}} else {0.0},
+        deadline_us:if snap {0u64} else if reduced {period*1000} else {std.num.min(period*1500,360000u64)}
+    }
+}
+
+priv fn spring_valid_value(v:f64)->bool {std.f64.is_finite(v)&&std.f64.abs(v)<=1000000000.0}
+priv fn spring_state(value:f64,now_us:u64)->SpringState {
+    let v=if spring_valid_value(value) {value} else {0.0}
+    SpringState{value:v,velocity:0.0,target:v,origin:v,initial_velocity:0.0,lower:v,upper:v,epsilon:0.000001,
+        started:now_us,last_us:now_us,spec:spring_spec(.Off,.Default,.Spatial,0,0.0),active:false}
+}
+priv fn spring_active(s:SpringState)->bool {s.active}
+priv fn spring_spec_same(a:SpringSpec,b:SpringSpec)->bool {
+    a.scheme==b.scheme&&a.speed==b.speed&&a.channel==b.channel&&a.omega==b.omega&&a.damping==b.damping&&
+    a.overshoot_limit==b.overshoot_limit&&a.overshoot_ratio==b.overshoot_ratio&&a.deadline_us==b.deadline_us
+}
+priv fn spring_finish(mut s:SpringState) {
+    s.value=s.target;s.velocity=0.0;s.active=false
+}
+@derive(Copy)
+priv struct SpringSample {displacement:f64,velocity:f64,position_bound:f64,velocity_bound:f64}
+
+priv fn spring_sample(s:SpringState,t:f64)->SpringSample {
+    let w=s.spec.omega
+    let a=s.origin-s.target
+    let v=s.initial_velocity
+    if s.spec.damping>=1.0 {
+        let b=v+w*a
+        let e=std.f64.exp(-w*t)
+        let x=a+b*t
+        SpringSample{displacement:e*x,velocity:e*(b-w*x),
+            position_bound:e*(std.f64.abs(a)+std.f64.abs(b)*t),
+            velocity_bound:e*(std.f64.abs(b-w*a)+w*std.f64.abs(b)*t)}
+    } else {
+        let decay=w*s.spec.damping
+        let frequency=w*std.f64.sqrt(1.0-s.spec.damping*s.spec.damping)
+        let b=(v+decay*a)/frequency
+        let c=std.f64.cos(frequency*t);let d=std.f64.sin(frequency*t)
+        let e=std.f64.exp(-decay*t)
+        let vc=frequency*b-decay*a;let vd= -frequency*a-decay*b
+        SpringSample{displacement:e*(a*c+b*d),velocity:e*(vc*c+vd*d),
+            position_bound:e*std.f64.sqrt(a*a+b*b),
+            velocity_bound:e*std.f64.sqrt(vc*vc+vd*vd)}
+    }
+}
+priv fn spring_step(mut s:SpringState,now_us:u64)->bool {
+    if !s.active||now_us<=s.last_us {return false}
+    let previous=s.value
+    s.last_us=now_us
+    let age=now_us-s.started
+    if age>=s.spec.deadline_us {spring_finish(mut s);return s.value!=previous}
+    let t=age.to_f64()/1000000.0
+    let sample=spring_sample(s,t)
+    if t>=1.0/s.spec.omega&&sample.position_bound<=s.epsilon&&sample.velocity_bound<=s.epsilon*8.0 {
+        spring_finish(mut s);return s.value!=previous
+    }
+    let raw=s.target+sample.displacement
+    if s.spec.channel==.Effects {
+        let toward=s.target>=s.origin
+        if toward&&raw>=s.target||!toward&&raw<=s.target {spring_finish(mut s);return s.value!=previous}
+        s.value=if toward {std.f64.max(previous,raw)} else {std.f64.min(previous,raw)}
+        s.velocity=if toward {std.f64.max(0.0,sample.velocity)} else {std.f64.min(0.0,sample.velocity)}
+    } else {
+        s.value=std.f64.max(s.lower,std.f64.min(s.upper,raw))
+        s.velocity=if raw<s.lower||raw>s.upper {0.0} else {sample.velocity}
+    }
+    s.value!=previous
+}
+priv fn spring_retarget(mut s:SpringState,target:f64,now_us:u64,spec:SpringSpec)->bool {
+    if !spring_valid_value(target) {return false}
+    let at=std.num.max(now_us,s.last_us)
+    let changed=spring_step(mut s,at)
+    if s.target==target&&spring_spec_same(s.spec,spec) {return changed}
+    let origin=s.value;let distance=std.f64.abs(target-origin)
+    let velocity=if spec.channel==.Effects {
+        if target>origin {std.f64.max(0.0,s.velocity)} else if target<origin {std.f64.min(0.0,s.velocity)} else {0.0}
+    } else {s.velocity}
+    let margin=std.f64.min(spec.overshoot_limit,distance*spec.overshoot_ratio)
+    s.target=target;s.origin=origin;s.initial_velocity=velocity;s.velocity=velocity
+    s.started=at;s.last_us=at;s.spec=spec
+    s.lower=std.f64.min(origin,target)-margin;s.upper=std.f64.max(origin,target)+margin
+    s.epsilon=std.f64.max(0.000001,std.f64.min(0.12,distance*0.001))
+    s.active=spec.deadline_us>0&&distance>0.0
+    if !s.active {spring_finish(mut s)}
+    true
+}
