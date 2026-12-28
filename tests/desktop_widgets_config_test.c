@@ -23,7 +23,17 @@ int main(void){
  assert(cfg_desktop_set_position("bad\nname",160,1,1)==-1);
  assert(cfg_desktop_set_position("eDP-1",999,1,1)==-1);
  assert(cfg_desktop_set_position("eDP-1",160,-1,1)==-1);
- cfg_load();assert(cfg_desktop_flag(0)&&!cfg_desktop_flag(2)&&cfg_desktop_flag(4)&&!cfg_desktop_edit());
+ assert(!cfg_desktop_kind_enabled("eDP-1",161)&&!cfg_desktop_kind_enabled("DP-1",161));
+ assert(cfg_desktop_set_kind_enabled("eDP-1",161,1)==0);
+ assert(cfg_desktop_kind_enabled("eDP-1",161)&&!cfg_desktop_kind_enabled("DP-1",161));
+ assert(cfg_desktop_set_kind_enabled("eDP-1",160,0)==0);
+ assert(!cfg_desktop_kind_enabled("eDP-1",160)&&cfg_desktop_kind_enabled("DP-1",160));
+ assert(cfg_desktop_set_kind_enabled("bad\nname",160,1)==-1);
+ assert(cfg_desktop_set_output("HDMI-A-1")==0);
+ char*selected=cfg_desktop_output();assert(!strcmp(selected,"HDMI-A-1"));g_free(selected);
+ assert(cfg_desktop_set_output("../invalid")==-1);
+ cfg_load();assert(cfg_desktop_kind_enabled("eDP-1",161)&&!cfg_desktop_kind_enabled("eDP-1",160));
+ assert(cfg_desktop_flag(0)&&!cfg_desktop_flag(2)&&cfg_desktop_flag(4)&&!cfg_desktop_edit());
  assert(cfg_desktop_position("eDP-1",160,&x,&y)==0&&x==444&&y==120);
  assert(cfg_desktop_set_flag(0,0)==0&&!cfg_desktop_flag(0)&&!cfg_desktop_edit());
  char*config=g_build_filename(root,"sangui","config.ini",NULL);

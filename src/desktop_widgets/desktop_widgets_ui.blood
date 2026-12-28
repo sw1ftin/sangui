@@ -12,11 +12,7 @@ priv fn desktop_graph(h:u64,values:[i32;32],count:u64,y:i32,col:u32) needs {ShmH
         }
     }
 }
-priv fn desktop_draw(h:u64,kind:i32,editing:bool,held:bool,date:std.time.DateTime,history:DesktopHistory,resources:WidgetResources,status:i32,title:str,artist:str)->i32 needs {ShmHost} {
-    ShmHost.desktop_input(h,if editing {1} else {0},if !editing&&kind==DESKTOP_MEDIA {status&28} else {0})
-    let ready=ShmHost.begin(h)
-    if ready<=0 {return ready}
-    ShmHost.fill(h,ShmHost.color(1))
+priv fn desktop_draw_body(h:u64,kind:i32,editing:bool,date:std.time.DateTime,history:DesktopHistory,resources:WidgetResources,status:i32,title:str,artist:str) needs {ShmHost} {
     let fg=ShmHost.color(4);let muted=ShmHost.color(5);let accent=ShmHost.color(3)
     if kind==DESKTOP_CLOCK {
         widget_label(h,clock_label(date),18,9,204,62,46,1,fg)
@@ -41,7 +37,15 @@ priv fn desktop_draw(h:u64,kind:i32,editing:bool,held:bool,date:std.time.DateTim
         widget_label(h,widget_percent_label(resources.memory),222,105,64,18,12,1,muted)
         desktop_graph(h,history.memory,history.count,125,muted)
     }
+ }
+priv fn desktop_draw(h:u64,kind:i32,editing:bool,held:bool,date:std.time.DateTime,history:DesktopHistory,resources:WidgetResources,status:i32,title:str,artist:str)->i32 needs {ShmHost} {
+    ShmHost.desktop_input(h,if editing {1} else {0},if !editing&&kind==DESKTOP_MEDIA {status&28} else {0})
+    let ready=ShmHost.begin(h)
+    if ready<=0 {return ready}
+    ShmHost.fill(h,ShmHost.color(1))
+    desktop_draw_body(h,kind,editing,date,history,resources,status,title,artist)
     if editing {
+        let accent=ShmHost.color(3)
         ShmHost.paint_outline(h,1,1,ShmHost.width(h)-2,ShmHost.height(h)-2,10,if held {25} else {15},accent)
         ShmHost.cursor_region(h,0,0,ShmHost.width(h),ShmHost.height(h),if held {CURSOR_GRABBING} else {CURSOR_GRAB})
         // Familiar six-dot handle identifies the full rounded card as a drag target.

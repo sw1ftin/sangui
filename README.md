@@ -171,7 +171,7 @@ Original Sangui code and assets: [WTFPL v2](LICENSE). Third-party and generated 
 
 ### Desktop widgets
 
-Desktop widgets are **off by default**. Open Settings → Panel & Displays → Displays to enable the clock, local media controls and CPU/memory history. Enable Edit widget layout, drag a card and release to snap it to the output's logical 12-pixel grid; disable editing afterwards. Clock and resource cards are pointer-transparent normally, and media intercepts only enabled buttons. Each small widget uses the Wayland bottom layer, reserves no panel space, and never asks for keyboard focus.
+Desktop widgets are **off by default**. Open Settings → Panel & Displays → Displays to enable the clock, local media controls and CPU/memory history. Open Edit widget layout to see the selected display on a visible logical 12-pixel grid. Cards follow the pointer immediately and snap only on release. Add/remove the three fixed-size cards for that display, use the arrows to select a monitor, and press Done or Escape to leave the editor. Only the explicit editor owns full-display input; normal cards remain passive. Clock and resource cards are pointer-transparent normally, and media intercepts only enabled buttons. Each small widget uses the Wayland bottom layer, reserves no panel space, and never asks for keyboard focus.
 
 The optional manual configuration in `~/.config/sangui/config.ini`:
 
@@ -183,11 +183,12 @@ media=true
 resources=true
 all-outputs=false
 # Empty output follows the configured primary panel display (including fallback).
-output=DP-1
+output=
 # If an explicitly chosen display disappears, widgets stay dormant by default.
 fallback=false
 
 [desktop-widget:DP-1]
+clock-enabled=true
 clock-x=24
 clock-y=24
 media-x=24
@@ -196,7 +197,7 @@ resources-x=24
 resources-y=312
 ```
 
-Per-display positions persist on a completed drop. On smaller outputs positions are clamped; cards that cannot fit stay dormant. No weather or network provider runs implicitly. CPU/memory sampling and MPRIS share the panel's existing demand-driven services, and disabled desktop widgets add no timers or surfaces.
+Per-display positions persist on a completed drop. The default card switches apply to displays without an explicit per-display enabled preference. The visual editor saves explicit preferences and the selected display in single-display mode. On smaller outputs positions are clamped; cards that cannot fit stay dormant. No weather or network provider runs implicitly. CPU/memory sampling and MPRIS share the panel's existing demand-driven services, and disabled desktop widgets add no timers or surfaces.
 
 ### Workspace overview (Hyprland)
 

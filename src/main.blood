@@ -108,6 +108,13 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         }
         if plan_dirty {plan=panel_plan_live(probe);desktop_sync(mut desktop,probe,true);plan_dirty=false}
         else {desktop_sync(mut desktop,probe,false)}
+        // The layout editor is an explicit desktop activity, not an overlay
+        // over Sangui's Settings window or another open shell menu.
+        if desktop.editor!=0 {
+            if settings!=0 {ShmHost.close(settings);settings=0u64;settings_dirty=false}
+            if menu!=0 {ShmHost.close(menu);menu=0u64;menu_parent=0u64;menu_dirty=false}
+            if tooltip!=0 {ShmHost.close(tooltip);tooltip=0u64;tooltip_dirty=false}
+        }
         if panel_removing(panels,plan,0) {
             if menu!=0&&panel_removing(panels,plan,menu_parent) {ShmHost.close(menu);menu=0u64;menu_parent=0u64}
             if tooltip!=0 {ShmHost.close(tooltip);tooltip=0u64}
@@ -502,7 +509,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         ShmHost.panel_context(h)
         let group_event_mask=if group_surface {ShmHost.poll(tooltip,0)} else {0}
         let tick_ms=ShmHost.now_ms()
-        let candidate=if menu==0&&settings==0&&notifications.center==0&&toggle==0&&control==0 {ShmHost.group_probe(h)} else {0u64}
+        let candidate=if desktop.editor==0&&menu==0&&settings==0&&notifications.center==0&&toggle==0&&control==0 {ShmHost.group_probe(h)} else {0u64}
         let group_rearm=group_surface&&candidate!=0&&candidate!=group.token
         if group_preview_yield_to_panel(mut group,h)||menu!=0||settings!=0||notifications.center!=0||toggle!=0||control!=0 {
             if group.phase!=0 {group_preview_cancel(mut group)}

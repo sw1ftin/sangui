@@ -130,9 +130,9 @@ priv fn hp_body(h:u64,page:i32,s:HostPageState) needs {HostPagePaint} {
         hp_row(h,"Other displays (primary only)","",display_settings_y(9),display_settings_height(9),9)
         hp_fit(h,"All outputs stay locked; controls follow keyboard focus if needed.",20,306,560,20,11,0,5)
         hp_text(h,"Desktop widgets",20,329,24,14,1,4)
-        let titles=["Enable desktop widgets","Clock","Media controls","CPU and memory graphs","On all displays","Edit widget layout"]
+        let titles=["Enable desktop widgets","Default clock","Default media controls","Default resource graphs","On all displays","Edit widget layout"]
         for j in 0..titles.len() {let row=j.to_i32()+2;hp_row(h,titles[j],"",display_settings_y(row),display_settings_height(row),row)}
-        hp_fit(h,"Edit: drag a card to move it. Positions are saved per display.",20,536,560,18,11,0,5)
+        hp_fit(h,"Edit layout to add or remove cards and place them on each display.",20,536,560,18,11,0,5)
     } else if page==27 {
         hp_row(h,"Connected devices","Keyboard, mouse and touchpad",128,48,0)
     } else if page==2 {

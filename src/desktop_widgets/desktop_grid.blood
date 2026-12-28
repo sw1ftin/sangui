@@ -1,0 +1,109 @@
+namespace sangui
+
+@derive(Copy)
+priv struct DesktopGridDrag {origin:Rect,preview:Rect,target:Rect,offset_x:i64,offset_y:i64}
+priv fn desktop_grid_press(r:Rect,x:i32,y:i32)->DesktopGridDrag {
+    DesktopGridDrag{origin:r,preview:r,target:r,offset_x:x.to_i64()-r.x.to_i64(),offset_y:y.to_i64()-r.y.to_i64()}
+}
+priv fn desktop_grid_motion(s:DesktopGridDrag,ow:i32,oh:i32,x:i32,y:i32)->DesktopGridDrag {
+    let n=s
+    let r=s.origin
+    if r.w<=0||r.h<=0||r.w>ow||r.h>oh {return n}
+    let px=std.num.max(0i64,std.num.min(x.to_i64()-s.offset_x,(ow-r.w).to_i64())).to_i32()
+    let py=std.num.max(0i64,std.num.min(y.to_i64()-s.offset_y,(oh-r.h).to_i64())).to_i32()
+    n.preview=Rect{x:px,y:py,w:r.w,h:r.h}
+    n.target=desktop_fit(r,ow,oh,px.to_i64(),py.to_i64())
+    n
+}
+
+@derive(Copy)
+priv struct DesktopGridEditor {
+    rects:[Rect;3],mask:i32,drag:DesktopGridDrag,held:i32,selected:i32,press_action:i32,
+    settle:i32,settle_from:Rect,settle_at:u64,settle_ms:u64,error:bool
+}
+priv fn desktop_grid_new(ow:i32,oh:i32)->DesktopGridEditor {
+    let a=desktop_place(DESKTOP_CLOCK,ow,oh,24,24)
+    let b=desktop_place(DESKTOP_MEDIA,ow,oh,24,144)
+    let c=desktop_place(DESKTOP_RESOURCES,ow,oh,24,312)
+    DesktopGridEditor{rects:[a,b,c],mask:7,drag:desktop_grid_press(a,0,0),held:-1,selected:-1,press_action:0,settle:-1,settle_from:a,settle_at:0,settle_ms:0,error:false}
+}
+priv fn desktop_grid_visible(e:DesktopGridEditor,i:i32)->bool {
+    i>=0&&i<3&&(e.mask&(1<<i))!=0&&e.rects[i.to_u64()].w>0
+}
+priv fn desktop_grid_visual(e:DesktopGridEditor,i:i32,now:u64)->Rect {
+    if e.held==i {return e.drag.preview}
+    let r=e.rects[i.to_u64()]
+    if e.settle!=i||e.settle_ms==0||now>=e.settle_at+e.settle_ms {return r}
+    let age=if now>e.settle_at {now-e.settle_at} else {0}
+    let p=age.to_f64()/e.settle_ms.to_f64()
+    let q=1.0-(1.0-p)*(1.0-p)*(1.0-p)
+    Rect{x:e.settle_from.x+((r.x-e.settle_from.x).to_f64()*q).to_i32(),y:e.settle_from.y+((r.y-e.settle_from.y).to_f64()*q).to_i32(),w:r.w,h:r.h}
+}
+priv fn desktop_grid_supported(ow:i32,oh:i32)->bool {ow>=300&&oh>=240}
+priv fn desktop_grid_bar(ow:i32,oh:i32)->Rect {
+    let w=std.num.min(520,std.num.max(1,ow-24))
+    let h=94
+    Rect{x:(ow-w)/2,y:std.num.max(0,oh-h-16),w:w,h:std.num.min(h,oh)}
+}
+priv fn desktop_grid_action_rect(bar:Rect,action:i32)->Rect {
+    if action==1 {return Rect{x:bar.x+10,y:bar.y+10,w:32,h:30}}
+    if action==2 {return Rect{x:bar.x+46,y:bar.y+10,w:32,h:30}}
+    if action==3 {return Rect{x:bar.x+bar.w-82,y:bar.y+10,w:70,h:30}}
+    let w=(bar.w-32)/3
+    Rect{x:bar.x+12+(action-4)*(w+4),y:bar.y+48,w:w,h:32}
+}
+priv fn desktop_grid_toolbar_hit(e:DesktopGridEditor,bar:Rect,x:i32,y:i32)->i32 {
+    for i in 1..7i32 {
+        let r=desktop_grid_action_rect(bar,i)
+        if hit(r,x,y) {
+            if i>=4&&(e.mask&(1<<(i-4)))!=0&&x<r.x+r.w-28 {return 20+i-4}
+            return i
+        }
+    }
+    0
+}
+priv fn desktop_grid_card_hit(e:DesktopGridEditor,x:i32,y:i32,now:u64)->i32 {
+    if desktop_grid_visible(e,e.selected)&&hit(desktop_grid_visual(e,e.selected,now),x,y) {return e.selected}
+    for i in 0..3i32 {
+        let j=2-i
+        if desktop_grid_visible(e,j)&&hit(desktop_grid_visual(e,j,now),x,y) {return j}
+    }
+    -1
+}
+priv fn desktop_grid_event(mut e:DesktopGridEditor,ow:i32,oh:i32,event:i32,x:i32,y:i32,now:u64)->i32 {
+    let bar=desktop_grid_bar(ow,oh)
+    if event==6 {e.held=-1;e.press_action=0;return 0}
+    if event==1 {
+        e.error=false
+        e.press_action=desktop_grid_toolbar_hit(e,bar,x,y)
+        if hit(bar,x,y) {return 0}
+        let at=desktop_grid_card_hit(e,x,y,now)
+        if at>=0 {
+            let r=desktop_grid_visual(e,at,now)
+            e.held=at;e.selected=at;e.settle=-1
+            e.drag=desktop_grid_press(r,x,y)
+        }
+    } else if event==2&&e.held>=0 {
+        e.drag=desktop_grid_motion(e.drag,ow,oh,x,y)
+    } else if event==3 {
+        if e.held>=0 {
+            e.drag=desktop_grid_motion(e.drag,ow,oh,x,y)
+            return 10+e.held
+        }
+        let action=desktop_grid_toolbar_hit(e,bar,x,y)
+        let result=if action!=0&&action==e.press_action {action} else {0}
+        e.press_action=0
+        return result
+    }
+    0
+}
+priv fn desktop_grid_commit(mut e:DesktopGridEditor,ok:bool,now:u64,duration:u64) {
+    if e.held<0 {return}
+    let at=e.held
+    if ok {
+        e.rects[at.to_u64()]=e.drag.target
+        e.settle=if duration>0&&e.drag.preview!=e.drag.target {at} else {-1}
+        e.settle_from=e.drag.preview;e.settle_at=now;e.settle_ms=duration
+    } else {e.error=true;e.settle=-1}
+    e.held=-1
+}
