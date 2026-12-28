@@ -143,8 +143,14 @@ priv fn overview_run(thumbnails:bool)->u8 needs {ShmHost,OverviewHost,NoticeBus,
         }
         if job>=0&&OverviewHost.capture_ready()!=0 {
             let image=OverviewHost.capture_take()
-            if rev==OverviewHost.revision()&&OverviewHost.gate()!=0 {images[job.to_u64()]=image}
-            else if image!=0 {ShmHost.editor_free(image)}
+            if OverviewHost.capture_accept(job,rev)!=0 {
+                images[job.to_u64()]=image
+            } else {
+                if image!=0 {ShmHost.editor_free(image)}
+                // Failed fresh visibility also invalidates earlier images
+                // without relying on compositor event delivery.
+                overview_clear_images(mut images);budget=0
+            }
             job=-1;dirty=true
         }
         if enabled&&job<0&&budget>0&&ShmHost.width(h)>0&&ShmHost.height(h)>0 {
@@ -155,6 +161,12 @@ priv fn overview_run(thumbnails:bool)->u8 needs {ShmHost,OverviewHost,NoticeBus,
                     if OverviewHost.capture(i,rev)!=0 {job=i;break}
                 }
             }
+        }
+        // The fresh validation drains compositor events. Never paint a
+        // previous epoch's images or drag coordinates after that drain.
+        if rev!=OverviewHost.revision() {continue}
+        if enabled&&OverviewHost.gate()==0 {
+            OverviewHost.capture_stop();overview_clear_images(mut images);return 0u8
         }
         let w=ShmHost.width(h)
         let height=ShmHost.height(h)

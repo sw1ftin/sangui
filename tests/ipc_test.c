@@ -1,5 +1,18 @@
 #include "../native/ipc.c"
 #include <assert.h>
+static void check_overview_fullscreen_event(void){
+ ipc_overview_fixture();
+ int events[2];assert(socketpair(AF_UNIX,SOCK_STREAM,0,events)==0);eventfd=events[0];
+ assert(fcntl(eventfd,F_SETFL,fcntl(eventfd,F_GETFL)|O_NONBLOCK)==0);
+ /* No live Hyprland endpoint: refresh deliberately fails. The event alone
+    must invalidate every previous capture and drag epoch. */
+ hyprpath[0]=0;
+ unsigned old=ipc_view_revision();assert(ipc_overview_supported()&&ipc_overview_task_visible(0));
+ assert(write(events[1],"fullscreen>>1\n",14)==14);
+ assert(ipc_events()&&ipc_view_revision()!=old);
+ assert(!ipc_overview_capture_valid(0,old));
+ close(events[1]);ipc_close();
+}
 static void check_overview_capture(void){
  struct json_object*c=json_tokener_parse("[{\"address\":\"0x1\",\"mapped\":true,\"monitor\":1,\"workspace\":{\"id\":7}},{\"address\":\"0x2\",\"mapped\":true,\"hidden\":true,\"monitor\":1,\"workspace\":{\"id\":7}}]");
  struct json_object*m=json_tokener_parse("[{\"id\":1,\"activeWorkspace\":{\"id\":7},\"specialWorkspace\":{\"id\":0}},{\"id\":2,\"activeWorkspace\":{\"id\":8},\"specialWorkspace\":{\"id\":0}}]");
@@ -8,6 +21,12 @@ static void check_overview_capture(void){
  assert(!overview_fresh_visible(c,m,"0x1",8));
  assert(!overview_fresh_visible(c,NULL,"0x1",7));
  assert(!overview_fresh_visible(NULL,m,"0x1",7));
+ struct json_object*peer=json_object_array_get_idx(c,1);
+ json_object_object_add(peer,"hidden",json_object_new_boolean(false));
+ json_object_object_add(peer,"fullscreen",json_object_new_int(2));
+ assert(!overview_fresh_visible(c,m,"0x1",7));
+ json_object_object_add(peer,"fullscreen",json_object_new_int(0));
+ assert(overview_fresh_visible(c,m,"0x1",7));
  json_object_object_add(field(json_object_array_get_idx(m,0),"specialWorkspace"),"id",json_object_new_int(-99));
  assert(!overview_fresh_visible(c,m,"0x1",7));
  json_object_put(c);json_object_put(m);
@@ -105,6 +124,7 @@ static void check_niri_output_state(void){
 int main(void){
  check_niri_focus();
  check_overview_capture();
+ check_overview_fullscreen_event();
  check_overview_move_wire(false);
  check_overview_move_wire(true);
  niri_event("{\"WorkspacesChanged\":{\"workspaces\":[{\"id\":42,\"idx\":1,\"is_focused\":true},{\"id\":43,\"idx\":2,\"is_focused\":false}]}}");

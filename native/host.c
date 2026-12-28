@@ -3967,6 +3967,10 @@ int32_t sangui_shm_overview_capture(int32_t i,uint64_t revision){
  if(revision>UINT32_MAX||!ipc_overview_capture_valid(i,(unsigned)revision)||!sangui_shm_overview_gate())return 0;
  return window_preview_start(ipc_task_address(i));
 }
+int32_t sangui_shm_overview_capture_accept(int32_t i,uint64_t revision){
+ return revision<=UINT32_MAX&&sangui_shm_overview_gate()&&
+        ipc_overview_capture_valid(i,(unsigned)revision)&&sangui_shm_overview_gate();
+}
 int32_t sangui_shm_overview_capture_ready(void){return window_preview_ready();}
 uint64_t sangui_shm_overview_capture_take(void){return (uint64_t)(uintptr_t)window_preview_take();}
 void sangui_shm_overview_capture_stop(void){window_preview_shutdown();}

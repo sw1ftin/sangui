@@ -261,7 +261,11 @@ int ipc_events(void){
         while((end=memchr(start,'\n',used-(size_t)(start-eventbuf)))){
           *end=0;if(kind==1){changed |= niri_event(start);}
           else if(!strncmp(start,"urgent>>",8)&&nu<64){snprintf(urgent[nu++],40,"%s",start+8);}
-          else {unsigned f=hypr_refresh_flags(start);if(f==7){layout_event_seen=false;refresh&=~8u;}refresh|=f;}
+          else {unsigned f=hypr_refresh_flags(start);
+            /* A visibility/membership event invalidates prior UI captures
+               even when the subsequent compositor snapshot request fails. */
+            if(f&3)view_revision++;
+            if(f==7){layout_event_seen=false;refresh&=~8u;}refresh|=f;}
           start=end+1;
         }
         size_t remain=used-(size_t)(start-eventbuf);memmove(eventbuf,start,remain);used=remain;

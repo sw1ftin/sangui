@@ -14,6 +14,7 @@ priv extern service OverviewHost {
     fn move_window(h:u64,address:[u8],source:i64,target:i64,revision:u64)->i32 = "sangui_shm_overview_move"
     fn gate()->i32 = "sangui_shm_overview_gate"
     fn capture(i:i32,revision:u64)->i32 = "sangui_shm_overview_capture"
+    fn capture_accept(i:i32,revision:u64)->i32 = "sangui_shm_overview_capture_accept"
     fn capture_ready()->i32 = "sangui_shm_overview_capture_ready"
     fn capture_take()->u64 = "sangui_shm_overview_capture_take"
     fn capture_stop() = "sangui_shm_overview_capture_stop"
