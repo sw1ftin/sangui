@@ -98,8 +98,10 @@ static int sdk_plugin_type(const char*n){for(int i=0;i<np;i++)if(plugins[i].acti
 static int id_for(const char*n){if(!strcmp(n,"controls"))return M_CONTROLS;if(!strcmp(n,"screenshot"))return 0;for(int i=1;i<=M_MEDIA;i++)if(names[i]&&!strcmp(n,names[i]))return i;return 0;}
 #include "widget_instance_config.inc"
 static bool notification_bell_left=true;
+static bool desktop_edit;static uint64_t desktop_revision;
 static void animation_load(void);
 void cfg_load(void){
+ desktop_edit=false;desktop_revision++;
  g_clear_pointer(&profile_valid_path,g_free); if(!root){root=g_build_filename(g_get_user_config_dir(),"sangui",NULL);file=g_build_filename(root,"config.ini",NULL);theme_dir=g_build_filename(root,"themes",NULL);bg_dir=g_build_filename(root,"backgrounds",NULL);}
  if(key)g_key_file_unref(key);key=g_key_file_new();free_strings();
  g_key_file_load_from_file(key,file,G_KEY_FILE_KEEP_COMMENTS,NULL);
@@ -137,7 +139,7 @@ void cfg_load(void){
  else {int def[]={M_WORKSPACES,M_START,M_RUNNER,M_TASKS,M_WM_LAYOUT,M_LANGUAGE,M_TRAY,M_CLOCK};nm=sizeof def/sizeof def[0];memcpy(modules,def,sizeof def);}
  wi_load();theme_load();video_reload();animation_load();char*bell=g_key_file_get_string(key,"notifications","bell-side",NULL);notification_bell_left=g_strcmp0(bell,"right")!=0;g_free(bell);
 }
-void cfg_close(void){display_palette=false;g_clear_pointer(&profile_valid_path,g_free);video_clear();if(key)g_key_file_unref(key);key=NULL;free_strings();g_clear_pointer(&root,g_free);g_clear_pointer(&file,g_free);g_clear_pointer(&theme_dir,g_free);g_clear_pointer(&bg_dir,g_free);}
+void cfg_close(void){desktop_edit=false;desktop_revision++;display_palette=false;g_clear_pointer(&profile_valid_path,g_free);video_clear();if(key)g_key_file_unref(key);key=NULL;free_strings();g_clear_pointer(&root,g_free);g_clear_pointer(&file,g_free);g_clear_pointer(&theme_dir,g_free);g_clear_pointer(&bg_dir,g_free);}
 int cfg_save(void){
  if(!key||g_mkdir_with_parents(root,0700)<0)return -1;
  if(!wi_save())return -1;const char*list[32];for(int i=0;i<nm;i++)list[i]=cfg_module_name(wi_type(items+i));
@@ -437,15 +439,31 @@ static const char*motion_labels[]={"None","Fade","Expand","Smooth","Slide"};
 int cfg_animation_options(int c){return sangui_shm_cfg_motion_options(c);}
 static const char*animation_style_key(int c,int option){return motion_keys[sangui_shm_cfg_motion_style(c,option)];}
 const char*cfg_animation_style_label(int c,int option){return motion_labels[sangui_shm_cfg_motion_style(c,option)];}
-static int animation_styles[MOTION_COUNT],animation_ms[MOTION_COUNT];static bool animation_loaded;
-static void animation_load(void){for(int c=0;c<MOTION_COUNT;c++){char*k=g_strdup_printf("%s-style",motion_names[c]);char*v=key?g_key_file_get_string(key,"animations",k,NULL):NULL;g_free(k);animation_styles[c]=sangui_shm_cfg_motion_default(c);for(int i=0;v&&i<cfg_animation_options(c);i++)if(!strcmp(v,animation_style_key(c,i)))animation_styles[c]=i;g_free(v);k=g_strdup_printf("%s-duration",motion_names[c]);GError*err=NULL;int n=key?g_key_file_get_integer(key,"animations",k,&err):-1;if(err){n=-1;g_error_free(err);}g_free(k);animation_ms[c]=sangui_shm_cfg_motion_read_duration(c,n);}animation_loaded=true;}
+static int animation_styles[MOTION_COUNT],animation_ms[MOTION_COUNT],animation_scheme;static bool animation_loaded;
+static void animation_load(void){char*scheme=key?g_key_file_get_string(key,"animations","scheme",NULL):NULL;animation_scheme=scheme&&!strcmp(scheme,"standard")?1:scheme&&!strcmp(scheme,"reduced")?2:scheme&&!strcmp(scheme,"off")?3:0;g_free(scheme);for(int c=0;c<MOTION_COUNT;c++){char*k=g_strdup_printf("%s-style",motion_names[c]);char*v=key?g_key_file_get_string(key,"animations",k,NULL):NULL;g_free(k);animation_styles[c]=sangui_shm_cfg_motion_default(c);for(int i=0;v&&i<cfg_animation_options(c);i++)if(!strcmp(v,animation_style_key(c,i)))animation_styles[c]=i;g_free(v);k=g_strdup_printf("%s-duration",motion_names[c]);GError*err=NULL;int n=key?g_key_file_get_integer(key,"animations",k,&err):-1;if(err){n=-1;g_error_free(err);}g_free(k);animation_ms[c]=sangui_shm_cfg_motion_read_duration(c,n);}animation_loaded=true;}
 int cfg_animation_style(int c){return c>=0&&c<MOTION_COUNT?(animation_loaded?animation_styles[c]:sangui_shm_cfg_motion_default(c)):0;}
 int cfg_animation_ms(int c){return c>=0&&c<MOTION_COUNT&&animation_loaded?animation_ms[c]:sangui_shm_cfg_motion_duration(c);}
-int cfg_animation_enabled(int c){return motion&&cfg_animation_style(c)!=0;}
+int cfg_animation_effective_ms(int c){int n=cfg_animation_ms(c);return animation_scheme==2?MIN(n,70):n;}
+int cfg_animation_enabled(int c){
+ if(!motion||animation_scheme==3||cfg_animation_style(c)==0)return 0;
+ /* The older positional routes snap in Reduced; shared launcher springs use
+    their own spatial/effect channels and remaining feedback is short. */
+ return animation_scheme!=2||(c!=MOTION_POPUP&&c!=MOTION_DRAG&&c!=MOTION_FOLDER&&c!=MOTION_NOTICE&&c!=MOTION_AGENT);
+}
 static int motion_write(int c,const char*suffix,const char*value){char*k=g_strdup_printf("%s-%s",motion_names[c],suffix),*old=g_key_file_get_string(key,"animations",k,NULL);g_key_file_set_string(key,"animations",k,value);int rc=cfg_save();if(rc){if(old)g_key_file_set_string(key,"animations",k,old);else g_key_file_remove_key(key,"animations",k,NULL);}g_free(old);g_free(k);return rc;}
 int cfg_set_animation_style(int c,int option){if(!key||option<0||option>=cfg_animation_options(c))return -1;int rc=motion_write(c,"style",animation_style_key(c,option));if(!rc)animation_styles[c]=option;return rc;}
 int cfg_set_animation_ms(int c,int duration){if(!key||c<0||c>=MOTION_COUNT)return -1;char n[16];duration=CLAMP(duration,c==MOTION_PALETTE?0:60,300);snprintf(n,sizeof n,"%d",duration);int rc=motion_write(c,"duration",n);if(!rc)animation_ms[c]=duration;return rc;}
 int cfg_motion(void){return motion;}
+int cfg_animation_scheme(void){return motion?animation_scheme:3;}
+int cfg_set_animation_scheme(int value){
+ static const char*names[]={"expressive","standard","reduced","off"};
+ if(!key||value<0||value>=4)return -1;
+ char*old=g_key_file_get_string(key,"animations","scheme",NULL);int previous=animation_scheme;bool old_motion=motion;
+ g_key_file_set_string(key,"animations","scheme",names[value]);animation_scheme=value;motion=true;
+ int rc=cfg_save();
+ if(rc){if(old)g_key_file_set_string(key,"animations","scheme",old);else g_key_file_remove_key(key,"animations","scheme",NULL);animation_scheme=previous;motion=old_motion;g_key_file_set_boolean(key,"appearance","motion",motion);}
+ g_free(old);return rc;
+}
 void cfg_toggle_labels(void){labels=!labels;cfg_save();}
 void cfg_toggle_motion(void){motion=!motion;cfg_save();}
 
@@ -638,6 +656,50 @@ int cfg_panel_all_outputs(void){return key&&g_key_file_get_boolean(key,"panel","
 int cfg_panel_set_all_outputs(int enabled){
  if(!key)return -1;int old=cfg_panel_all_outputs();g_key_file_set_boolean(key,"panel","all-outputs",enabled!=0);
  int rc=cfg_save();if(rc)g_key_file_set_boolean(key,"panel","all-outputs",old);return rc;
+}
+static const char*desktop_keys[]={"enabled","clock","media","resources","all-outputs","fallback"};
+static const char*desktop_kind(int kind){return kind==160?"clock":kind==161?"media":kind==162?"resources":NULL;}
+static bool desktop_output_valid(const char*name){return name&&*name&&strlen(name)<128&&safe_name(name);}
+int cfg_desktop_flag(int field){
+ if(!key||field<0||field>5)return 0;
+ GError*err=NULL;int value=g_key_file_get_boolean(key,"desktop-widgets",desktop_keys[field],&err);
+ if(err){g_error_free(err);return field>=1&&field<=3;}
+ return value!=0;
+}
+static void desktop_restore(const char*group,const char*name,const char*old){if(old)g_key_file_set_value(key,group,name,old);else g_key_file_remove_key(key,group,name,NULL);}
+int cfg_desktop_set_flag(int field,int value){
+ if(!key||field<0||field>5||value<0||value>1)return -1;
+ if(cfg_desktop_flag(field)==value)return 0;
+ const char*name=desktop_keys[field];char*old=g_key_file_get_value(key,"desktop-widgets",name,NULL);
+ g_key_file_set_boolean(key,"desktop-widgets",name,value!=0);int rc=cfg_save();
+ if(rc)desktop_restore("desktop-widgets",name,old);else{if(field==0&&!value)desktop_edit=false;desktop_revision++;}
+ g_free(old);return rc;
+}
+int cfg_desktop_edit(void){return desktop_edit&&cfg_desktop_flag(0);}
+int cfg_desktop_set_edit(int value){if(value<0||value>1||(value&&!cfg_desktop_flag(0)))return -1;if(desktop_edit!=(value!=0)){desktop_edit=value!=0;desktop_revision++;}return 0;}
+uint64_t cfg_desktop_revision(void){return desktop_revision;}
+int cfg_desktop_explicit_output(void){
+ char*p=key?g_key_file_get_string(key,"desktop-widgets","output",NULL):NULL;
+ bool valid=desktop_output_valid(p);g_free(p);return valid;
+}
+char*cfg_desktop_output(void){
+ char*p=key?g_key_file_get_string(key,"desktop-widgets","output",NULL):NULL;
+ if(!desktop_output_valid(p)){g_free(p);return cfg_panel_primary();}return p;
+}
+int cfg_desktop_position(const char*output,int kind,int*x,int*y){
+ const char*name=desktop_kind(kind);if(!key||!name||!desktop_output_valid(output)||!x||!y)return -1;
+ char*g=g_strdup_printf("desktop-widget:%s",output),*kx=g_strdup_printf("%s-x",name),*ky=g_strdup_printf("%s-y",name);
+ GError*ex=NULL,*ey=NULL;int px=g_key_file_get_integer(key,g,kx,&ex),py=g_key_file_get_integer(key,g,ky,&ey);
+ *x=ex||px<0||px>16384?24:px;*y=ey||py<0||py>16384?(kind==160?24:kind==161?144:312):py;
+ if(ex)g_error_free(ex);if(ey)g_error_free(ey);g_free(g);g_free(kx);g_free(ky);return 0;
+}
+int cfg_desktop_set_position(const char*output,int kind,int x,int y){
+ const char*name=desktop_kind(kind);if(!key||!name||!desktop_output_valid(output)||x<0||x>16384||y<0||y>16384)return -1;
+ char*g=g_strdup_printf("desktop-widget:%s",output),*kx=g_strdup_printf("%s-x",name),*ky=g_strdup_printf("%s-y",name);
+ char*ox=g_key_file_get_value(key,g,kx,NULL),*oy=g_key_file_get_value(key,g,ky,NULL);
+ g_key_file_set_integer(key,g,kx,x);g_key_file_set_integer(key,g,ky,y);
+ int rc=cfg_save();if(rc){desktop_restore(g,kx,ox);desktop_restore(g,ky,oy);}else desktop_revision++;
+ g_free(g);g_free(kx);g_free(ky);g_free(ox);g_free(oy);return rc;
 }
 int cfg_video_output_count(void){return video_count;}
 const char*cfg_video_output_name(int i){return i>=0&&i<video_count?video_cfgs[i].name:"";}
