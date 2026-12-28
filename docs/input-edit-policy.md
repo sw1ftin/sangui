@@ -51,8 +51,10 @@ manually sources, never rewriting an existing compositor config.
 ## Development gate
 
 Pure Blood policy verifies bounded values, stale/missing capability, exact
-acknowledgment plus readback, failure and explicit conditional undo. A separate
-inert transport fixture will establish a bounded one-request transaction with
-mock observations and no live IPC. Production wiring requires independent
+acknowledgment plus readback, failure and explicit conditional undo. An inert mock transport fixture counts reads and writes, proving the policy
+requires zero writes for stale/unknown/no-op state and at most one write for
+acknowledged, lost-ACK, missing and contradictory result scenarios. No live IPC
+is implemented; actual bounded socket I/O and late-response ordering require
+a separate native transport review. Production wiring requires independent
 review, exact latest-base native previews and unaffected parity, all three
 Linux CI jobs and strict release gate. No real device mutation in tests.
