@@ -14,6 +14,7 @@ int main(int argc,char**argv){
  assert(!strcmp(settings_inspector_command(SET_DISPLAY_INSPECT),"display"));assert(!strcmp(settings_inspector_command(SET_INPUT_INSPECT),"input"));assert(!settings_inspector_command(300));
  assert(!settings_picker_kind(SET_DISPLAY_INSPECT)&&!settings_picker_kind(SET_INPUT_INSPECT));
  assert(settings_group_for_page(24)==-1&&settings_group_for_page(SG_INPUT)==SG_TOOLS_GROUP);
+ uint8_t absent_page[32];assert(!sangui_shm_host_nav_meta(1,24,absent_page,sizeof absent_page));
  assert(!setting_apply(s,SET_DISPLAY_INSPECT,1,1)&&!setting_apply(s,SET_INPUT_INSPECT,1,1));
  assert(settings_nav_hit(s,20,90)==20100);assert(settings_nav_hit(s,20,135)==20101);
  click(s,20,90);assert(s->settings_tab==SG_PROFILE);
