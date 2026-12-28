@@ -284,6 +284,7 @@ struct host {
     bool shot_frame_waiting;
     cairo_surface_t *shot_base;uint64_t shot_source;int shot_x,shot_y,shot_w,shot_h,shot_pw,shot_ph;
     bool animating,runner_frames,open_started,open_animating,open_group,open_preview,notice_frames,launcher_closing;
+    uint32_t preview_foreign_global,preview_mapping_global,preview_export_global;
     double launcher_values[16];uint64_t launcher_times[11];
     int open_offset,open_style,open_component,open_duration,open_preview_age;uint64_t open_time;double open_alpha;
     int runner_visual,runner_position,runner_hit_count,runner_capacity;
@@ -1472,9 +1473,16 @@ static void seat_caps(void *d, struct wl_seat *seat, uint32_t caps) {
 static const struct wl_seat_listener seat_listener = { .capabilities = seat_caps };
 static void shm_format(void *d, struct wl_shm *shm, uint32_t format) { (void)d; (void)shm; (void)format; }
 static const struct wl_shm_listener shm_listener = { .format = shm_format };
+static bool preview_capable(const struct host*s){
+ const char*hypr=getenv("HYPRLAND_INSTANCE_SIGNATURE"),*niri=getenv("NIRI_SOCKET");
+ return s&&s->display&&s->shm&&hypr&&*hypr&&(!niri||!*niri)&&s->preview_foreign_global&&s->preview_mapping_global&&s->preview_export_global;
+}
 static void global(void *d, struct wl_registry *reg, uint32_t name, const char *iface, uint32_t version) {
     struct host *s = d;
-    if (!strcmp(iface, wl_compositor_interface.name) && !s->compositor && version >= 3) {
+    if(!strcmp(iface,"zwlr_foreign_toplevel_manager_v1")&&version>=1){s->preview_foreign_global=name;s->pending|=REDRAW;}
+    else if(!strcmp(iface,"hyprland_toplevel_mapping_manager_v1")&&version>=1){s->preview_mapping_global=name;s->pending|=REDRAW;}
+    else if(!strcmp(iface,"hyprland_toplevel_export_manager_v1")&&version>=2){s->preview_export_global=name;s->pending|=REDRAW;}
+    else if (!strcmp(iface, wl_compositor_interface.name) && !s->compositor && version >= 3) {
         s->compositor = wl_registry_bind(reg, name, &wl_compositor_interface, version < 4 ? version : 4);
     } else if (!strcmp(iface, wl_shm_interface.name) && !s->shm) {
         s->shm = wl_registry_bind(reg, name, &wl_shm_interface, 1);
@@ -1515,6 +1523,9 @@ static void global(void *d, struct wl_registry *reg, uint32_t name, const char *
 static void global_remove(void *d, struct wl_registry *reg, uint32_t name) {
     (void)reg;
     struct host *s = d;
+    if(s->preview_foreign_global==name){s->preview_foreign_global=0;s->pending|=REDRAW;}
+    if(s->preview_mapping_global==name){s->preview_mapping_global=0;s->pending|=REDRAW;}
+    if(s->preview_export_global==name){s->preview_export_global=0;s->pending|=REDRAW;}
     for (int i = 0; i < OUTPUT_COUNT; ++i) if (s->outputs[i].wl && s->outputs[i].name == name) {
         output_detach(&s->outputs[i]);wl_output_destroy(s->outputs[i].wl);
         memset(&s->outputs[i], 0, sizeof(s->outputs[i]));
@@ -4002,13 +4013,14 @@ uint64_t sangui_shm_hover_hidden(uint64_t h,uint64_t popup){
 
 #define GROUP_CAPTURE_LIMIT 4
 static struct {
- uint64_t token; uint64_t epoch; int count,next,job,scale,w,h;
+ uint64_t token; uint64_t epoch; int count,next,job,scale,w,h,page_first,page_count;
  bool supported;
  char key[TASKBAR_KEY];
  char addresses[TASKBAR_LIMIT][40];
  char titles[TASKBAR_LIMIT][512];
  cairo_surface_t *images[GROUP_CAPTURE_LIMIT];
-} group_preview={.job=-1};
+ int capture_status[GROUP_CAPTURE_LIMIT];
+} group_preview={.job=-1,.page_first=-1};
 static int group_index(uint64_t token){
  if(!token)return -1;
  for(int i=0;i<taskbar_count();i++)if(taskbar_token(i)==token)return i;
@@ -4044,7 +4056,7 @@ int32_t sangui_shm_group_center(uint64_t h){return host(h)->hover_task_x;}
 void sangui_shm_group_block(uint64_t h){struct host*s=host(h);if(group_preview.key[0])g_strlcpy(s->hover_block,group_preview.key,sizeof s->hover_block);}
 void sangui_shm_group_stop(void){
  if(group_preview.token){window_preview_cancel();for(int i=0;i<GROUP_CAPTURE_LIMIT;i++)if(group_preview.images[i])cairo_surface_destroy(group_preview.images[i]);}
- memset(&group_preview,0,sizeof group_preview);group_preview.job=-1;
+ memset(&group_preview,0,sizeof group_preview);group_preview.job=-1;group_preview.page_first=-1;
 }
 int32_t sangui_shm_group_begin(uint64_t h,uint64_t token){
  sangui_shm_group_stop();
@@ -4058,7 +4070,7 @@ int32_t sangui_shm_group_begin(uint64_t h,uint64_t token){
  }
  group_preview.token=token;group_preview.epoch=epoch;group_preview.count=n;group_preview.scale=s->scale;group_preview.w=s->width;group_preview.h=group_height(s);
  g_strlcpy(group_preview.key,taskbar_key(i),sizeof group_preview.key);
- const char*hypr=getenv("HYPRLAND_INSTANCE_SIGNATURE"),*niri=getenv("NIRI_SOCKET");group_preview.supported=s->display&&hypr&&*hypr&&(!niri||!*niri);
+ group_preview.supported=preview_capable(s);
  return n;
 }
 int32_t sangui_shm_group_valid(uint64_t h){
@@ -4072,7 +4084,9 @@ int32_t sangui_shm_group_title(int32_t i,uint8_t*out,uint64_t cap){
  if(i<0||i>=group_preview.count||!out||!cap)return 0;
  size_t n=MIN(strlen(group_preview.titles[i]),cap);memcpy(out,group_preview.titles[i],n);return (int32_t)n;
 }
-uint64_t sangui_shm_group_image(int32_t i){return i>=0&&i<GROUP_CAPTURE_LIMIT?(uint64_t)(uintptr_t)group_preview.images[i]:0;}
+static int group_capture_slot(int i){return group_preview.page_first>=0&&i>=group_preview.page_first&&i<group_preview.page_first+group_preview.page_count?i-group_preview.page_first:-1;}
+uint64_t sangui_shm_group_image(int32_t i){int slot=group_capture_slot(i);return slot>=0?(uint64_t)(uintptr_t)group_preview.images[slot]:0;}
+int32_t sangui_shm_group_capture_status(int32_t i){int slot=group_capture_slot(i);return slot>=0?group_preview.capture_status[slot]:0;}
 /* Grouped preview paint primitives: logical-pixel vector geometry, no capture or input side effects. */
 int32_t sangui_shm_group_flags(int32_t i){
  if(i<0||i>=group_preview.count)return 0;int index=ipc_task_index(group_preview.addresses[i]);
@@ -4149,22 +4163,36 @@ int32_t sangui_shm_group_action(uint64_t h,int32_t kind,int32_t i){
  if(kind==1)return ipc_task_focus_address(group_preview.addresses[i]);
  if(kind==2)return ipc_task_close_address(group_preview.addresses[i]);return 0;
 }
-int32_t sangui_shm_group_step(uint64_t h,uint64_t popup,int32_t budget,int32_t may_start){
- if(!sangui_shm_group_valid(h)||!popup||!host(popup)->configured)return 0;
- int changed=0,limit=MIN(MIN(budget,group_preview.count),GROUP_CAPTURE_LIMIT);
+static void group_capture_page(int first,int count){
+ if(group_preview.page_first==first&&group_preview.page_count==count)return;
+ if(group_preview.job>=0)window_preview_cancel();
+ for(int i=0;i<GROUP_CAPTURE_LIMIT;i++){if(group_preview.images[i])cairo_surface_destroy(group_preview.images[i]);group_preview.images[i]=NULL;group_preview.capture_status[i]=0;}
+ group_preview.page_first=first;group_preview.page_count=count;group_preview.next=0;group_preview.job=-1;
+}
+static int group_capture_step(int first,int count,bool may_start){
+ if(first<0||first>=group_preview.count){first=-1;count=0;}
+ else count=CLAMP(count,0,MIN(GROUP_CAPTURE_LIMIT,group_preview.count-first));
+ if(!group_preview.supported)count=0;
+ int changed=group_preview.page_first!=first||group_preview.page_count!=count;
+ group_capture_page(first,count);
  if(window_preview_ready()){
-   cairo_surface_t*image=window_preview_take();
-   if(group_preview.job>=0&&group_preview.job<limit){group_preview.images[group_preview.job]=image;changed=1;}else if(image)cairo_surface_destroy(image);
-   group_preview.job=-1;
+   cairo_surface_t*image=window_preview_take();int slot=group_preview.job;group_preview.job=-1;
+   if(slot>=0&&slot<count){group_preview.images[slot]=image;group_preview.capture_status[slot]=image?3:2;changed=1;}
+   else if(image)cairo_surface_destroy(image);
  }
- if(may_start&&group_preview.supported&&!window_preview_busy()&&group_preview.job<0&&group_preview.next<limit){
-   int i=group_preview.next++;if(window_preview_start(group_preview.addresses[i]))group_preview.job=i;
- }
- if(group_preview.supported&&limit>0&&group_preview.next>=limit&&group_preview.job<0){
-   bool any=false;for(int i=0;i<limit;i++)if(group_preview.images[i])any=true;
-   if(!any){group_preview.supported=false;changed=1;}
+ while(may_start&&group_preview.supported&&!window_preview_busy()&&group_preview.job<0&&group_preview.next<count){
+   int slot=group_preview.next++;
+   if(window_preview_start(group_preview.addresses[first+slot])){group_preview.job=slot;group_preview.capture_status[slot]=1;}
+   else group_preview.capture_status[slot]=2;
+   changed=1;
  }
  return changed;
+}
+int32_t sangui_shm_group_step(uint64_t h,uint64_t popup,int32_t first,int32_t count,int32_t may_start){
+ if(!sangui_shm_group_valid(h)||!popup||!host(popup)->configured)return 0;
+ int changed=0;
+ if(group_preview.supported&&!preview_capable(host(h))){group_preview.supported=false;changed=1;}
+ return changed|group_capture_step(first,count,may_start!=0);
 }
 void sangui_shm_group_fixture_setup(void){taskbar_clear();ipc_preview_group();}
 void sangui_shm_group_fixture_pointer(uint64_t h,int32_t kind,int32_t x,int32_t y){
@@ -4181,6 +4209,7 @@ void sangui_shm_hover_reap(void){if(!group_preview.token&&!hover_job_token&&wind
 int32_t sangui_shm_hover_step(uint64_t h,uint64_t token){
  struct host*s=host(h);if(!token||token!=s->hover_serial||(!s->hover_task[0]&&!s->hover_tray))return -1;
  if(s->hover_tray){hover_result_tray=true;hover_result_token=token;return 1;}
+ if(!preview_capable(s)){if(hover_job_token){window_preview_cancel();hover_job_token=0;}if(hover_image){cairo_surface_destroy(hover_image);hover_image=NULL;}hover_result_token=token;return 1;}
  if(hover_result_token==token)return 1;
  if(window_preview_busy()){
    if(!window_preview_ready())return 0;
@@ -4188,8 +4217,7 @@ int32_t sangui_shm_hover_step(uint64_t h,uint64_t token){
    if(old==token){hover_image=image;hover_result_token=token;return 1;}
    if(image)cairo_surface_destroy(image);
  }
- const char*hypr=getenv("HYPRLAND_INSTANCE_SIGNATURE"),*niri=getenv("NIRI_SOCKET");
- if(hypr&&*hypr&&(!niri||!*niri)&&ipc_task_index(s->hover_address)>=0&&window_preview_start(s->hover_address)){hover_job_token=token;return 0;}
+ if(ipc_task_index(s->hover_address)>=0&&window_preview_start(s->hover_address)){hover_job_token=token;return 0;}
  hover_result_token=token;return 1;
 }
 int32_t sangui_shm_hover_height(void){return hover_result_tray?42:hover_image?216:72;}

@@ -550,7 +550,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                 e=ShmHost.group_event(tooltip)
             }
             if group.phase!=0 {
-                let changed=ShmHost.group_step(h,tooltip,group_preview_capture_count(group_n,group_layout.cards),if group.phase==2&&group_visible {1} else {0})
+                let changed=ShmHost.group_step(h,tooltip,group_layout.first,group_preview_capture_count(group_layout.count,group_layout.cards),if group.phase==2&&group_visible {1} else {0})
                 if changed!=0 {
                     if group_layout.cards&&ShmHost.group_cards()==0 {
                         group.pressed=group_preview_none()
@@ -563,7 +563,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                 if tooltip_dirty&&group.phase!=0 {
                     let drawn=group_draw_live(tooltip,group_layout,group_n,group.pressed)
                     if drawn<0 {group_preview_cancel(mut group)}
-                    else if drawn==1&&!group_visible {group_visible=true;let _capture=ShmHost.group_step(h,tooltip,group_preview_capture_count(group_n,group_layout.cards),if group.phase==2 {1} else {0})}
+                    else if drawn==1&&!group_visible {group_visible=true;let _capture=ShmHost.group_step(h,tooltip,group_layout.first,group_preview_capture_count(group_layout.count,group_layout.cards),if group.phase==2 {1} else {0})}
                     tooltip_dirty=false
                 }
             }

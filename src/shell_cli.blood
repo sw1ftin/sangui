@@ -88,7 +88,7 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
     }
     if args.len()==3&&args[0]=="--preview-group-live" {return group_live_fixture(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))}
     if args.len()==4&&args[0]=="--preview-window-group" {
-        return group_preview_fixture(args[3],args[1]!="list",args[1]=="tip",ShmHost.parse_int(std.bytes.of_str(args[2])))
+        return group_preview_fixture(args[3],args[1]!="list",args[1]=="tip",ShmHost.parse_int(std.bytes.of_str(args[2])),args[1]=="unavailable")
     }
     if args.len()==3&&args[0]=="--preview-widget" {
         return widget_preview(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))

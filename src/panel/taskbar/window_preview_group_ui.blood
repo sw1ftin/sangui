@@ -1,6 +1,6 @@
 namespace sangui
 
-priv struct GroupPreviewCard {title:str, image:u64, flags:i32}
+priv struct GroupPreviewCard {title:str, image:u64, flags:i32, status:i32}
 priv fn group_preview_fit_text(h:u64,t:str,width:i32)->str needs {ShmHost} {
     let n=0u64
     while n<t.len()&&n<240 {
@@ -47,6 +47,11 @@ priv fn group_preview_draw(h:u64,l:GroupPreviewLayout,windows:[GroupPreviewCard]
         if l.cards {
             let frame=group_preview_image_rect(r)
             ShmHost.group_thumbnail(h,c.image,frame.x,frame.y,frame.w,frame.h)
+            if c.image==0&&c.status==2 {
+                let label="Unavailable"
+                let tw=ShmHost.text_width(h,std.bytes.of_str(label),11,0)
+                ShmHost.text(h,std.bytes.of_str(label),frame.x+(frame.w-tw)/2,frame.y+frame.h/2+13,18,11,0,ShmHost.color(5))
+            }
         }
         i=i+1
     }
@@ -78,15 +83,15 @@ priv fn group_preview_draw(h:u64,l:GroupPreviewLayout,windows:[GroupPreviewCard]
     if ShmHost.present(h)<0 {return -1}
     1
 }
-priv fn group_preview_fixture(path:str,cards:bool,tip:bool,scale:i32)->u8 needs {ShmHost} {
+priv fn group_preview_fixture(path:str,cards:bool,tip:bool,scale:i32,unavailable:bool)->u8 needs {ShmHost} {
     let a=if cards {ShmHost.group_fixture_image(0)} else {0u64}
-    let b=if cards {ShmHost.group_fixture_image(1)} else {0u64}
+    let b=if cards&&!unavailable {ShmHost.group_fixture_image(1)} else {0u64}
     let c=if cards {ShmHost.group_fixture_image(2)} else {0u64}
     defer {if a!=0 {ShmHost.editor_free(a)};if b!=0 {ShmHost.editor_free(b)};if c!=0 {ShmHost.editor_free(c)}}
     let rows:[GroupPreviewCard;3]=[
-        GroupPreviewCard{title:"Sangui – src/main.blood",image:a,flags:1},
-        GroupPreviewCard{title:"Documentation | Sangui",image:b,flags:0},
-        GroupPreviewCard{title:"Тестовое окно с длинным названием",image:c,flags:0}
+        GroupPreviewCard{title:"Sangui – src/main.blood",image:a,flags:1,status:0},
+        GroupPreviewCard{title:"Documentation | Sangui",image:b,flags:0,status:if unavailable {2}else{0}},
+        GroupPreviewCard{title:"Тестовое окно с длинным названием",image:c,flags:0,status:0}
     ]
     let l=group_preview_layout(if cards {1280} else {320},720,40,640,3,0,cards)
     let h=ShmHost.preview_scaled(l.w,l.h,scale)
@@ -110,7 +115,7 @@ priv fn group_draw_live(h:u64,l:GroupPreviewLayout,n:i32,pressed:GroupPreviewHit
     let i=0i32
     while i<n {
         let size=std.num.max(0,std.num.min(512,ShmHost.group_title(i,mut buf.view_of_mut())))
-        cards.push(GroupPreviewCard{title:std.text.from_utf8_lossy(buf.view_of()[0..size.to_u64()]),image:ShmHost.group_image(i),flags:ShmHost.group_flags(i)})
+        cards.push(GroupPreviewCard{title:std.text.from_utf8_lossy(buf.view_of()[0..size.to_u64()]),image:ShmHost.group_image(i),flags:ShmHost.group_flags(i),status:ShmHost.group_capture_status(i)})
         i=i+1
     }
     let p=ShmHost.group_pointer(h)
