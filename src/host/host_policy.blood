@@ -471,3 +471,21 @@ priv fn host_designer_drop_abi(hits:[i32],ox:i32,pressed:i32,from:i32,drag:i32,x
     let a=host_designer_drop(hits,ox,pressed,from,drag!=0,x,y,selected)
     out[0]=a.id;out[1]=a.zone;out[2]=a.before;a.kind
 }
+
+@derive(Copy)
+priv struct DesignerMetrics {zone_height:i32,library_y:i32,inspector_y:i32,max_scroll:i32,scroll:i32}
+priv fn designer_metrics(counts:[i32],library_count:i32,height:i32,requested:i32)->DesignerMetrics {
+    let rows=2i32
+    for n in counts {rows=std.num.max(rows,(std.num.max(0,std.num.min(n,32))+2)/3)}
+    let zone_height=32+46*rows
+    let library_y=140+zone_height+42
+    let inspector_y=library_y+56*((std.num.max(0,std.num.min(library_count,128))+4)/5)+18
+    let max_scroll=std.num.max(0,inspector_y+192-std.num.max(180,height))
+    DesignerMetrics{zone_height:zone_height,library_y:library_y,inspector_y:inspector_y,max_scroll:max_scroll,scroll:std.num.max(0,std.num.min(requested,max_scroll))}
+}
+@c_fn("sangui_shm_designer_metrics")
+priv fn designer_metrics_abi(counts:[i32],library_count:i32,height:i32,requested:i32,mut out:[i32]) {
+    if out.len()<5 {return}
+    let r=designer_metrics(counts,library_count,height,requested)
+    out[0]=r.zone_height;out[1]=r.library_y;out[2]=r.inspector_y;out[3]=r.max_scroll;out[4]=r.scroll
+}
