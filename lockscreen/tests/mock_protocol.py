@@ -21,9 +21,9 @@ def keymap(layout="us"):
     fd=os.memfd_create('test-keymap');os.write(fd,value);os.lseek(fd,0,os.SEEK_SET);return fd,len(value)
 
 class Session(wire.Server):
-    def __init__(self,conn,layouts="us",initial_group=0):
+    def __init__(self,conn,layouts="us",initial_group=0,activity=False):
         super().__init__(conn)
-        self.layouts=layouts;self.initial_group=initial_group
+        self.layouts=layouts;self.initial_group=initial_group;self.activity=activity;self.pointer=None;self.touch=None
         self.globals=[(1,'wl_compositor',4),(2,'wl_shm',1),(3,'ext_session_lock_manager_v1',1),(4,'wl_seat',1),(5,'wl_output',2)]
         self.registry_id=None;self.kbd=None;self.lock=None;self.surfaces={};self.outputs={};self.roles={};self.pending={};self.scales={};self.acked=set();self.unlocks=0;self.requested_frames=0;self.locked=False;self.finished=False;self.syncs=0
     def send_keymap(self,kbd):
@@ -41,10 +41,12 @@ class Session(wire.Server):
             self.conn.sendall(wire.HEADER.pack(v[0],(12<<16)|0)+words(0)+wire.HEADER.pack(1,(12<<16)|1)+words(v[0]))
         elif kind=='registry' and op==0:
             iface,after=read_string(p,4);version,new=struct.unpack_from('=II',p,after);self.objects[new]=iface
-            if iface=='wl_seat':self.send(new,0,words(2))
+            if iface=='wl_seat':self.send(new,0,words(7 if self.activity else 2))
             elif iface=='wl_shm':self.send(new,0,words(1));self.send(new,0,words(0))
             elif iface=='wl_output':
                 scale=2 if v[0]==6 else 1;self.outputs[new]=(v[0],scale);self.send(new,3,words(scale));self.send(new,2)
+        elif kind=='wl_seat' and op==0:self.pointer=v[0];self.objects[v[0]]='pointer'
+        elif kind=='wl_seat' and op==2:self.touch=v[0];self.objects[v[0]]='touch'
         elif kind=='wl_seat' and op==1:self.kbd=v[0];self.objects[v[0]]='keyboard';self.send_keymap(v[0]);self.send(v[0],4,words(1,0,0,0,self.initial_group))
         elif kind=='ext_session_lock_manager_v1' and op==1:self.lock=v[0];self.objects[v[0]]='lock'
         elif kind=='wl_compositor' and op==0:self.objects[v[0]]='surface';self.surfaces[v[0]]=None
@@ -130,6 +132,6 @@ def run(exe,root,denied=False,motion=False,check=False,worker_loss=False):
 if __name__=='__main__':
     blood=pathlib.Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory() as d:
-        root=pathlib.Path(d);(root/'sangui').mkdir();(root/'sangui/config.ini').write_text('[lockscreen]\nbackground=solid\nmotion=false\n')
+        root=pathlib.Path(d);(root/'sangui').mkdir();(root/'sangui/config.ini').write_text('[lockscreen]\nbackground=solid\nmotion=false\nidle_hide=false\n')
         exe=fixture(root,blood);run(exe,root,check=True);run(exe,root,True);run(exe,root);run(exe,root,worker_loss=True)
-        (root/'sangui/config.ini').write_text('[lockscreen]\nbackground=solid\nmotion=true\n');run(exe,root,motion=True)
+        (root/'sangui/config.ini').write_text('[lockscreen]\nbackground=solid\nmotion=true\nidle_hide=false\n');run(exe,root,motion=True)

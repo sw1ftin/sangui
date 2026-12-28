@@ -702,6 +702,7 @@ static bool setting_enabled(int code){
  if(code>=SET_VIDEO_OUTPUT&&code<=SET_VIDEO_RETRY&&!cfg_video_output_count())return false;
  if((code==SET_LOCK_DIM||code==SET_LOCK_BLUR)&&cfg_lock_setting(3))return false;
  if(code==SET_LOCK_DURATION&&!cfg_lock_setting(6))return false;
+ if(code==SET_LOCK_IDLE_DELAY&&(!cfg_lock_setting(10)||!cfg_lock_setting(0)))return false;
  return true;
 }
 static int setting_popup_count(struct host*s){return s->setting_dropdown==SET_APP_ICON_THEME?s->icon_theme_hit_count:setting_options(s->setting_dropdown);}
@@ -2974,7 +2975,7 @@ static void sg_group_icon(struct host*s,int group,int x,int y,uint32_t fg){
  cairo_restore(cr);
 }
 static void sg_row(struct host*s,const char*title,const char*sub,int y,int h,int row){
- bool enabled=!(s->settings_tab==SG_LOCK&&(((row==4||row==5)&&cfg_lock_setting(3))||(row==7&&!cfg_lock_setting(6))))&&!(settings_page(s)==SG_VIDEO&&!cfg_video_output_count());
+ bool enabled=!(s->settings_tab==SG_LOCK&&(((row==4||row==5)&&cfg_lock_setting(3))||(row==7&&!cfg_lock_setting(6))||(row==11&&(!cfg_lock_setting(10)||!cfg_lock_setting(0)))))&&!(settings_page(s)==SG_VIDEO&&!cfg_video_output_count());
  bool hot=enabled&&hover(s,20,y,560,h),down=hot&&s->settings_press_active&&(s->settings_pressed==23000+row||(s->settings_pressed>=22000&&s->settings_pressed<23000));
  uint32_t bg=down?cfg_color(C_SELECTED):hot?blend(cfg_color(C_CARD),cfg_color(C_HOVER),motion_progress(s)):cfg_color(C_CARD);
  ui_fill(s->cr,20,y,560,h,7,bg);

@@ -24,6 +24,17 @@ with tempfile.TemporaryDirectory() as work:
     error = render('error')
     assert ImageChops.difference(start.convert('RGB'),error.convert('RGB')).getbbox(), 'feedback must visibly change'
     assert start.getpixel((0,0)) == (24,26,36,255)
+    for scale in (1,2):
+        idle=render('idle',640,480,scale)
+        hidden=render('idle-hidden',640,480,scale)
+        hidden_ru=render('idle-hidden-ru',640,480,scale)
+        assert idle.getpixel((165*scale,290*scale))!=idle.getpixel((5*scale,5*scale))
+        assert hidden.getpixel((165*scale,290*scale))==hidden.getpixel((5*scale,5*scale))
+        assert ImageChops.difference(hidden.convert('RGB'),hidden_ru.convert('RGB')).getbbox()
+    ini.write_text('[lockscreen]\nbackground=solid\nidle_hide=false\n')
+    assert ImageChops.difference(render('idle',640,480).convert('RGB'),render('idle-hidden',640,480).convert('RGB')).getbbox() is None
+    ini.write_text('[lockscreen]\nbackground=solid\nmotion=false\n')
+    assert ImageChops.difference(render('idle-mid',640,480).convert('RGB'),render('idle-hidden',640,480).convert('RGB')).getbbox() is None
     render('caps',240,320,2)
     ini.write_text('[appearance]\ntheme=Paper\n[lockscreen]\nbackground=solid\nclock=false\ndate=false\nalignment=right\n')
     paper=render('idle',720,960)
