@@ -3,6 +3,7 @@
 #include <glib.h>
 #include <glib/gstdio.h>
 #include <sys/stat.h>
+#include <sys/file.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include <errno.h>
@@ -10,6 +11,7 @@
 #include <string.h>
 #define AGENDA_CAP 65536u
 #define AGENDA_FILE "agenda.tsv"
+#define AGENDA_LOCK "agenda.lock"
 
 static int private_dir(int create){
  char *path=g_build_filename(g_get_user_state_dir(),"sangui",NULL);
@@ -38,20 +40,27 @@ static int matches(int dir,const uint8_t *expected,size_t len){
  uint8_t existing[AGENDA_CAP];int n=read_at(dir,existing,sizeof existing);
  return n>=0&&(size_t)n==len&&(!len||!memcmp(existing,expected,len));
 }
+static int writer_lock(int dir){
+ int fd=openat(dir,AGENDA_LOCK,O_RDWR|O_CREAT|O_NONBLOCK|O_CLOEXEC|O_NOFOLLOW,0600);
+ if(fd<0)return -1;
+ struct stat st;if(fstat(fd,&st)<0||!S_ISREG(st.st_mode)||st.st_uid!=getuid()||(st.st_mode&077)||st.st_nlink!=1||flock(fd,LOCK_EX|LOCK_NB)<0){close(fd);return -1;}
+ return fd;
+}
 static int write_all(int fd,const uint8_t *data,size_t n){
  size_t pos=0;while(pos<n){ssize_t rc=write(fd,data+pos,n-pos);if(rc<0&&errno==EINTR)continue;if(rc<=0)return -1;pos+=(size_t)rc;}return 0;
 }
 int agenda_store_save(const uint8_t *expected,size_t expected_len,const uint8_t *data,size_t len){
  if(!valid_bytes(data,len)||(expected_len&&!valid_bytes(expected,expected_len)))return -1;
  int dir=private_dir(1);if(dir<0)return -1;
- if(!matches(dir,expected,expected_len)){close(dir);return -1;}
+ int lock=writer_lock(dir);if(lock<0){close(dir);return -1;}
+ if(!matches(dir,expected,expected_len)){close(lock);close(dir);return -1;}
  char tmp[64];int fd=-1;for(int i=0;i<8;i++){snprintf(tmp,sizeof tmp,".agenda-%08x.tmp",g_random_int());fd=openat(dir,tmp,O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC|O_NOFOLLOW,0600);if(fd>=0||errno!=EEXIST)break;}
- if(fd<0){close(dir);return -1;}
+ if(fd<0){close(lock);close(dir);return -1;}
  int ok=write_all(fd,data,len)==0&&fsync(fd)==0;
  if(close(fd)<0)ok=0;
  if(ok)ok=matches(dir,expected,expected_len)&&renameat(dir,tmp,dir,AGENDA_FILE)==0;
  if(ok){(void)fsync(dir);}else{(void)unlinkat(dir,tmp,0);}
- close(dir);return ok?0:-1;
+ close(lock);close(dir);return ok?0:-1;
 }
 int32_t sangui_shm_agenda_read(uint8_t*out,uint64_t cap){return cap<=AGENDA_CAP?agenda_store_read(out,(size_t)cap):-1;}
 int32_t sangui_shm_agenda_save(const uint8_t *expected,uint64_t expected_len,const uint8_t *data,uint64_t len){

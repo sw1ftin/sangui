@@ -1,0 +1,20 @@
+namespace sangui
+
+test "clock settings expose compact selectable per-instance controls with stable rows" {
+    let a=setting_slots(23,0,0,0)
+    assert a.len()==8
+    let codes:[i32;7]=[150,155,152,153,151,154,156]
+    let kinds:[i32;7]=[KIND_SELECT,KIND_SELECT,KIND_SELECT,KIND_TOGGLE,KIND_TEXT,KIND_TEXT,KIND_ACTION]
+    for i in 0..7u64 {
+        assert a[i].code==codes[i]&&a[i].kind==kinds[i]&&a[i].row==i.to_i32()
+        assert a[i].rect.y==136+i.to_i32()*56
+        assert host_settings_body(23,false,140+i.to_i32()*56)==i.to_i32()
+        assert host_settings_click(23,620,false,450,140+i.to_i32()*56,0,3).index==i.to_i32()
+    }
+    assert host_settings_total(23,false,0,3)==8
+    assert a[7].code==170&&a[7].kind==KIND_TOGGLE&&a[7].row==7
+    assert a[6].rect.y+a[6].rect.h<620-56
+    assert setting_fixed_options(46)==12&&setting_fixed_options(155)==12&&setting_fixed_options(152)==2
+    assert setting_fixed_label(155,11)=="HH:MM + custom"
+    assert setting_fixed_label(152,0)=="24-hour"&&setting_fixed_label(152,1)=="12-hour"
+}

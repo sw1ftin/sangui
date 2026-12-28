@@ -20,7 +20,7 @@ test "config exact hex palette and contrast policy survive invalid values" {
 test "config motion default style keys and durations retain native control semantics" {
     assert config_motion_options(0)==3&&config_motion_options(3)==3&&config_motion_options(8)==2&&config_motion_options(-1)==0
     assert config_motion_style(0,1)==4&&config_motion_style(0,2)==1&&config_motion_style(2,1)==2&&config_motion_style(4,1)==3
-    assert config_motion_style(1,1)==1&&config_motion_default(1)==0&&config_motion_default(3)==0
+    assert config_motion_style(1,1)==1&&config_motion_default(1)==1&&config_motion_default(3)==0
     assert config_motion_duration(0)==110&&config_motion_duration(7)==160&&config_motion_duration(-1)==120
     assert config_motion_read_duration(0,59)==110&&config_motion_read_duration(0,60)==60&&config_motion_read_duration(0,301)==110
 }
@@ -56,7 +56,9 @@ test "runtime widget ABI has atomic decode and exact serialized output" {
     let out:[u8;16385]=[0;16385]
     assert widget_native_encode(meta,fields,kinds,mut out)==text.len().to_i32()
     assert std.text.from_utf8_lossy(out[0..text.len()])==text
-    let bad=std.bytes.of_str("SANGUI-WIDGETS\t1\t2\t0\nI\t1\tclock\t2\t32\t12\t3\t0\t6\n")
+    let extended="SANGUI-WIDGETS\t1\t2\t0\nI\t1\tclock\t2\t32\t12\t3\t0\t11\n"
+    if widget_decode_live(extended) is .Some(p) {assert widget_encode(p)==extended} else {assert false}
+    let bad=std.bytes.of_str("SANGUI-WIDGETS\t1\t2\t0\nI\t1\tclock\t2\t32\t12\t3\t0\t12\n")
     assert widget_native_decode(bad,mut meta,mut fields,mut kinds)==0
     assert meta[0]==1&&meta[1]==1&&meta[2]==2&&fields[1]==2
 }
@@ -68,7 +70,7 @@ test "native widget mutation owns live edits and single-instance restrictions" {
     let before=widget_encode(p)
     assert widget_live_change(mut p,0,2,0,2,"tray",0)== -1&&widget_encode(p)==before
     assert widget_live_change(mut p,1,1,2,2,"",0)== -1&&widget_encode(p)==before
-    assert widget_live_change(mut p,3,1,4,6,"",0)== -1&&widget_encode(p)==before
+    assert widget_live_change(mut p,3,1,4,12,"",0)== -1&&widget_encode(p)==before
     assert widget_live_change(mut p,3,1,4,5,"",0)==0&&widget_encode(p)==before
     assert widget_live_change(mut p,3,1,4,1,"",0)==1&&p.items[0].option==1
     assert widget_live_change(mut p,6,0,0,0,"",0)==1&&p.items[0].option==5&&!p.has_undo

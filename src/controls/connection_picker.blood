@@ -32,15 +32,15 @@ priv fn conn_gesture(kind:i32,page:i32,count:i32,xy:[i32;4])->ConnHit {
     let a=conn_hit(kind,page,count,xy[0],xy[1]);let b=conn_hit(kind,page,count,xy[2],xy[3])
     if a==b {b} else {conn_none()}
 }
-priv struct ConnRow {label:str,strength:i32,connected:i32,secured:i32,actionable:i32,battery:i32,paired:i32}
+priv struct ConnRow {label:str,strength:i32,connected:i32,secured:i32,actionable:i32,battery:i32,paired:i32,device_icon:i32}
 priv fn conn_rows()->Vec<ConnRow> needs {CcHost} {
     let rows:Vec<ConnRow>=[]
-    let buf:[u8;128]=[0;128];let row:[i32;6]=[0;6]
+    let buf:[u8;128]=[0;128];let row:[i32;7]=[0;7]
     let i=0i32;let count=std.num.max(0,std.num.min(48,CcHost.conn_count()))
     while i<count {
         let n=CcHost.conn_label(i,mut buf)
         if n<0||n>128||CcHost.conn_row(i,mut row)==0 {break}
-        rows.push(ConnRow{label:std.text.from_utf8_lossy(buf[0..n.to_u64()]),strength:row[0],connected:row[1],secured:row[2],actionable:row[3],battery:row[4],paired:row[5]})
+        rows.push(ConnRow{label:std.text.from_utf8_lossy(buf[0..n.to_u64()]),strength:row[0],connected:row[1],secured:row[2],actionable:row[3],battery:row[4],paired:row[5],device_icon:row[6]})
         i=i+1
     }
     rows
@@ -68,4 +68,12 @@ priv fn conn_keyboard(mut ui:ConnUi,count:i32,key:i32)->ConnHit {
             else if ui.focus==-1 {ConnHit{op:2,row:-1}} else if ui.focus<count {ConnHit{op:0,row:ui.focus}} else {conn_none()}
     }
     conn_none()
+}
+
+priv struct ConnNet {wired:i32,primary:i32,speed:i32,wifi_primary:i32,radio:i32,iface:str}
+priv fn conn_net()->ConnNet needs {CcHost} {
+    let v:[i32;5]=[-1;5];let label:[u8;128]=[0;128]
+    if CcHost.conn_network(mut v)==0 {return ConnNet{wired:-1,primary:-1,speed:-1,wifi_primary:-1,radio:-1,iface:""}}
+    let n=CcHost.conn_wired_label(mut label)
+    ConnNet{wired:v[0],primary:v[1],speed:v[2],wifi_primary:v[3],radio:v[4],iface:if n>0&&n<=128 {std.text.from_utf8_lossy(label[0..n.to_u64()])} else {""}}
 }

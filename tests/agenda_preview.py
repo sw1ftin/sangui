@@ -18,3 +18,30 @@ with tempfile.TemporaryDirectory() as td:
         assert rows[0][65*scale:230*scale]!=rows[3][65*scale:230*scale]
         assert rows[2][265*scale:292*scale]!=rows[1][265*scale:292*scale]
 print('PASS: actual native agenda list at 1x/2x, empty/populated/confirm/unavailable states')
+
+with tempfile.TemporaryDirectory() as td:
+    root=Path(td);env=dict(os.environ,HOME=td,XDG_CONFIG_HOME=td,XDG_STATE_HOME=td,XDG_DATA_HOME=td,XDG_DATA_DIRS=td,XDG_RUNTIME_DIR=td)
+    for key in ('WAYLAND_DISPLAY','WAYLAND_SOCKET','DBUS_SESSION_BUS_ADDRESS','NIRI_SOCKET','HYPRLAND_INSTANCE_SIGNATURE'):env.pop(key,None)
+    for scale in (1,2):
+        for width in (300,580):
+            images=[]
+            for k in range(5):
+                target=(out or root)/f'agenda-popup-{width}-{k}-{scale}x.png';target.parent.mkdir(parents=True,exist_ok=True)
+                subprocess.run([binary,'--preview-agenda-popup',str(width),str(scale),str(k),str(target)],env=env,check=True)
+                w,h,image=load_png(target);assert (w,h)==(width*scale,304*scale);images.append(image)
+            assert all(images[i]!=images[j] for i in range(5) for j in range(i))
+    assert not (root/'sangui'/'agenda.tsv').exists(), 'native previews must not create persistent agenda data'
+print('PASS: actual compact and wide native agenda popup, empty/populated/editor/delete/error at both scales')
+
+with tempfile.TemporaryDirectory() as td:
+    root=Path(td);env=dict(os.environ,HOME=td,XDG_CONFIG_HOME=td,XDG_STATE_HOME=td,XDG_DATA_HOME=td,XDG_DATA_DIRS=td,XDG_RUNTIME_DIR=td)
+    for key in ('WAYLAND_DISPLAY','WAYLAND_SOCKET','DBUS_SESSION_BUS_ADDRESS','NIRI_SOCKET','HYPRLAND_INSTANCE_SIGNATURE'):env.pop(key,None)
+    for scale in (1,2):
+        for height in (220,260,280):
+            images=[]
+            for k in (0,1,2):
+                target=(out or root)/f'agenda-short-{height}-{k}-{scale}x.png';target.parent.mkdir(parents=True,exist_ok=True)
+                subprocess.run([binary,'--preview-agenda-popup','300',str(height),str(scale),str(k),str(target)],env=env,check=True)
+                w,h,image=load_png(target);assert (w,h)==(300*scale,height*scale);images.append(image)
+            assert all(images[i]!=images[j] for i in range(3) for j in range(i))
+print('PASS: actual compact calendar/list/editor at constrained 220/260/280px both scales')

@@ -1,0 +1,52 @@
+namespace sangui
+
+test "disabled or disconnected desktop widgets create no output plan" {
+    let outputs:Vec<PanelOutput>=[PanelOutput{slot:0,key:17,name:"eDP-1"},PanelOutput{slot:3,key:29,name:"DP-1"}]
+    assert desktop_output_plan(outputs,"DP-1",false,false,false).keys[3]==0
+    assert desktop_output_plan(outputs,"missing",true,false,false).keys[0]==0
+    assert desktop_output_plan(outputs,"missing",true,false,true).keys[0]==17
+    let selected=desktop_output_plan(outputs,"DP-1",true,false,false)
+    assert selected.keys[0]==0&&selected.keys[3]==29
+    let all=desktop_output_plan(outputs,"",true,true,false)
+    assert all.keys[0]==17&&all.keys[3]==29
+}
+test "desktop widget drag snaps and clamps within exact logical output" {
+    let r=desktop_place(160,1920,1080,35,29)
+    assert r==Rect{x:36,y:24,w:240,h:108}
+    assert desktop_place(161,400,200,999,-20)==Rect{x:100,y:0,w:300,h:156}
+    assert desktop_place(162,299,200,10,10).w==0
+    assert desktop_drop(r,1920,1080,20,20,62,70)==Rect{x:84,y:72,w:240,h:108}
+    assert desktop_drop(r,260,120,0,0,2000000000,2000000000)==Rect{x:20,y:12,w:240,h:108}
+}
+test "desktop widgets consume only visible resource or media services" {
+    let none=desktop_widget_demand(0)
+    assert none.metrics==0&&!none.media
+    let clock=desktop_widget_demand(1)
+    assert clock.metrics==0&&!clock.media
+    let media=desktop_widget_demand(2)
+    assert media.metrics==0&&media.media
+    let resources=desktop_widget_demand(4)
+    assert resources.metrics==3&&!resources.media
+    let all=desktop_widget_demand(7)
+    assert all.metrics==3&&all.media
+}
+test "resource history records actual fresh samples and preserves unavailable values" {
+    let s=desktop_history()
+    assert s.count==0
+    let a=desktop_history_push(s,1000,25,-1)
+    assert a.count==1&&a.cpu[0]==25&&a.memory[0]==-1
+    let duplicate=desktop_history_push(a,1000,100,100)
+    assert duplicate.count==1&&duplicate.cpu[0]==25
+    let b=desktop_history_push(duplicate,2000,-1,50)
+    assert b.count==2&&b.cpu[1]==-1&&b.memory[1]==50
+}
+test "desktop widget Settings Controls are accessible in Displays" {
+    let slots=setting_slots(11,180,0,0)
+    assert slots.len()==8
+    for i in 0..6i32 {
+        assert slots[(i+2).to_u64()].code==160+i
+        assert slots[(i+2).to_u64()].kind==KIND_TOGGLE
+        assert host_settings_body(11,false,304+i*40)==i+2
+    }
+    assert host_settings_total(11,false,0,0)==8
+}

@@ -2,8 +2,7 @@ namespace sangui
 
 @derive(Copy)
 priv struct TaskDragGeometry {x:i32,tile:i32,stride:i32,source:i32,target:i32,ghost:i32}
-@derive(Copy)
-priv struct TaskDragSlot {id:u64,from:i32,to:i32,started:u64}
+priv struct TaskDragSlot {id:u64,spring:SpringState}
 priv struct TaskDragMotion {slots:Vec<TaskDragSlot>}
 priv fn task_drag_new()->TaskDragMotion {TaskDragMotion {slots:[]}}
 priv fn task_drag_target(x:i32,tile:i32,stride:i32,count:i32,px:i32)->i32 {
@@ -17,33 +16,42 @@ priv fn task_drag_slot(i:i32,source:i32,target:i32)->i32 {
     if source>target&&i>=target&&i<source {return i+1}
     i
 }
-priv fn task_drag_sample(s:TaskDragSlot,now:u64,motion:bool,duration:u64)->i32 {
-    motion_value(s.from,s.to,if now>=s.started {now-s.started} else {0u64},duration,motion)
+priv fn task_drag_copy(s:SpringState)->SpringState {
+    SpringState{value:s.value,velocity:s.velocity,target:s.target,origin:s.origin,initial_velocity:s.initial_velocity,
+        lower:s.lower,upper:s.upper,epsilon:s.epsilon,started:s.started,last_us:s.last_us,spec:s.spec,active:s.active}
 }
-priv fn task_drag_step_duration(mut state:TaskDragMotion,ids:[u64],g:TaskDragGeometry,now:u64,motion:bool,duration:u64,mut out:[i32])->bool {
+priv fn task_drag_spec(scheme:MotionScheme,duration:u64)->SpringSpec {
+    let ms=std.num.max(60u64,std.num.min(300u64,duration))
+    let spec=spring_spec(scheme,.Default,.Spatial,ms,2.0)
+    if scheme==.Expressive||scheme==.Standard {spec.omega=spec.omega*0.68;spec.deadline_us=ms*1000}
+    spec
+}
+priv fn task_drag_step_scheme(mut state:TaskDragMotion,ids:[u64],g:TaskDragGeometry,now:u64,scheme:MotionScheme,duration:u64,mut out:[i32])->bool {
     let next:Vec<TaskDragSlot>=[]
     let active=false
     let n=std.num.min(ids.len(),out.len())
+    let clock=now*1000
+    let spec=task_drag_spec(scheme,duration)
+    let snap=task_drag_spec(.Off,duration)
     for i in 0..n {
         let base=g.x+i.to_i32()*g.stride
         let ghost=i.to_i32()==g.source
         let goal=if ghost {g.ghost} else {g.x+task_drag_slot(i.to_i32(),g.source,g.target)*g.stride}
-        let slot=TaskDragSlot{id:ids[i],from:base,to:goal,started:now}
+        let slot=TaskDragSlot{id:ids[i],spring:spring_state(base.to_f64(),clock)}
         for old in state.slots.view_of() {
-            if old.id==ids[i] {
-                slot=if old.to==goal {old} else {TaskDragSlot{id:ids[i],from:task_drag_sample(old,now,motion,duration),to:goal,started:now}}
-                break
-            }
+            if old.id==ids[i] {slot.spring=task_drag_copy(old.spring);break}
         }
-        if ghost||!motion {slot.from=goal;slot.to=goal;slot.started=now}
-        out[i]=task_drag_sample(slot,now,motion,duration)
-        if out[i]!=goal {active=true}
+        let _=spring_retarget(mut slot.spring,goal.to_f64(),clock,if ghost {snap} else {spec})
+        out[i]=std.num.max(g.x,std.num.min(g.x+(n.to_i32()-1)*g.stride,(slot.spring.value+0.5).to_i32()))
+        if spring_active(slot.spring) {active=true}
         next.push(slot)
     }
     state.slots=if g.source>=0||active {next} else {[]}
     active
 }
-
+priv fn task_drag_step_duration(mut state:TaskDragMotion,ids:[u64],g:TaskDragGeometry,now:u64,motion:bool,duration:u64,mut out:[i32])->bool {
+    task_drag_step_scheme(mut state,ids,g,now,if motion {.Expressive}else{.Off},duration,mut out)
+}
 priv fn task_drag_step(mut state:TaskDragMotion,ids:[u64],g:TaskDragGeometry,now:u64,motion:bool,mut out:[i32])->bool {
     task_drag_step_duration(mut state,ids,g,now,motion,RUNNER_MOTION_MS,mut out)
 }
@@ -60,6 +68,7 @@ priv fn prepare_task_drag(h:u64,mut state:TaskDragMotion,x:i32,w:i32,now:u64,dat
     let ghost=std.num.max(x,std.num.min(x+(n-1)*info[1],info[4]-info[5]))
     let g=TaskDragGeometry{x:x,tile:info[0],stride:info[1],source:source,target:target,ghost:ghost}
     let positions:[i32;128]=[0;128]
-    let frames=task_drag_step_duration(mut state,ids[0..count],g,now,info[7]!=0,ShmHost.animation_ms(5).to_u64(),mut positions)
+    let scheme:MotionScheme=if info[7]==0 {.Off} else {launcher_scheme(ShmHost.animation_scheme())}
+    let frames=task_drag_step_scheme(mut state,ids[0..count],g,now,scheme,ShmHost.animation_ms(5).to_u64(),mut positions)
     ShmHost.task_drag_render(h,positions[0..count],source,target,if frames {1} else {0})
 }

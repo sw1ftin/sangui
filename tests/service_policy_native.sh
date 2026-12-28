@@ -22,6 +22,10 @@ run() {
 }
 run system-widgets tests/system_widgets_test.c native/system_widgets.c
 run agenda-store tests/agenda_store_test.c native/agenda_store.c $gio
+"$CC" $flags tests/app_theme_writer_test.c native/app_theme_writer.c -o "$work/app-theme-writer"
+"$work/app-theme-writer"
+run clock-locale tests/clock_locale_test.c native/clock_locale.c $gio
+run clock-config tests/clock_config_test.c native/config.c native/icons.c $img
 run idle-engine tests/idle_engine_test.c native/idle_engine.c
 "$CC" $flags tests/idle_notifier_test.c native/idle_engine.c native/ext-idle-notify-v1-protocol.c $(pkg-config --cflags --libs gio-unix-2.0 wayland-client) "$lib" $libs -o "$work/idle-notifier"
 python3 tests/mock_idle_notifier.py "$work/idle-notifier"
@@ -29,6 +33,10 @@ run ipc tests/ipc_test.c $json
 run shortcuts tests/shortcuts_test.c native/shortcuts.c $json $gio
 run paste-policy tests/paste_transport_test.c native/paste_transport.c $clip
 run paste-host -ffunction-sections -fdata-sections -Wl,--gc-sections -Wno-unused-function tests/paste_host_test.c native/config.c native/paste_transport.c $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-server wayland-client)
+
+run recording-sources tests/recording_sources_test.c native/recording_sources.c $json $gio
+run recording-indicator -ffunction-sections -fdata-sections -Wl,--gc-sections -Wno-unused-function tests/recording_indicator_test.c $img $json $clip
+CC="$CC" sh tests/recording_backend.sh
 run output-view tests/output_view_test.c native/taskbar.c native/config.c native/icons.c $img $json
 run media tests/media_widget_test.c native/media_widget.c $gio
 run cc tests/control_center_test.c native/control_center.c native/audio_mixer.c native/connections.c $gio $json
@@ -36,10 +44,16 @@ run cc tests/control_center_test.c native/control_center.c native/audio_mixer.c 
 python3 tests/control_center_process.py "$work/cc-process"
 "$CC" $flags tests/audio_mixer_test.c native/audio_mixer.c $gio $json $libs -o "$work/mixer-process"
 python3 tests/audio_mixer_process.py "$work/mixer-process"
-if [ "${WORKSPACE:-}" = "$root" ] || [ "${1:-}" = --session ]; then sh tests/connections_native.sh; fi
+if [ "${WORKSPACE:-}" = "$root" ] || [ "${1:-}" = --session ]; then
+    sh tests/connections_native.sh
+    "$CC" $flags tests/control_center_power_bus_test.c native/control_center.c native/audio_mixer.c native/connections.c $gio $json "$lib" $libs -o "$work/power-bus"
+    env -u DBUS_SESSION_BUS_ADDRESS -u DBUS_SYSTEM_BUS_ADDRESS SANGUI_PRIVATE_POWER_BUS=1 timeout 15 dbus-run-session -- "$work/power-bus"
+fi
 for name in bus mutes privacy; do run "notice-$name" "tests/notifications_${name}_test.c" native/notifications_bus.c $gio; done
 run notice-peer tests/notifications_peer_test.c $gio
 run tray tests/tray_test.c native/config.c native/icons.c $img
+run desktop-config tests/desktop_widgets_config_test.c native/config.c $img
+run mixer-settings tests/mixer_settings_test.c native/config.c native/settings_controls.c native/icons.c $img
 run idle-settings tests/idle_settings_test.c native/config.c native/settings_controls.c native/icons.c $img
 run app-icons tests/app_icon_theme_test.c native/config.c native/icons.c native/settings_controls.c $img
 "$work/app-icons" --no-mime
@@ -57,6 +71,10 @@ sh tests/build_blood_test_abi.sh "$lib" --semantic
 run semantic-settings tests/semantic_icons_settings_test.c native/semantic_icons.c native/semantic_icons_live.c native/semantic_icons_settings.c native/ui.c $(pkg-config --cflags --libs glib-2.0 cairo)
 lib="$work/policy.a"
 run agent-profile tests/agent_profiles_test.c native/agent_hub.c $(pkg-config --cflags --libs glib-2.0 json-c)
+lib="$work/clock-host.a"
+sh tests/build_blood_test_abi.sh "$lib" --host
+run clock-settings -Wno-unused-function tests/clock_settings_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
+lib="$work/policy.a"
 if [ "${1:-}" = --session ]; then
     # These three tests require a disposable private named bus, never the
     # person's desktop session. Restricted sandboxes may deny bind().
@@ -78,7 +96,14 @@ if [ "${WORKSPACE:-}" = "$root" ]; then
     esac
     if [ -n "$daemon" ]; then
         sh tests/blood_cli_fixtures.sh "$daemon"
+        python3 tests/app_theme_export.py "$daemon"
         SANGUI_TEST_SOCKET=1 python3 tests/local_runner.py "$daemon"
         python3 tests/mock_palette_wallpaper.py "$daemon"
+        python3 tests/mock_desktop_widgets.py "$daemon"
+        python3 tests/clock_format_native.py "$daemon"
+        python3 tests/mock_clock_seconds.py "$daemon"
+        sh tests/motion_native.sh
+        python3 tests/mock_agenda_input.py "$daemon"
+        python3 tests/agenda_preview.py "$daemon"
     fi
 fi

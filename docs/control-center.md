@@ -14,16 +14,16 @@ Open Settings → Panel layout → Widget library, select **Controls**, and
 add or drag it to the panel. This opt-in strip is off by default; the
 clock remains a separate widget. Its 214 logical pixels contain six
 independent controls in order: battery/power profiles, audio,
-brightness, Wi-Fi radio, Bluetooth and caffeine. Click one icon for
+brightness, network, Bluetooth and caffeine. Click one icon for
 its compact, separate popup; click it again or press Escape to close.
 Clipped icons do not accept actions. An unavailable device or backend
 is indicated in grey, with an explicit unavailable state in its popup.
 The controls never request credentials or change device settings until
 a valid left-button press/release or explicit keyboard action on the relevant control.
 
-The battery shows the observed charge and state plus advertised profiles.
-Audio has a master volume slider and mute/unmute, plus compact Apps, Output and Input tabs. Apps list observed playback streams with independent volume and mute. Device tabs select the default playback/recording device (existing streams may stay routed by their audio server). Tab switches tabs, Up/Down focuses rows, Left/Right adjusts app volume, Enter toggles mute or selects a device. Mouse volume changes commit once at release. The mixer is enabled by default when Controls is present; disable it in Settings → Tools & Services → System services → Audio mixer, or set `[controls] mixer=false`. Brightness is bounded to
-1–100%. Wi-Fi and Bluetooth retain their radio toggle and add cached network/device lists. Scan is explicit; known Wi-Fi profiles and paired Bluetooth devices are actionable. Unconfigured secured Wi-Fi and unpaired Bluetooth say to configure/pair in system settings; Sangui does not handle credentials. Set `[controls] connections=false` or switch off the Connection picker in Settings → Tools & Services → System services for the original radio-only popup.
+The adaptive Power popup shows the observed charge, state, and positive compatible time estimate (only when provided by UPower), the actually advertised power profiles, and the Keep awake session inhibitor. On a desktop without a battery, battery details are omitted.
+Sound combines a compact master volume/mute row, current output and input selectors, and observed app streams. The default **Mixing desk** uses vertical channel faders; **Channel rack** uses horizontal controls. Choose Settings → Tools & Services → System services → Mixer layout, or set `[controls] mixer_layout=desk` (default) or `rack`. Both share the same actual backend and settings. Inner sizing/fader/press motion follows the global motion scheme and the Hover feedback setting, separately from popup-opening effects. The popup grows with observed contents up to available screen space and a compact maximum; wheel/paging controls appear only for additional rows/columns. Outputs with less than 300 logical pixels of available popup height use the space-efficient rack temporarily, preserving the saved desk preference and at least 40 logical pixels of fader travel whenever the desk is shown. Clicking an output/input opens the observed device list; clicking the same header returns to applications. Tab cycles views, Up/Down focuses rows, Left/Right adjusts volume, Enter toggles mute or selects a device. Mouse volume changes commit once at release. The mixer is enabled by default when Controls is present; disable it in Settings → Tools & Services → System services → Audio mixer, or set `[controls] mixer=false`. Brightness is bounded to
+1–100%. Network and Bluetooth menus grow with their observed cached network/device rows, within the output work area, and page only beyond capacity. Network and Power share the same bounded content-size spring and Hover feedback setting as Sound; input is disabled until the compositor confirms the settled geometry. Network distinguishes observed Ethernet state, link speed and NetworkManager primary connection, including when Wi-Fi radio is off. Wi-Fi and Bluetooth retain their radio toggle. Bluetooth device symbols and battery values use reported device properties. Scan is explicit; known Wi-Fi profiles and paired Bluetooth devices are actionable. Unconfigured secured Wi-Fi and unpaired Bluetooth say to configure/pair in system settings; Sangui does not handle credentials. Set `[controls] connections=false` or switch off the Connection picker in Settings → Tools & Services → System services for the original radio-only popup.
 Caffeine is a session-only inhibitor, not a persisted setting.
 If caffeine is on, removing the strip does not silently cancel the
 user's inhibitor: add the strip again and toggle caffeine off, or
@@ -36,6 +36,8 @@ pointer or keyboard focus. This option is independent of panel visibility
 and off by default. Without a supported event source, open the relevant
 control popup to refresh the state; not all hardware provides
 reliable unsolicited backlight events.
+
+Mixer app icons use bounded theme icon names from observed audio-server metadata, never arbitrary file paths. The selected stream is revalidated by the audio backend before dispatch, and a geometry revision invalidates presses across resizes. Visual animation does not change hit targets or optimistic device values.
 
 The panel module is serialized as `controls` in the existing INI layout
 and its OSD preference as `[controls] osd=true`. These settings configure

@@ -12,6 +12,8 @@ priv const AGENDA_HIT_CONFIRM_DELETE:i32=8
 priv const AGENDA_HIT_SAVE:i32=9
 priv const AGENDA_HIT_PREV:i32=10
 priv const AGENDA_HIT_NEXT:i32=11
+priv const AGENDA_HIT_TITLE:i32=12
+priv const AGENDA_HIT_TIME:i32=13
 
 @derive(Copy)
 priv struct AgendaGeometry {calendar:Rect,list:Rect,switcher:Rect,add_event:Rect,add_task:Rect,prev:Rect,next:Rect,rows:i32}
@@ -30,7 +32,7 @@ priv fn agenda_geometry(w:i32,h:i32,compact_list:bool)->AgendaGeometry {
     if wide||!compact_list {g.calendar=Rect{x:0,y:0,w:300,h:std.num.min(304,h)}}
     if wide {g.list=Rect{x:300,y:0,w:w-300,h:h}}
     else if compact_list {g.list=Rect{x:0,y:0,w:w,h:h};g.switcher=Rect{x:12,y:10,w:76,h:30}}
-    else if h>=290 {g.switcher=Rect{x:w-98,y:262,w:82,h:28}}
+    else {g.switcher=Rect{x:202,y:g.calendar.h-42,w:82,h:28}}
     if g.list.w>0 {
         let x=g.list.x;let width=g.list.w
         let bw=(width-30)/2
@@ -41,13 +43,17 @@ priv fn agenda_geometry(w:i32,h:i32,compact_list:bool)->AgendaGeometry {
     }
     g
 }
+priv fn agenda_title_rect(g:AgendaGeometry)->Rect {Rect{x:g.list.x+12,y:if g.list.h<280 {90} else {108},w:g.list.w-24,h:if g.list.h<280 {28} else {32}}}
+priv fn agenda_time_rect(g:AgendaGeometry)->Rect {Rect{x:g.list.x+12,y:if g.list.h<280 {140} else {166},w:g.list.w-24,h:if g.list.h<280 {28} else {32}}}
 priv fn agenda_row_rect(g:AgendaGeometry,index:i32)->Rect {
     if index<0||index>=g.rows {return agenda_empty_rect()}
     Rect{x:g.list.x+12,y:54+index*36,w:g.list.w-24,h:34}
 }
-priv fn agenda_calendar_day(m:WidgetMonth,offset:i32,x:i32,y:i32)->i32 {
-    if m.year<1||m.year>9999||m.month<1||m.month>12||offset<0||offset>6||x<17||x>=283||y<85||y>=253 {return 0}
-    let day=(x-17)/38+(y-85)/28*7-offset+1
+priv fn agenda_calendar_day(m:WidgetMonth,offset:i32,x:i32,y:i32)->i32 {agenda_calendar_day_height(m,offset,304,x,y)}
+priv fn agenda_calendar_day_height(m:WidgetMonth,offset:i32,height:i32,x:i32,y:i32)->i32 {
+    let row_height=widget_calendar_row_height(height)
+    if m.year<1||m.year>9999||m.month<1||m.month>12||offset<0||offset>6||x<17||x>=283||y<85||y>=85+6*row_height {return 0}
+    let day=(x-17)/38+(y-85)/row_height*7-offset+1
     if day<1||day>widget_month_days(m.year,m.month) {0} else {day}
 }
 priv fn agenda_offset(request:i32,count:i32,visible:i32)->i32 {
@@ -57,6 +63,8 @@ priv fn agenda_offset(request:i32,count:i32,visible:i32)->i32 {
 priv fn agenda_hit(s:AgendaState,v:AgendaView,g:AgendaGeometry,month:WidgetMonth,week_offset:i32,valid:bool,x:i32,y:i32)->AgendaHit {
     let none=agenda_hit_kind(AGENDA_HIT_NONE)
     if v.confirm_id!=0||v.edit_kind!=0 {
+        if v.edit_kind!=0&&hit(agenda_title_rect(g),x,y) {return agenda_hit_kind(AGENDA_HIT_TITLE)}
+        if v.edit_kind==AGENDA_EVENT&&hit(agenda_time_rect(g),x,y) {return agenda_hit_kind(AGENDA_HIT_TIME)}
         if hit(g.add_event,x,y) {return agenda_hit_kind(AGENDA_HIT_CANCEL)}
         if valid&&hit(g.add_task,x,y) {
             if v.edit_kind!=0 {return agenda_hit_kind(AGENDA_HIT_SAVE)}
@@ -66,7 +74,7 @@ priv fn agenda_hit(s:AgendaState,v:AgendaView,g:AgendaGeometry,month:WidgetMonth
     }
     if hit(g.switcher,x,y) {return agenda_hit_kind(AGENDA_HIT_SWITCH)}
     if hit(g.calendar,x,y) {
-        let d=agenda_calendar_day(month,week_offset,x,y)
+        let d=agenda_calendar_day_height(month,week_offset,g.calendar.h,x,y)
         if d>0 {return AgendaHit{kind:AGENDA_HIT_DAY,id:0,day:d}}
     }
     if !valid||g.list.w==0 {return none}

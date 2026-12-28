@@ -12,21 +12,22 @@ priv fn draw(h:u64,compositor:Compositor,clock:str)->i32 needs {ShmHost} {
     draw_panel(h,compositor,clock,mut drag,ShmHost.now_ms())
 }
 priv fn draw_panel(h:u64,compositor:Compositor,clock:str,mut drag:TaskDragMotion,now:u64)->i32 needs {ShmHost} {
-    let demand=WidgetDemand{metrics:0,media:false}
+    let demand=WidgetDemand{metrics:0,media:false,seconds:false}
     let date=std.time.at_offset(std.time.Timestamp{ns:1798372800000000000},0)
-    draw_panel_widgets(h,compositor,clock,date,widget_resources_new(),0,"","",mut demand,mut drag,now,cc_empty())
+    draw_panel_widgets(h,compositor,clock,date,widget_resources_new(),0,"","",mut demand,mut drag,now,cc_empty(),-1)
 }
-priv fn draw_panel_widgets(h:u64,_compositor:Compositor,clock:str,date:std.time.DateTime,resources:WidgetResources,media:i32,media_title:str,media_artist:str,mut demand:WidgetDemand,mut drag:TaskDragMotion,now:u64,controls:[i32;12])->i32 needs {ShmHost} {
+priv fn draw_panel_widgets(h:u64,_compositor:Compositor,clock:str,date:std.time.DateTime,resources:WidgetResources,media:i32,media_title:str,media_artist:str,mut demand:WidgetDemand,mut drag:TaskDragMotion,now:u64,controls:[i32;12],network_type:i32)->i32 needs {ShmHost} {
     let ready = ShmHost.begin(h)
     if ready <= 0 { return ready }
     let w = ShmHost.width(h)
-    demand=WidgetDemand{metrics:0,media:false}
+    demand=WidgetDemand{metrics:0,media:false,seconds:false}
     ShmHost.fill(h, ShmHost.color(1))
     ShmHost.rect(h, 0, 0, w, 1, ShmHost.color(6))
     ShmHost.module_reset(h)
     let media_full=if media_artist!="" {"${media_artist} · ${media_title}"} else {""}
     let data=panel_data()
-    let slots=panel_specs(data)
+    let clocks=clock_panel_values(h,date,clock)
+    let slots=panel_specs(data,clocks.view_of())
     let count=slots.len().to_i32()
     let pad = std.num.min(ShmHost.panel_padding(), w / 2)
     let last=[0i32,0,0]
@@ -66,11 +67,9 @@ priv fn draw_panel_widgets(h:u64,_compositor:Compositor,clock:str,date:std.time.
                     if kind==6||bit!=0||kind==19 {
                         ShmHost.widget_clip(h,draw_x,width)
                         if kind==6 {
-                            let option=slot.option
                             let cw=if width>=72 {width-36} else {width}
                             let cx=draw_x+if width>=72&&ShmHost.notice_bell_left()!=0 {36} else {0}
-                            if option==1||option==3 {widget_draw_clock_label(h,widget_clock_text(date,option),date,false,0,cx,cw)}
-                            else {widget_draw_clock_label(h,clock,date,option!=0,if option==2 {1} else if option==5 {2} else {0},cx,cw)}
+                            demand.seconds=clock_panel_draw(h,clocks.view_of(),slot.index,cx,cw)||demand.seconds
                         }
                         else if bit!=0 {
                             if width>=24 {demand.metrics=demand.metrics|bit}
@@ -86,7 +85,7 @@ priv fn draw_panel_widgets(h:u64,_compositor:Compositor,clock:str,date:std.time.
                         }
                         ShmHost.widget_unclip(h)
                     }
-                    if kind==CC_MODULE {cc_draw_strip(h,controls,draw_x,width,ShmHost.height(h))}
+                    if kind==CC_MODULE {cc_draw_strip(h,controls,draw_x,width,ShmHost.height(h),network_type)}
                     x = x + slot_width + slot.gap
                 }
             }

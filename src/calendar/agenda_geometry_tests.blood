@@ -93,3 +93,18 @@ test "agenda exhausted record capacity does not present active add hit targets" 
     assert agenda_hit(s,v,g,WidgetMonth{year:2026,month:12},1,true,320,278).kind==0
     assert agenda_hit(s,v,g,WidgetMonth{year:2026,month:12},1,true,485,278).kind==0
 }
+
+
+test "agenda compact calendar remains reachable at constrained popup heights" {
+    let selected=AgendaDate{year:2026,month:12,day:28}
+    let s=agenda_state();let v=agenda_view(selected);let m=WidgetMonth{year:2026,month:12}
+    for height in [220i32,260,280] {
+        let g=agenda_geometry(300,height,false)
+        assert g.switcher.w>0&&g.switcher.y+g.switcher.h<=height
+        assert agenda_hit(s,v,g,m,1,true,240,g.switcher.y+10).kind==AGENDA_HIT_SWITCH
+        let row=std.num.max(14,std.num.min(28,(height-134)/6))
+        let day=agenda_hit(s,v,g,m,1,true,34,85+4*row+row/2)
+        assert day.kind==AGENDA_HIT_DAY&&day.day==28
+        assert 85+6*row<=g.switcher.y
+    }
+}
