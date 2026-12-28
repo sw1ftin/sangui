@@ -10,7 +10,6 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from PIL import Image, ImageDraw
 from mock_wayland import Server, HEADER, words, read_string
 
 WIDTH, HEIGHT, CANVAS_Y = 960, 720, 108
@@ -130,11 +129,13 @@ class Editor(Server):
         self.click((WIDTH-11*34)//2+(slot%11)*34+16,8+(slot//11)*34+16)
         self.until_frames(old+1); self.settle()
     def canvas(self):
+        from PIL import Image
         _,w,h,stride,pixels,scale=self.frames[-1]
         image=Image.frombytes("RGB",(w,h),pixels,"raw","BGRX",stride,1)
         return image.crop((8*scale,CANVAS_Y*scale,(WIDTH-8)*scale,(HEIGHT-8)*scale))
 
 def exercise(binary,scale):
+    from PIL import Image, ImageDraw
     with tempfile.TemporaryDirectory() as d:
         path=Path(d); (path/"sangui").mkdir()
         (path/"exports").mkdir()

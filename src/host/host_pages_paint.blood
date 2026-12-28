@@ -114,6 +114,7 @@ priv fn hp_body(h:u64,page:i32,s:HostPageState) needs {HostPagePaint} {
         hp_row(h,"Date locale",if s.idle_status<0 {"Unavailable · English fallback"} else {"en / ru / system or installed locale"},352,48,4)
         hp_row(h,"Custom date",if s.clock_custom_status<0 {"Invalid · short date fallback"} else {"Date tokens, for Custom mode"},408,48,5)
         hp_row(h,"Reset overrides",if s.clock_instance {"Inherit locale, time and custom format"} else {"Select an installed clock widget"},464,48,6)
+        hp_row(h,"Agenda & tasks","Local calendar items, opt-in and offline",520,48,7)
     } else if page==21 {
         hp_row(h,"Bell position","Relative to the panel clock",128,48,0)
         hp_row(h,"Notification display","Automatic uses an available display",184,48,1)
@@ -121,13 +122,17 @@ priv fn hp_body(h:u64,page:i32,s:HostPageState) needs {HostPagePaint} {
         hp_row(h,"Right margin","",296,48,3)
         hp_fit(h,"Spacing applies to notification popups.",20,366,560,28,12,0,5)
     } else if page==11 {
-        hp_fill(h,20,128,560,48,8,2);hp_text(h,"Primary display",36,128,48,14,1,4)
-        hp_fill(h,20,184,560,48,8,2);hp_text(h,"Panel on all displays",36,184,48,14,1,4)
-        hp_fit(h,if s.display_unavailable {"Saved display unavailable; using an available output."} else {"Each display keeps its own workspace and task view."},20,242,560,26,12,0,5)
-        hp_text(h,"Desktop widgets",24,269,28,16,1,4)
+        hp_row(h,"Primary display","",display_settings_y(0),display_settings_height(0),0)
+        hp_row(h,"Panel on all displays","",display_settings_y(1),display_settings_height(1),1)
+        hp_fit(h,if s.display_unavailable {"Saved display unavailable; using an available output."} else {"Each display keeps its own workspace and task view."},20,184,560,20,11,0,5)
+        hp_text(h,"Pulse Lock",20,206,24,14,1,4)
+        hp_row(h,"Unlock controls","",display_settings_y(8),display_settings_height(8),8)
+        hp_row(h,"Other displays (primary only)","",display_settings_y(9),display_settings_height(9),9)
+        hp_fit(h,"All outputs stay locked; controls follow keyboard focus if needed.",20,306,560,20,11,0,5)
+        hp_text(h,"Desktop widgets",20,329,24,14,1,4)
         let titles=["Enable desktop widgets","Clock","Media controls","CPU and memory graphs","On all displays","Edit widget layout"]
-        for j in 0..titles.len() {let i=j.to_i32();hp_fill(h,20,300+i*40,560,36,8,2);hp_text(h,titles[j],36,300+i*40,36,13,1,4)}
-        hp_fit(h,"Edit: drag a card to move it. Positions are saved per display.",20,542,560,18,11,0,5)
+        for j in 0..titles.len() {let row=j.to_i32()+2;hp_row(h,titles[j],"",display_settings_y(row),display_settings_height(row),row)}
+        hp_fit(h,"Edit: drag a card to move it. Positions are saved per display.",20,536,560,18,11,0,5)
     } else if page==2 {
         let titles=["Menu background","Panel labels","Animations","App dock alignment","Quick run position","Panel padding","Widget gap","Window preview delay","Clipboard history","Notification daemon"]
         for j in 0..titles.len() {
@@ -172,6 +177,7 @@ priv fn hp_body(h:u64,page:i32,s:HostPageState) needs {HostPagePaint} {
             hp_row(h,"Wallpaper dim","",458,30,4);hp_row(h,"Wallpaper blur","",490,30,5)
             hp_row(h,"Motion","",522,30,6);hp_row(h,"Motion duration","",554,32,7)
         } else {hp_fit(h,"Empty password only · movement or typing reveals it.",20,468,560,26,12,0,5)
+            hp_fit(h,"Multi-monitor lock preferences are in Displays.",20,520,560,26,12,0,5)
             hp_fit(h,"Review PAM policy and recovery before enabling the locker.",20,494,560,26,12,0,5)}
     } else if page==9 {
         let labels=["Include pointer cursor","After capture","Copy direct captures","Save directory","File format"]

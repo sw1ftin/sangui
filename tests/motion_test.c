@@ -21,7 +21,19 @@ static int live_fixture(void){
  assert(sangui_shm_launcher_dismiss(h)==1&&s->launcher_closing&&!s->focused&&!s->inside);
  live_until_idle(h);assert(sangui_shm_launcher_done(h)&&s->open_alpha==0);sangui_shm_close(h);cfg_close();return 0;
 }
+static int pulse_protocol_fixture(void){
+ cfg_load();struct host parent={.width=1920,.height=40};parent.outputs[0]=(struct output){.wl=(struct wl_output*)1,.name=5,.entered=true,.scale=1,.logical_h=1080};
+ uint64_t h=open_layer(160,83,&parent,720,324);assert(h);struct host*s=host(h);assert(wl_display_roundtrip(s->display)>=0&&s->configured);
+ const int heights[]={160,240,320};
+ for(int i=0;i<3;i++){
+  assert(s->width==324&&s->height==heights[i]);sangui_shm_cc_motion_frames(h,i<2);live_paint(h);assert(s->configured);
+  if(i<2){sangui_shm_resize_popup(h,324,heights[i+1],720);assert(!s->configured);}
+  assert(wl_display_roundtrip(s->display)>=0&&s->configured);assert(!s->frame_callback);
+ }
+ assert(!s->cc_frames);sangui_shm_close(h);cfg_close();return 0;
+}
 int main(int argc,char**argv){
+ if(argc==2&&!strcmp(argv[1],"pulse-protocol"))return pulse_protocol_fixture();
  if(argc==2&&!strcmp(argv[1],"protocol"))return protocol_fixture();
  if(argc==2&&!strcmp(argv[1],"protocol-live"))return live_fixture();
  char*root=g_dir_make_tmp("sangui-motion-XXXXXX",NULL);assert(root);g_setenv("XDG_CONFIG_HOME",root,1);cfg_load();

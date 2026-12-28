@@ -1,0 +1,87 @@
+namespace sangui
+
+test "agenda dates validate Gregorian bounds through existing month policy" {
+    assert agenda_date_valid(AgendaDate{year:2000,month:2,day:29})
+    assert !agenda_date_valid(AgendaDate{year:1900,month:2,day:29})
+    assert !agenda_date_valid(AgendaDate{year:2026,month:4,day:31})
+    assert !agenda_date_valid(AgendaDate{year:2026,month:0,day:2})
+    assert !agenda_date_valid(AgendaDate{year:2026,month:13,day:1})
+    assert !agenda_date_valid(AgendaDate{year:0,month:1,day:1})
+    assert agenda_date_valid(AgendaDate{year:1,month:1,day:1})
+    assert agenda_date_valid(AgendaDate{year:9999,month:12,day:31})
+    assert !agenda_date_valid(AgendaDate{year:10000,month:1,day:1})
+}
+
+test "agenda titles are bounded and single-line, with genuine UTF-8 allowed" {
+    assert agenda_title_valid("Meeting" )
+    assert agenda_title_valid("Задача")
+    assert !agenda_title_valid("")
+    assert !agenda_title_valid("   ")
+    assert !agenda_title_valid("one\ntwo")
+    assert !agenda_title_valid("one\ttwo")
+    assert !agenda_title_valid("one two")
+    assert !agenda_title_valid("one two")
+    let title=""
+    for i in 0..160 {title="${title}a"}
+    assert agenda_title_valid(title)
+    assert !agenda_title_valid("${title}b")
+}
+
+test "agenda distinguishes all-day events, timed events and date-only tasks" {
+    let day=AgendaDate{year:2026,month:12,day:28}
+    let s=agenda_state()
+    assert agenda_add(mut s,AGENDA_EVENT,day,-1,"All day")==1
+    assert agenda_add(mut s,AGENDA_EVENT,day,1439,"Late event")==2
+    assert agenda_add(mut s,AGENDA_TASK,day,-1,"Task")==3
+    assert agenda_add(mut s,AGENDA_EVENT,day,1440,"Invalid time")==0
+    assert agenda_add(mut s,AGENDA_TASK,day,20,"Invalid task time")==0
+    assert agenda_add(mut s,0,day,-1,"Invalid kind")==0
+    assert !agenda_toggle(mut s,1)
+    assert agenda_toggle(mut s,3)&&s.items[2].done
+    assert agenda_toggle(mut s,3)&&!s.items[2].done
+    assert !agenda_toggle(mut s,0)&&s.items.len()==3
+}
+
+test "agenda ids are never reused and failed mutations preserve data" {
+    let day=AgendaDate{year:2027,month:1,day:1}
+    let s=agenda_state()
+    assert agenda_add(mut s,AGENDA_TASK,day,-1,"A")==1
+    assert agenda_delete(mut s,1)&&s.items.len()==0
+    assert !agenda_delete(mut s,1)
+    assert agenda_add(mut s,AGENDA_TASK,day,-1,"B")==2
+    assert agenda_add(mut s,AGENDA_TASK,day,-1," ")==0&&s.next_id==3
+    s.next_id=4294967295u32
+    assert agenda_add(mut s,AGENDA_TASK,day,-1,"No id left")==0&&s.items.len()==1
+    assert agenda_state_valid(s)
+}
+
+test "agenda validates duplicate ids and rejects full storage without eviction" {
+    let day=AgendaDate{year:2027,month:1,day:1}
+    let s=agenda_state()
+    for i in 0..128u32 {assert agenda_add(mut s,AGENDA_TASK,day,-1,"Task")==i+1}
+    assert agenda_state_valid(s)&&s.items.len()==128
+    assert agenda_add(mut s,AGENDA_EVENT,day,-1,"Overflow")==0&&s.items.len()==128
+    s.items[1].id=s.items[0].id
+    assert !agenda_state_valid(s)
+    assert agenda_add(mut s,AGENDA_TASK,day,-1,"No mutation")==0
+    assert !agenda_toggle(mut s,1)&&!agenda_delete(mut s,1)
+    assert s.items.len()==128
+}
+
+test "agenda day sorts stable event times then pending and completed tasks" {
+    let day=AgendaDate{year:2027,month:1,day:1}
+    let next=AgendaDate{year:2027,month:1,day:2}
+    let s=agenda_state()
+    assert agenda_add(mut s,AGENDA_TASK,day,-1,"Done later")==1
+    assert agenda_add(mut s,AGENDA_EVENT,day,600,"Ten")==2
+    assert agenda_add(mut s,AGENDA_EVENT,next,-1,"Different date")==3
+    assert agenda_add(mut s,AGENDA_EVENT,day,-1,"All day")==4
+    assert agenda_add(mut s,AGENDA_TASK,day,-1,"Pending")==5
+    assert agenda_add(mut s,AGENDA_EVENT,day,600,"Ten again")==6
+    assert agenda_toggle(mut s,1)
+    let ids=agenda_day(s,day)
+    assert ids.len()==5&&ids[0]==4&&ids[1]==2&&ids[2]==6&&ids[3]==5&&ids[4]==1
+    let other=agenda_day(s,next)
+    assert other.len()==1&&other[0]==3
+    assert agenda_day(s,AgendaDate{year:2027,month:2,day:30}).len()==0
+}

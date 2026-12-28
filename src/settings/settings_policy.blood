@@ -6,7 +6,7 @@ namespace sangui
 priv enum SettingOptionSet {
     NoOptions, Zones, Positions, Presets, Align, LockBackground, ColorSources,
     CaptureBehavior, Keyboard, ClockFormat, ClockTime, WidgetClock, WidgetLanguage,
-    WidgetMetric, WidgetMedia, FileChooser, StartRows, NoticeBell, MotionScheme, MixerLayout
+    WidgetMetric, WidgetMedia, FileChooser, StartRows, NoticeBell, MotionScheme, MixerLayout, LockOutput, LockSecondary
 }
 @derive(Copy, Eq)
 priv enum SettingUnit { None, Milliseconds, Percent, Pixels, Seconds }
@@ -32,6 +32,8 @@ priv fn setting_option_set(code:i32)->SettingOptionSet {
         81 => .NoticeBell,
         180 => .MotionScheme,
         112 => .MixerLayout,
+        88 => .LockOutput,
+        89 => .LockSecondary,
         _ => .NoOptions
     }
 }
@@ -69,6 +71,8 @@ priv fn setting_fixed_label(code:i32,option:i32)->str {
         .NoticeBell => ["Left of clock","Right of clock"][i].clone(),
         .MotionScheme => ["Expressive","Standard","Reduced","Off"][i].clone(),
         .MixerLayout => ["Mixing desk","Channel rack"][i].clone(),
+        .LockOutput => ["Mirror on all","Primary only"][i].clone(),
+        .LockSecondary => ["Clock & wallpaper","Wallpaper only"][i].clone(),
         .NoOptions => ""
     }
 }

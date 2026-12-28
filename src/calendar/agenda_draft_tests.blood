@@ -1,0 +1,26 @@
+namespace sangui
+
+test "agenda event time is explicitly optional and strictly HH:MM" {
+    assert agenda_parse_time("")==-1
+    assert agenda_parse_time("00:00")==0
+    assert agenda_parse_time("09:05")==545
+    assert agenda_parse_time("23:59")==1439
+    for bad in ["9:05","24:00","12:60"," 09:00","09:00 ","09.00","abcde","12:0","12:000"] {assert agenda_parse_time(bad)==-2}
+}
+
+test "agenda explicit add draft rejects invalid input without allocating an ID" {
+    let state=agenda_state();let d=AgendaDate{year:2026,month:12,day:28}
+    assert agenda_add_draft(mut state,AGENDA_EVENT,d,"","09:00")==0
+    assert agenda_add_draft(mut state,AGENDA_EVENT,d,"Event","24:00")==0
+    assert agenda_add_draft(mut state,AGENDA_TASK,d,"Task","09:00")==0
+    assert state.items.len()==0&&state.next_id==1
+    assert agenda_add_draft(mut state,AGENDA_EVENT,d,"Morning","09:00")==1&&state.items[0].minute==540
+    assert agenda_add_draft(mut state,AGENDA_TASK,d,"Task","")==2&&state.items[1].minute==-1
+}
+
+test "agenda month navigation preserves the selected day where possible" {
+    let d=AgendaDate{year:2026,month:1,day:31}
+    assert agenda_month_day(d,WidgetMonth{year:2026,month:2})==AgendaDate{year:2026,month:2,day:28}
+    assert agenda_month_day(d,WidgetMonth{year:2028,month:2})==AgendaDate{year:2028,month:2,day:29}
+    assert agenda_month_day(AgendaDate{year:2026,month:12,day:10},WidgetMonth{year:2027,month:1})==AgendaDate{year:2027,month:1,day:10}
+}

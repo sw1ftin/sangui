@@ -14,3 +14,5 @@ for fixture in motion settings_groups_ui; do
     "$work/$fixture"
 done
 python3 tests/mock_start_motion.py "$work/motion"
+
+python3 tests/mock_pulse_resize.py "$work/motion"

@@ -89,19 +89,19 @@ priv fn panel_has_dirty(slots:Vec<PanelSlot>)->bool {
     for s in slots {if s.handle!=0&&!s.dead&&s.dirty {return true}}
     false
 }
-priv fn panel_paint_slot(mut s:PanelSlot,all:bool,compositor:Compositor,clock:str,date:std.time.DateTime,resources:WidgetResources,media:i32,media_title:str,media_artist:str,now:u64,controls:[i32;12])->WidgetDemand needs {ShmHost} {
+priv fn panel_paint_slot(mut s:PanelSlot,all:bool,compositor:Compositor,clock:str,date:std.time.DateTime,resources:WidgetResources,media:i32,media_title:str,media_artist:str,now:u64,controls:[i32;12],network_type:i32)->WidgetDemand needs {ShmHost} {
     if s.handle==0||s.dead {return WidgetDemand{metrics:0,media:false,seconds:false}}
     if all||s.dirty {
-        let painted=draw_panel_widgets(s.handle,compositor,clock,date,resources,media,media_title,media_artist,mut s.demand,mut s.drag,now,controls)
+        let painted=draw_panel_widgets(s.handle,compositor,clock,date,resources,media,media_title,media_artist,mut s.demand,mut s.drag,now,controls,network_type)
         if painted<0 {s.dead=true;s.demand=WidgetDemand{metrics:0,media:false,seconds:false}}
         s.dirty=false
     }
     s.demand
 }
-priv fn panel_paint(mut slots:Vec<PanelSlot>,all:bool,compositor:Compositor,clock:str,date:std.time.DateTime,resources:WidgetResources,media:i32,media_title:str,media_artist:str,now:u64,controls:[i32;12])->WidgetDemand needs {ShmHost} {
+priv fn panel_paint(mut slots:Vec<PanelSlot>,all:bool,compositor:Compositor,clock:str,date:std.time.DateTime,resources:WidgetResources,media:i32,media_title:str,media_artist:str,now:u64,controls:[i32;12],network_type:i32)->WidgetDemand needs {ShmHost} {
     let demand=WidgetDemand{metrics:0,media:false,seconds:false}
     for i in 0..slots.len() {
-        let part=panel_paint_slot(mut slots[i],all,compositor,clock,date,resources,media,media_title,media_artist,now,controls)
+        let part=panel_paint_slot(mut slots[i],all,compositor,clock,date,resources,media,media_title,media_artist,now,controls,network_type)
         demand.metrics=demand.metrics|part.metrics;demand.media=demand.media||part.media;demand.seconds=demand.seconds||part.seconds
     }
     demand

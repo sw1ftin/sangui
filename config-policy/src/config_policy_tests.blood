@@ -161,6 +161,9 @@ test "lock configuration read/write/cycle policy preserves legacy defaults and e
     assert config_lock_cycle_value(8,1)== -1&&config_lock_cycle_value(9,0)== -1
     assert config_lock_text(2,std.bytes.of_str("left"))==1&&config_lock_text(2,std.bytes.of_str("Right"))==0
     assert config_lock_text(3,std.bytes.of_str("solid"))==1&&config_lock_text(9,std.bytes.of_str("last"))==1
+    assert config_lock_text(12,[])==0&&config_lock_text(12,std.bytes.of_str("primary"))==1&&config_lock_text(12,std.bytes.of_str("broken"))==0
+    assert config_lock_text(13,[])==0&&config_lock_text(13,std.bytes.of_str("wallpaper"))==1
+    assert config_lock_write_value(12,-1)== -1&&config_lock_write_value(13,2)== -1&&config_lock_write_value(12,1)==1
 }
 test "effect and runner preference rules retain special opaque surfaces and legacy bottom fallback" {
     assert config_effect_text(std.bytes.of_str("OPAQUE"))==1&&config_effect_text(std.bytes.of_str("gLaSs"))==2&&config_effect_text([])==0

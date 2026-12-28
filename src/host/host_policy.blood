@@ -61,6 +61,10 @@ priv fn host_settings_nav_abi(w:i32,h:i32,page:i32,groups:i32,menu:i32,search:i3
     host_settings_nav(w,h,page,groups,menu!=0,search!=0,count,scroll,pages,x,y)
 }
 priv fn host_y_row(y:i32,start:i32,end:i32,step:i32,visible:i32)->bool {y>=start&&y<end&&(y-start)%step<visible}
+priv fn display_settings_y(row:i32)->i32 {
+    if row==0 {112} else if row==1 {148} else if row==8 {234} else if row==9 {270} else {355+(row-2)*30}
+}
+priv fn display_settings_height(row:i32)->i32 {if row>=2&&row<=7 {28}else{32}}
 priv fn host_settings_body(page:i32,advanced:bool,y:i32)->i32 {
     if page==8 {
         if y>=116&&y<154 {return 8}
@@ -71,9 +75,13 @@ priv fn host_settings_body(page:i32,advanced:bool,y:i32)->i32 {
         if advanced&&host_y_row(y,458,586,32,30) {return 4+(y-458)/32}
     } else if page==10 {
         if host_y_row(y,224,384,56,48) {return (y-224)/56}
-    } else if page==12||page==11||page==13 {
+    } else if page==11 {
+        for row in 0..10i32 {
+            let at=display_settings_y(row)
+            if y>=at&&y<at+display_settings_height(row) {return row}
+        }
+    } else if page==12||page==13 {
         if host_y_row(y,128,232,56,48) {return (y-128)/56}
-        if page==11&&host_y_row(y,300,540,40,36) {return 2+(y-300)/40}
         if page==12&&host_y_row(y,240,580,34,30) {return 2+2*((y-240)/34)}
         if page==13&&advanced&&host_y_row(y,288,448,56,48) {return 2+(y-288)/56}
     } else if page==14 {
@@ -88,7 +96,7 @@ priv fn host_settings_body(page:i32,advanced:bool,y:i32)->i32 {
         if host_y_row(y,244,370,42,38) {return 1+(y-244)/42}
         if host_y_row(y,418,544,42,38) {return 4+(y-418)/42}
     } else if page==23 {
-        if host_y_row(y,128,520,56,48) {return (y-128)/56}
+        if host_y_row(y,128,576,56,48) {return (y-128)/56}
     } else if page==21 {
         if host_y_row(y,128,352,56,48) {return (y-128)/56}
     } else if page==17 {
@@ -109,7 +117,7 @@ priv fn host_settings_rows_abi(page:i32,h:i32)->i32 {host_settings_rows(page,h)}
 priv fn host_settings_rows(page:i32,h:i32)->i32 {host_clamp((h-(if page==1 {202} else {164})-56)/40,1,16)}
 priv fn host_settings_total(page:i32,advanced:bool,plugins:i32,themes:i32)->i32 {
     match page {
-        11=>8,10=>3,20=>1,21=>4,22=>7,23=>7,7=>if advanced {7} else {6},12=>22,13=>if advanced {5} else {2},14=>9,15=>7,
+        11=>10,10=>3,20=>1,21=>4,22=>7,23=>8,7=>if advanced {7} else {6},12=>22,13=>if advanced {5} else {2},14=>9,15=>7,
         0=>19+plugins,1=>themes+1,2=>10,3=>3,4=>1,5=>1+plugins,6=>6,8=>if advanced {12} else {8},9=>4,17=>7,_=>6
     }
 }
@@ -280,6 +288,7 @@ priv fn host_ordered_selection(order:[i32],n:i32,selected:i32,delta:i32)->i32 {
     order[host_clamp(index+delta,0,n-1).to_u64()]
 }
 priv fn host_settings_selection(page:i32,advanced:bool,index:i32,total:i32,rows:i32,scroll:i32,delta:i32)->HostSelection {
+    if page==11 {return HostSelection{selected:host_ordered_selection([0,1,8,9,2,3,4,5,6,7],10,index,delta),scroll:scroll}}
     if page==8 {return HostSelection{selected:host_ordered_selection([8,9,0,1,2,3,10,11,4,5,6,7],if advanced {12} else {8},index,delta),scroll:scroll}}
     if page==17 {return HostSelection{selected:host_ordered_selection([0,2,1,6,3,4,5],if advanced {7} else {4},index,delta),scroll:scroll}}
     if page==7 {return HostSelection{selected:host_ordered_selection([0,1,2,5,3,4,6],if advanced {7} else {4},index,delta),scroll:scroll}}
