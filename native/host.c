@@ -818,6 +818,7 @@ static int setting_popup_header_for(int code){return code==SET_APP_ICON_THEME?28
 static int setting_popup_header(struct host*s){return setting_popup_header_for(s->setting_dropdown);}
 static int setting_popup_rows_for(struct host*s,int code){return MAX(1,(s->setting_popup_h-8-setting_popup_header_for(code))/28);}
 static int setting_popup_rows(struct host*s){return setting_popup_rows_for(s,s->setting_dropdown);}
+static bool in_rect(int x,int y,int left,int top,int width,int height);
 static bool setting_popup_closing_hit(struct host*s,int x,int y){
  return !s->setting_dropdown&&s->setting_dropdown_visual&&in_rect(x,y,s->setting_popup_x,s->setting_popup_y,s->setting_popup_w,s->setting_popup_h);
 }

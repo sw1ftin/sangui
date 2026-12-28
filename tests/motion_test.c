@@ -32,7 +32,36 @@ static int pulse_protocol_fixture(void){
  }
  assert(!s->cc_frames);sangui_shm_close(h);cfg_close();return 0;
 }
+static void dropdown_live_paint(uint64_t h){
+ struct host*s=host(h);int result=sangui_shm_begin(h);assert(result>=0);if(!result){assert(s->frame_callback||s->waiting);return;}sangui_shm_fill(h,cfg_color(C_BG));
+ int32_t info[6];if(sangui_shm_setting_popup_register(h,40,10,180,148,info,6)){
+  assert(info[0]==SET_PRESET&&info[5]==(s->setting_dropdown!=0));
+  sangui_shm_paint_group(h,-1);sangui_shm_rect(h,40,10,180,148,cfg_color(C_TEXT));sangui_shm_paint_group(h,sangui_shm_setting_alpha(h));
+ }
+ assert(!sangui_shm_present(h));
+}
+static void dropdown_until_idle(uint64_t h){
+ struct host*s=host(h);uint64_t t=millis();while(s->dropdown_motion.active||s->frame_callback){
+  assert(millis()-t<750);int e=sangui_shm_poll(h,500);assert(!(e&CLOSED));if(e&REDRAW)dropdown_live_paint(h);
+ }
+}
+static int dropdown_protocol_fixture(int scheme){
+ cfg_load();assert(!cfg_set_animation_scheme(scheme));assert(!cfg_set_animation_ms(MOTION_HOVER,120));
+ struct host parent={.width=1920,.height=40};parent.outputs[0]=(struct output){.wl=(struct wl_output*)1,.name=5,.entered=true,.scale=1,.logical_h=1080};
+ uint64_t h=open_layer(160,83,&parent,720,324);assert(h);struct host*s=host(h);assert(wl_display_roundtrip(s->display)>=0&&s->configured);
+ /* The private server models layer transport. Exercise the same Settings paint/event and frame callback path on the configured surface. */
+ s->mode=3;s->pending=0;setting_open_dropdown(s,SET_PRESET);dropdown_live_paint(h);
+ assert(s->setting_dropdown_painted==SET_PRESET&&s->setting_popup_w==180&&s->setting_popup_h==148);
+ if(scheme==3)assert(s->dropdown_motion.alpha==1&&!s->frame_callback);else assert(s->dropdown_motion.alpha<1&&s->frame_callback);
+ dropdown_until_idle(h);s->pending=0;assert(s->setting_dropdown==SET_PRESET&&s->dropdown_motion.alpha==1&&!s->frame_callback);
+ uint64_t idle=millis();while(millis()-idle<180){int e=sangui_shm_poll(h,30);assert(!(e&(CLOSED|REDRAW)));assert(!s->frame_callback);}
+ s->keycode=3;assert(sangui_shm_settings_event(h,KEY)==0);assert(s->setting_dropdown_selected==1);
+ s->keycode=1;(void)sangui_shm_settings_event(h,KEY);assert(!s->setting_dropdown&&cfg_effect_preset()==3);
+ if(scheme!=3){assert(setting_popup_closing_hit(s,50,50));s->click_button=0x110;s->click_x=50;s->click_y=50;assert(!sangui_shm_settings_event(h,CLICK));}
+ dropdown_live_paint(h);dropdown_until_idle(h);assert(!s->setting_dropdown_visual&&!s->frame_callback);assert(wl_display_roundtrip(s->display)>=0);sangui_shm_close(h);cfg_close();return 0;
+}
 int main(int argc,char**argv){
+ if(argc==3&&!strcmp(argv[1],"dropdown-protocol"))return dropdown_protocol_fixture(atoi(argv[2]));
  if(argc==2&&!strcmp(argv[1],"pulse-protocol"))return pulse_protocol_fixture();
  if(argc==2&&!strcmp(argv[1],"protocol"))return protocol_fixture();
  if(argc==2&&!strcmp(argv[1],"protocol-live"))return live_fixture();
