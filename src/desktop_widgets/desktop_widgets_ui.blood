@@ -95,7 +95,7 @@ priv fn desktop_protocol_fixture()->u8 needs {ShmHost} {
             let step=desktop_input_step(state,editing,DESKTOP_CLOCK,0,(e>>32).to_i32(),((e>>16)&65535).to_i16().to_i32(),(e&65535).to_i16().to_i32(),r,1920,1080)
             state=step.state
             if step.moved {
-                if ShmHost.desktop_move(h,step.rect.x,step.rect.y)==0 {return 6u8}
+                if ShmHost.desktop_move(h,step.rect.x,step.rect.y)==0||ShmHost.desktop_fixture_sync(h)==0 {return 6u8}
                 return 0u8
             }
             e=ShmHost.editor_input(h)

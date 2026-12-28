@@ -5,10 +5,11 @@ import os,socket,struct,subprocess,sys,tempfile,time
 from pathlib import Path
 class Desktop(Server):
     def __init__(self,conn,scale):
-        super().__init__(conn);self.scale=scale;self.callbacks=0;self.frame_times=[];self.globals.append((6,'wp_cursor_shape_manager_v1',1))
+        super().__init__(conn);self.scale=scale;self.callbacks=0;self.frame_times=[];self.synced_after_move=False;self.globals.append((6,'wp_cursor_shape_manager_v1',1))
         self.regions={};self.input=[];self.inputs=[];self.margins=[];self.initial=False;self.sent_drag=False
     def request(self,oid,op,p):
         kind=self.objects[oid];vals=struct.unpack('='+'I'*(len(p)//4),p)
+        if kind=='display' and op==0 and len(self.margins)>=2:self.synced_after_move=True
         if kind=='zwlr_layer_shell_v1' and op==0:
             self.layer,surface,output,layer=vals[:4];namespace,_=read_string(p,16)
             assert surface==self.surface and output==self.output and layer==1 and namespace=='sangui-desktop-widget'
@@ -49,8 +50,8 @@ for scale in (1,2):
         server=Desktop(b,scale)
         try:
             until=time.monotonic()+8
-            # Drain requests already written to the socket even if the client exits immediately after its final commit.
-            while len(server.margins)<2 and time.monotonic()<until:
+            # Process final margin, wl_display.sync, and destruction; no timing assumptions.
+            while time.monotonic()<until:
                 try:server.pump(until)
                 except (ConnectionError,TimeoutError):break
                 except AssertionError as e:
@@ -60,6 +61,7 @@ for scale in (1,2):
             assert len(server.frames)>=2 and server.sent_drag
             assert any(not r for r in server.inputs) and any(r for r in server.inputs)
             assert server.margins==[(36,0,0,24),(108,0,0,132)],server.margins
+            assert server.synced_after_move, "client must acknowledge final margin before exit"
             assert server.frame_times[1]-server.frame_times[0]>=.15,server.frame_times
             assert server.callbacks==0,server.callbacks
             if capture:

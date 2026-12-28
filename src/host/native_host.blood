@@ -17,6 +17,7 @@ priv extern service ShmHost {
     fn desktop_open(probe:u64,i:i32,x:i32,y:i32,w:i32,h:i32)->u64 = "sangui_shm_desktop_open"
     fn desktop_open_fixture(x:i32,y:i32,w:i32,h:i32)->u64 = "sangui_shm_desktop_open_fixture"
     fn desktop_move(h:u64,x:i32,y:i32)->i32 = "sangui_shm_desktop_move"
+    fn desktop_fixture_sync(h:u64)->i32 = "sangui_shm_desktop_fixture_sync"
     fn desktop_input(h:u64,edit:i32,controls:i32) = "sangui_shm_desktop_input"
     fn clock_date()->i32 = "sangui_shm_clock_date"
     fn clock_date_format()->i32 = "sangui_shm_clock_date_format"

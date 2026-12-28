@@ -42,6 +42,12 @@ int32_t sangui_shm_desktop_move(uint64_t handle,int32_t x,int32_t y){
  if(wl_display_flush(s->display)<0&&errno!=EAGAIN){s->pending|=CLOSED;return 0;}
  s->desktop_x=x;s->desktop_y=y;return 1;
 }
+/* Fixture must observe the compositor processing the final margin before exit.
+ * Runtime desktop moves remain asynchronous/nonblocking. */
+int32_t sangui_shm_desktop_fixture_sync(uint64_t handle){
+ struct host*s=host(handle);if(!s||s->mode!=DESKTOP_SURFACE_MODE||!s->display)return 0;
+ return wl_display_roundtrip(s->display)>=0;
+}
 void sangui_shm_desktop_input(uint64_t handle,int32_t edit,int32_t controls){
  struct host*s=host(handle);if(!s||s->mode!=DESKTOP_SURFACE_MODE)return;
  bool editing=edit!=0;controls&=28;
