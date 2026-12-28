@@ -64,8 +64,21 @@ int main(int argc,char**argv){
  s->px=20;s->py=90;s->pending=0;pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_RELEASED);
  assert(!(s->pending&CLICK)&&s->settings_tab==SG_PANEL_BEHAVIOR);
  // Native event routing consumes the Blood ordered selection and fallback action policy.
- settings_navigate(s,SG_LOCK,3);s->keycode=3;assert(sangui_shm_settings_event(handle,KEY)==1&&s->selected==3);
- s->settings_advanced=true;s->keycode=3;assert(sangui_shm_settings_event(handle,KEY)==1&&s->selected==4);
+ settings_navigate(s,SG_LOCK,3);s->keycode=3;assert(sangui_shm_settings_event(handle,KEY)==1&&s->selected==10);
+ assert(cfg_lock_setting(10)==1&&cfg_lock_setting(11)==5000);
+ assert(sangui_shm_begin(handle)==1);sangui_shm_settings(handle);sangui_shm_setting_begin(handle);
+ origin=settings_origin(s);
+ sangui_shm_setting_register(handle,SET_LOCK_IDLE_HIDE,SETTING_TOGGLE,10,origin+304,354,260,28);
+ sangui_shm_setting_register(handle,SET_LOCK_IDLE_DELAY,SETTING_NUMBER,11,origin+418,388,146,28);
+ assert(sangui_shm_present(handle)==0);
+ click(s,origin+550,365);assert(!cfg_lock_setting(10));
+ click(s,origin+552,401);assert(cfg_lock_setting(11)==5000);
+ click(s,origin+550,365);assert(cfg_lock_setting(10));
+ click(s,origin+552,401);assert(cfg_lock_setting(11)==6000);
+ click(s,origin+490,401);assert(s->setting_edit==SET_LOCK_IDLE_DELAY);strcpy(s->edit_value,"8500");
+ s->keycode=1;assert(sangui_shm_settings_event(handle,KEY)==1&&cfg_lock_setting(11)==8500);
+ assert(sangui_shm_settings_event(handle,0)==4); /* consume pending visual update */
+ s->selected=11;s->settings_advanced=true;s->keycode=3;assert(sangui_shm_settings_event(handle,KEY)==1&&s->selected==4);
  s->keycode=7;assert(sangui_shm_settings_event(handle,KEY)==1&&!s->settings_advanced&&s->selected==0);
  settings_navigate(s,SG_WALLPAPER,0);click(s,settings_origin(s)+450,125);assert(s->video_settings&&s->selected==0);
  s->selected=6;s->keycode=1;assert(sangui_shm_settings_event(handle,KEY)==1&&!s->video_settings&&s->selected==5);
@@ -89,7 +102,7 @@ int main(int argc,char**argv){
  handle=sangui_shm_preview(600,620);assert(handle);s=host(handle);sangui_shm_mode(handle,3);s->inside=true;
  assert(settings_nav_hit(s,40,20)==20000);click(s,40,20);assert(s->settings_group_menu);
  click(s,40,116+4*46+6);assert(s->settings_tab==SG_SERVICES&&!s->settings_group_menu);
- sangui_shm_close(handle);icons_clear();cfg_close();char*config=g_build_filename(root,"sangui","config.ini",NULL);g_remove(config);g_free(config);
+ sangui_shm_close(handle);icons_clear();cfg_close();cfg_load();assert(cfg_lock_setting(10)==1&&cfg_lock_setting(11)==8500);cfg_close();char*config=g_build_filename(root,"sangui","config.ini",NULL);g_remove(config);g_free(config);
  char*dir=g_build_filename(root,"sangui",NULL);g_rmdir(dir);g_free(dir);g_rmdir(root);g_free(root);
  return 0;
 }

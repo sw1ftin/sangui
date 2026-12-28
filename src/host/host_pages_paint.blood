@@ -131,13 +131,15 @@ priv fn hp_body(h:u64,page:i32,s:HostPageState) needs {HostPagePaint} {
         hp_row(h,"Start lock action","Requires reviewed PAM policy",116,38,8)
         hp_row(h,"Keyboard on lock","",156,38,9);hp_text(h,"Display",20,197,22,13,1,5)
         let names=["Clock","Date","Alignment","Background"]
-        for i in 0..names.len() {hp_row(h,names[i],"",216+i.to_i32()*40,36,i.to_i32())}
-        HostPagePaint.advanced(h,382)
+        for i in 0..names.len() {hp_row(h,names[i],"",216+i.to_i32()*34,32,i.to_i32())}
+        hp_row(h,"Hide password field when idle","",352,32,10)
+        hp_row(h,"Idle delay","",386,32,11)
+        HostPagePaint.advanced(h,422)
         if s.advanced {
-            let wallpaper_hint=if s.lock_solid {"Select wallpaper background first"} else {""}
-            hp_row(h,"Wallpaper dim",wallpaper_hint,416,36,4);hp_row(h,"Wallpaper blur",wallpaper_hint,456,36,5)
-            hp_row(h,"Motion","",496,36,6);hp_row(h,"Motion duration",if !s.lock_motion {"Enable motion first"} else {""},536,36,7)
-        } else {hp_fit(h,"Review PAM policy and recovery before enabling the locker.",20,434,560,30,12,0,5)}
+            hp_row(h,"Wallpaper dim","",458,30,4);hp_row(h,"Wallpaper blur","",490,30,5)
+            hp_row(h,"Motion","",522,30,6);hp_row(h,"Motion duration","",554,32,7)
+        } else {hp_fit(h,"Empty password only · movement or typing reveals it.",20,468,560,26,12,0,5)
+            hp_fit(h,"Review PAM policy and recovery before enabling the locker.",20,494,560,26,12,0,5)}
     } else if page==9 {
         let labels=["Include pointer cursor","After capture","Copy direct captures","Save directory","File format"]
         for j in 0..labels.len() {let i=j.to_i32();let y=128+i*56;hp_fill(h,20,y,560,48,8,if s.selected==i {8} else {2});hp_text(h,labels[j],36,y,48,14,1,4)}

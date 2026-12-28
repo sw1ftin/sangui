@@ -47,3 +47,35 @@ priv fn profile_greeting(name:str)->str {
     if name=="" {return ""}
     "Welcome, ${name}!"
 }
+
+// Presentation only. Authentication and secret handling stay native.
+priv fn lock_idle_eligible(enabled:bool,clock:bool,state:i32,count:i32,caps:bool)->bool {
+    enabled&&clock&&state==0&&count==0&&!caps
+}
+@c_fn("pulse_lock_idle_eligible")
+priv fn lock_idle_eligible_abi(enabled:i32,clock:i32,state:i32,count:i32,caps:i32)->i32 {
+    if lock_idle_eligible(enabled!=0,clock!=0,state,count,caps!=0) {1} else {0}
+}
+priv fn lock_idle_progress(from:i32,target:i32,elapsed:i32,motion:bool)->i32 {
+    if !motion||elapsed>=240 {return target}
+    if elapsed<=0 {return from}
+    let t=elapsed.to_f64()/240.0
+    let eased=t*t*(3.0-2.0*t)
+    (from.to_f64()+(target-from).to_f64()*eased).to_i32()
+}
+@c_fn("pulse_lock_idle_progress")
+priv fn lock_idle_progress_abi(from:i32,target:i32,elapsed:i32,motion:i32)->i32 {
+    lock_idle_progress(from,target,elapsed,motion!=0)
+}
+priv fn lock_idle_lerp(a:i32,b:i32,p:i32)->i32 {a+(b-a)*p/1000}
+priv fn lock_idle_layout(r:LockLayout,w:i32,h:i32,progress:i32)->LockLayout {
+    let p=std.num.max(0,std.num.min(1000,progress))
+    let max_clock=std.num.max(r.clock_size,std.num.min(112,std.num.min(w/4,h/4)))
+    let target_w=std.num.max(r.w,std.num.min(520,w-24))
+    let target_h=if r.clock_h>0 {max_clock+8} else {0}
+    let target_top=std.num.max(0,(h-target_h-r.date_h)/2)
+    let size=lock_idle_lerp(r.clock_size,max_clock,p)
+    let ch=lock_idle_lerp(r.clock_h,target_h,p)
+    let top=lock_idle_lerp(r.clock_y,target_top,p)
+    LockLayout{x:lock_idle_lerp(r.x,(w-target_w)/2,p),w:lock_idle_lerp(r.w,target_w,p),clock_y:top,clock_h:ch,clock_size:size,date_y:top+ch,date_h:r.date_h,field_y:r.field_y,status_y:r.status_y,field_h:r.field_h,profile_y:r.profile_y,profile_h:r.profile_h}
+}

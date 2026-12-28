@@ -21,3 +21,16 @@ test "theme color animation control fits Style and exposes style and 0–300 ms 
     assert controls[21].code==149&&controls[21].kind==KIND_NUMBER&&controls[21].rect.y+controls[21].rect.h<586
     assert setting_policy_step(149,10,-1)==0&&setting_policy_step(149,0,-1)==0&&setting_policy_step(149,300,1)==300
 }
+
+
+test "lockscreen idle controls fit in the compact page" {
+    let controls=setting_slots(8,0,0,0)
+    assert controls.len()==12
+    assert controls[6].code==86&&controls[6].kind==KIND_TOGGLE&&controls[6].row==10
+    assert controls[7].code==87&&controls[7].kind==KIND_NUMBER&&controls[7].row==11
+    assert controls[11].rect.y+controls[11].rect.h<592
+    assert setting_policy_step(87,5000,1)==6000
+    assert setting_policy_step(87,1000,-1)==1000
+    assert setting_policy_step(87,60000,1)==60000
+    assert setting_policy_unit(87)=="ms"
+}

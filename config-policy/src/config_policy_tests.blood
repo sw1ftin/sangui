@@ -184,3 +184,12 @@ test "palette transition defaults to 220 ms and supports explicit disable" {
     assert config_motion_read_duration(9,220)==220
     assert config_motion_read_duration(9,0)==0
 }
+
+test "lock idle settings default enabled and five seconds, with bounded delay" {
+    assert config_lock_numeric(10,0,0)==1
+    assert config_lock_numeric(10,1,0)==0
+    assert config_lock_numeric(11,0,0)==5000
+    assert config_lock_numeric(11,1,10)==1000
+    assert config_lock_numeric(11,1,99000)==60000
+    assert config_lock_write_value(11,5000)==5000
+}

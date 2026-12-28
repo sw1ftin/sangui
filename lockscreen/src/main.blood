@@ -16,6 +16,9 @@ priv extern service LockHost {
  fn close(h:u64) = "pulse_lock_close"
  fn width(h:u64)->i32 = "pulse_lock_width"
  fn height(h:u64)->i32 = "pulse_lock_height"
+ fn group_begin(h:u64) = "pulse_lock_group_begin"
+ fn group_end(h:u64,alpha:i32) = "pulse_lock_group_end"
+ fn live_idle_progress()->i32 = "pulse_lock_live_idle_progress"
  fn background(h:u64)->i32 = "pulse_lock_background"
  fn text(h:u64,t:[u8],x:i32,y:i32,w:i32,ht:i32,sz:i32,bold:i32,c:u32,align:i32) = "pulse_lock_text"
  fn field_box(h:u64,x:i32,y:i32,w:i32,ht:i32,fill:u32,edge:u32) = "pulse_lock_field_box"
@@ -78,10 +81,12 @@ priv fn draw_field(h:u64,x:i32,y:i32,w:i32,ht:i32,fill:u32,edge:u32,ink:u32,coun
  LockHost.field_unclip(h)
  LockHost.field_arrow(h,lock_arrow_x(x,w),cy,ink)
 }
-priv fn draw(h:u64,clock:str,date:str,short_date:str,state:i32,count:i32,caps:bool,language:i32,elapsed:i32) needs {LockHost} {
+priv fn draw(h:u64,clock:str,date:str,short_date:str,state:i32,count:i32,caps:bool,language:i32,elapsed:i32,idle_progress:i32) needs {LockHost} {
  let greeting=local_greeting()
  let avatar=LockHost.profile_avatar()!=0
  let r=lock_layout_profile(LockHost.width(h),LockHost.height(h),LockHost.setting(2),LockHost.setting(0)!=0,LockHost.setting(1)!=0,greeting!=""||avatar)
+ let progress=if lock_idle_eligible(LockHost.setting(10)!=0,LockHost.setting(0)!=0,state,count,caps) {idle_progress} else {0}
+ let c=lock_idle_layout(r,LockHost.width(h),LockHost.height(h),progress)
  let photo=LockHost.background(h)!=0
  let bg=LockHost.color(0)
  let panel=LockHost.color(1)
@@ -92,8 +97,15 @@ priv fn draw(h:u64,clock:str,date:str,short_date:str,state:i32,count:i32,caps:bo
  let a=LockHost.color(3)
  let edge=if contrast(a,panel)>=3.0 {a}else{ink}
  let error=if contrast(0xf48fa4,panel)>=4.5 {0xf48fa4u32}else{0xa64157u32}
- if r.clock_h>0 {LockHost.text(h,std.bytes.of_str(clock),r.x,r.clock_y,r.w,r.clock_h,r.clock_size,0,text,0)}
- if r.date_h>0 {LockHost.text(h,std.bytes.of_str(if r.w<220 {short_date}else{date}),r.x,r.date_y,r.w,r.date_h,15,0,muted,0)}
+ if c.clock_h>0 {LockHost.text(h,std.bytes.of_str(clock),c.x,c.clock_y,c.w,c.clock_h,c.clock_size,0,text,0)}
+ if c.date_h>0 {LockHost.text(h,std.bytes.of_str(if c.w<220 {short_date}else{date}),c.x,c.date_y,c.w,c.date_h,15,0,muted,0)}
+ if progress>0 {
+   LockHost.group_begin(h)
+   LockHost.text(h,std.bytes.of_str(keyboard_group_label(language)),c.x,LockHost.height(h)-40,c.w,20,12,1,muted,0)
+   LockHost.group_end(h,progress)
+ }
+ if progress==1000 {return}
+ if progress>0 {LockHost.group_begin(h)}
  draw_profile(h,r,greeting,avatar,text,panel,ink)
  let offset=if state==3 {shake_offset(elapsed,LockHost.setting(7))}else{0}
  draw_field(h,r.x+offset,r.field_y,r.w,r.field_h,panel,if state==3{error}else{edge},ink,count)
@@ -101,6 +113,7 @@ priv fn draw(h:u64,clock:str,date:str,short_date:str,state:i32,count:i32,caps:bo
  LockHost.text(h,std.bytes.of_str(keyboard_group_label(language)),r.x+offset+r.w-76,r.field_y,38,r.field_h,12,1,placeholder,0)
  let status=if state==4 {"Authentication unavailable"} else if state==3 {if caps {"Incorrect password · Caps Lock"} else {"Incorrect password"}} else if caps {"Caps Lock is on"} else {""}
  if status!="" {LockHost.text(h,std.bytes.of_str(status),r.x,r.status_y,r.w,20,13,0,muted,0)}
+ if progress>0 {LockHost.group_end(h,1000-progress)}
 }
 priv fn live_label(date:i32)->str needs {LockHost} {
  let buf=Vec.filled<u8>(128,0)
@@ -139,7 +152,7 @@ priv fn live(check_only:bool) -> u8 needs {std.sys.Stdio,LockHost} {
    let p=LockHost.live_next()
    let pending=p
    while pending!=0 {
-      draw(pending,live_label(0),live_label(1),live_label(2),LockHost.live_state(),LockHost.live_count(),LockHost.live_caps()!=0,LockHost.live_layout(),LockHost.live_elapsed())
+      draw(pending,live_label(0),live_label(1),live_label(2),LockHost.live_state(),LockHost.live_count(),LockHost.live_caps()!=0,LockHost.live_layout(),LockHost.live_elapsed(),LockHost.live_idle_progress())
       let ok=LockHost.live_present(pending)
       LockHost.close(pending)
       if ok!=0 {std.sys.Stdio.eprintln("sangui-lock: cannot render locked output; compositor retains secure cover")}
@@ -161,13 +174,13 @@ priv fn run() -> u8 needs {std.sys.Env,std.sys.Stdio,LockHost} {
     return 2u8
  }
  let w=lock_parse_int(std.bytes.of_str(args[1]));let h=lock_parse_int(std.bytes.of_str(args[2]));let s=lock_parse_int(std.bytes.of_str(args[3]))
- let state:i32=if args[4]=="idle"||args[4]=="idle-ru"||args[4]=="idle-unknown"||args[4]=="idle-l2" {0}else if args[4]=="typing"||args[4]=="caps"{1}else if args[4]=="checking"{2}else if args[4]=="error"||args[4]=="error-mid"{3}else{-1}
+ let state:i32=if args[4]=="idle"||args[4]=="idle-ru"||args[4]=="idle-unknown"||args[4]=="idle-l2"||args[4]=="idle-hidden"||args[4]=="idle-hidden-ru"||args[4]=="idle-mid" {0}else if args[4]=="typing"||args[4]=="caps"{1}else if args[4]=="checking"{2}else if args[4]=="error"||args[4]=="error-mid"{3}else{-1}
  if state<0 {return 2u8}
  LockHost.config_open();defer LockHost.config_close()
  refresh_palette()
  let p=LockHost.preview(w,h,s);if p==0{return 2u8}
  defer LockHost.close(p)
- draw(p,"09:41","Sunday, December 27","Dec 27",state,if state==1{5}else{0},args[4]=="caps"||args[4]=="error"||args[4]=="error-mid",if args[4]=="idle-ru"{2}else if args[4]=="idle-unknown"{0}else if args[4]=="idle-l2"{11}else{1},if args[4]=="error-mid"{LockHost.setting(7)/4}else{LockHost.setting(7)})
+ draw(p,"09:41","Sunday, December 27","Dec 27",state,if state==1{5}else{0},args[4]=="caps"||args[4]=="error"||args[4]=="error-mid",if args[4]=="idle-ru"||args[4]=="idle-hidden-ru"{2}else if args[4]=="idle-unknown"{0}else if args[4]=="idle-l2"{11}else{1},if args[4]=="error-mid"{LockHost.setting(7)/4}else{LockHost.setting(7)},if args[4]=="idle-hidden"||args[4]=="idle-hidden-ru" {1000}else if args[4]=="idle-mid" {if LockHost.setting(6)!=0 {500}else{1000}}else{0})
  if LockHost.save(p,std.bytes.of_str(args[5]))!=0 {return 2u8}
  0u8
 }

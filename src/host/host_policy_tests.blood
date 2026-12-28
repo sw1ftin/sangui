@@ -11,12 +11,13 @@ test "settings layout uses the same margins on both sides of wide breakpoint" {
     assert host_settings_nav(900,680,10,0,false,true,14,2,[10],270,166)==20403
     assert host_settings_nav(900,680,10,0,false,true,14,2,[10],270,160)==-1
     assert host_settings_nav(900,680,12,0,false,false,0,0,[1,12,6,7,18],380,80)==20212
-    assert host_settings_nav(900,680,8,0,false,false,0,0,[8,5],300,382)==20600
+    assert host_settings_nav(900,680,8,0,false,false,0,0,[8,5],300,422)==20600
 }
 
 test "settings rows exclude inter-row gaps and hidden advanced controls" {
     assert host_settings_body(8,false,116)==8&&host_settings_body(8,false,154)==-1
-    assert host_settings_body(8,false,416)==-1&&host_settings_body(8,true,416)==4
+    assert host_settings_body(8,false,352)==10&&host_settings_body(8,false,386)==11
+    assert host_settings_body(8,false,458)==-1&&host_settings_body(8,true,458)==4
     assert host_settings_body(12,false,240)==2&&host_settings_body(12,false,271)==-1&&host_settings_body(12,false,546)==20
     assert host_settings_body(14,false,184)==2&&host_settings_body(14,false,260)==1
     assert host_settings_body(17,false,190)==2&&host_settings_body(17,true,410)==5
@@ -107,8 +108,8 @@ test "settings selection keeps dropdown, search and ordered pages in view" {
     assert r.selected==8&&r.scroll==1
     let empty=host_selection_move(0,0,-1,0,8)
     assert empty.selected==0&&empty.scroll==0
-    assert host_settings_selection(8,false,3,10,8,0,1).selected==3
-    assert host_settings_selection(8,true,3,10,8,0,1).selected==4
+    assert host_settings_selection(8,false,3,12,8,0,1).selected==10
+    assert host_settings_selection(8,true,11,12,8,0,1).selected==4
     assert host_settings_selection(17,true,6,7,8,0,1).selected==3
     assert host_settings_selection(7,true,2,6,8,0,1).selected==5
     assert host_advanced_selection(7,false,4)==0&&host_advanced_selection(7,true,4)==4

@@ -127,6 +127,8 @@ static const struct sg_item sg_items[]={
  {SG_NOTIFICATIONS,3,"Notification right margin","toast padding distance"},
  {SG_WALLPAPER,6,"Active window border override","Hyprland export advanced color hex"},
  {SG_STYLE,20,"Theme color animation","palette transitions smooth duration"},
+ {SG_LOCK,10,"Hide password field when idle","empty password idle lockscreen clock animation"},
+ {SG_LOCK,11,"Idle delay","idle hide password seconds milliseconds lockscreen"},
 };
 static inline int settings_search_page(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].page:-1;}
 static inline int settings_search_row(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].row:-1;}
