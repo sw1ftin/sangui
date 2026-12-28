@@ -1,0 +1,39 @@
+namespace sangui
+
+priv fn folder_spatial_spec(scheme:MotionScheme,duration:i32)->SpringSpec {
+    spring_spec(scheme,.Default,.Spatial,std.num.max(60,std.num.min(300,duration)).to_u64(),0.02)
+}
+
+priv fn folder_effect_spec(scheme:MotionScheme,duration:i32)->SpringSpec {
+    spring_spec(scheme,.Fast,.Effects,std.num.max(60,std.num.min(300,duration)).to_u64(),0.0)
+}
+
+@c_fn("sangui_shm_folder_native_frame")
+priv fn folder_native_frame(open:i32,raw:i32,duration:i32,now:u64,mut values:[f64],mut times:[u64],mut out:[f64])->i32 {
+    if values.len()!=16||times.len()!=11||out.len()!=2 {return 0}
+    let scheme=launcher_scheme(raw)
+    let scale=spring_state(0.22,now)
+    let dim=spring_state(0.0,now)
+    if times[0]!=0 {
+        let previous=launcher_scheme(times[1].to_i32())
+        scale=launcher_unpacked(values,times,0,folder_spatial_spec(previous,times[2].to_i32()))
+        dim=launcher_unpacked(values,times,1,folder_effect_spec(previous,times[2].to_i32()))
+    }
+    let _=spring_retarget(mut scale,if open!=0 {1.0}else{0.22},now,folder_spatial_spec(scheme,duration))
+    let _=spring_retarget(mut dim,if open!=0 {1.0}else{0.0},now,folder_effect_spec(scheme,duration))
+    launcher_pack(scale,mut values,mut times,0);launcher_pack(dim,mut values,mut times,1)
+    times[0]=1;times[1]=raw.to_u64();times[2]=duration.to_u64()
+    out[0]=std.f64.max(0.20,std.f64.min(1.02,scale.value))
+    out[1]=std.f64.max(0.0,std.f64.min(1.0,dim.value))
+    if spring_active(scale)||spring_active(dim){1}else{0}
+}
+
+@c_fn("sangui_shm_folder_inverse_axis")
+priv fn folder_inverse_axis(visible:f64,anchor:f64,scale:f64)->f64 {
+    anchor+(visible-anchor)/std.f64.max(0.20,std.f64.min(1.02,scale))
+}
+
+@c_fn("sangui_shm_folder_project_axis")
+priv fn folder_project_axis(logical:f64,anchor:f64,scale:f64)->f64 {
+    anchor+(logical-anchor)*std.f64.max(0.20,std.f64.min(1.02,scale))
+}

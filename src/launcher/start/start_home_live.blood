@@ -210,14 +210,17 @@ priv fn home_render_live(h:u64)->i32 needs {ShmHost} {
 }
 priv fn home_event_live(h:u64,event:i32)->i32 needs {ShmHost} {
     if (event&12)==0 {return 0}
-    if ShmHost.home_folder_anim(h)>=1000 {return 0}
+    if ShmHost.home_view(h)>=1000&&ShmHost.home_folder_input_ready(h)==0 {return 0}
+    let closing=ShmHost.home_view(h)<1000&&ShmHost.home_folder_anim(h)>=1000
+    if closing&&(event&4)!=0 {return 0}
     let apps=home_catalog_live(h);let c=home_live_config(h);let history=home_history_live(h,c,apps)
     let cells=home_live_cells(h,c,apps,history);let choices=home_focus_cells(cells)
     let a=HomeAction{kind:HOME_NONE,index:0}
+    if closing&&ShmHost.home_state(h,3)!=1 {return 0}
     if (event&4)!=0 {
-        if ShmHost.home_view(h)>=1000&&!hit(home_folder_layout(apps,ShmHost.home_view(h),ShmHost.width(h),ShmHost.height(h)).panel,ShmHost.click_x(h),ShmHost.click_y(h)) {ShmHost.home_set_view(h,0);return 3}
-        a=home_click(cells,ShmHost.click_x(h),ShmHost.click_y(h))
-        if ShmHost.home_view(h)==HOME_POWER_VIEW {for cell in cells {if cell.action.kind==HOME_DISABLED&&hit(cell.rect,ShmHost.click_x(h),ShmHost.click_y(h)) {return 0}}}
+        if ShmHost.home_view(h)>=1000&&!hit(home_folder_layout(apps,ShmHost.home_view(h),ShmHost.width(h),ShmHost.height(h)).panel,ShmHost.home_folder_click(h,0),ShmHost.home_folder_click(h,1)) {ShmHost.home_set_view(h,0);return 3}
+        a=home_click(cells,ShmHost.home_folder_click(h,0),ShmHost.home_folder_click(h,1))
+        if ShmHost.home_view(h)==HOME_POWER_VIEW {for cell in cells {if cell.action.kind==HOME_DISABLED&&hit(cell.rect,ShmHost.home_folder_click(h,0),ShmHost.home_folder_click(h,1)) {return 0}}}
         if ShmHost.home_state(h,4)==273&&a.kind==HOME_SETTINGS {ShmHost.home_set_view(h,HOME_PREFS);return 3}
         if ShmHost.home_state(h,4)==273&&a.kind==HOME_LAUNCH {let _ctx=ShmHost.home_context(h,a.index);return 3}
         if ShmHost.home_state(h,4)!=272 {return 0}
@@ -230,6 +233,7 @@ priv fn home_event_live(h:u64,event:i32)->i32 needs {ShmHost} {
         if key!=1||choices.len()==0 {return 0}
         a=cells[choices[std.num.min(choices.len()-1,std.num.max(0,old-1).to_u64())].to_u64()].action
     }
+    if closing&&(a.kind!=HOME_BROWSE||a.index!=ShmHost.home_folder_anim(h)) {return 0}
     let before=ShmHost.home_state(h,1)
     if before==0&&ShmHost.home_view(h)==HOME_POWER_VIEW&&a.kind==HOME_NONE {ShmHost.home_set_view(h,0);return 3}
     let result=home_select(a,before)
@@ -283,6 +287,7 @@ priv fn home_native_fixture(path:str,scale:i32)->u8 needs {ShmHost} {
     for cell in cells {if cell.action.kind==HOME_BROWSE&&cell.action.index>=1000 {
         let event=ShmHost.home_fixture_click(h,cell.rect.x+cell.rect.w/2,cell.rect.y+cell.rect.h/2)
         if home_event_live(h,event)!=3||ShmHost.home_view(h)<1000 {return 7u8}
+        if home_render_live(h)!=1 {return 7u8}
         let outside=ShmHost.home_fixture_click(h,1,1)
         if home_event_live(h,outside)!=3||ShmHost.home_view(h)!=0||ShmHost.home_state(h,2)<=0 {return 8u8}
         opened=true;break
@@ -291,6 +296,21 @@ priv fn home_native_fixture(path:str,scale:i32)->u8 needs {ShmHost} {
     ShmHost.home_set_state(h,2,0)
     if home_render_live(h)!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 6u8}
     0u8
+}
+
+priv fn home_folder_preview_live(path:str,age:i32,scale:i32)->u8 needs {ShmHost} {
+    let h=ShmHost.preview_scaled(520,465,scale)
+    if h==0 {return 2u8};defer ShmHost.close(h)
+    ShmHost.mode(h,1)
+    let apps=home_catalog_live(h);let c=home_live_config(h);let history=home_history_live(h,c,apps)
+    let cells=home_live_cells(h,c,apps,history)
+    for cell in cells {if cell.action.kind==HOME_BROWSE&&cell.action.index>=1000 {
+        ShmHost.home_folder_preview(h,age)
+        let event=ShmHost.home_fixture_click(h,cell.rect.x+cell.rect.w/2,cell.rect.y+cell.rect.h/2)
+        if home_event_live(h,event)!=3||home_render_live(h)!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 3u8}
+        return 0u8
+    }}
+    4u8
 }
 
 priv fn home_popup_height(h:u64)->i32 needs {ShmHost} {
