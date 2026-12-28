@@ -49,6 +49,7 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
     if args.len()==2&&args[0]=="--preview-video-wallpaper" {return preview_video_wallpaper(args[1])}
     if args.len()==5&&args[0]=="--start-drag-fixture" {return home_drag_fixture_live(args[4],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])))}
     if args.len()==3&&args[0]=="--start-home-native-fixture" {return home_native_fixture(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))}
+    if args.len()==4&&args[0]=="--preview-folder-motion" {return home_folder_preview_live(args[3],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])))}
     if args.len()==4&&args[0]=="--preview-start-motion" {
         let p=ShmHost.preview_scaled(480,380,ShmHost.parse_int(std.bytes.of_str(args[2])))
         if p==0 {return 2u8};defer ShmHost.close(p)

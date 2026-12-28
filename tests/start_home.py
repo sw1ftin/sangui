@@ -52,6 +52,14 @@ def main():
             assert (w, h) == (520 * scale, 465 * scale)
             green = sum(row.count(bytes((24, 223, 99))) for row in rows)
             assert green >= 100 * scale * scale, 'native application icon missing'
+            early = root / f'folder-early-{scale}.png'
+            settled = root / f'folder-settled-{scale}.png'
+            reference = root / f'folder-reference-{scale}.png'
+            subprocess.run([binary, '--preview-folder-motion', '0', str(scale), early], env=env, check=True)
+            subprocess.run([binary, '--preview-folder-motion', '360', str(scale), settled], env=env, check=True)
+            subprocess.run([binary, '--preview-start-design', 'folder', '520', '465', str(scale), reference], env=env, check=True)
+            assert load_png(early) != load_png(settled), 'folder did not animate'
+            assert load_png(settled) == load_png(reference), 'settled folder geometry changed'
         # Headless inspection must not mutate even a malformed/hidden history row.
         assert hist.read_text() == original
         (config / 'start-home.ini').write_text('sections=apps,places\nhistory=off\n')
