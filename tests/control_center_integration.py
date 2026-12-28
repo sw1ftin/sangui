@@ -38,7 +38,8 @@ with tempfile.TemporaryDirectory() as d:
     for style, dims in [(0,[(264,208),(264,344),(264,344),(398,344),(398,372)]),(1,[(324,208),(324,224),(324,264),(324,384),(324,572)])]:
         for count,size in zip((0,1,2,5,20),dims):
             render(["--preview-mixer-layout","0",str(style),str(count),"1920","1080","1"],f"mixer-{style}-{count}.png",size)
-    render(["--preview-mixer-layout","0","0","20","320","280","1"],"mixer-small-desk.png",(296,256))
+    fallback=render(["--preview-mixer-layout","0","0","20","320","280","1"],"mixer-small-desk.png",(296,238))
+    assert fallback==render(["--preview-mixer-layout","0","1","20","320","280","1"],"mixer-small-rack-1x.png",(296,238))
     render(["--preview-mixer-layout","0","1","20","320","280","2"],"mixer-small-rack.png",(592,476))
     render(["--mixer-geometry-fixture"],"mixer-geometry.png",(324,264))
     connections = [render(["--preview-connections",str(i)],f"connections-{i}.png",(300,360)) for i in range(2)]

@@ -7,9 +7,9 @@ priv struct MixerLayout {
 priv fn mixer_layout(tab:i32,style:i32,items:i32,work_w:i32,work_h:i32)->MixerLayout {
     let count=std.num.max(0,std.num.min(items,48))
     let max_w=std.num.min(402,work_w-24);let max_h=std.num.min(600,work_h-24)
-    let desk=tab==0&&style==0&&max_h>=250
+    let desk=tab==0&&style==0&&max_h>=300
     if max_w<220||max_h<220 {return MixerLayout{w:0,h:0,header:0,capacity:0,desk:desk,overflow:false}}
-    let header=if max_h<310 {122} else {176}
+    let header=if max_h<310||desk&&max_h<344 {122} else {176}
     let want_w=if desk {std.num.max(264,28+std.num.min(5,count)*74)} else {324}
     let w=std.num.min(want_w,max_w)
     let fit=if desk {std.num.max(1,std.num.min(5,(w-28)/70))} else {
