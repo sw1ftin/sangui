@@ -8,6 +8,7 @@
 #define NM_ROOT "/org/freedesktop/NetworkManager"
 #define NM_DEVICE NM ".Device"
 #define NM_WIFI NM ".Device.Wireless"
+#define NM_WIRED NM ".Device.Wired"
 #define NM_AP NM ".AccessPoint"
 #define BT "org.bluez"
 #define BT_ADAPTER BT ".Adapter1"
@@ -15,8 +16,8 @@
 #define BT_BATTERY BT ".Battery1"
 #define ROW_LIMIT 48
 #define PATH_CAP 256
-struct row {char path[PATH_CAP],profile[PATH_CAP],label[128],address[32];uint8_t ssid[32];size_t ssid_len;int32_t strength,connected,secured,actionable,battery,paired;};
-struct snapshot {char adapter[PATH_CAP],owner[128];int count,radio;struct row rows[ROW_LIMIT];};
+struct row {char path[PATH_CAP],profile[PATH_CAP],label[128],address[32];uint8_t ssid[32];size_t ssid_len;int32_t strength,connected,secured,actionable,battery,paired,device_icon;};
+struct snapshot {char adapter[PATH_CAP],owner[128],wired_path[PATH_CAP],wired_iface[128];int count,radio,wired_connected,wired_primary,wired_speed,wifi_primary;struct row rows[ROW_LIMIT];};
 struct job {int kind,action;unsigned generation;char adapter[PATH_CAP],owner[128];struct row target;};
 struct result {struct snapshot view;int ok,denied;GDBusConnection *discovery;char discovery_path[PATH_CAP],discovery_owner[128];};
 struct transport {GDBusConnection *bus;GCancellable *cancel;gint64 deadline;char owner[128];};
@@ -70,6 +71,15 @@ static GVariant*managed(struct transport*t){
  GVariant*r=call(t,BT,"/","org.freedesktop.DBus.ObjectManager","GetManagedObjects",NULL,G_VARIANT_TYPE("(a{oa{sa{sv}}})"));
  if(!r)return NULL;GVariant*d=g_variant_get_child_value(r,0);g_variant_unref(r);return d;
 }
+static int bt_icon(GVariant*d){
+ const char*icon=text_value(d,"Icon");if(!icon)return 0;
+ if(!strcmp(icon,"audio-headset")||!strcmp(icon,"audio-headphones"))return 1;
+ if(!strcmp(icon,"input-mouse"))return 2;
+ if(!strcmp(icon,"audio-speakers"))return 3;
+ if(!strcmp(icon,"input-keyboard"))return 4;
+ if(!strcmp(icon,"phone"))return 5;
+ return 0;
+}
 static int read_bt(struct transport*t,struct snapshot*s){
  GVariant*a=managed(t);if(!a)return -1;
  GVariantIter i;const char*path;GVariant*ifs;g_variant_iter_init(&i,a);
@@ -84,7 +94,7 @@ static int read_bt(struct transport*t,struct snapshot*s){
  while(s->count<ROW_LIMIT&&g_variant_iter_next(&i,"{&o@a{sa{sv}}}",&path,&ifs)){
   GVariant*d=g_variant_lookup_value(ifs,BT_DEVICE,G_VARIANT_TYPE_VARDICT);
   if(d){
-   struct row row={.strength=-1,.connected=bool_value(d,"Connected"),.secured=-1,.actionable=0,.battery=-1,.paired=bool_value(d,"Paired")};
+   struct row row={.strength=-1,.connected=bool_value(d,"Connected"),.secured=-1,.actionable=0,.battery=-1,.paired=bool_value(d,"Paired"),.device_icon=bt_icon(d)};
    const char*adapter=path_value(d,"Adapter"),*addr=text_value(d,"Address");
    if(adapter&&!strcmp(adapter,s->adapter)&&addr&&*addr&&strlen(addr)<sizeof row.address&&row.connected>=0&&row.paired>=0&&path_copy(row.path,path)){
     g_strlcpy(row.address,addr,sizeof row.address);
@@ -114,16 +124,51 @@ static int read_profiles(struct transport*t,const char*device,struct profile*out
  g_variant_unref(paths);g_variant_unref(r);return count;
 }
 static int same_ssid(const struct row*a,const struct row*b){return a->ssid_len==b->ssid_len&&a->secured==b->secured&&!memcmp(a->ssid,b->ssid,a->ssid_len);}
+static int primary_flag(const char*primary,const char*active){
+ if(!primary||!active||!g_variant_is_object_path(primary)||!g_variant_is_object_path(active))return -1;
+ if(!strcmp(primary,"/")||!strcmp(active,"/"))return 0;
+ return !strcmp(primary,active);
+}
+static int wired_rank(int state,int primary){return primary==1&&state==1?3:state==1?2:state==0?1:0;}
+static void read_wired(struct transport*t,struct snapshot*s,const char*path,GVariant*d,const char*primary){
+ const char*iface=text_value(d,"Interface");guint32 state=0;char name[128]={0};
+ if(!iface||!uint_value(d,"State",&state)||state<10||state>120)return;
+ label(name,iface,-1);if(!*name)return;
+ int connected=state==100,main=primary_flag(primary,path_value(d,"ActiveConnection"));
+ int rank=wired_rank(connected,main),old=wired_rank(s->wired_connected,s->wired_primary);
+ if(rank<old||(rank==old&&*s->wired_path&&strcmp(path,s->wired_path)>=0)||!path_copy(s->wired_path,path))return;
+ s->wired_connected=connected;s->wired_primary=connected?main:(main<0?-1:0);s->wired_speed=-1;
+ g_strlcpy(s->wired_iface,name,sizeof s->wired_iface);
+ if(connected){GVariant*w=dict(t,NM,path,NM_WIRED);guint32 speed=0;if(uint_value(w,"Speed",&speed)&&speed>0&&speed<=INT32_MAX)s->wired_speed=(int32_t)speed;if(w)g_variant_unref(w);}
+}
 static int read_wifi(struct transport*t,struct snapshot*s){
- GVariant*m=dict(t,NM,NM_ROOT,NM);s->radio=bool_value(m,"WirelessEnabled");if(m)g_variant_unref(m);if(s->radio<0)return -1;
- if(s->radio==0)return 0;
+ s->wired_connected=s->wired_primary=s->wired_speed=s->wifi_primary=-1;
+ GVariant*m=dict(t,NM,NM_ROOT,NM);s->radio=bool_value(m,"WirelessEnabled");
+ int hardware=bool_value(m,"WirelessHardwareEnabled");if(hardware==0)s->radio=-1;
+ char primary[PATH_CAP]={0};path_copy(primary,path_value(m,"PrimaryConnection"));if(m)g_variant_unref(m);
+ const char*main=*primary?primary:NULL;
  GVariant*r=call(t,NM,NM_ROOT,NM,"GetDevices",NULL,G_VARIANT_TYPE("(ao)"));if(!r)return -1;
- GVariant*paths=g_variant_get_child_value(r,0);GVariantIter i;const char*p;char active[PATH_CAP]="/";int seen=0;g_variant_iter_init(&i,paths);
+ GVariant*paths=g_variant_get_child_value(r,0);GVariantIter i;const char*p;char active[PATH_CAP]="/";int seen=0,wifi_rank=0,has_wifi=0;g_variant_iter_init(&i,paths);
+ // Observe wired interfaces even when wireless radio is off or absent.
  while(seen++<16&&g_variant_iter_next(&i,"&o",&p)){
-  GVariant*d=dict(t,NM,p,NM_DEVICE);guint32 type=0;int wifi=uint_value(d,"DeviceType",&type)&&type==2;if(d)g_variant_unref(d);if(!wifi)continue;
-  d=dict(t,NM,p,NM_WIFI);const char*ap=path_value(d,"ActiveAccessPoint");if(ap&&(!*s->adapter||strcmp(ap,"/"))&&path_copy(s->adapter,p)){path_copy(active,ap);if(d)g_variant_unref(d);if(strcmp(active,"/"))break;}else if(d)g_variant_unref(d);
+  GVariant*d=dict(t,NM,p,NM_DEVICE);guint32 type=0;
+  if(uint_value(d,"DeviceType",&type)&&type==1)read_wired(t,s,p,d,main);
+  if(type==2){
+   has_wifi=1;
+   if(s->radio==1){
+    int flag=primary_flag(main,path_value(d,"ActiveConnection"));
+    GVariant*w=dict(t,NM,p,NM_WIFI);const char*ap=path_value(w,"ActiveAccessPoint");
+    int rank=flag==1?3:ap&&strcmp(ap,"/")?2:1;
+    if(ap&&rank>wifi_rank&&path_copy(s->adapter,p)&&path_copy(active,ap)){wifi_rank=rank;s->wifi_primary=flag;}
+    if(w)g_variant_unref(w);
+   }
+  }
+  if(d)g_variant_unref(d);
  }
- g_variant_unref(paths);g_variant_unref(r);if(!*s->adapter)return -1;
+ g_variant_unref(paths);g_variant_unref(r);
+ if(!has_wifi)s->radio=-1;
+ if(s->radio!=1)return 0;
+ if(!*s->adapter){s->radio=-1;return 0;}
  r=call(t,NM,s->adapter,NM_WIFI,"GetAllAccessPoints",NULL,G_VARIANT_TYPE("(ao)"));if(!r)return -1;
  paths=g_variant_get_child_value(r,0);seen=0;g_variant_iter_init(&i,paths);
  while(seen++<64&&g_variant_iter_next(&i,"&o",&p)){
@@ -230,7 +275,16 @@ int sangui_shm_conn_status(void){return status;}
 int sangui_shm_conn_count(void){return visible>=0?current.count:0;}
 int sangui_shm_conn_discovering(void){return visible==1&&discovery_bus!=NULL;}
 int sangui_shm_conn_row(int i,int32_t*out,uint64_t len){
- if(!out||len<6||i<0||i>=sangui_shm_conn_count())return 0;struct row*r=&current.rows[i];out[0]=r->strength;out[1]=r->connected;out[2]=r->secured;out[3]=r->actionable;out[4]=r->battery;out[5]=r->paired;return 1;
+ if(!out||len<6||i<0||i>=sangui_shm_conn_count())return 0;struct row*r=&current.rows[i];out[0]=r->strength;out[1]=r->connected;out[2]=r->secured;out[3]=r->actionable;out[4]=r->battery;out[5]=r->paired;if(len>=7)out[6]=r->device_icon;return 1;
+}
+int sangui_shm_conn_network(int32_t*out,uint64_t len){
+ if(!out||len<4||visible!=0||!*current.owner)return 0;
+ out[0]=current.wired_connected;out[1]=current.wired_primary;out[2]=current.wired_speed;out[3]=current.wifi_primary;if(len>=5)out[4]=current.radio;return 1;
+}
+int sangui_shm_conn_wired_label(uint8_t*out,uint64_t len){
+ if(!out||visible!=0||!*current.owner)return -1;
+ size_t n=strlen(current.wired_iface);if(n>len)return -1;
+ memcpy(out,current.wired_iface,n);return (int)n;
 }
 int sangui_shm_conn_label(int i,uint8_t*out,uint64_t len){if(!out||i<0||i>=sangui_shm_conn_count())return -1;size_t n=strlen(current.rows[i].label);if(n>len)return -1;memcpy(out,current.rows[i].label,n);return(int)n;}
 int sangui_shm_conn_action(int i,int action,uint32_t rev){

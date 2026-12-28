@@ -69,6 +69,8 @@ if [ "${1:-}" = --session ]; then
     env -u DBUS_SESSION_BUS_ADDRESS timeout 10 dbus-run-session -- "$work/media-bus"
     "$CC" $flags tests/control_center_bus_test.c native/control_center.c native/audio_mixer.c native/connections.c $gio $json "$lib" $libs -o "$work/cc-bus"
     env -u DBUS_SESSION_BUS_ADDRESS timeout 10 dbus-run-session -- "$work/cc-bus"
+    "$CC" $flags tests/control_center_power_bus_test.c native/control_center.c native/audio_mixer.c native/connections.c $gio $json "$lib" $libs -o "$work/power-bus"
+    env -u DBUS_SESSION_BUS_ADDRESS SANGUI_PRIVATE_POWER_BUS=1 timeout 15 dbus-run-session -- "$work/power-bus"
     "$CC" $flags tests/notifications_session_test.c native/notifications_bus.c $gio "$lib" $libs -o "$work/notice-session"
     env -u DBUS_SESSION_BUS_ADDRESS timeout 10 dbus-run-session -- "$work/notice-session" --isolated-session
 fi
