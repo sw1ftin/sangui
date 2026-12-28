@@ -269,8 +269,8 @@ struct host {
     int last_selected;uint64_t animation_start;
     struct wl_callback *frame_callback;
     RecorderSession *recording_process;
-    uint64_t recording_frame_at,recording_started_at,recording_arm_epoch,recording_request_epoch;
-    bool recording_armed,recording_start_confirmed;
+    uint64_t recording_frame_at,recording_started_at,recording_arm_epoch,recording_request_epoch,recording_frame_requested_at;
+    bool recording_armed,recording_start_confirmed,recording_heartbeat;
     uint32_t recording_target_token;
     int recording_surface_entered;
     RecorderRect recording_bounds;
@@ -430,9 +430,17 @@ static void clipboard_thumbnail_step(struct host*s){
  if(session_owner(s))clip_thumb_reap_cancelled();
  if(s->mode==72&&s->clip_panel&&clip_panel_thumbnail_event(s->clip_panel))s->pending|=REDRAW;
 }
-static void recording_frame_observed(struct host*s){
+static bool recording_frame_due(const struct host*s,uint64_t now){
+ return s->mode==171&&!s->frame_callback&&(!s->recording_frame_at||
+    (s->recording_armed&&!s->recording_start_confirmed)||
+    (s->recording_heartbeat&&now-s->recording_frame_requested_at>=400));
+}
+static bool recording_frame_fresh(const struct host*s,uint64_t now){
+ return !s->recording_heartbeat||now-MAX(s->recording_frame_at,s->recording_started_at)<=2200;
+}
+static void recording_frame_observed_at(struct host*s,uint64_t now){
  if(!s->recording_frame_at)s->pending|=REDRAW;
- s->recording_frame_at=millis();
+ s->recording_frame_at=now;
  if(s->recording_armed&&!s->recording_start_confirmed){
    if(s->recording_request_epoch==s->recording_arm_epoch)s->recording_start_confirmed=true;
    s->pending|=REDRAW;
@@ -440,7 +448,7 @@ static void recording_frame_observed(struct host*s){
 }
 static void frame_done(void*d,struct wl_callback*cb,uint32_t time){
  (void)time;struct host*s=d;wl_callback_destroy(cb);s->frame_callback=NULL;
- if(s->mode==171)recording_frame_observed(s);
+ if(s->mode==171)recording_frame_observed_at(s,millis());
  if(s->mode==7&&s->shot_frame_waiting){s->shot_frame_waiting=false;s->pending|=REDRAW;}
  if(s->animating){if(motion_progress(s)>=1){s->animating=false;s->home_folder_anim_view=0;}s->pending|=REDRAW;}if(s->start_scroll_active||s->home_drag_time||s->feedback_animating||s->drag_visual_frames)s->pending|=REDRAW;if(s->open_animating||s->notice_frames||s->runner_frames||s->task_frames||s->agent_shift||s->mode==72)s->pending|=REDRAW;
 }
@@ -1177,7 +1185,7 @@ static void pointer_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t axi
    if(n){s->clip_pressed=false;s->clip_click_valid=false;clip_panel_select(s->clip_panel,CLAMP(i+(value>0?1:-1),0,n-1));s->pending|=REDRAW;}
    return;
  }
- if((s->mode==85||s->mode==150)&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value)editor_event(s,value<0?5:6);return;}
+ if((s->mode==85||s->mode==150||s->mode==170)&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value)editor_event(s,value<0?5:6);return;}
  if(s->mode==7&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value&&!s->settings_chooser)editor_event(s,value<0?8:9);return;}
  if(s->app_context)return;
  if(s->mode==1&&!start_home_active(s)&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value){s->start_press_active=false;double base=s->start_scroll_active?s->start_scroll_target:s->start_scroll;start_scroll_set(s,base+wl_fixed_to_double(value)*3.,false);}return;}
@@ -1250,6 +1258,14 @@ static bool text_key(struct host*s,int field,xkb_keysym_t sym,uint32_t key,bool 
 }
 static void key_enter(void*d,struct wl_keyboard*k,uint32_t serial,struct wl_surface*surf,struct wl_array*keys){(void)k;(void)serial;(void)surf;(void)keys;struct host*s=d;s->focused=true;if(s->mode==1||s->mode==70)memset(s->code_down,0,sizeof s->code_down);if(s->mode==1)start_code_event(s,0,false);caret_reset(s);}
 static void key_leave(void*d,struct wl_keyboard*k,uint32_t serial,struct wl_surface*surf){(void)k;(void)serial;(void)surf;struct host*s=d;s->focused=false;paste_transport_focus_lost(s->paste);s->paste_field=-1;s->pending|=REDRAW;if(s->mode==3){s->setting_dropdown=s->setting_edit=0;slider_cancel(s);}if(s->mode==70)editor_event(s,25);else if(s->menu&&s->mode!=3&&s->mode!=7&&s->mode!=71&&s->mode!=80&&s->mode!=82&&s->mode!=170&&s->mode!=171&&!s->settings_chooser)s->pending|=CLOSED;}
+static unsigned recording_selector_key(xkb_keysym_t sym,bool shift){
+ if(sym==XKB_KEY_Escape)return 7;
+ if(sym==XKB_KEY_Up||sym==XKB_KEY_Page_Up)return 5;
+ if(sym==XKB_KEY_Down||sym==XKB_KEY_Page_Down)return 6;
+ if(sym==XKB_KEY_Return||sym==XKB_KEY_KP_Enter)return 8;
+ if(sym==XKB_KEY_Tab||sym==XKB_KEY_ISO_Left_Tab)return shift||sym==XKB_KEY_ISO_Left_Tab?10:9;
+ return 0;
+}
 static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,uint32_t key,uint32_t state){
  (void)k;(void)serial;(void)time;struct host*s=d;
  if(!s->menu||!s->keys)return;
@@ -1266,7 +1282,11 @@ static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,
    return;
  }
  if(!pressed)return;
- if(s->mode==170||s->mode==171){if(sym==XKB_KEY_Escape)editor_event(s,7);return;}
+ if(s->mode==170||s->mode==171){
+   unsigned action=s->mode==170?recording_selector_key(sym,xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_SHIFT,XKB_STATE_MODS_EFFECTIVE)>0):sym==XKB_KEY_Escape?7:0;
+   if(action)editor_event(s,action);
+   return;
+ }
  if(s->mode==85){if(sym==XKB_KEY_Escape)s->pending|=CLOSED;else if(sym==XKB_KEY_Page_Up||sym==XKB_KEY_Left)editor_event(s,5);else if(sym==XKB_KEY_Page_Down||sym==XKB_KEY_Right)editor_event(s,6);return;}
  if(s->mode==82){if(sym==XKB_KEY_Escape)s->pending|=CLOSED;return;}
  s->keycode=0;s->notice[0]=0;
@@ -2085,7 +2105,8 @@ int32_t sangui_shm_present(uint64_t h) {
     if (!s->display) {local_window_capture_painted(s);return 0;} /* preview uses the same buffer and draw code */
     cursor_update(s);
     struct damage d=(s->mode==9||(s->mode==7&&!s->editor_entry_active))?(struct damage){0,0,b->w,b->h}:frame_damage(s->shown_scale==s->scale?s->shown:NULL,b);
-    bool animate=((s->animating&&cfg_animation_enabled(transition_component(s)))||s->start_scroll_active||s->home_drag_time||s->drag_visual_frames||feedback_frames(s)||s->open_animating||s->notice_frames||s->runner_frames||s->task_frames||s->agent_shift||clipboard_frames(s))&&!s->frame_callback;
+    bool recording_frame=recording_frame_due(s,millis());
+    bool animate=recording_frame||(((s->animating&&cfg_animation_enabled(transition_component(s)))||s->start_scroll_active||s->home_drag_time||s->drag_visual_frames||feedback_frames(s)||s->open_animating||s->notice_frames||s->runner_frames||s->task_frames||s->agent_shift||clipboard_frames(s))&&!s->frame_callback);
     if(s->input_context!=s->app_context||s->input_context_x!=s->context_x||s->input_context_y!=s->context_y||s->input_context_w!=s->context_w||s->input_context_h!=s->context_h)s->input_dirty=true;
     if(s->mode==71&&s->agent_input_shift!=s->agent_shift)s->input_dirty=true;
     if(!d.w&&!animate&&!s->input_dirty){local_window_capture_painted(s);return 0;}
@@ -2115,8 +2136,8 @@ int32_t sangui_shm_present(uint64_t h) {
              (d.x+d.w+s->scale-1)/s->scale-d.x/s->scale,(d.y+d.h+s->scale-1)/s->scale-d.y/s->scale);
         s->shown=b;s->shown_scale=s->scale;b->busy=true;
     }
-    if((s->mode==7||s->mode==171||(s->animating&&cfg_animation_enabled(transition_component(s)))||s->start_scroll_active||s->home_drag_time||s->drag_visual_frames||feedback_frames(s)||s->open_animating||s->notice_frames||s->runner_frames||s->task_frames||s->agent_shift||clipboard_frames(s))&&!s->frame_callback){
-      if(s->mode==171)s->recording_request_epoch=s->recording_arm_epoch;
+    if((s->mode==7||recording_frame||(s->animating&&cfg_animation_enabled(transition_component(s)))||s->start_scroll_active||s->home_drag_time||s->drag_visual_frames||feedback_frames(s)||s->open_animating||s->notice_frames||s->runner_frames||s->task_frames||s->agent_shift||clipboard_frames(s))&&!s->frame_callback){
+      if(s->mode==171){s->recording_request_epoch=s->recording_arm_epoch;s->recording_frame_requested_at=millis();}
       s->frame_callback=wl_surface_frame(s->surface);if(s->frame_callback)wl_callback_add_listener(s->frame_callback,&frame_listener,s);
     }
     wl_surface_commit(s->surface);
@@ -4243,13 +4264,7 @@ int32_t sangui_shm_recording_privacy(void){
 }
 int32_t sangui_shm_recording_guard(uint64_t h){
  struct host*s=host(h);if(!sangui_shm_recording_ready(h)||!sangui_shm_recording_privacy())return 0;
- if(s->recording_process&&s->recording_started_at){
-   int state=recorder_poll(s->recording_process);
-   if(state!=RECORDER_RUNNING&&state!=RECORDER_STOPPING&&state!=RECORDER_ABORTING)return 1;
-   uint64_t last=MAX(s->recording_frame_at,s->recording_started_at);
-   if(millis()-last>2200)return 0;
- }
- return 1;
+ return recording_frame_fresh(s,millis());
 }
 int32_t sangui_shm_recording_arm(uint64_t h){
  struct host*s=host(h);if(!s||!sangui_shm_recording_guard(h)||s->recording_armed)return -1;
@@ -4274,9 +4289,14 @@ int32_t sangui_shm_recording_start(uint64_t h,int32_t fps,int32_t format,const u
  RecorderOptions options={.output=s->recording_target,.bounds=s->recording_bounds,.region=0,.fps=fps,.format=format,.mic=n>0,.mic_verified=n>0,.indicator=1,.unlocked=1,.source=mic};
  s->recording_process=recorder_start(dir,&options);g_free(dir);
  if(!s->recording_process)return -1;
- s->recording_started_at=millis();return 0;
+ s->recording_started_at=millis();s->recording_heartbeat=true;return 0;
 }
-int32_t sangui_shm_recording_status(uint64_t h){struct host*s=host(h);return s&&s->recording_process?recorder_poll(s->recording_process):RECORDER_FAILED;}
+int32_t sangui_shm_recording_status(uint64_t h){
+ struct host*s=host(h);if(!s||!s->recording_process)return RECORDER_FAILED;
+ int state=recorder_poll(s->recording_process);
+ s->recording_heartbeat=state==RECORDER_RUNNING||state==RECORDER_STOPPING||state==RECORDER_ABORTING;
+ return state;
+}
 int32_t sangui_shm_recording_stop(uint64_t h){struct host*s=host(h);return s&&s->recording_process?recorder_stop(s->recording_process):-1;}
 void sangui_shm_recording_abort(uint64_t h){struct host*s=host(h);if(s){s->recording_armed=false;s->recording_start_confirmed=false;if(s->recording_process)recorder_abort(s->recording_process);}}
 int32_t sangui_shm_recording_save(uint64_t h,uint8_t*out,uint64_t cap){

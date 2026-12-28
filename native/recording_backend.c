@@ -79,12 +79,25 @@ static void cleanup_temp(RecorderSession*s){
  }
  if(s->dirfd>=0&&*s->temp){(void)unlinkat(s->dirfd,s->temp,AT_REMOVEDIR);s->temp[0]=0;}
 }
+static void finish_child(RecorderSession*s,int status,int known);
+static int owned_child_alive(RecorderSession*s){
+ if(s->pid<=0)return 0;
+ int status=0;pid_t r;
+ do r=waitpid(s->pid,&status,WNOHANG);while(r<0&&errno==EINTR);
+ if(r==0)return 1;
+ finish_child(s,status,r>0);return 0;
+}
 static void signal_child(RecorderSession*s,int sig){
- if(s->pid<=0)return;
+ if(!owned_child_alive(s))return;
 #ifdef SYS_pidfd_send_signal
- if(s->pidfd>=0){(void)syscall(SYS_pidfd_send_signal,s->pidfd,sig,NULL,0);return;}
+ if(s->pidfd>=0){
+   if(syscall(SYS_pidfd_send_signal,s->pidfd,sig,NULL,0)==0||errno==ESRCH)return;
+   /* Some sandboxes allow pidfd_open but deny pidfd_send_signal.
+      Revalidate the still-owned child before falling back to its PID. */
+   if(!owned_child_alive(s))return;
+ }
 #endif
- /* The PID of an unreaped direct child cannot be recycled. */
+ /* An unreaped direct child cannot have its PID reused. */
  (void)kill(s->pid,sig);
 }
 static void finish_child(RecorderSession*s,int status,int known){
@@ -226,8 +239,8 @@ void recorder_close(RecorderSession*s){
  if(!s)return;
  if(s->pid>0){
    recorder_abort(s);int status;
-   while(waitpid(s->pid,&status,0)<0&&errno==EINTR){}
-   s->pid=0;
+   /* signal_child may already have reaped this exact child. Never waitpid(0). */
+   if(s->pid>0){while(waitpid(s->pid,&status,0)<0&&errno==EINTR){}s->pid=0;}
  }
  if(s->pidfd>=0)close(s->pidfd);
  cleanup_temp(s);if(s->dirfd>=0)close(s->dirfd);free(s->directory);free(s);

@@ -113,7 +113,10 @@ def main():
             active=render(["--preview-recording","active",str(scale)],f"recording-active-{scale}.png",(500*scale,160*scale))
             review=render(["--preview-recording","review",str(scale)],f"recording-review-{scale}.png",(500*scale,160*scale))
             error=render(["--preview-recording","error",str(scale)],f"recording-error-{scale}.png",(500*scale,160*scale))
-            assert rec!=empty_rec and active!=review and review!=error, "recording control states must render differently"
+            options=render(["--preview-recording","dropdown",str(scale)],f"recording-options-{scale}.png",(540*scale,410*scale))
+            selected=render(["--preview-recording","selected",str(scale)],f"recording-selected-{scale}.png",(540*scale,410*scale))
+            narrow=render(["--preview-recording","active-mic-compact",str(scale)],f"recording-compact-{scale}.png",(280*scale,160*scale))
+            assert rec!=empty_rec and active!=review and review!=error and options!=rec and selected!=rec and len(narrow)>0, "recording control states must render differently"
         # Controlled config must affect actual native rendering.
         root=Path(env["XDG_CONFIG_HOME"])/"sangui";root.mkdir(parents=True)
         (root/"config.ini").write_text("[appearance]\ntheme=Paper\n[panel]\nmodules=start;clock;settings;\n[folders]\nWork=Telegram.desktop;\n")

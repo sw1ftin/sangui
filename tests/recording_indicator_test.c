@@ -18,7 +18,23 @@ int main(void){
  s.pending=0;assert(sangui_shm_recording_ready(h));
  /* A frame requested before explicit Start cannot authorize recording. */
  s.recording_armed=true;s.recording_arm_epoch=2;s.recording_request_epoch=1;
- recording_frame_observed(&s);assert(!s.recording_start_confirmed);
- s.recording_request_epoch=2;recording_frame_observed(&s);assert(s.recording_start_confirmed);
+ recording_frame_observed_at(&s,1000);assert(!s.recording_start_confirmed);
+ s.recording_request_epoch=2;recording_frame_observed_at(&s,1100);assert(s.recording_start_confirmed);
+ /* Static Finalizing frame: no pixel damage for >2.2 s, but the
+    present path must request a bounded callback each heartbeat. */
+ s.recording_armed=false;s.recording_heartbeat=true;s.recording_started_at=1100;s.recording_frame_requested_at=1100;
+ assert(!recording_frame_due(&s,1101)&&recording_frame_due(&s,1600));
+ for(uint64_t now=1600;now<=4100;now+=500){
+   assert(recording_frame_due(&s,now)&&recording_frame_fresh(&s,now));
+   s.recording_frame_requested_at=now;
+   s.frame_callback=(struct wl_callback*)(uintptr_t)1;assert(!recording_frame_due(&s,now));
+   s.frame_callback=NULL;recording_frame_observed_at(&s,now);
+ }
+ assert(recording_frame_fresh(&s,6300)&&!recording_frame_fresh(&s,6301));
+ s.recording_heartbeat=false;assert(!recording_frame_due(&s,9000)&&recording_frame_fresh(&s,9000));
+ assert(recording_selector_key(XKB_KEY_Up,false)==5&&recording_selector_key(XKB_KEY_Down,false)==6);
+ assert(recording_selector_key(XKB_KEY_Return,false)==8&&recording_selector_key(XKB_KEY_Escape,false)==7);
+ assert(recording_selector_key(XKB_KEY_Tab,true)==10&&recording_selector_key(XKB_KEY_Tab,false)==9);
+ assert(!recording_selector_key(XKB_KEY_F1,false));
  puts("PASS: recorder requires actual mapped frame, exact output identity/geometry and live visible indicator");
 }
