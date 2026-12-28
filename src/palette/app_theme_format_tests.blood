@@ -55,8 +55,8 @@ test "terminal semantic colors are readable on dark and light backgrounds" {
 test "only fixed application export formats exist" {
     let p=export_dark_fixture()
     assert app_theme_format(-1,p)==""
-    assert app_theme_format(5,p)==""
-    assert app_theme_mask("all")==31&&app_theme_mask("gtk")==1&&app_theme_mask("qt")==2&&app_theme_mask("kitty")==4&&app_theme_mask("wezterm")==8&&app_theme_mask("ghostty")==16
+    assert app_theme_format(6,p)==""
+    assert app_theme_mask("all")==63&&app_theme_mask("gtk")==1&&app_theme_mask("qt")==2&&app_theme_mask("kitty")==4&&app_theme_mask("wezterm")==8&&app_theme_mask("ghostty")==16
     assert app_theme_mask("../kitty")==0&&app_theme_mask("unknown")==0&&app_theme_mask("")==0
 }
 
@@ -99,4 +99,26 @@ test "Ghostty exports only explicit terminal palette and semantic colors" {
     assert text.contains("selection-foreground = #000000\n")
     let c=app_terminal_colors(p)
     for i in 0..16u64 {assert text.contains("palette = ${i}=#${hex6(c[i])}\n")}
+}
+
+test "Hyprtoolkit exports a fixed manual include palette with shared readable text" {
+    let p=export_dark_fixture()
+    let text=app_theme_format(5,p)
+    assert text.contains("background = 0xff181a24\n")
+    assert text.contains("base = 0xff11131b\n")
+    assert text.contains("alternate_base = 0xff242735\n")
+    assert text.contains("text = 0xfff5f2f7\n")
+    assert text.contains("accent = 0xfff48fa4\n")
+    assert text.contains("bright_text = 0x")&&text.contains("accent_secondary = 0x")
+    assert app_theme_mask("hyprtoolkit")==32&&app_theme_mask("all")==63
+    assert app_theme_format(6,p)==""
+    assert !text.contains("exec")&&!text.contains("source")&&!text.contains("auth")
+}
+test "Hyprtoolkit auto export remains off unless separately enabled" {
+    let state=app_theme_export_state()
+    assert app_theme_auto_plan(mut state,1,16)==16
+    assert app_theme_auto_plan(mut state,1,48)==32
+    assert app_theme_auto_plan(mut state,1,48)==0
+    assert app_theme_auto_plan(mut state,2,48)==48
+    assert app_theme_auto_plan(mut state,3,0)==0
 }
