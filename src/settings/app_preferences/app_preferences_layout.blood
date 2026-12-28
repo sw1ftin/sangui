@@ -1,0 +1,29 @@
+namespace sangui
+
+priv fn app_pref_visible(height:i32)->i32 {std.num.max(1,std.num.min(16,(height-236)/46))}
+priv fn app_pref_hit(mode:i32,height:i32,scroll:i32,x:i32,y:i32,count:i32)->i32 {
+    if x<20||x>=580 {return 0}
+    if y>=128&&y<166 {
+        if mode==0&&x>=420 {return 1}
+        if mode==1||mode==3 {if x<60 {return 2};if x>=68 {return 3}}
+    }
+    if y<180 {return 0}
+    let row=(y-180)/46
+    if row>=app_pref_visible(height)||(y-180)%46>=40 {return 0}
+    let i=scroll+row
+    if i<0||i>=count {0} else {100+i}
+}
+priv fn app_pref_selection(selected:i32,scroll:i32,count:i32,visible:i32,delta:i32)->[i32;2] {
+    if count<=0 {return [0,0]}
+    let next=std.num.max(0,std.num.min(count-1,selected+delta))
+    let begin=std.num.max(0,std.num.min(std.num.max(0,count-visible),scroll))
+    if next<begin {[next,next]} else if next>=begin+visible {[next,next-visible+1]} else {[next,begin]}
+}
+@c_fn("sangui_shm_app_pref_hit")
+priv fn app_pref_hit_abi(mode:i32,height:i32,scroll:i32,x:i32,y:i32,count:i32)->i32 {app_pref_hit(mode,height,scroll,x,y,count)}
+@c_fn("sangui_shm_app_pref_visible")
+priv fn app_pref_visible_abi(height:i32)->i32 {app_pref_visible(height)}
+@c_fn("sangui_shm_app_pref_selection")
+priv fn app_pref_selection_abi(selected:i32,scroll:i32,count:i32,visible:i32,delta:i32,mut out:[i32])->i32 {
+    if out.len()<2 {return 0};let a=app_pref_selection(selected,scroll,count,visible,delta);out[0]=a[0];out[1]=a[1];1
+}

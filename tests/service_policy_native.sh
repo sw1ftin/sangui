@@ -22,8 +22,8 @@ run() {
 }
 run system-widgets tests/system_widgets_test.c native/system_widgets.c
 lib="$work/app-preferences.a"
-sh tests/build_blood_test_abi.sh "$lib" "$root/src/settings/app_preferences/app_preferences.blood"
-run app-preferences tests/app_preferences_native_test.c native/app_preferences.c $gio
+sh tests/build_blood_test_abi.sh "$lib" "$root/src/settings/app_preferences/app_preferences.blood" "$root/src/settings/app_preferences/app_preferences_layout.blood"
+run app-preferences tests/app_preferences_native_test.c native/app_preferences.c native/app_preferences_view.c $gio
 lib="$work/policy.a"
 "$CC" $flags tests/app_theme_writer_test.c native/app_theme_writer.c -o "$work/app-theme-writer"
 "$work/app-theme-writer"
@@ -72,6 +72,7 @@ lib="$work/policy.a"
 run agent-profile tests/agent_profiles_test.c native/agent_hub.c $(pkg-config --cflags --libs glib-2.0 json-c)
 lib="$work/clock-host.a"
 sh tests/build_blood_test_abi.sh "$lib" --host
+run app-preferences-ui -Wno-unused-function tests/app_preferences_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
 run clock-settings -Wno-unused-function tests/clock_settings_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
 lib="$work/policy.a"
 if [ "${1:-}" = --session ]; then

@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include "app_preferences.h"
 #include <errno.h>
+#include <dirent.h>
 #include <fcntl.h>
 #include <gio/gio.h>
 #include <gio/gdesktopappinfo.h>
@@ -133,7 +134,7 @@ static GKeyFile*managed_entry(const char*id,bool hidden){
  if(ok){
   char*exec=g_key_file_get_string(source,g,"Exec",NULL);
   bool dbus=g_key_file_get_boolean(source,g,"DBusActivatable",NULL);
-  ok=(exec&&*exec&&!strchr(exec,'\r')&&!strchr(exec,'\n'))||dbus;
+  ok=exec&&*exec?!strchr(exec,'\r')&&!strchr(exec,'\n'):dbus;
   if(ok){const char*keys[]={"Name","Exec","Icon","Path","TryExec","Terminal","DBusActivatable","OnlyShowIn","NotShowIn"};
    for(size_t i=0;i<G_N_ELEMENTS(keys);i++){char*v=g_key_file_get_value(source,g,keys[i],NULL);if(v){g_key_file_set_value(k,g,keys[i],v);g_free(v);}}
   }g_free(exec);
@@ -216,4 +217,86 @@ int app_pref_default_set(int role,const char*id,bool explicit_action){
  bool allowed=sangui_shm_app_pref_default_allowed(role,(const uint8_t*)id,strlen(id),1,compatible,supported,explicit_action)!=0;
  g_object_unref(a);if(!allowed)return -1;int root=root_open();if(root<0)return -1;
  int rc=terminal?terminal_set(root,id):mime_set(root,id,types,count);close(root);return rc;
+}
+
+static void row_free(gpointer data){AppPrefRow*r=data;g_free(r->id);g_free(r->label);g_free(r->detail);g_clear_object(&r->icon);g_free(r);}
+static AppPrefRow*row_new(const char*id,const char*label,const char*detail,bool active,bool editable){
+ AppPrefRow*r=g_new0(AppPrefRow,1);r->id=g_strdup(id);r->label=g_strdup(label&&*label?label:id);r->detail=g_strdup(detail);r->active=active;r->editable=editable;return r;
+}
+static gint row_compare(gconstpointer a,gconstpointer b){
+ const AppPrefRow*x=*(AppPrefRow*const*)a,*y=*(AppPrefRow*const*)b;int cmp=g_utf8_collate(x->label,y->label);return cmp?cmp:strcmp(x->id,y->id);
+}
+static void collect_ids(GHashTable*ids,DIR*dir){
+ if(!dir)return;struct dirent*entry;while(g_hash_table_size(ids)<4096&&(entry=readdir(dir)))if(id_valid(entry->d_name))g_hash_table_add(ids,g_strdup(entry->d_name));closedir(dir);
+}
+GPtrArray *app_pref_startup_list(void){
+ GPtrArray*rows=g_ptr_array_new_with_free_func(row_free);int root=root_open();if(root<0)return rows;
+ GHashTable*ids=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
+ int dir=startup_dir(root,false);if(dir>=0){int copy=dup(dir);if(copy>=0){DIR*d=fdopendir(copy);if(d)collect_ids(ids,d);else close(copy);}close(dir);}
+ close(root);const char*const*dirs=g_get_system_config_dirs();
+ for(size_t i=0;dirs&&dirs[i]&&g_hash_table_size(ids)<4096;i++){
+  char*path=g_build_filename(dirs[i],"autostart",NULL);int fd=open(path,O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);g_free(path);if(fd>=0){DIR*d=fdopendir(fd);if(d)collect_ids(ids,d);else close(fd);}
+ }
+ GHashTableIter iter;gpointer key;g_hash_table_iter_init(&iter,ids);
+ while(g_hash_table_iter_next(&iter,&key,NULL)){
+  const char*id=key;int32_t f[3];if(app_pref_autostart_fact(id,f))continue;
+  bool active=f[0]==1?f[2]!=0:f[0]==3||(f[0]==0&&f[1]!=0);
+  bool remove=f[0]==1&&!f[2];
+  bool editable=sangui_shm_app_pref_autostart_plan((const uint8_t*)id,strlen(id),f[0],f[1],f[2],!active&&!remove,1)>0;
+  const char*detail=remove?"Unavailable app · remove entry":f[0]==1?"Sangui startup":f[0]==2?"Disabled override":f[0]>=3?"External user entry · read-only":f[1]?"System startup":"System entry · inactive";
+  GDesktopAppInfo*a=installed_app(id);const char*label=a?g_app_info_get_display_name(G_APP_INFO(a)):id;
+  AppPrefRow*r=row_new(id,label,detail,active,editable);r->remove_only=remove;if(a&&g_app_info_get_icon(G_APP_INFO(a)))r->icon=g_object_ref(g_app_info_get_icon(G_APP_INFO(a)));g_ptr_array_add(rows,r);if(a)g_object_unref(a);
+ }
+ g_hash_table_unref(ids);g_ptr_array_sort(rows,row_compare);if(rows->len>512)g_ptr_array_set_size(rows,512);return rows;
+}
+static GHashTable*compatible_ids(char types[8][128],int count){
+ GHashTable*ids=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
+ for(int i=0;i<count;i++){
+  GList*apps=g_app_info_get_all_for_type(types[i]);for(GList*l=apps;l;l=l->next){
+   const char*id=g_app_info_get_id(G_APP_INFO(l->data));if(!id_valid(id))continue;
+   unsigned mask=GPOINTER_TO_UINT(g_hash_table_lookup(ids,id))|(1u<<i);g_hash_table_replace(ids,g_strdup(id),GUINT_TO_POINTER(mask));
+  }g_list_free_full(apps,g_object_unref);
+ }return ids;
+}
+static bool query_matches(const char*query,const char*label,const char*id){
+ if(!*query)return true;char*a=g_utf8_casefold(label,-1),*b=g_utf8_casefold(id,-1);bool found=strstr(a,query)||strstr(b,query);g_free(a);g_free(b);return found;
+}
+GPtrArray *app_pref_catalog(int role,const char*query){
+ GPtrArray*rows=g_ptr_array_new_with_free_func(row_free);
+ if(role< -1||role>8||!query||strlen(query)>256||!g_utf8_validate(query,-1,NULL))return rows;
+ if(role==8&&!terminal_supported())return rows;
+ char types[8][128];int count=role>=0?role_types(role,types):0;if(role>=0&&role<8&&count<=0)return rows;
+ GHashTable*eligible=compatible_ids(types,count),*excluded=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
+ if(role==-1){GPtrArray*startup=app_pref_startup_list();for(guint i=0;i<startup->len;i++){AppPrefRow*r=g_ptr_array_index(startup,i);if(r->active||!r->editable)g_hash_table_add(excluded,g_strdup(r->id));}g_ptr_array_unref(startup);}
+ char*fold=g_utf8_casefold(query,-1);GList*apps=g_app_info_get_all();
+ for(GList*l=apps;l;l=l->next){
+  GAppInfo*a=G_APP_INFO(l->data);const char*id=g_app_info_get_id(a),*label=g_app_info_get_display_name(a);
+  if(!id_valid(id)||!label||!g_utf8_validate(label,-1,NULL)||!G_IS_DESKTOP_APP_INFO(a)||!g_app_info_should_show(a)||g_desktop_app_info_get_is_hidden(G_DESKTOP_APP_INFO(a))||g_hash_table_contains(excluded,id))continue;
+  if(role==8&&!terminal_app(G_DESKTOP_APP_INFO(a)))continue;
+  if(role>=0&&role<8&&GPOINTER_TO_UINT(g_hash_table_lookup(eligible,id))!=((1u<<count)-1))continue;
+  if(!query_matches(fold,label,id))continue;
+  AppPrefRow*r=row_new(id,label,id,false,true);if(g_app_info_get_icon(a))r->icon=g_object_ref(g_app_info_get_icon(a));g_ptr_array_add(rows,r);
+  if(rows->len>=4096)break;
+ }
+ g_list_free_full(apps,g_object_unref);g_free(fold);g_hash_table_unref(eligible);g_hash_table_unref(excluded);
+ g_ptr_array_sort(rows,row_compare);if(rows->len>512)g_ptr_array_set_size(rows,512);return rows;
+}
+char *app_pref_current(int role){
+ if(role==8){
+  if(!terminal_supported())return g_strdup("xdg-terminal-exec unavailable");
+  int root=root_open();if(root<0)return g_strdup("Configuration unavailable");
+  if(!terminal_specific_clear(root)){close(root);return g_strdup("Desktop-specific preference");}
+  PrefFile f;if(file_read(root,"xdg-terminals.list",&f)){close(root);return g_strdup("Configuration unavailable");}close(root);
+  char*result=NULL;
+  if(f.exists){char**lines=g_strsplit(f.bytes,"\n",-1);for(size_t i=0;lines[i];i++){char*id=g_strstrip(lines[i]);if(!id_valid(id))continue;GDesktopAppInfo*a=installed_app(id);if(a&&terminal_app(a))result=g_strdup(g_app_info_get_display_name(G_APP_INFO(a)));if(a)g_object_unref(a);if(result)break;}g_strfreev(lines);}file_clear(&f);
+  return result?result:g_strdup("Selected by xdg-terminal-exec");
+ }
+ char types[8][128];int count=role_types(role,types);if(count<=0)return g_strdup("Unavailable");
+ char*first=NULL,*label=NULL;bool mixed=false,missing=false;
+ for(int i=0;i<count;i++){
+  GAppInfo*a=g_app_info_get_default_for_type(types[i],false);const char*id=a?g_app_info_get_id(a):NULL;
+  if(!id)missing=true;else if(!first){first=g_strdup(id);label=g_strdup(g_app_info_get_display_name(a));}else if(strcmp(first,id))mixed=true;
+  if(a)g_object_unref(a);
+ }
+ g_free(first);if(!label)return g_strdup("Not set");if(mixed||missing){g_free(label);return g_strdup("Different defaults");}return label;
 }

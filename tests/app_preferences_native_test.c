@@ -26,6 +26,17 @@ int main(int argc,char**argv){
  char*cache=g_build_filename(apps,"mimeinfo.cache",NULL);file(cache,"[MIME Cache]\nx-scheme-handler/http=browser.desktop;\nx-scheme-handler/https=browser.desktop;\ntext/html=browser.desktop;\n");
  file(browser,desktop);file(system,desktop);file(ext,desktop);file(sentinel,"untouched\n");
  int32_t state[3];assert(app_pref_autostart_fact("browser.desktop",state)==0&&state[0]==0&&state[1]==1&&state[2]==1);
+ GPtrArray*rows=app_pref_startup_list();assert(rows&&rows->len==2);
+ bool saw_system=false,saw_external=false;for(guint i=0;i<rows->len;i++){AppPrefRow*r=g_ptr_array_index(rows,i);if(!strcmp(r->id,"browser.desktop")){assert(r->active&&r->editable);saw_system=true;}if(!strcmp(r->id,"external.desktop")){assert(r->active&&!r->editable);saw_external=true;}}
+ assert(saw_system&&saw_external);g_ptr_array_unref(rows);
+ AppPrefView view={0};app_pref_view_reset(&view,false);app_pref_view_prepare(&view,"");assert(app_pref_view_count(&view)==2);
+ assert(app_pref_view_action(&view,1,"")==1&&view.mode==1);app_pref_view_prepare(&view,"no matches");assert(app_pref_view_count(&view)==0);
+ assert(app_pref_view_action(&view,100,"changed after paint")==0);assert(app_pref_view_action(&view,2,"no matches")==1&&view.mode==0);
+ app_pref_view_reset(&view,true);app_pref_view_prepare(&view,"");assert(app_pref_view_count(&view)==9);
+ assert(app_pref_view_action(&view,100,"")==1&&view.mode==3&&view.role==0);app_pref_view_prepare(&view,"Fixture Browser");
+ assert(app_pref_view_count(&view)==1);assert(app_pref_view_action(&view,100,"different query")==0&&view.mode==3);app_pref_view_clear(&view);
+ rows=app_pref_catalog(0,"Fixture Browser");assert(rows&&rows->len==1&&!strcmp(((AppPrefRow*)g_ptr_array_index(rows,0))->id,"browser.desktop"));g_ptr_array_unref(rows);
+ rows=app_pref_catalog(1,"");assert(rows&&rows->len==0);g_ptr_array_unref(rows);
  assert(app_pref_autostart_set("browser.desktop",false,false)!=0&&access(startup,F_OK)!=0);
  assert(app_pref_autostart_set("browser.desktop",false,true)==0);contains(startup,"Hidden=true");contains(startup,"X-Sangui-Managed=true");same(system,desktop);
  assert(app_pref_autostart_fact("browser.desktop",state)==0&&state[0]==2&&state[1]==1);
@@ -46,7 +57,7 @@ int main(int argc,char**argv){
  file(specific,"[Default Applications]\nx-scheme-handler/https=old.desktop;\n");
  assert(app_pref_default_set(0,"browser.desktop",true)!=0);same(mime,original);assert(g_unlink(specific)==0);
  assert(app_pref_default_set(0,"browser.desktop",true)==0);
- contains(mime,"x-scheme-handler/http=browser.desktop;old.desktop;");contains(mime,"x-scheme-handler/https=browser.desktop;");contains(mime,"text/html=browser.desktop;");contains(mime,"text/plain=editor.desktop;");contains(mime,"# keep comment");
+ contains(mime,"x-scheme-handler/http=browser.desktop;old.desktop;");contains(mime,"x-scheme-handler/https=browser.desktop;");contains(mime,"text/html=browser.desktop;");contains(mime,"text/plain=editor.desktop;");contains(mime,"# keep comment");char*current=app_pref_current(0);assert(!strcmp(current,"Inert Fixture Browser"));g_free(current);
  char*self=g_file_read_link("/proc/self/exe",NULL);assert(self);char*query[]={self,"--query",NULL};int status=0;
  assert(g_spawn_sync(NULL,query,NULL,0,NULL,NULL,NULL,NULL,&status,NULL)&&g_spawn_check_wait_status(status,NULL));g_free(self);
  char*terminal=g_build_filename(apps,"terminal.desktop",NULL),*bin=g_build_filename(root,"bin",NULL),*xte=g_build_filename(bin,"xdg-terminal-exec",NULL),*term_list=g_build_filename(cfg,"xdg-terminals.list",NULL),*term_specific=g_build_filename(cfg,"hyprland-xdg-terminals.list",NULL);
