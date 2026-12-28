@@ -1,0 +1,53 @@
+namespace sangui
+
+@derive(Copy, Eq)
+priv struct OverviewLayout {cols:i32,rows:i32,cell_w:i32,cell_h:i32,slots:i32,capacity:i32,first:i32,count:i32,page:i32,pages:i32}
+priv fn overview_layout(w:i32,h:i32,n:i32,page:i32)->OverviewLayout {
+    let cols=std.num.max(1,std.num.min(3,(w-28)/220))
+    let rows=std.num.max(1,std.num.min(2,(h-100)/190))
+    let cw=(w-28-(cols-1)*12)/cols
+    let ch=(h-108-(rows-1)*12)/rows
+    let cap=if cw>=120&&ch>=96 {cols*rows} else {0}
+    let slots=if cw>=240&&ch>=170 {4} else if ch>=170||cw>=240 {2} else {1}
+    let pages=if cap>0 {(std.num.max(0,n)+cap-1)/cap} else {0}
+    let p=std.num.max(0,std.num.min(page,pages-1))
+    OverviewLayout{cols:cols,rows:rows,cell_w:cw,cell_h:ch,slots:slots,capacity:cap,first:p*cap,count:std.num.max(0,std.num.min(cap,n-p*cap)),page:p,pages:pages}
+}
+priv fn overview_cell(l:OverviewLayout,i:i32)->Rect {
+    Rect{x:14+(i%l.cols)*(l.cell_w+12),y:64+(i/l.cols)*(l.cell_h+12),w:l.cell_w,h:l.cell_h}
+}
+priv fn overview_card_at(l:OverviewLayout,x:i32,y:i32)->i32 {
+    let i=0i32
+    while i<l.count {
+        if hit(overview_cell(l,i),x,y) {return l.first+i}
+        i=i+1
+    }
+    -1
+}
+priv fn overview_slice_count(n:i32,slots:i32)->i32 {
+    let s=std.num.max(1,slots)
+    std.num.max(1,(std.num.max(0,n)+s-1)/s)
+}
+priv fn overview_tile(r:Rect,slots:i32,i:i32)->Rect {
+    let cols=if slots==4||(slots==2&&r.w>=240) {2} else {1}
+    let rows=std.num.max(1,(slots+cols-1)/cols)
+    let w=(r.w-16-(cols-1)*6)/cols
+    let h=(r.h-46-(rows-1)*6)/rows
+    Rect{x:r.x+8+(i%cols)*(w+6),y:r.y+38+(i/cols)*(h+6),w:w,h:h}
+}
+@derive(Copy, Eq)
+priv struct OverviewDrag {window:i32,source:i64,revision:u64,x:i32,y:i32,dragging:bool}
+priv fn overview_drag()->OverviewDrag {OverviewDrag{window:-1,source:0,revision:0,x:0,y:0,dragging:false}}
+priv fn overview_cancel(mut s:OverviewDrag) {s=overview_drag()}
+priv fn overview_press(mut s:OverviewDrag,window:i32,source:i64,revision:u64,x:i32,y:i32) {
+    overview_cancel(mut s)
+    if window>=0&&source>0 {s=OverviewDrag{window:window,source:source,revision:revision,x:x,y:y,dragging:false}}
+}
+priv fn overview_motion(mut s:OverviewDrag,x:i32,y:i32) {
+    if s.window>=0&&(x-s.x>6||s.x-x>6||y-s.y>6||s.y-y>6) {s.dragging=true}
+}
+priv fn overview_release(mut s:OverviewDrag,target:i64,revision:u64)->i32 {
+    let index=if s.window>=0&&s.dragging&&s.revision==revision&&target>0&&target!=s.source {s.window} else {-1}
+    overview_cancel(mut s)
+    index
+}
