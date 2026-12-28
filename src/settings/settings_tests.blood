@@ -36,3 +36,12 @@ test "lockscreen idle controls fit in the compact page" {
     assert setting_policy_step(87,60000,1)==60000
     assert setting_policy_unit(87)=="ms"
 }
+
+test "Monitor and input inspector links are fixed actions" {
+    let displays=setting_slots(11,180,0,0)
+    assert displays.len()==9&&displays[8].code==310&&displays[8].kind==KIND_ACTION&&displays[8].row==8
+    assert host_settings_body(11,false,565)== -1&&host_settings_body(11,false,566)==8&&host_settings_body(11,false,614)== -1
+    let input=setting_slots(27,180,0,0)
+    assert input.len()==1&&input[0].code==311&&input[0].kind==KIND_ACTION
+    assert host_settings_body(27,false,128)==0&&host_settings_total(27,false,0,0)==1
+}

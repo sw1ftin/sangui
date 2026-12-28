@@ -129,6 +129,9 @@ priv fn hp_body(h:u64,page:i32,s:HostPageState) needs {HostPagePaint} {
         let titles=["Enable desktop widgets","Clock","Media controls","CPU and memory graphs","On all displays","Edit widget layout"]
         for j in 0..titles.len() {let i=j.to_i32();hp_fill(h,20,300+i*40,560,36,8,2);hp_text(h,titles[j],36,300+i*40,36,13,1,4)}
         hp_fit(h,"Edit: drag a card to move it. Positions are saved per display.",20,542,560,18,11,0,5)
+        hp_row(h,"Monitor settings","Resolution, refresh, scale and arrangement",566,48,8)
+    } else if page==27 {
+        hp_row(h,"Input devices","Keyboard, mouse and touchpad",128,48,0)
     } else if page==2 {
         let titles=["Menu background","Panel labels","Animations","App dock alignment","Quick run position","Panel padding","Widget gap","Window preview delay","Clipboard history","Notification daemon"]
         for j in 0..titles.len() {
