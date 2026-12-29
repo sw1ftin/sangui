@@ -70,3 +70,9 @@ endpoint connection, controller serialization, and reviewer approval are still
 required separately. Production wiring requires independent
 review, exact latest-base native previews and unaffected parity, all three
 Linux CI jobs and strict release gate. No real device mutation in tests.
+
+## Expected endpoint fixture
+
+The test-only endpoint adapter opens only the active environment's exact Hyprland runtime socket, not an inherited descriptor or a scanned socket. It requires an absolute clean runtime path, every runtime path component opened without following symlinks, owned private runtime directory and owned non-symlink subdirectories/socket, same UID, stable socket identity before/after bounded nonblocking connection, and the wire adapter's peer PID/start-time identity. A private per-user runtime lock serializes each observation or edit transaction. No configuration files are opened. Niri and inherited Wayland descriptors remain unavailable.
+
+The endpoint fixture uses a temporary named socket and a synthetic typed responder. A local environment that denies named Unix sockets skips that positive fixture explicitly; CI must run it and fails on denial. Path validation and the existing private socketpair wire tests still run locally. The endpoint fixture also checks contention, deadline, and replacement of a socket at the same path before a second request. Production linking remains disabled pending independent review.
