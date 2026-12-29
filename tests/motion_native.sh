@@ -36,3 +36,5 @@ sources_without_input_task=$(printf '%s\n' "$sources" | grep -v '^native/input_e
 python3 -S tests/mock_task_preview_capture.py "$work/task-preview"
 "${CC:-cc}" -std=c17 -O0 -Inative -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,--wrap=wl_display_connect -Wl,--wrap=ipc_cursor_position tests/runner_target_test.c $sources "$work/host.a" $flags -lm -pthread -ldl -o "$work/runner-target"
 python3 tests/mock_runner_target.py "$work/runner-target"
+"${CC:-cc}" -std=c17 -O0 -Inative -ffunction-sections -fdata-sections -Wl,--gc-sections tests/folder_motion_test.c $sources "$work/host.a" $flags -lm -pthread -ldl -o "$work/folder-motion"
+python3 tests/mock_folder_motion.py "$work/folder-motion"
