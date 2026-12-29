@@ -27,6 +27,13 @@ class Agenda(Editor):
         if kind=='wl_surface' and op==6 and self.pending_buffer:
             Server.request(self,oid,op,p);ident,w,h,*_=self.frames[-1];assert (w,h)==(self.width*self.scale,self.height*self.scale);self.send(ident,0);return
         return super().request(oid,op,p)
+    def batch_keys(self,*codes):
+        data=b""
+        for code in codes:
+            for down in (1,0):
+                self.serial+=1;payload=words(self.serial,0,code,down)
+                data+=words(self.keyboard,((8+len(payload))<<16)|3)+payload
+        self.conn.sendall(data)
     def focus(self):
         self.send(self.pointer,0,words(25,self.surface,150*256,150*256));self.send(self.keyboard,1,words(26,self.surface,0));self.send(self.keyboard,4,words(27,0,0,0,0));self.settle(.05)
     def wait_file(self,path,want):
@@ -113,10 +120,15 @@ def exercise_scroll_date(binary,scale):
         p=subprocess.Popen([binary,'--agenda-protocol'],env=env,pass_fds=(a.fileno(),),stderr=subprocess.PIPE,stdout=subprocess.PIPE);a.close();server=Agenda(b,scale,300,220,seat_v5=True)
         try:
             server.until_frames(1);server.focus();server.click_settle(245,192)
-            server.key(107);server.key(28);server.settle(.05);server.key(45);server.key(28) # End reveals and edits Task 8
+            server.batch_keys(107,57) # queued End + Space must not complete a previously unseen task
+            server.settle(.12);assert state.read_text()=="agenda-v1\t9\n"+"".join(rows)
+            server.key(28);server.settle(.12);server.key(45);server.key(28) # Explicit Enter after focus was presented edits Task 8
             rows[7]=rows[7].replace("Task 8","Task 8x");server.wait_file(state,"agenda-v1\t9\n"+"".join(rows))
             server.key(102);server.settle(.05) # Home reveals first row immediately
-            server.move(285,100);server.settle(.30);n=len(server.frames);callbacks=server.callbacks;server.wheel(36,source=1);server.until_frames(n+1);server.settle(.05)
+            server.move(30,70);server.settle(.12);server.button(True);server.settle(.03)
+            n=len(server.frames);callbacks=server.callbacks;server.wheel(36,source=1);server.button(False);server.until_frames(n+1);server.settle(.05)
+            assert state.read_text()=="agenda-v1\t9\n"+"".join(rows), "press before scrolling must not complete a different row"
+            server.move(285,100)
             assert server.callbacks==callbacks, "direct finger scroll must not schedule interpolation frames"
             n=len(server.frames);server.wheel(12,source=0);server.until_frames(n+1);server.settle(.23)
             assert server.callbacks>callbacks, "smooth wheel scroll needs compositor callbacks"

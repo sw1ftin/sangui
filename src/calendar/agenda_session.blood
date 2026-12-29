@@ -1,12 +1,12 @@
 namespace sangui
 
-priv struct AgendaSession {active:bool,loaded:AgendaLoaded,view:AgendaView,notice:str,saved_time:str}
+priv struct AgendaSession {active:bool,loaded:AgendaLoaded,view:AgendaView,notice:str,saved_time:str,presented:bool,presented_w:i32,presented_h:i32,presented_focus:i32,presented_offset:f64}
 priv fn agenda_session_empty(day:AgendaDate)->AgendaSession {
-    AgendaSession{active:false,loaded:AgendaLoaded{valid:true,state:agenda_state(),snapshot:""},view:agenda_view(day),notice:"",saved_time:""}
+    AgendaSession{active:false,loaded:AgendaLoaded{valid:true,state:agenda_state(),snapshot:""},view:agenda_view(day),notice:"",saved_time:"",presented:false,presented_w:0,presented_h:0,presented_focus:-1,presented_offset:0.0}
 }
 priv fn agenda_session_open(day:AgendaDate,enabled:bool)->AgendaSession needs {AgendaHost} {
     if !enabled {return agenda_session_empty(day)}
-    AgendaSession{active:true,loaded:agenda_load_local(),view:agenda_view(day),notice:"",saved_time:""}
+    AgendaSession{active:true,loaded:agenda_load_local(),view:agenda_view(day),notice:"",saved_time:"",presented:false,presented_w:0,presented_h:0,presented_focus:-1,presented_offset:0.0}
 }
 priv fn agenda_session_close(mut session:AgendaSession,day:AgendaDate) {
     session=agenda_session_empty(day)

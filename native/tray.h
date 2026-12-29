@@ -18,6 +18,7 @@ int tray_activate_group(int,int,int,int,int);
 void tray_draw(cairo_t*,int,int,int,int);
 int tray_activate(int,int,int,int);
 int tray_menu_count(void);
+uint64_t tray_menu_generation(void);
 const char *tray_menu_label(int i);
 int tray_menu_enabled(int i);
 int tray_menu_submenu(int i);
