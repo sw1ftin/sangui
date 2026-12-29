@@ -1,0 +1,65 @@
+namespace sangui
+
+test "calendar event ranges and recurrence validate before mutating" {
+    let d=AgendaDate{year:2026,month:12,day:28}
+    let s=agenda_state()
+    assert agenda_add_range(mut s,AGENDA_EVENT,d,540,600,0,0,"Meeting")==1
+    assert s.items[0].minute==540&&s.items[0].end_minute==600
+    assert agenda_add_range(mut s,AGENDA_EVENT,d,600,540,0,0,"Invalid")==0
+    assert agenda_add_range(mut s,AGENDA_EVENT,d,-1,600,0,0,"Invalid")==0
+    assert agenda_add_range(mut s,AGENDA_TASK,d,-1,-1,1,0,"Invalid")==0
+    assert agenda_add_range(mut s,AGENDA_EVENT,d,600,660,5,0,"Invalid")==0
+    assert agenda_add_range(mut s,AGENDA_EVENT,d,600,660,1,agenda_ordinal(d)-1,"Invalid")==0
+    assert agenda_add_range(mut s,AGENDA_EVENT,d,600,660,0,agenda_ordinal(d),"Invalid")==0
+    assert s.items.len()==1&&s.next_id==2
+}
+
+test "calendar recurrence selects occurrences without creating duplicate records" {
+    let d=AgendaDate{year:2026,month:12,day:28}
+    let s=agenda_state()
+    assert agenda_add_range(mut s,AGENDA_EVENT,d,540,600,1,agenda_ordinal(AgendaDate{year:2027,month:1,day:2}),"Daily")==1
+    assert agenda_add_range(mut s,AGENDA_EVENT,d,600,660,2,0,"Weekly")==2
+    assert agenda_day(s,AgendaDate{year:2026,month:12,day:27}).len()==0
+    let a=agenda_day(s,AgendaDate{year:2027,month:1,day:2})
+    assert a.len()==1&&a[0]==1
+    let b=agenda_day(s,AgendaDate{year:2027,month:1,day:4})
+    assert b.len()==1&&b[0]==2
+    assert s.items.len()==2&&s.next_id==3
+    let jan31=AgendaDate{year:2027,month:1,day:31}
+    assert agenda_add_range(mut s,AGENDA_EVENT,jan31,-1,-1,3,0,"Monthly")==3
+    assert agenda_occurs(s.items[2],AgendaDate{year:2027,month:3,day:31})
+    assert !agenda_occurs(s.items[2],AgendaDate{year:2027,month:2,day:28})
+    let leap=AgendaDate{year:2028,month:2,day:29}
+    assert agenda_add_range(mut s,AGENDA_EVENT,leap,-1,-1,4,0,"Yearly")==4
+    assert agenda_occurs(s.items[3],AgendaDate{year:2032,month:2,day:29})
+    assert !agenda_occurs(s.items[3],AgendaDate{year:2029,month:2,day:28})
+}
+
+test "calendar edit keeps identity completion and refuses invalid candidate" {
+    let s=agenda_state();let d=AgendaDate{year:2027,month:1,day:1}
+    let next=AgendaDate{year:2027,month:1,day:2}
+    assert agenda_add(mut s,AGENDA_TASK,d,-1,"Old")==1
+    assert agenda_toggle(mut s,1)
+    assert agenda_edit_range(mut s,1,next,-1,-1,0,0,"New")
+    assert s.items[0].done&&s.items[0].id==1&&s.items[0].title=="New"&&s.items[0].date==next&&s.next_id==2
+    assert !agenda_edit_range(mut s,1,next,600,660,0,0,"Invalid")
+    assert s.items[0].title=="New"&&s.items[0].done
+    assert !agenda_edit_range(mut s,2,next,-1,-1,0,0,"Missing")
+}
+
+test "calendar storage preserves legacy snapshots and round trips extension fields" {
+    let old="agenda-v1\t2\n1\t1\t2026\t12\t28\t540\t0\tMeeting\n"
+    let legacy=agenda_decode(old)
+    assert legacy.valid&&legacy.state.items[0].end_minute== -1&&legacy.state.items[0].repeat==0
+    assert agenda_encode(legacy.state)==old
+    let s=legacy.state.clone()
+    let day=s.items[0].date
+    assert agenda_edit_range(mut s,1,day,540,600,2,agenda_ordinal(AgendaDate{year:2027,month:1,day:31}),"Weekly")
+    let extended=agenda_encode(s)
+    assert extended.starts_with("agenda-v2\t2\n")
+    let round=agenda_decode(extended)
+    assert round.valid&&round.state.items[0].end_minute==600&&round.state.items[0].repeat==2&&round.state.items[0].until==s.items[0].until
+    assert agenda_encode(round.state)==extended
+    assert !agenda_decode("agenda-v2\t2\n1\t1\t2026\t12\t28\t540\t500\t0\t0\t0\tInvalid\n").valid
+    assert !agenda_decode("agenda-v2\t2\n1\t2\t2026\t12\t28\t-1\t-1\t1\t0\t0\tInvalid\n").valid
+}

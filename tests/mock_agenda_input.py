@@ -54,7 +54,74 @@ def exercise(binary,scale,width,height):
         finally:
             if p.poll() is None:p.kill();p.wait()
             server.close();b.close()
-for scale in (1,2):
-    for width,height in ((300,304),(580,304),(300,260),(300,280)):
-        exercise(Path(sys.argv[1]).resolve(),scale,width,height)
-print('PASS: actual compact/wide and constrained 260/280px at 1x/2x calendar selection and agenda pointer/keyboard; timed event/task save, task completion, cancel and confirmed delete with exact persistent data')
+def exercise_extended(binary,scale,width,height):
+    from datetime import date
+    with tempfile.TemporaryDirectory() as d:
+        root=Path(d);state=root/'sangui'/'agenda.tsv';a,b=socket.socketpair();env=dict(os.environ,HOME=d,XDG_CONFIG_HOME=d,XDG_STATE_HOME=d,XDG_DATA_HOME=d,XDG_RUNTIME_DIR=d,WAYLAND_SOCKET=str(a.fileno()))
+        for key in ('WAYLAND_DISPLAY','DBUS_SESSION_BUS_ADDRESS','NIRI_SOCKET','HYPRLAND_INSTANCE_SIGNATURE'):env.pop(key,None)
+        p=subprocess.Popen([binary,'--agenda-protocol'],env=env,pass_fds=(a.fileno(),),stderr=subprocess.PIPE,stdout=subprocess.PIPE);a.close();server=Agenda(b,scale,width,height)
+        offset=300 if width==580 else 0
+        footer=height-28;rh=max(14,min(28,(height-134)//6));controls_y=147 if height<280 else 184
+        try:
+            server.until_frames(1);server.focus()
+            if width==300:server.click_settle(245,footer)
+            server.click_settle(offset+65,footer);server.type([18,47,18,49,20]);server.key(15);server.settle(.05)
+            server.type([11,10]);server.send(server.keyboard,4,words(27,1,0,0,0));server.key(39);server.send(server.keyboard,4,words(28,0,0,0,0));server.type([4,11]);server.key(28)
+            old='agenda-v1\t2\n1\t1\t2026\t12\t28\t570\t0\tevent\n'
+            server.wait_file(state,old)
+            # Edit the existing row, not a second copy; prefill title and point time.
+            server.click_settle(offset+120,70);server.key(45);server.key(15);server.settle(.05)
+            server.type([12,2,11]);server.send(server.keyboard,4,words(27,1,0,0,0));server.key(39);server.send(server.keyboard,4,words(28,0,0,0,0));server.type([4,11])
+            server.click_settle(offset+130,controls_y);server.click_settle(offset+130,109) # Weekly
+            server.click_settle(offset+230,controls_y)
+            server.type([3,11,3,8,12,11,2,12,4,2]);server.key(28);server.settle(.05)
+            server.key(28)
+            until=date(2027,1,31).toordinal()
+            extended=f'agenda-v2\t2\n1\t1\t2026\t12\t28\t570\t630\t2\t{until}\t0\teventx\n'
+            server.wait_file(state,extended)
+            # Next month, pick Jan 4 weekly occurrence and edit series; anchor stays Dec 28.
+            if width==300:server.click_settle(35,25)
+            server.click_settle(270,25);server.click_settle(34,85+rh+rh//2)
+            if width==300:server.click_settle(245,footer)
+            server.click_settle(offset+120,70);server.key(21);server.key(28)
+            server.wait_file(state,extended.replace('eventx','eventxy'))
+            server.click_settle(offset+(250 if width==580 else 270),70)
+            assert state.read_text()==extended.replace('eventx','eventxy')
+            server.click(offset+210,footer);server.wait_file(state,'agenda-v1\t2\n')
+            server.key(1);assert p.wait(timeout=3)==0,p.stderr.read()
+        finally:
+            if p.poll() is None:p.kill();p.wait()
+            server.close();b.close()
+
+def exercise_scroll_date(binary,scale):
+    with tempfile.TemporaryDirectory() as d:
+        root=Path(d);folder=root/'sangui';folder.mkdir(mode=0o700);state=folder/'agenda.tsv'
+        rows=[f'{i}\t2\t2026\t12\t28\t-1\t0\tTask {i}\n' for i in range(1,9)]
+        state.write_text('agenda-v1\t9\n'+''.join(rows));state.chmod(0o600)
+        a,b=socket.socketpair();env=dict(os.environ,HOME=d,XDG_CONFIG_HOME=d,XDG_STATE_HOME=d,XDG_DATA_HOME=d,XDG_RUNTIME_DIR=d,WAYLAND_SOCKET=str(a.fileno()))
+        for key in ('WAYLAND_DISPLAY','DBUS_SESSION_BUS_ADDRESS','NIRI_SOCKET','HYPRLAND_INSTANCE_SIGNATURE'):env.pop(key,None)
+        p=subprocess.Popen([binary,'--agenda-protocol'],env=env,pass_fds=(a.fileno(),),stderr=subprocess.PIPE,stdout=subprocess.PIPE);a.close();server=Agenda(b,scale,300,220)
+        try:
+            server.until_frames(1);server.focus();server.click_settle(245,192)
+            server.move(130,100);n=len(server.frames);server.wheel(1);server.until_frames(n+1);server.settle(.05)
+            n=len(server.frames);server.wheel(1);server.until_frames(n+1);server.settle(.05)
+            server.click_settle(130,70);server.key(45) # first visible row must be Task 3
+            server.click_settle(50,147)
+            for _ in range(10):server.key(14)
+            server.type([3,11,3,7,12,2,3,12,3,10]);server.key(28);server.settle(.05)
+            server.key(28)
+            rows[2]=rows[2].replace('12\t28','12\t29').replace('Task 3','Task 3x')
+            server.wait_file(state,'agenda-v1\t9\n'+''.join(rows))
+            server.key(1);assert p.wait(timeout=3)==0,p.stderr.read()
+        finally:
+            if p.poll() is None:p.kill();p.wait()
+            server.close();b.close()
+
+if __name__=="__main__":
+    for scale in (1,2):
+        for width,height in ((300,304),(580,304),(300,260),(300,280)):
+            exercise(Path(sys.argv[1]).resolve(),scale,width,height)
+        for width,height in ((300,220),(580,304)):
+            exercise_extended(Path(sys.argv[1]).resolve(),scale,width,height)
+        exercise_scroll_date(Path(sys.argv[1]).resolve(),scale)
+    print('PASS: actual compact/wide and constrained calendar selection, event/task save, edit, time range, repeat until, series identity, completion and confirmed delete with exact persistent data')

@@ -22,6 +22,10 @@ run() {
 }
 run system-widgets tests/system_widgets_test.c native/system_widgets.c
 run agenda-store tests/agenda_store_test.c native/agenda_store.c $gio
+lib="$work/app-preferences.a"
+sh tests/build_blood_test_abi.sh "$lib" "$root/src/settings/app_preferences/app_preferences.blood" "$root/src/settings/app_preferences/app_preferences_layout.blood"
+run app-preferences tests/app_preferences_native_test.c native/app_preferences.c native/app_preferences_view.c $gio
+lib="$work/policy.a"
 "$CC" $flags tests/app_theme_writer_test.c native/app_theme_writer.c -o "$work/app-theme-writer"
 "$work/app-theme-writer"
 run clock-locale tests/clock_locale_test.c native/clock_locale.c $gio
@@ -61,6 +65,10 @@ run notice-peer tests/notifications_peer_test.c $gio
 run tray tests/tray_test.c native/config.c native/icons.c $img
 run desktop-config tests/desktop_widgets_config_test.c native/config.c $img
 run mixer-settings tests/mixer_settings_test.c native/config.c native/settings_controls.c native/icons.c $img
+run night-settings tests/night_settings_test.c native/config.c native/settings_controls.c native/icons.c $img
+sh tests/build_blood_test_abi.sh "$work/night.a" "$root/src/controls/night_policy.blood"
+"$CC" $flags tests/night_gamma_test.c native/night_gamma.c native/wlr-gamma-control-unstable-v1-protocol.c "$work/night.a" $(pkg-config --cflags --libs wayland-client) $libs -o "$work/night-gamma"
+python3 tests/mock_night_gamma.py "$work/night-gamma"
 run idle-settings tests/idle_settings_test.c native/config.c native/settings_controls.c native/icons.c $img
 run app-icons tests/app_icon_theme_test.c native/config.c native/icons.c native/settings_controls.c $img
 "$work/app-icons" --no-mime
@@ -81,7 +89,9 @@ lib="$work/policy.a"
 run agent-profile tests/agent_profiles_test.c native/agent_hub.c $(pkg-config --cflags --libs glib-2.0 json-c)
 lib="$work/clock-host.a"
 sh tests/build_blood_test_abi.sh "$lib" --host
+run app-preferences-ui -Wno-unused-function tests/app_preferences_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
 run clock-settings -Wno-unused-function tests/clock_settings_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
+run desktop-output-lifecycle -Wno-unused-function tests/desktop_output_lifecycle_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
 lib="$work/policy.a"
 if [ "${1:-}" = --session ]; then
     # These three tests require a disposable private named bus, never the
@@ -108,6 +118,8 @@ if [ "${WORKSPACE:-}" = "$root" ]; then
         SANGUI_TEST_SOCKET=1 python3 tests/local_runner.py "$daemon"
         python3 tests/mock_palette_wallpaper.py "$daemon"
         python3 tests/mock_desktop_widgets.py "$daemon"
+        python3 tests/mock_desktop_grid.py "$daemon"
+        python3 tests/mock_desktop_runtime.py "$daemon"
         python3 tests/clock_format_native.py "$daemon"
         python3 tests/mock_clock_seconds.py "$daemon"
         sh tests/motion_native.sh

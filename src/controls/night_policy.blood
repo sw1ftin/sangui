@@ -1,0 +1,53 @@
+namespace sangui
+
+priv fn night_active(mode:i32,start:i32,end:i32,minute:i32)->bool {
+    if mode==1 {return true}
+    if mode!=2||start<0||end<0||minute<0||start>=1440||end>=1440||minute>=1440||start==end {return false}
+    if start<end {minute>=start&&minute<end} else {minute>=start||minute<end}
+}
+priv fn night_gamma_allowed(supported:bool,size:i32,kelvin:i32)->bool {
+    supported&&size>=2&&size<=65536&&kelvin>=3000&&kelvin<=6500
+}
+
+priv fn night_should_apply(mode:i32,start:i32,end:i32,minute:i32,kelvin:i32)->bool {
+    kelvin>=3000&&kelvin<6500&&night_active(mode,start,end,minute)
+}
+priv fn night_next_boundary(mode:i32,start:i32,end:i32,minute:i32)->i32 {
+    if mode!=2||start<0||end<0||minute<0||start>=1440||end>=1440||minute>=1440||start==end {return -1}
+    let next=if night_active(mode,start,end,minute) {end} else {start}
+    (next-minute+1440)%1440
+}
+priv fn night_linear_white(kelvin:i32)->[f64;3] {
+    let t=kelvin.to_f64();let t2=t*t;let t3=t2*t
+    let x=if kelvin<=4000 {-266123900.0/t3-234358.0/t2+877.6956/t+0.179910} else {-3025846900.0/t3+2107037.9/t2+222.6347/t+0.240390}
+    let y=if kelvin<=4000 {-0.9549476*x*x*x-1.37418593*x*x+2.09137015*x-0.16748867} else {3.081758*x*x*x-5.8733867*x*x+3.75112997*x-0.37001483}
+    let a=x/y;let b=(1.0-x-y)/y
+    [3.2406*a-1.5372-0.4986*b,-0.9689*a+1.8758+0.0415*b,0.0557*a-0.2040+1.0570*b]
+}
+priv fn night_encode(v:f64)->f64 {
+    let n=std.f64.max(0.0,std.f64.min(1.0,v))
+    if n<=0.0031308 {12.92*n} else {1.055*std.f64.pow(n,1.0/2.4)-0.055}
+}
+priv fn night_gain(kelvin:i32)->[f64;3] {
+    if kelvin<3000||kelvin>=6500 {return [1.0,1.0,1.0]}
+    let gray=night_linear_white(6500);let warm=night_linear_white(kelvin)
+    let r=warm[0]/gray[0];let g=warm[1]/gray[1];let b=warm[2]/gray[2]
+    let peak=std.f64.max(r,std.f64.max(g,b))
+    if !std.f64.is_finite(peak)||peak<=0.0 {return [1.0,1.0,1.0]}
+    [night_encode(r/peak),night_encode(g/peak),night_encode(b/peak)]
+}
+@c_fn("sangui_shm_night_ramp")
+priv fn night_ramp(size:i32,kelvin:i32,mut out:[u16])->i32 {
+    if !night_gamma_allowed(true,size,kelvin)||out.len()!=size.to_u64()*3 {return 0}
+    let n=size.to_u64();let gain=night_gain(kelvin)
+    for c in 0..3u64 {
+        let peak=std.f64.max(0.0,std.f64.min(65535.0,65535.0*gain[c]))
+        for i in 0..n {out[c*n+i]=(peak*i.to_f64()/(n-1).to_f64()+0.5).to_u16()}
+    }
+    1
+}
+
+@c_fn("sangui_shm_night_target")
+priv fn night_target_abi(mode:i32,start:i32,end:i32,minute:i32,kelvin:i32)->i32 {
+    if night_should_apply(mode,start,end,minute,kelvin) {kelvin} else {0}
+}

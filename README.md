@@ -171,7 +171,7 @@ Original Sangui code and assets: [WTFPL v2](LICENSE). Third-party and generated 
 
 ### Desktop widgets
 
-Desktop widgets are **off by default**. Open Settings → Panel & Displays → Displays to enable the clock, local media controls and CPU/memory history. Enable Edit widget layout, drag a card and release to snap it to the output's logical 12-pixel grid; disable editing afterwards. Clock and resource cards are pointer-transparent normally, and media intercepts only enabled buttons. Each small widget uses the Wayland bottom layer, reserves no panel space, and never asks for keyboard focus.
+Desktop widgets are **off by default**. Open Settings → Panel & Displays → Displays to enable the clock, local media controls and CPU/memory history. Open Edit widget layout to see the selected display on a visible logical 12-pixel grid. Cards follow the pointer immediately and snap only on release. Add/remove the three fixed-size cards for that display, use the arrows to select a monitor, and press Done or Escape to leave the editor. Only the explicit editor owns full-display input; normal cards remain passive. Clock and resource cards are pointer-transparent normally, and media intercepts only enabled buttons. Each small widget uses the Wayland bottom layer, reserves no panel space, and never asks for keyboard focus.
 
 The optional manual configuration in `~/.config/sangui/config.ini`:
 
@@ -183,11 +183,12 @@ media=true
 resources=true
 all-outputs=false
 # Empty output follows the configured primary panel display (including fallback).
-output=DP-1
+output=
 # If an explicitly chosen display disappears, widgets stay dormant by default.
 fallback=false
 
 [desktop-widget:DP-1]
+clock-enabled=true
 clock-x=24
 clock-y=24
 media-x=24
@@ -196,7 +197,7 @@ resources-x=24
 resources-y=312
 ```
 
-Per-display positions persist on a completed drop. On smaller outputs positions are clamped; cards that cannot fit stay dormant. No weather or network provider runs implicitly. CPU/memory sampling and MPRIS share the panel's existing demand-driven services, and disabled desktop widgets add no timers or surfaces.
+Per-display positions persist on a completed drop. The default card switches apply to displays without an explicit per-display enabled preference. The visual editor saves explicit preferences and the selected display in single-display mode. On smaller outputs positions are clamped; cards that cannot fit stay dormant. No weather or network provider runs implicitly. CPU/memory sampling and MPRIS share the panel's existing demand-driven services, and disabled desktop widgets add no timers or surfaces.
 
 ### Workspace overview (Hyprland)
 
@@ -281,6 +282,6 @@ and compositor support depend on the local installation. No packages are
 installed by Sangui. An abrupt controller kill stops its owned child immediately;
 a private unfinished `.sangui-recording-*` directory can remain after a crash,
 never published as a recording.
-## Local agenda and tasks
+## Calendar and tasks
 
-Enable **Agenda & tasks** in Settings → Clock, then click a panel clock. A wide display shows the agenda beside the calendar; a narrow display has a Calendar/Agenda switch. Pick a date and add an all-day or timed event (`HH:MM`) or a task. Click the checkbox to complete a task; deletion requires confirmation. The agenda is off by default and does not connect to a network, run a service, or request an account. Local edits are stored in `$XDG_STATE_HOME/sangui/agenda.tsv` (or `~/.local/state/sangui/agenda.tsv`); disabling the feature preserves them. Invalid or inaccessible data is reported without overwriting it.
+Click a panel clock to open Calendar. A wide display shows events and tasks beside the month; a narrow display has a Calendar/Events switch. Pick a date and add an all-day event, time (`HH:MM`) or time range, or a task. Click a row to edit it; repeating events support daily, weekly, monthly or yearly recurrence with an optional end date. Editing or deleting a repeating event applies to the whole series. Click the task checkbox to complete it; deletion requires confirmation. Local Calendar and tasks are enabled by default and do not connect to a network, run a service, or request an account. Disable them in Settings → Clock. Local edits are stored in `$XDG_STATE_HOME/sangui/agenda.tsv` (or `~/.local/state/sangui/agenda.tsv`); disabling the feature preserves them. Invalid or inaccessible data is reported without overwriting it.

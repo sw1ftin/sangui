@@ -5,13 +5,13 @@
 #include <string.h>
 #include <unistd.h>
 int main(void){
-    assert(settings_group_count()==6);
+    assert(settings_group_count()==8);assert(SG_DISPLAY_GROUP==6&&SG_DEVICES_GROUP==7&&SG_NIGHT==28);assert(settings_group_for_page(SG_NIGHT)==SG_DEVICES_GROUP&&settings_group_for_page(SG_PHYSICAL_DISPLAYS)==SG_DISPLAY_GROUP);assert(settings_search_page(104)==SG_INPUT&&settings_search_page(105)==SG_PHYSICAL_DISPLAYS&&settings_search_page(106)==SG_AUTOSTART&&settings_search_page(107)==SG_DEFAULT_APPS&&settings_search_page(108)==SG_NIGHT);
     assert(settings_group_for_page(10)==0);
     assert(settings_group_for_page(0)==2);
     assert(settings_group_for_page(17)==1);
     assert(settings_group_for_page(5)==5);
     assert(settings_group_for_page(9)==4);
-    for(int i=0;i<6;i++)assert(settings_group_first_page(i)>=0);
+    for(int i=0;i<settings_group_count();i++)assert(settings_group_first_page(i)>=0);
     char *dir=g_dir_make_tmp("sangui-profile-XXXXXX",NULL);assert(dir);g_setenv("XDG_CONFIG_HOME",dir,TRUE);
     cfg_load();char*name=cfg_profile_name();assert(name&&!*name);g_free(name);
     char*avatar=cfg_profile_avatar();assert(avatar&&!*avatar);g_free(avatar);assert(!cfg_profile_greeting());

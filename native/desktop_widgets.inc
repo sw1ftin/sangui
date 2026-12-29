@@ -54,3 +54,38 @@ void sangui_shm_desktop_input(uint64_t handle,int32_t edit,int32_t controls){
  if(s->desktop_edit!=editing){s->pointer_pressed=false;s->editor_head=s->editor_tail=0;}
  if(s->desktop_edit!=editing||s->desktop_controls!=controls){s->desktop_edit=editing;s->desktop_controls=controls;s->input_dirty=true;}
 }
+
+int32_t sangui_shm_desktop_kind_enabled(const uint8_t*name,uint64_t n,int32_t kind){
+ char*output=desktop_output_text(name,n);int ok=output&&cfg_desktop_kind_enabled(output,kind);g_free(output);return ok;
+}
+int32_t sangui_shm_desktop_set_kind(const uint8_t*name,uint64_t n,int32_t kind,int32_t value){
+ char*output=desktop_output_text(name,n);int ok=output&&cfg_desktop_set_kind_enabled(output,kind,value)==0;g_free(output);return ok;
+}
+int32_t sangui_shm_desktop_set_output(const uint8_t*name,uint64_t n){
+ char*output=desktop_output_text(name,n);int ok=output&&cfg_desktop_set_output(output)==0;g_free(output);return ok;
+}
+void sangui_shm_desktop_finish_edit(void){cfg_desktop_set_edit(0);}
+static uint64_t desktop_editor_open(uint32_t output){
+ if(!output||desktop_editor_surface)return 0;
+ uint64_t result=open_layer_for(1,DESKTOP_EDITOR_MODE,NULL,0,0,output,NULL,false,0);
+ if(result)desktop_editor_surface=host(result);return result;
+}
+uint64_t sangui_shm_desktop_editor_open(uint64_t probe,int32_t i){
+ struct host*s=host(probe);if(s!=panel_probe_host||i<0||i>=OUTPUT_COUNT||!s->outputs[i].wl)return 0;
+ return desktop_editor_open(s->outputs[i].name);
+}
+uint64_t sangui_shm_desktop_editor_fixture(void){return desktop_editor_open(5);}
+void sangui_shm_desktop_grid_background(uint64_t handle,int32_t alpha,uint32_t rgb){
+ struct host*s=host(handle);cairo_t*cr=s->cr;cairo_save(cr);cairo_set_operator(cr,CAIRO_OPERATOR_SOURCE);
+ cairo_set_source_rgba(cr,((rgb>>16)&255)/255.,((rgb>>8)&255)/255.,(rgb&255)/255.,CLAMP(alpha,0,100)/100.);
+ cairo_paint(cr);cairo_restore(cr);
+}
+
+void sangui_shm_desktop_grid_lines(uint64_t handle,int32_t step,int32_t alpha,uint32_t rgb){
+ struct host*s=host(handle);cairo_t*cr=s->cr;if(step<8||step>128)return;
+ cairo_save(cr);cairo_set_line_width(cr,1);
+ cairo_set_source_rgba(cr,((rgb>>16)&255)/255.,((rgb>>8)&255)/255.,(rgb&255)/255.,CLAMP(alpha,0,100)/100.);
+ for(int x=0;x<s->width;x+=step){cairo_move_to(cr,x+.5,0);cairo_line_to(cr,x+.5,s->height);}
+ for(int y=0;y<s->height;y+=step){cairo_move_to(cr,0,y+.5);cairo_line_to(cr,s->width,y+.5);}
+ cairo_stroke(cr);cairo_restore(cr);
+}

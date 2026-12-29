@@ -17,9 +17,13 @@ priv fn agenda_number(text:str,max:i64)->i64 {
 }
 priv fn agenda_encode(state:AgendaState)->str {
     if !agenda_state_valid(state) {return ""}
-    let text="agenda-v1\t${state.next_id}\n"
+    let v2=false
+    for item in state.items {if item.end_minute>=0||item.repeat!=0 {v2=true;break}}
+    let text="agenda-v${if v2 {2i32} else {1i32}}\t${state.next_id}\n"
     for item in state.items {
-        text.push("${item.id}\t${item.kind}\t${item.date.year}\t${item.date.month}\t${item.date.day}\t${item.minute}\t${if item.done {1i32} else {0i32}}\t${item.title}\n")
+        text.push("${item.id}\t${item.kind}\t${item.date.year}\t${item.date.month}\t${item.date.day}\t${item.minute}\t")
+        if v2 {text.push("${item.end_minute}\t${item.repeat}\t${item.until}\t")}
+        text.push("${if item.done {1i32} else {0i32}}\t${item.title}\n")
     }
     text
 }
@@ -28,18 +32,22 @@ priv fn agenda_decode(text:str)->AgendaDecoded {
     let lines=std.text.split(text,"\n")
     if lines.len()<2||lines[lines.len()-1]!=""||lines.len()>AGENDA_LIMIT+2 {return agenda_invalid()}
     let header=std.text.split(lines[0],"\t")
-    if header.len()!=2||header[0]!="agenda-v1" {return agenda_invalid()}
+    if header.len()!=2||header[0]!="agenda-v1"&&header[0]!="agenda-v2" {return agenda_invalid()}
+    let v2=header[0]=="agenda-v2"
     let next=agenda_number(header[1],4294967295i64)
     if next<=0 {return agenda_invalid()}
     let state=AgendaState{items:[],next_id:next.to_u32()}
     for i in 1..lines.len()-1 {
         let row=std.text.split(lines[i],"\t")
-        if row.len()!=8 {return agenda_invalid()}
+        if row.len()!=if v2 {11} else {8} {return agenda_invalid()}
         let id=agenda_number(row[0],4294967295i64);let kind=agenda_number(row[1],2);let year=agenda_number(row[2],9999);let month=agenda_number(row[3],12);let day=agenda_number(row[4],31)
         let minute=if row[5]=="-1" {-1i64} else {agenda_number(row[5],1439)}
-        let done=agenda_number(row[6],1)
-        if id<=0||kind<=0||year<=0||month<=0||day<=0||done<0||minute<0&&row[5]!="-1" {return agenda_invalid()}
-        state.items.push(AgendaItem{id:id.to_u32(),kind:kind.to_i32(),date:AgendaDate{year:year.to_i32(),month:month.to_i32(),day:day.to_i32()},minute:minute.to_i32(),title:row[7].clone(),done:done==1})
+        let end=if !v2||row[6]=="-1" {-1i64} else {agenda_number(row[6],1439)}
+        let repeat=if v2 {agenda_number(row[7],4)} else {0i64}
+        let until=if v2 {agenda_number(row[8],3652059)} else {0i64}
+        let done=agenda_number(row[if v2 {9u64} else {6u64}],1)
+        if id<=0||kind<=0||year<=0||month<=0||day<=0||done<0||minute<0&&row[5]!="-1"||v2&&end<0&&row[6]!="-1"||repeat<0||until<0 {return agenda_invalid()}
+        state.items.push(AgendaItem{id:id.to_u32(),kind:kind.to_i32(),date:AgendaDate{year:year.to_i32(),month:month.to_i32(),day:day.to_i32()},minute:minute.to_i32(),end_minute:end.to_i32(),repeat:repeat.to_i32(),until:until.to_i32(),title:row[if v2 {10u64} else {7u64}].clone(),done:done==1})
     }
     if !agenda_state_valid(state) {return agenda_invalid()}
     AgendaDecoded{valid:true,state:move state}

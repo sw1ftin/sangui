@@ -1,0 +1,88 @@
+namespace sangui
+
+@derive(Copy, Eq)
+priv enum UserAutoStart {Absent, ManagedEntry, ManagedHidden, ExternalActive, ExternalHidden}
+@derive(Copy)
+priv struct AutoStartFact {user:UserAutoStart,system_active:bool,installed:bool}
+@derive(Copy, Eq)
+priv enum AutoStartChange {Unchanged, CreateManaged, HideSystem, RemoveManaged, Refused}
+@derive(Copy, Eq)
+priv enum DefaultAppRole {Browser, Files, Text, Images, Pdf, Audio, Video, Mail, Terminal}
+priv struct DefaultAppPlan {desktop_id:str,types:Vec<str>,terminal:bool}
+
+priv fn app_pref_alnum(c:u8)->bool {(c>=65&&c<=90)||(c>=97&&c<=122)||(c>=48&&c<=57)}
+priv fn app_preference_id(id:str)->bool {
+    if id.len()<=8||id.len()>200||!id.ends_with(".desktop")||!app_pref_alnum(id.byte(0)) {return false}
+    for c in std.bytes.of_str(id) {
+        if !app_pref_alnum(c)&&c!=45&&c!=95&&c!=46 {return false}
+    }
+    true
+}
+priv fn autostart_plan(id:str,fact:AutoStartFact,enable:bool,explicit:bool)->AutoStartChange {
+    if !explicit||!app_preference_id(id) {return .Refused}
+    match fact.user {
+        .ExternalActive=>if enable {.Unchanged} else {.Refused},
+        .ExternalHidden=>if enable {.Refused} else {.Unchanged},
+        .Absent=>if enable {
+            if fact.system_active {.Unchanged} else if fact.installed {.CreateManaged} else {.Refused}
+        } else if fact.system_active {.HideSystem} else {.Unchanged},
+        .ManagedEntry=>if enable {
+            if fact.installed {.Unchanged} else {.Refused}
+        } else if fact.system_active {.HideSystem} else {.RemoveManaged},
+        .ManagedHidden=>if !enable {.Unchanged}
+            else if fact.system_active {.RemoveManaged}
+            else if fact.installed {.CreateManaged} else {.Refused}
+    }
+}
+priv fn default_app_targets(role:DefaultAppRole)->Vec<str> {
+    match role {
+        .Browser=>["x-scheme-handler/http","x-scheme-handler/https","text/html"],
+        .Files=>["inode/directory"],
+        .Text=>["text/plain"],
+        .Images=>["image/png","image/jpeg","image/webp","image/gif"],
+        .Pdf=>["application/pdf"],
+        .Audio=>["audio/mpeg","audio/ogg","audio/flac","audio/wav"],
+        .Video=>["video/mp4","video/webm","video/x-matroska"],
+        .Mail=>["x-scheme-handler/mailto"],
+        .Terminal=>[]
+    }
+}
+priv fn default_app_plan(role:DefaultAppRole,id:str,installed:bool,compatible:bool,terminal_supported:bool,explicit:bool)->Option<DefaultAppPlan> {
+    if !explicit||!installed||!compatible||!app_preference_id(id) {return .None}
+    let terminal=role==.Terminal
+    if terminal&&!terminal_supported {return .None}
+    .Some(DefaultAppPlan{desktop_id:id.clone(),types:default_app_targets(role),terminal:terminal})
+}
+
+priv fn app_pref_role(raw:i32)->Option<DefaultAppRole> {
+    match raw {0=>.Some(.Browser),1=>.Some(.Files),2=>.Some(.Text),3=>.Some(.Images),4=>.Some(.Pdf),5=>.Some(.Audio),6=>.Some(.Video),7=>.Some(.Mail),8=>.Some(.Terminal),_=>.None}
+}
+@c_fn("sangui_shm_app_pref_id")
+priv fn app_pref_id_abi(id:[u8])->i32 {if app_preference_id(std.text.from_utf8_lossy(id)) {1} else {0}}
+@c_fn("sangui_shm_app_pref_autostart_plan")
+priv fn app_pref_autostart_abi(id:[u8],user:i32,system:i32,installed:i32,enable:i32,explicit:i32)->i32 {
+    let source=match user {0=>UserAutoStart.Absent,1=>UserAutoStart.ManagedEntry,2=>UserAutoStart.ManagedHidden,3=>UserAutoStart.ExternalActive,4=>UserAutoStart.ExternalHidden,_=>return -1}
+    let fact=AutoStartFact{user:source,system_active:system!=0,installed:installed!=0}
+    match autostart_plan(std.text.from_utf8_lossy(id),fact,enable!=0,explicit!=0) {.Unchanged=>0,.CreateManaged=>1,.HideSystem=>2,.RemoveManaged=>3,.Refused=>-1}
+}
+@c_fn("sangui_shm_app_pref_target")
+priv fn app_pref_target_abi(raw:i32,index:i32,mut out:[u8])->i32 {
+    if index<0 {return -1}
+    if app_pref_role(raw) is .Some(role) {
+        let types=default_app_targets(role)
+        if index.to_u64()>=types.len() {return 0}
+        let bytes=std.bytes.of_str(types[index.to_u64()])
+        if bytes.len()>=out.len() {return -1}
+        let _copied=std.slice.copy_bytes(mut out,bytes)
+        out[bytes.len()]=0
+        return bytes.len().to_i32()
+    }
+    -1
+}
+@c_fn("sangui_shm_app_pref_default_allowed")
+priv fn app_pref_allowed_abi(raw:i32,id:[u8],installed:i32,compatible:i32,terminal:i32,explicit:i32)->i32 {
+    if app_pref_role(raw) is .Some(role) {
+        if default_app_plan(role,std.text.from_utf8_lossy(id),installed!=0,compatible!=0,terminal!=0,explicit!=0) is .Some(_) {return 1}
+    }
+    0
+}
