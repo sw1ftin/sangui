@@ -648,7 +648,7 @@ static void configure(void *d, struct zwlr_layer_surface_v1 *layer, uint32_t ser
     bool changed=!s->configured||s->width!=(int)w||s->height!=height;
     s->width=(int)w;s->height=height;
     s->configured=true;
-    if(changed){if(s->mode==71){s->agent_pressed=false;s->agent_axis=0;s->editor_head=s->editor_tail=0;s->agent_render_revision++;}if(s->mode==4||s->mode==6){s->tray_scroll_valid=s->tray_menu_pressed=false;s->tray_press_token=s->pressed_tray=0;s->tray_dragged=false;s->pending&=~CLICK;}s->pending|=REDRAW;}
+    if(changed){if(s->mode==74){s->control_down=false;s->pending&=~CLICK;s->editor_head=s->editor_tail=0;s->agenda_axis_value=0;}if(s->mode==71){s->agent_pressed=false;s->agent_axis=0;s->editor_head=s->editor_tail=0;s->agent_render_revision++;}if(s->mode==4||s->mode==6){s->tray_scroll_valid=s->tray_menu_pressed=false;s->tray_press_token=s->pressed_tray=0;s->tray_dragged=false;s->pending&=~CLICK;}s->pending|=REDRAW;}
 }
 static void layer_closed(void *d, struct zwlr_layer_surface_v1 *l) { (void)l; ((struct host *)d)->pending |= CLOSED; }
 static const struct zwlr_layer_surface_v1_listener layer_listener = { .configure = configure, .closed = layer_closed };
@@ -4634,7 +4634,7 @@ void sangui_shm_popup_tray_position(uint64_t h,int32_t i,int32_t bx,int32_t by,i
 void sangui_shm_popup_icon(uint64_t h,int32_t group,int32_t i,int32_t x,int32_t y,int32_t size){if(group<0)taskbar_draw_icon(host(h)->cr,i,x,y,size);else tray_draw_group(host(h)->cr,group,i,x,y,size);}
 void sangui_shm_popup_hover_image(uint64_t h,int32_t x,int32_t y){if(hover_image){cairo_t*cr=host(h)->cr;cairo_set_source_surface(cr,hover_image,x,y);cairo_paint(cr);}}
 int32_t sangui_shm_tray_menu_event(uint64_t h,int32_t event){
- struct host*s=host(h);int n=tray_menu_count(),pick=-1;
+ struct host*s=host(h);int n=tray_menu_count(),pick=-1;if(!n)return 1;
  if(event&KEY){
    if((s->keycode==1||s->keycode==5)&&tray_keyboard_current(s))pick=s->selected;
    else if(s->keycode==4&&!tray_menu_back()){s->selected=0;tray_scroll_reset(s);return 0;}

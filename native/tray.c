@@ -88,6 +88,7 @@ static char*item_alias(struct item*i){
  g_variant_unref(names);g_variant_unref(r);return alias;
 }
 static const char*item_destination(struct item*i){return i->alias?i->alias:i->service;}
+static const char*item_action_destination(const struct item*i){return i->owner&&g_dbus_is_unique_name(i->owner)?i->owner:NULL;}
 static char*resolve_item_icon(const char*name,const char*theme){
  if(!name||!*name)return NULL;
  if(g_path_is_absolute(name))return g_file_test(name,G_FILE_TEST_IS_REGULAR)?g_strdup(name):NULL;
@@ -295,11 +296,16 @@ void tray_draw_group(cairo_t*cr,int hidden,int n,int x,int y,int size){
 void tray_draw(cairo_t*cr,int n,int x,int y,int size){tray_draw_group(cr,0,n,x,y,size);}
 #define MENU_IFACE "com.canonical.dbusmenu"
 static char*menu_service,*menu_path;
+static guint menu_subscription;
 static int menu_stack[8],depth,nmenu;
 static struct {int id;char*label;bool enabled,submenu,separator;int toggle;} menu_rows[32];
 static void clear_menu_rows(void){for(int i=0;i<nmenu;i++)g_free(menu_rows[i].label);nmenu=0;if(!++menu_generation)++menu_generation;}
-void tray_menu_close(void){clear_menu_rows();g_clear_pointer(&menu_service,g_free);g_clear_pointer(&menu_path,g_free);depth=0;menu_item_token=0;}
+void tray_menu_close(void){if(menu_subscription&&bus)g_dbus_connection_signal_unsubscribe(bus,menu_subscription);menu_subscription=0;clear_menu_rows();g_clear_pointer(&menu_service,g_free);g_clear_pointer(&menu_path,g_free);depth=0;menu_item_token=0;}
 uint64_t tray_menu_generation(void){return menu_generation;}
+static void menu_updated(GDBusConnection*c,const char*sender,const char*path,const char*iface,const char*sig,GVariant*p,gpointer d){
+ (void)c;(void)iface;(void)p;(void)d;
+ if(menu_service&&menu_path&&sender&&path&&!strcmp(sender,menu_service)&&!strcmp(path,menu_path)&&(!strcmp(sig,"LayoutUpdated")||!strcmp(sig,"ItemsPropertiesUpdated"))){tray_menu_close();changed=true;}
+}
 static void parse_menu(GVariant*root){
  clear_menu_rows();gint32 id;GVariant*props=NULL,*children=NULL;g_variant_get(root,"(i@a{sv}@av)",&id,&props,&children);g_variant_unref(props);
  GVariantIter it;g_variant_iter_init(&it,children);GVariant*v;
@@ -339,13 +345,13 @@ int tray_menu_select(int i){
 }
 int tray_menu_back(void){if(depth>0){depth--;load_menu(menu_stack[depth]);return 0;}return 1;}
 int tray_activate_group(int hidden,int n,int button,int x,int y){
- int idx=group_index(hidden,n);if(!bus||idx<0)return 0;struct item*i=&items[idx];int command=sangui_shm_service_tray_button(button,i->item_is_menu);
+ int idx=group_index(hidden,n);if(!bus||idx<0)return 0;struct item*i=&items[idx];const char*destination=item_action_destination(i);if(!destination)return 0;int command=sangui_shm_service_tray_button(button,i->item_is_menu);
  const char*m=(command&1)?"ContextMenu":(command&2)?"SecondaryActivate":"Activate";
  if((command&4)&&i->menu&&strcmp(i->menu,"/NO_DBUSMENU")){
-   tray_menu_close();menu_item_token=i->token;menu_service=g_strdup(i->owner);menu_path=g_strdup(i->menu);menu_stack[0]=0;
-   if(load_menu(0))return 1;tray_menu_close();
+   tray_menu_close();menu_item_token=i->token;menu_service=g_strdup(destination);menu_path=g_strdup(i->menu);menu_stack[0]=0;
+   if(load_menu(0)){menu_subscription=g_dbus_connection_signal_subscribe(bus,menu_service,MENU_IFACE,NULL,menu_path,NULL,G_DBUS_SIGNAL_FLAGS_NONE,menu_updated,NULL,NULL);return 1;}tray_menu_close();
  }
- g_dbus_connection_call(bus,item_destination(i),i->path,item_ifaces[i->iface],m,g_variant_new("(ii)",x,y),NULL,G_DBUS_CALL_FLAGS_NONE,1000,NULL,NULL,NULL);return 0;
+ g_dbus_connection_call(bus,destination,i->path,item_ifaces[i->iface],m,g_variant_new("(ii)",x,y),NULL,G_DBUS_CALL_FLAGS_NONE,1000,NULL,NULL,NULL);return 0;
 }
 int tray_activate(int n,int button,int x,int y){return tray_activate_group(0,n,button,x,y);}
 void tray_close(void){

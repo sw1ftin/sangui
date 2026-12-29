@@ -39,6 +39,7 @@ int main(void){
  g_variant_builder_add(&discord_props,"{sv}","ToolTip",g_variant_new("(s@a(iiay)ss)","",g_variant_builder_end(&pix),"Discord",""));
  g_variant_builder_add(&discord_props,"{sv}","Status",g_variant_new_string("Active"));
  GVariant*dict=g_variant_ref_sink(g_variant_builder_end(&discord_props));apply_properties(&discord,dict);assert(!strcmp(discord.title,"Discord")&&!strcmp(discord.stable,"app:discord"));g_variant_unref(dict);
+ discord.alias=g_strdup("org.example.Mutable");assert(!strcmp(item_destination(&discord),"org.example.Mutable")&&!strcmp(item_action_destination(&discord),":1.42"));struct item unverified={.service="org.example.Mutable",.owner="org.example.Mutable"};assert(!item_action_destination(&unverified));unverified.owner=NULL;assert(!item_action_destination(&unverified));
  assert(item_sender(&discord,":1.42","/StatusNotifierItem")&&!item_sender(&discord,":1.24","/StatusNotifierItem"));
  assert(human_label("_status")==NULL&&human_label("chrome_status_icon_1")==NULL);
  g_variant_builder_init(&discord_props,G_VARIANT_TYPE("a{sv}"));g_variant_builder_add(&discord_props,"{sv}","Id",g_variant_new_string("_status"));dict=g_variant_ref_sink(g_variant_builder_end(&discord_props));apply_properties(&discord,dict);assert(!strcmp(discord.title,"Discord"));g_variant_unref(dict);release_item(&discord);
@@ -54,6 +55,10 @@ int main(void){
  g_variant_builder_add(&kids,"v",g_variant_new("(ia{sv}av)",11,&childprops,&emptykids));
  GVariant*root=g_variant_ref_sink(g_variant_new("(ia{sv}av)",0,&props,&kids));
  parse_menu(root);assert(tray_menu_count()==1 && !strcmp(tray_menu_label(0),"Open") && tray_menu_enabled(0) && tray_menu_submenu(0));
- g_variant_unref(root);tray_close();cfg_close();char*dir=g_build_filename(temp_root,"sangui",NULL),*path=g_build_filename(dir,"config.ini",NULL);g_remove(path);g_rmdir(dir);g_rmdir(temp_root);g_free(path);g_free(dir);g_free(temp_root);
+ g_variant_unref(root);menu_service=g_strdup(":1.42");menu_path=g_strdup("/Menu");menu_item_token=items[0].token;uint64_t menu_rev=tray_menu_generation();
+ menu_updated(NULL,":1.99","/Menu",MENU_IFACE,"LayoutUpdated",NULL,NULL);menu_updated(NULL,":1.42","/Other",MENU_IFACE,"ItemsPropertiesUpdated",NULL,NULL);assert(tray_menu_generation()==menu_rev&&tray_menu_count()==1);
+ menu_updated(NULL,":1.42","/Menu",MENU_IFACE,"LayoutUpdated",NULL,NULL);assert(tray_menu_generation()!=menu_rev&&!tray_menu_count()&&!menu_item_token&&!menu_service);
+ tray_menu_preview();menu_service=g_strdup(":1.42");menu_path=g_strdup("/Menu");menu_item_token=items[0].token;menu_rev=tray_menu_generation();remove_at(0);assert(tray_menu_generation()!=menu_rev&&!tray_menu_count()&&!menu_item_token);
+ tray_close();cfg_close();char*dir=g_build_filename(temp_root,"sangui",NULL),*path=g_build_filename(dir,"config.ini",NULL);g_remove(path);g_rmdir(dir);g_rmdir(temp_root);g_free(path);g_free(dir);g_free(temp_root);
  puts("PASS: SNI item registration/dedup/visibility/removal and ARGB pixmap decoding and DBusMenu layout parsing");
 }
