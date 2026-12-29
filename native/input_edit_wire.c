@@ -13,7 +13,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-/* This adapter is linked only into a private socket fixture, never Sangui. */
+/* Typed options are shared by the private runtime wire and generated Lua export. */
 static const char*const option[INPUT_OPTION_COUNT]={
  [INPUT_SENSITIVITY]="input.sensitivity",[INPUT_ACCEL]="input.accel_profile",
  [INPUT_NATURAL]="input.natural_scroll",[INPUT_TAP]="input.touchpad.tap_to_click",
@@ -146,7 +146,7 @@ static int read_value(InputEditWire wire,InputEditPeer*identity,int id,int*out,g
  if(n==-2)return EDIT_STALE;
  return n>0&&units(id,reply,(size_t)n,out)?EDIT_READY:EDIT_UNAVAILABLE;
 }
-static bool command(int id,int value,char*out,size_t cap){
+bool input_edit_config_line(int id,int value,char*out,size_t cap){
  if(!valid(id,value))return false;
  char literal[32];int n;
  switch(id){
@@ -159,8 +159,11 @@ static bool command(int id,int value,char*out,size_t cap){
  default:n=snprintf(literal,sizeof literal,"%s",value?"true":"false");break;
  }
  if(n<0||(size_t)n>=sizeof literal)return false;
- n=snprintf(out,cap,"/eval hl.config({[\"%s\"]=%s})",option[id],literal);
+ n=snprintf(out,cap,"hl.config({[\"%s\"]=%s})",option[id],literal);
  return n>0&&(size_t)n<cap;
+}
+static bool command(int id,int value,char*out,size_t cap){
+ if(cap<7)return false;memcpy(out,"/eval ",6);return input_edit_config_line(id,value,out+6,cap-6);
 }
 static gint64 deadline(int milliseconds){return milliseconds>0&&milliseconds<=2000?g_get_monotonic_time()+(gint64)milliseconds*1000:0;}
 int input_edit_wire_observe(InputEditWire wire,int id,InputEditSeen*out,int timeout_ms){

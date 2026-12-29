@@ -9,10 +9,15 @@ priv fn ei_edit_close(phase:i32)->Rect {Rect{x:28,y:ei_edit_button_y(phase),w:11
 priv fn ei_edit_minus()->Rect {Rect{x:28,y:246,w:46,h:38}}
 priv fn ei_edit_plus()->Rect {Rect{x:514,y:246,w:46,h:38}}
 priv fn ei_edit_track()->Rect {Rect{x:94,y:246,w:400,h:38}}
-priv fn ei_edit_target(a:[i32],x:i32,y:i32)->i32 {
+priv fn ei_export_status(a:[i32])->i32 {if a.len()>=13 {a[12]}else{0}}
+priv fn ei_export_rect(phase:i32)->Rect {Rect{x:166,y:ei_edit_button_y(phase),w:246,h:38}}
+priv fn ei_export_visible(a:[i32],height:i32)->bool {a.len()>=13&&height>=ei_edit_button_y(a[8])+38&&(a[8]==INPUT_CTL_STAGED||a[8]==INPUT_CTL_APPLIED||a[8]==INPUT_CTL_RESTORED)}
+priv fn ei_export_enabled(a:[i32],height:i32)->bool {ei_export_visible(a,height)&&ei_export_status(a)!=1&&ei_export_status(a)!=3&&input_export_value(a[8],a[9],a[10],a[11])!=INPUT_EXPORT_NONE}
+priv fn ei_edit_target(a:[i32],height:i32,x:i32,y:i32)->i32 {
     let phase=a[8];let id=a[9]
-    if phase==INPUT_CTL_APPLYING||phase==INPUT_CTL_UNDOING {return 0}
+    if phase==INPUT_CTL_APPLYING||phase==INPUT_CTL_UNDOING||ei_export_status(a)==1 {return 0}
     if hit(ei_edit_close(phase),x,y) {return 301}
+    if hit(ei_export_rect(phase),x,y)&&ei_export_enabled(a,height) {return 305}
     if hit(ei_edit_primary(phase),x,y) {
         if ei_edit_apply(a) {return 300}
         if phase==INPUT_CTL_APPLIED {return 302}
@@ -25,14 +30,17 @@ priv fn ei_edit_target(a:[i32],x:i32,y:i32)->i32 {
     if hit(track,x,y) {let value=if ei_edit_adjustable(id) {input_edit_slider(id,x-track.x,track.w)} else if x-track.x<track.w/2 {0}else{1};return 3000+value}
     0
 }
-priv fn ei_edit_key(mut a:[i32],key:i32)->i32 {
+priv fn ei_edit_key(mut a:[i32],height:i32,key:i32)->i32 {
     let phase=a[8]
-    if phase==INPUT_CTL_APPLYING||phase==INPUT_CTL_UNDOING {return 0}
+    if phase==INPUT_CTL_APPLYING||phase==INPUT_CTL_UNDOING||ei_export_status(a)==1 {return 0}
     if key==7 {return 301}
     if key==2||key==3 {
-        let hi=if phase==INPUT_CTL_STAGED||phase==INPUT_CTL_APPLIED {32}else{30}
-        let n=std.num.max(30,std.num.min(hi,a[7]+(if key==2 {-1}else{1})))
-        a[7]=if phase==INPUT_CTL_APPLIED&&n==31 {if key==2 {30}else{32}}else{n}
+        let order:Vec<i32>=[30]
+        if phase==INPUT_CTL_STAGED {order.push(31)}
+        if ei_export_enabled(a,height) {order.push(33)}
+        if phase==INPUT_CTL_STAGED||phase==INPUT_CTL_APPLIED {order.push(32)}
+        let index=0i32;for i in 0..order.len() {if order[i]==a[7] {index=i.to_i32()}}
+        a[7]=order[std.num.max(0,std.num.min(order.len().to_i32()-1,index+(if key==2 {-1}else{1}))).to_u64()]
         return 1
     }
     if phase==INPUT_CTL_STAGED&&a[7]==31 {
@@ -41,6 +49,7 @@ priv fn ei_edit_key(mut a:[i32],key:i32)->i32 {
     }
     if key==1 {
         if a[7]==30 {return 301}
+        if a[7]==33&&ei_export_enabled(a,height) {return 305}
         if a[7]==32&&ei_edit_apply(a) {return 300}
         if a[7]==32&&phase==INPUT_CTL_APPLIED {return 302}
     }
@@ -50,7 +59,7 @@ priv fn ei_edit_button(h:u64,r:Rect,label:str,enabled:bool,primary:bool) needs {
     hp_fill(h,r.x,r.y,r.w,r.h,8,if !enabled {0}else if primary||HostPagePaint.hover(h,r.x,r.y,r.w,r.h)!=0 {7}else{2})
     hp_center(h,label,r.x,r.y,r.w,r.h,13,0,if enabled {4}else{5})
 }
-priv fn ei_edit_paint(h:u64,a:[i32]) needs {HostPagePaint} {
+priv fn ei_edit_paint(h:u64,height:i32,a:[i32]) needs {HostPagePaint} {
     let phase=a[8];let id=a[9]
     hp_fit(h,input_option_label(id),28,158,544,32,17,1,4)
     let note=match phase {
@@ -77,16 +86,26 @@ priv fn ei_edit_paint(h:u64,a:[i32]) needs {HostPagePaint} {
         }else {
             for i in 0..2i32 {let r=Rect{x:track.x+i*track.w/2+2,y:track.y,w:track.w/2-4,h:track.h};ei_edit_button(h,r,input_edit_label(id,i),true,a[11]==i)}
         }
-        ei_edit_button(h,ei_edit_primary(phase),"Apply",ei_edit_apply(a),true);if a[7]==31 {hp_outline(h,28,246,532,38,8,10,3)}
+        ei_edit_button(h,ei_edit_primary(phase),"Apply",ei_edit_apply(a)&&ei_export_status(a)!=1,true);if a[7]==31 {hp_outline(h,28,246,532,38,8,10,3)}
     }
-    if phase==INPUT_CTL_APPLIED {ei_edit_button(h,ei_edit_primary(phase),"Undo",true,false)}
+    if phase==INPUT_CTL_APPLIED {ei_edit_button(h,ei_edit_primary(phase),"Undo",ei_export_status(a)!=1,false)}
     if phase!=INPUT_CTL_APPLYING&&phase!=INPUT_CTL_UNDOING {
         let label=if phase==INPUT_CTL_STAGED||phase==INPUT_CTL_OBSERVING {"Cancel"}else{"Refresh"}
-        ei_edit_button(h,ei_edit_close(phase),label,true,false)
+        ei_edit_button(h,ei_edit_close(phase),label,ei_export_status(a)!=1,false)
     }
     if a[7]==30&&phase!=INPUT_CTL_APPLYING&&phase!=INPUT_CTL_UNDOING {let r=ei_edit_close(phase);hp_outline(h,r.x,r.y,r.w,r.h,8,10,3)}
     if a[7]==32&&(phase==INPUT_CTL_STAGED||phase==INPUT_CTL_APPLIED) {let r=ei_edit_primary(phase);hp_outline(h,r.x,r.y,r.w,r.h,8,10,3)}
-    hp_fit(h,"Session only · Configuration files are not changed",28,ei_edit_button_y(phase)+50,544,26,12,0,5)
+    let status=ei_export_status(a)
+    if ei_export_visible(a,height) {
+        let r=ei_export_rect(phase);ei_edit_button(h,r,if status==1 {"Exporting…"}else{"Export value"},ei_export_enabled(a,height),false)
+        if a[7]==33&&ei_export_enabled(a,height) {hp_outline(h,r.x,r.y,r.w,r.h,8,10,3)}
+    }
+    let export_note=match status {1=>"Checking the observed value…",2=>"Exported file · Not a verified reload",3=>"Export not confirmed · Inspect file before retry",_=>"Session only · Export is optional"}
+    hp_fit(h,export_note,28,ei_edit_button_y(phase)+48,544,24,12,0,5)
+    if ei_export_visible(a,height) {
+        hp_fit(h,"$$XDG_CONFIG_HOME/sangui/generated/input.lua",28,ei_edit_button_y(phase)+72,544,24,12,0,5)
+        hp_fit(h,"Use require with the absolute path, without .lua (default: ~/.config)",28,ei_edit_button_y(phase)+96,544,24,12,0,5)
+    }
 }
 @c_fn("sangui_shm_input_edit_drag_value")
 priv fn input_edit_drag_value(id:i32,x:i32)->i32 {
