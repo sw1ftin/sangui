@@ -33,23 +33,21 @@ test "weather condition roles provide explicit meaning for each known WMO family
     assert weather_condition_label(123)=="Unknown conditions"
 }
 
-test "weather forecast and city picker remain navigable on constrained heights" {
+test "weather forecast and city picker scroll by pixels on constrained heights" {
     let wide=weather_popup_layout(320,336,5,false,true)
     assert wide.valid&&wide.rows==5&&wide.row_h==36
-    assert weather_popup_row(wide,4).y+weather_popup_row(wide,4).h<wide.footer.y
+    assert weather_scroll_max(wide,5)==0
     let short=weather_popup_layout(300,220,5,false,true)
-    assert short.valid&&short.rows>=2&&short.rows<5&&short.next.w>0
-    assert weather_popup_row(short,short.rows-1).y+weather_popup_row(short,short.rows-1).h<=short.footer.y
+    assert short.valid&&short.rows>=2&&short.rows<5&&short.next.w==0
+    assert weather_scroll_max(short,5)>0
+    assert weather_scroll_clamp(short,5,999)==weather_scroll_max(short,5)
+    assert weather_scroll_clamp(short,5,-12)==0
+    let first=weather_scroll_row(short,0,13);assert first.y==short.row_y-13
+    assert weather_scroll_hit(short,5,13,20,short.row_y)==0
+    assert weather_scroll_hit(short,5,13,20,short.row_y+20)==1
+    assert weather_scroll_hit(short,5,13,20,short.footer.y)==-1
     let picker=weather_popup_layout(300,220,5,true,false)
-    assert picker.valid&&picker.rows>=2&&picker.entry.w>=120&&picker.submit.w>=60
-    assert !hit(picker.submit,picker.entry.x+1,picker.entry.y+1)&&picker.next.w>0
-    assert weather_popup_row(picker,picker.rows-1).y+weather_popup_row(picker,picker.rows-1).h<=picker.footer.y
-    assert weather_page(99,5,short.rows)==5-short.rows&&weather_page(-1,5,short.rows)==0
-}
-
-test "weather attribution link remains separate from compact paging controls" {
-    let l=weather_popup_layout(240,220,5,false,true)
-    let r=weather_footer_link(l)
-    assert r.w>100&&r.x+r.w<l.prev.x
-    assert !hit(r,l.prev.x,l.prev.y)&&!hit(r,l.next.x,l.next.y)
+    assert picker.valid&&picker.rows>=2&&picker.entry.w>=120&&picker.submit.w>=60&&picker.next.w==0
+    assert !hit(picker.submit,picker.entry.x+1,picker.entry.y+1)
+    assert weather_footer_link(picker).w>100
 }

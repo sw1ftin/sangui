@@ -14,7 +14,7 @@ priv extern service WeatherHost {
     fn token()->u64="sangui_shm_weather_fetch_token"
     fn read(token:u64,mut out:[u8])->i32="sangui_shm_weather_fetch_read"
 }
-priv struct WeatherRuntime {jobs:WeatherJobs,available:bool,busy:bool,picker:bool,notice:str,page:i32}
+priv struct WeatherRuntime {jobs:WeatherJobs,available:bool,busy:bool,picker:bool,notice:str,page:i32,scroll:SpringState}
 priv fn weather_off_config()->WeatherConfig {WeatherConfig{enabled:false,network:false,location:WeatherLocation{label:"",lat_e6:0,lon_e6:0,confirmed:false},fahrenheit:false,days:5}}
 priv fn weather_live_config()->WeatherConfig needs {WeatherHost} {
     let input=Vec.filled<u8>(96,0);let n=WeatherHost.city(mut input.view_of_mut())
@@ -22,7 +22,8 @@ priv fn weather_live_config()->WeatherConfig needs {WeatherHost} {
     let location=WeatherLocation{label:text,lat_e6:WeatherHost.coord(0),lon_e6:WeatherHost.coord(1),confirmed:WeatherHost.confirmed()!=0}
     WeatherConfig{enabled:WeatherHost.installed()!=0,network:WeatherHost.flag(0)!=0,location:location,fahrenheit:WeatherHost.flag(1)!=0,days:if WeatherHost.flag(2)==3 {3} else {5}}
 }
-priv fn weather_runtime(c:WeatherConfig,available:bool)->WeatherRuntime {WeatherRuntime{jobs:weather_jobs(c),available:available,busy:false,picker:false,notice:"",page:0}}
+priv fn weather_runtime(c:WeatherConfig,available:bool)->WeatherRuntime {WeatherRuntime{jobs:weather_jobs(c),available:available,busy:false,picker:false,notice:"",page:0,scroll:spring_state(0.0,0)}}
+priv fn weather_scroll_reset(mut r:WeatherRuntime) {r.page=0;r.scroll=spring_state(0.0,0)}
 priv fn weather_runtime_live()->WeatherRuntime needs {WeatherHost} {
     let c=weather_live_config();weather_runtime(c,c.enabled&&c.network&&WeatherHost.available()!=0)
 }
@@ -31,7 +32,7 @@ priv fn weather_runtime_configure(mut r:WeatherRuntime)->bool needs {WeatherHost
     let changed=weather_config_restart(old,c)||old.fahrenheit!=c.fahrenheit
     let running=r.jobs.active.kind!=0
     let reset=weather_jobs_reconfigure(mut r.jobs,c)
-    if reset {r.page=0;if running {WeatherHost.cancel();r.busy=true}}
+    if reset {weather_scroll_reset(mut r);if running {WeatherHost.cancel();r.busy=true}}
     let available=c.enabled&&c.network&&WeatherHost.available()!=0
     let capability=available!=r.available;r.available=available
     if !available&&!reset&&running {WeatherHost.cancel();r.busy=true;r.jobs.active=weather_no_request();r.jobs.weather.pending=0;r.jobs.forecast_token=0;weather_jobs_reset_search(mut r.jobs)}
@@ -68,11 +69,11 @@ priv fn weather_runtime_submit(mut r:WeatherRuntime,query:str,locale:str)->bool 
     let old=r.jobs.active.kind
     if !weather_jobs_submit(mut r.jobs,query,locale) {r.notice="Enter a city name (2–96 bytes).";return false}
     if old!=0 {WeatherHost.cancel();r.busy=true}
-    r.notice="";r.page=0;true
+    r.notice="";weather_scroll_reset(mut r);true
 }
 priv fn weather_runtime_close_picker(mut r:WeatherRuntime) needs {WeatherHost} {
     if r.jobs.active.kind==WEATHER_JOB_SEARCH {WeatherHost.cancel();r.busy=true;r.jobs.active=weather_no_request()}
-    weather_jobs_reset_search(mut r.jobs);r.picker=false;r.notice="";r.page=0
+    weather_jobs_reset_search(mut r.jobs);r.picker=false;r.notice="";weather_scroll_reset(mut r)
 }
 priv fn weather_runtime_choose(mut r:WeatherRuntime,index:i32)->bool needs {WeatherHost} {
     if !r.picker||!r.jobs.weather.config.enabled||!r.jobs.weather.config.network {return false}

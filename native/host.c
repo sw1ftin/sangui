@@ -134,6 +134,7 @@ struct control_rect {int x,y,w,h,role;};
 struct control_feedback {struct control_rect rect;double from,to;uint64_t at;int duration;};
 struct drag_visual {uint64_t id,at;int fx,fy,tx,ty;bool seen;};
 struct host {
+    double weather_axis;unsigned weather_axis_source;bool weather_axis_source_known;
     struct wl_display *display;
     struct wl_registry *registry;
     struct wl_compositor *compositor;
@@ -1226,7 +1227,7 @@ static void pointer_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t axi
    return;
  }
  if(s->mode==83&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value){s->cc_pressed=false;s->cc_click_valid=false;s->cc_scroll=CLAMP(s->cc_scroll+(value>0?1:-1),-12,12);s->pending|=REDRAW;}return;}
- if(s->mode==77&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value){s->control_down=false;editor_event(s,value<0?5:6);}return;}
+ if(s->mode==77&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value){s->control_down=false;if(s->pointer&&wl_proxy_get_version((struct wl_proxy*)s->pointer)>=5)s->weather_axis=CLAMP(s->weather_axis+wl_fixed_to_double(value),-2048.,2048.);else {int old=s->px;s->px=(int)CLAMP(wl_fixed_to_double(value)*3.,-2048.,2048.);if(!s->px)s->px=value>0?1:-1;editor_event(s,12);s->px=old;}}return;}
  if((s->mode==85||s->mode==150||s->mode==170)&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value)editor_event(s,value<0?5:6);return;}
  if(s->mode==7&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value&&!s->settings_chooser)editor_event(s,value<0?8:9);return;}
  if(s->app_context)return;
@@ -1249,7 +1250,14 @@ static void pointer_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t axi
  if(s->mode==4&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){s->tray_menu_offset=CLAMP(s->tray_menu_offset+(value>0?1:-1),0,MAX(0,tray_menu_count()-12));s->pending|=REDRAW;}
  if(s->mode==6&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL&&!s->pressed_tray){int cols=overflow_cols(s),rows=(s->height-2*TRAY_PAD)/TRAY_CELL,max=((tray_group_count(1)+cols-1)/cols-rows)*cols;if(max<0)max=0;s->tray_scroll[1]+=(value>0?cols:-cols);if(s->tray_scroll[1]<0)s->tray_scroll[1]=0;if(s->tray_scroll[1]>max)s->tray_scroll[1]=max;s->pending|=REDRAW;}
 }
-static const struct wl_pointer_listener pointer_listener = { .enter = pointer_enter, .leave = pointer_leave, .motion = pointer_motion, .button = pointer_button, .axis = pointer_axis };
+static void weather_axis_source(void*d,struct wl_pointer*p,uint32_t source){(void)p;struct host*s=d;if(s->mode==77){s->weather_axis_source=source;s->weather_axis_source_known=true;}}
+static void weather_axis_stop(void*d,struct wl_pointer*p,uint32_t time,uint32_t axis){(void)d;(void)p;(void)time;(void)axis;}
+static void weather_axis_discrete(void*d,struct wl_pointer*p,uint32_t axis,int32_t discrete){(void)d;(void)p;(void)axis;(void)discrete;}
+static void weather_axis_frame(void*d,struct wl_pointer*p){(void)p;struct host*s=d;if(s->mode!=77)return;
+ if(s->weather_axis!=0){bool direct=s->weather_axis_source_known&&s->weather_axis_source==WL_POINTER_AXIS_SOURCE_FINGER;double delta=s->weather_axis*(direct?1.:3.);int old=s->px;s->px=(int)CLAMP(delta,-2048.,2048.);if(!s->px)s->px=delta>0?1:-1;editor_event(s,direct?12:13);s->px=old;}
+ s->weather_axis=0;s->weather_axis_source_known=false;
+}
+static const struct wl_pointer_listener pointer_listener = { .enter = pointer_enter, .leave = pointer_leave, .motion = pointer_motion, .button = pointer_button, .axis = pointer_axis, .frame=weather_axis_frame, .axis_source=weather_axis_source, .axis_stop=weather_axis_stop, .axis_discrete=weather_axis_discrete };
 static void keymap(void *d, struct wl_keyboard *k, uint32_t format, int fd, uint32_t size) {
     (void)k; struct host *s=d;
     if (format!=WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1 || !size || size>16*1024*1024) { close(fd); return; }
@@ -1349,6 +1357,7 @@ static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,
    return;
  }
  paste_cancel(s);
+ if(s->mode==77&&(sym==XKB_KEY_Up||sym==XKB_KEY_Page_Up||sym==XKB_KEY_Down||sym==XKB_KEY_Page_Down)){editor_event(s,sym==XKB_KEY_Up||sym==XKB_KEY_Page_Up?5:6);return;}
  if((s->mode==74||s->mode==77)&&s->editor_entry_active){
    if(!s->focused)return;
    if(sym==XKB_KEY_Escape)editor_event(s,7);
@@ -1497,7 +1506,7 @@ static void global(void *d, struct wl_registry *reg, uint32_t name, const char *
     } else if(!strcmp(iface,wl_data_device_manager_interface.name)&&s->menu&&paste_mode(s->mode)){
         s->paste_global=name;s->paste_version=version;
     } else if (!strcmp(iface, wl_seat_interface.name) && !s->seat) {
-        s->seat = wl_registry_bind(reg, name, &wl_seat_interface, 1);
+        s->seat = wl_registry_bind(reg, name, &wl_seat_interface, s->mode==77?MIN(version,5):1);
         s->seat_name = name;
         if (s->seat) wl_seat_add_listener(s->seat, &seat_listener, s);
     } else if (!strcmp(iface,sangui_xdg_output_manager.name)&&(s==panel_probe_host||s->mode==0||s->mode==7||s->mode==9||s->mode==85||s->mode==150||s->mode==170||s->mode==171||notice_mode(s))) {
@@ -2039,7 +2048,7 @@ int32_t sangui_shm_begin(uint64_t h) {
     if (!s->configured) return 0;
     if(s->mode==7&&s->display&&s->frame_callback){s->shot_frame_waiting=true;return 0;}
     if(s->mode==81&&s->notice_frames&&s->display&&s->frame_callback)return 0;
-    if(s->mode==83&&s->cc_frames&&s->display&&s->frame_callback)return 0;
+    if((s->mode==83||s->mode==77)&&s->cc_frames&&s->display&&s->frame_callback)return 0;
     if (s->cr) return -1;
     int w = s->width * s->scale, height = s->height * s->scale;
     struct buffer *b = NULL;

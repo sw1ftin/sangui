@@ -31,6 +31,7 @@ priv fn weather_protocol_fixture()->u8 needs {ShmHost,WeatherHost} {
     if !r.jobs.weather.config.enabled||!r.jobs.weather.config.network|| (r.jobs.weather.config.days!=3&&r.jobs.weather.config.days!=5)||r.jobs.weather.config.location.confirmed {return 2u8}
     let dirty=true
     loop {
+        if weather_scroll_tick(h,mut r) {dirty=true}
         if dirty {let result=weather_draw_popup(h,r,1000,"en");if result<0 {return 2u8};dirty=false}
         let me=ShmHost.poll(h,1000);if (me&1)!=0 {return 0u8}
         if weather_popup_event(h,mut r,me,"en") {dirty=true}

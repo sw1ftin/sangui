@@ -276,7 +276,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             let same=menu!=0&&menu_parent==h&&mode==WEATHER_MODE
             if menu!=0 {ShmHost.close(menu);menu=0u64}
             if weather.picker {weather_runtime_close_picker(mut weather)}
-            if !same {mode=WEATHER_MODE;weather_height=weather_popup_height(weather);menu=weather_open_popup(h,weather);menu_parent=h;menu_dirty=true}
+            if !same {weather_scroll_reset(mut weather);mode=WEATHER_MODE;weather_height=weather_popup_height(weather);menu=weather_open_popup(h,weather);menu_parent=h;menu_dirty=true}
         } else if (toggle >= 1 && toggle <= 6) || toggle == 8 || toggle==72 || toggle>=WIDGET_CAL_MODE&&toggle<=WIDGET_MEDIA_MODE {
             if menu != 0 && menu_parent==h && mode == toggle && toggle != 4 && toggle != 8 && ShmHost.launcher_closing(menu)==0 {
                 if ShmHost.launcher_dismiss(menu)!=0 {menu_dirty=true} else {ShmHost.close(menu);menu=0u64}
@@ -303,7 +303,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             }
         } else if menu!=0 {
             h=menu_parent;ShmHost.panel_context(h)
-            if mode==WEATHER_MODE {let desired=weather_popup_height(weather);if desired!=weather_height {weather_resize_popup(menu,h,desired);weather_height=desired;menu_dirty=true}}
+            if mode==WEATHER_MODE {if weather_scroll_tick(menu,mut weather) {menu_dirty=true};let desired=weather_popup_height(weather);if desired!=weather_height {weather_resize_popup(menu,h,desired);weather_height=desired;menu_dirty=true}}
             if menu_dirty {
                 if mode==2 {
                     let scheme=if ShmHost.animation_enabled(2)==0 {3} else {ShmHost.animation_scheme()}

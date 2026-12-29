@@ -6,10 +6,12 @@ from mock_editor_draft import Editor,words
 from mock_wayland import Server
 
 class Weather(Editor):
-    def __init__(self,conn,scale,height):
-        super().__init__(conn,scale);self.height=height
+    def __init__(self,conn,scale,height,modern=False):
+        super().__init__(conn,scale);self.height=height;self.modern=modern;self.frame_requests=0
+        if modern:self.globals=[(n,t,5 if t=="wl_seat" else v) for n,t,v in self.globals]
     def request(self,oid,op,p):
         kind=self.objects[oid];vals=struct.unpack('='+'I'*(len(p)//4),p)
+        if kind=='wl_surface' and op==3:self.frame_requests+=1
         if kind=='zwlr_layer_shell_v1' and op==0:
             self.layer,surface,output,layer=vals[:4];assert surface==self.surface and layer==2
             self.objects[self.layer]='layer';return
@@ -26,12 +28,12 @@ class Weather(Editor):
 
 def selected(path):
     c=configparser.ConfigParser();c.read(path);return c.get('weather','city',fallback='')
-def exercise(binary,scale,height,days):
+def exercise(binary,scale,height,days,modern=False):
     with tempfile.TemporaryDirectory() as d:
-        root=Path(d);cfg=root/'sangui'/'config.ini';cfg.parent.mkdir();cfg.write_text(f'[panel]\nmodules=start;weather;clock;\n[weather]\nnetwork=true\ndays={days}\n[animations]\nscheme=off\n')
+        root=Path(d);cfg=root/'sangui'/'config.ini';cfg.parent.mkdir();cfg.write_text(f'[panel]\nmodules=start;weather;clock;\n[weather]\nnetwork=true\ndays={days}\n[animations]\nscheme={"standard" if modern else "off"}\n')
         a,b=socket.socketpair();env=dict(os.environ,HOME=d,XDG_CONFIG_HOME=d,XDG_STATE_HOME=d,XDG_DATA_HOME=d,XDG_DATA_DIRS=d,XDG_RUNTIME_DIR=d,WAYLAND_SOCKET=str(a.fileno()))
         for key in ('WAYLAND_DISPLAY','DBUS_SESSION_BUS_ADDRESS','NIRI_SOCKET','HYPRLAND_INSTANCE_SIGNATURE'):env.pop(key,None)
-        p=subprocess.Popen([binary,'--weather-protocol'],env=env,pass_fds=(a.fileno(),),stderr=subprocess.PIPE,stdout=subprocess.PIPE);a.close();server=Weather(b,scale,height)
+        p=subprocess.Popen([binary,'--weather-protocol'],env=env,pass_fds=(a.fileno(),),stderr=subprocess.PIPE,stdout=subprocess.PIPE);a.close();server=Weather(b,scale,height,modern)
         try:
             server.until_frames(1);server.focus();assert selected(cfg)==''
             server.click_settle(276,22) # City
@@ -46,13 +48,22 @@ def exercise(binary,scale,height,days):
             server.settle(.15)
             if days==5 and height==220:
                 before=server.frames[-1][4];n=len(server.frames)
-                server.send(server.pointer,4,struct.pack("=IIi",0,0,256))
-                server.until_frames(n+1);server.settle(.05)
+                frames=server.frame_requests
+                if modern:server.send(server.pointer,6,words(1))
+                server.send(server.pointer,4,struct.pack("=IIi",0,0,7*256))
+                if modern:server.send(server.pointer,5)
+                server.until_frames(n+1);server.settle(.08)
                 assert server.frames[-1][4]!=before,"compact forecast wheel did not scroll"
+                if modern:
+                    assert server.frame_requests==frames,"finger scrolling must be direct"
+                    server.send(server.pointer,6,words(0));server.send(server.pointer,4,struct.pack("=IIi",0,0,15*256));server.send(server.pointer,5)
+                    server.settle(.35);assert server.frame_requests>frames,"wheel scrolling must request frames"
+                    settled=server.frame_requests;server.settle(.12);assert server.frame_requests==settled,"scroll must stop requesting frames at rest"
             server.key(1);assert p.wait(timeout=3)==0,p.stderr.read()
         finally:
             if p.poll() is None:p.kill();p.wait()
             server.close();b.close()
 for scale in (1,2):
     for height,days in ((320,3),(220,5)):exercise(Path(sys.argv[1]).resolve(),scale,height,days)
+exercise(Path(sys.argv[1]).resolve(),1,220,5,True)
 print('PASS: actual 1×/2× standard/constrained Weather popup typing, explicit submit, unconfirmed results and persisted chosen coordinates, compact forecast scrolling; synthetic provider only')
