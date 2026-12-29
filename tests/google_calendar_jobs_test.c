@@ -3,6 +3,10 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+#ifdef SANGUI_GOOGLE_BLOOD_FIXTURE
+extern int32_t sangui_google_read_fixture(uint64_t h);
+void sangui_google_fixture_wait(void){g_usleep(1000);}
+#endif
 static int reads,refreshes,connects;
 static gint slow_read;
 static int fake_connect(gboolean action,const GoogleOAuthClient*c,const char*id,int scopes,GCancellable*cancel,GoogleProviderSession*s,GoogleProviderResult*r){
@@ -50,5 +54,8 @@ int main(void){
  int32_t raw[6];assert(!sangui_shm_google_job_info((uint64_t)(uintptr_t)j,id,raw,6)&&raw[0]==2&&raw[2]==0&&raw[3]==1);
  assert(sangui_shm_google_job_text((uint64_t)(uintptr_t)j,id,0,GOOGLE_JOB_TITLE,(uint8_t*)out,sizeof out)==(int)strlen("Inert event"));
  assert(!sangui_shm_google_job_consume((uint64_t)(uintptr_t)j,id));
+ #ifdef SANGUI_GOOGLE_BLOOD_FIXTURE
+ int previous=reads;assert(sangui_google_read_fixture((uint64_t)(uintptr_t)j)==0&&reads==previous+1);puts("PASS: actual Blood read flow drives inert async native jobs and commits only complete pages");
+#endif
  google_jobs_close(j);puts("PASS: actual async job transport stays idle until demand, reuses only native access token, exposes bounded nonsecret rows, and clears session explicitly");
 }

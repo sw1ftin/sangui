@@ -1,0 +1,27 @@
+namespace sangui
+
+priv extern service GoogleFixtureHost {
+    fn wait() = "sangui_google_fixture_wait"
+}
+priv fn google_fixture_read(h:u64)->i32 needs {GoogleJobsHost,GoogleFixtureHost} {
+    let source=RemoteSource{provider:1,connection:"00112233445566778899aabbccddeeff",source:"fixture"}
+    let current=remote_snapshot(source)
+    let flow=google_read_flow_events(current,7,1,true,"2026-12-01T00:00:00Z","2027-01-01T00:00:00Z")
+    let blocked=google_read_tick(h,mut flow,7,false,true,100)
+    if blocked.phase!=GOOGLE_READ_STALE||flow.job!=0 {return 1}
+    flow=google_read_flow_events(current,8,1,true,"2026-12-01T00:00:00Z","2027-01-01T00:00:00Z")
+    for _ in 0..400 {
+        let step=google_read_tick(h,mut flow,8,true,true,100)
+        if step.phase==GOOGLE_READ_COMPLETE {
+            if !google_read_commit_events(mut current,flow,8)||current.rows.len()!=1||current.rows[0].title!="Inert event"||current.cursor!="fixture-cursor" {return 2}
+            return 0
+        }
+        if step.phase!=GOOGLE_READ_RUNNING {return 3}
+        GoogleFixtureHost.wait()
+    }
+    google_read_cancel(h,mut flow);4
+}
+@c_fn("sangui_google_read_fixture")
+priv fn google_read_fixture_abi(h:u64)->i32 {
+    provide { GoogleJobsHost, GoogleFixtureHost } { google_fixture_read(h) }
+}

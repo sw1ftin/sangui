@@ -49,6 +49,7 @@ priv fn google_job_start(h:u64,r:GoogleJobRequest)->u64 needs {GoogleJobsHost} {
     if h==0||raw.len()==0 {return 0}
     GoogleJobsHost.start(h,r.kind,r.scopes,google_job_flags(r),raw.view_of())
 }
+@derive(Copy)
 priv struct GoogleJobInfo {valid:bool,phase:i32,kind:i32,status:i32,count:i32,scopes:i32,retry:u64}
 priv fn google_job_invalid()->GoogleJobInfo {GoogleJobInfo{valid:false,phase:0,kind:0,status:0,count:0,scopes:0,retry:0}}
 priv fn google_job_info(h:u64,id:u64)->GoogleJobInfo needs {GoogleJobsHost} {
