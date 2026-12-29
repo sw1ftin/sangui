@@ -11,6 +11,15 @@ int main(int argc,char**argv){
    s->inside=false;assert(sangui_shm_begin(handle)==1);sangui_shm_fill(handle,cfg_color(C_BG));sangui_shm_settings(handle);assert(sangui_shm_present(handle)==0);
    assert(sangui_shm_save(handle,(const uint8_t*)argv[2],strlen(argv[2]))==0);sangui_shm_close(handle);icons_clear();cfg_close();return 0;
  }
+ assert(!settings_picker_kind(SET_INPUT_INSPECT)&&!settings_picker_kind(SET_DISPLAY_INSPECT));
+ assert(settings_group_for_page(SG_PHYSICAL_DISPLAYS)==SG_DISPLAY_GROUP&&settings_group_first_page(SG_DISPLAY_GROUP)==SG_PHYSICAL_DISPLAYS);
+ assert(settings_search_page(104)==SG_INPUT&&settings_search_page(105)==SG_PHYSICAL_DISPLAYS);
+ assert(settings_nav_hit(s,20,84+6*48+5)==20100+SG_DISPLAY_GROUP);click(s,20,84+6*48+5);assert(s->settings_tab==SG_PHYSICAL_DISPLAYS);
+ assert(!setting_apply(s,SET_DISPLAY_INSPECT,1,1));
+ assert(settings_group_for_page(SG_INPUT)==SG_TOOLS_GROUP);
+ uint8_t absent_page[32];assert(!sangui_shm_host_nav_meta(1,999,absent_page,sizeof absent_page));
+ for(int page=0;page<(int)G_N_ELEMENTS(sg_pages);page++)if(!sg_pages[page].title){assert(settings_group_for_page(page)==-1);assert(!sangui_shm_host_nav_meta(1,page,absent_page,sizeof absent_page));}
+ assert(!setting_apply(s,SET_INPUT_INSPECT,1,1));
  assert(settings_nav_hit(s,20,90)==20100);assert(settings_nav_hit(s,20,135)==20101);
  click(s,20,90);assert(s->settings_tab==SG_PROFILE);
  assert(sangui_shm_begin(handle)==1);sangui_shm_settings(handle);sangui_shm_setting_begin(handle);
@@ -67,6 +76,24 @@ int main(int argc,char**argv){
  s->px=700;s->py=420;pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_PRESSED);
  s->px=20;s->py=90;s->pending=0;pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_RELEASED);
  assert(!(s->pending&CLICK)&&s->settings_tab==SG_PANEL_BEHAVIOR);
+ // Native callback routes Night Light controls, not picker or theme actions.
+ settings_navigate(s,SG_NIGHT,0);assert(cfg_night_value(0)==0);
+ assert(sangui_shm_begin(handle)==1);sangui_shm_settings(handle);sangui_shm_setting_begin(handle);
+ origin=settings_origin(s);
+ sangui_shm_setting_register(handle,SET_NIGHT_MODE,SETTING_SELECT,0,origin+304,136,260,32);
+ sangui_shm_setting_register(handle,SET_NIGHT_TEMP,SETTING_NUMBER,1,origin+418,192,146,32);
+ sangui_shm_setting_register(handle,SET_NIGHT_START,SETTING_NUMBER,2,origin+418,248,146,32);
+ sangui_shm_setting_register(handle,SET_NIGHT_END,SETTING_NUMBER,3,origin+418,304,146,32);
+ assert(!settings_picker_kind(SET_NIGHT_MODE)&&!settings_picker_kind(SET_NIGHT_TEMP)&&!settings_picker_kind(SET_NIGHT_START)&&!settings_picker_kind(SET_NIGHT_END));
+ assert(sangui_shm_present(handle)==0);
+ click(s,origin+550,202);assert(cfg_night_value(1)==4200);
+ click(s,origin+320,148);assert(s->setting_dropdown==SET_NIGHT_MODE);s->keycode=3;assert(sangui_shm_settings_event(handle,KEY)==0);assert(sangui_shm_settings_event(handle,KEY)==0);s->keycode=1;
+ assert(sangui_shm_settings_event(handle,KEY)==1&&cfg_night_value(0)==2);
+ click(s,origin+550,202);assert(cfg_night_value(1)==4300);
+ click(s,origin+490,263);assert(s->setting_edit==SET_NIGHT_START);strcpy(s->edit_value,"21:45");s->keycode=1;assert(sangui_shm_settings_event(handle,KEY)==1&&cfg_night_value(2)==1305);
+ assert(sangui_shm_settings_event(handle,0)==4);
+ click(s,origin+490,315);assert(s->setting_edit==SET_NIGHT_END);strcpy(s->edit_value,"25:00");s->keycode=1;sangui_shm_settings_event(handle,KEY);assert(cfg_night_value(3)==420&&s->setting_edit==SET_NIGHT_END);
+ s->setting_edit=0;assert(!cfg_set_night_value(0,0));
  // Native event routing consumes the Blood ordered selection and fallback action policy.
  settings_navigate(s,SG_LOCK,3);s->keycode=3;assert(sangui_shm_settings_event(handle,KEY)==1&&s->selected==10);
  assert(cfg_lock_setting(10)==1&&cfg_lock_setting(11)==5000);

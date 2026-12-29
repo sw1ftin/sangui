@@ -1,0 +1,4 @@
+Package {
+ name: "sangui-google-calendar-fixture"
+ ffi: .Some { value: Ffi { symbols: ["sangui_*"] } }
+}

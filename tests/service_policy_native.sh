@@ -22,22 +22,32 @@ run() {
 }
 run system-widgets tests/system_widgets_test.c native/system_widgets.c
 run agenda-store tests/agenda_store_test.c native/agenda_store.c $gio
+lib="$work/app-preferences.a"
+sh tests/build_blood_test_abi.sh "$lib" "$root/src/settings/app_preferences/app_preferences.blood" "$root/src/settings/app_preferences/app_preferences_layout.blood"
+run app-preferences tests/app_preferences_native_test.c native/app_preferences.c native/app_preferences_view.c $gio
+lib="$work/policy.a"
 "$CC" $flags tests/app_theme_writer_test.c native/app_theme_writer.c -o "$work/app-theme-writer"
 "$work/app-theme-writer"
 run clock-locale tests/clock_locale_test.c native/clock_locale.c $gio
-run clock-config tests/clock_config_test.c native/config.c native/icons.c $img
+run clock-config tests/clock_config_test.c native/config.c native/google_calendar_config.c native/icons.c $img
 run idle-engine tests/idle_engine_test.c native/idle_engine.c
 "$CC" $flags tests/idle_notifier_test.c native/idle_engine.c native/ext-idle-notify-v1-protocol.c $(pkg-config --cflags --libs gio-unix-2.0 wayland-client) "$lib" $libs -o "$work/idle-notifier"
 python3 tests/mock_idle_notifier.py "$work/idle-notifier"
 run ipc tests/ipc_test.c $json
 run shortcuts tests/shortcuts_test.c native/shortcuts.c $json $gio
+"$CC" $flags tests/display_snapshot_test.c native/display_snapshot.c native/wlr-output-management-unstable-v1-protocol.c $(pkg-config --cflags --libs wayland-client wayland-server glib-2.0) -o "$work/display-snapshot"
+"$work/display-snapshot"
+"$CC" $flags tests/display_guardian_test.c native/display_guardian.c $(pkg-config --cflags wayland-client) -o "$work/display-guardian"
+"$work/display-guardian"
+"$CC" $flags tests/input_snapshot_test.c native/input_snapshot.c $json $gio -lm -o "$work/input-snapshot"
+"$work/input-snapshot"
 run paste-policy tests/paste_transport_test.c native/paste_transport.c $clip
-run paste-host -ffunction-sections -fdata-sections -Wl,--gc-sections -Wno-unused-function tests/paste_host_test.c native/config.c native/paste_transport.c $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-server wayland-client)
+run paste-host -ffunction-sections -fdata-sections -Wl,--gc-sections -Wno-unused-function tests/paste_host_test.c native/config.c native/google_calendar_config.c native/paste_transport.c $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-server wayland-client)
 
 run recording-sources tests/recording_sources_test.c native/recording_sources.c $json $gio
 run recording-indicator -ffunction-sections -fdata-sections -Wl,--gc-sections -Wno-unused-function tests/recording_indicator_test.c $img $json $clip
 CC="$CC" sh tests/recording_backend.sh
-run output-view tests/output_view_test.c native/taskbar.c native/config.c native/icons.c $img $json
+run output-view tests/output_view_test.c native/taskbar.c native/config.c native/google_calendar_config.c native/icons.c $img $json
 run media tests/media_widget_test.c native/media_widget.c $gio
 run cc tests/control_center_test.c native/control_center.c native/audio_mixer.c native/connections.c $gio $json
 "$CC" $flags tests/control_center_process_test.c native/control_center.c native/audio_mixer.c native/connections.c $gio $json "$lib" $libs -o "$work/cc-process"
@@ -51,13 +61,18 @@ if [ "${WORKSPACE:-}" = "$root" ] || [ "${1:-}" = --session ]; then
 fi
 for name in bus mutes privacy; do run "notice-$name" "tests/notifications_${name}_test.c" native/notifications_bus.c $gio; done
 run notice-peer tests/notifications_peer_test.c $gio
-run tray tests/tray_test.c native/config.c native/icons.c $img
-run desktop-config tests/desktop_widgets_config_test.c native/config.c $img
-run mixer-settings tests/mixer_settings_test.c native/config.c native/settings_controls.c native/icons.c $img
-run idle-settings tests/idle_settings_test.c native/config.c native/settings_controls.c native/icons.c $img
-run app-icons tests/app_icon_theme_test.c native/config.c native/icons.c native/settings_controls.c $img
+run tray tests/tray_test.c native/config.c native/google_calendar_config.c native/icons.c $img
+run desktop-config tests/desktop_widgets_config_test.c native/config.c native/google_calendar_config.c $img
+run mixer-settings tests/mixer_settings_test.c native/config.c native/google_calendar_config.c native/settings_controls.c native/icons.c $img
+run night-settings tests/night_settings_test.c native/config.c native/google_calendar_config.c native/settings_controls.c native/icons.c $img
+sh tests/build_blood_test_abi.sh "$work/night.a" "$root/src/controls/night_policy.blood"
+"$CC" $flags tests/night_gamma_test.c native/night_gamma.c native/wlr-gamma-control-unstable-v1-protocol.c "$work/night.a" $(pkg-config --cflags --libs wayland-client) $libs -o "$work/night-gamma"
+python3 tests/mock_night_gamma.py "$work/night-gamma"
+run idle-settings tests/idle_settings_test.c native/config.c native/google_calendar_config.c native/settings_controls.c native/icons.c $img
+run app-icons tests/app_icon_theme_test.c native/config.c native/google_calendar_config.c native/icons.c native/settings_controls.c $img
 "$work/app-icons" --no-mime
 run notice-output -ffunction-sections -fdata-sections -Wl,--gc-sections -Wno-unused-function tests/notice_output_test.c $img $json $clip
+sh tests/brightness_native.sh
 sh tests/blood_config_fixture.sh
 lib="$work/clipboard-ui.a"
 sh tests/build_blood_test_abi.sh "$lib" --clipboard
@@ -73,7 +88,9 @@ lib="$work/policy.a"
 run agent-profile tests/agent_profiles_test.c native/agent_hub.c $(pkg-config --cflags --libs glib-2.0 json-c)
 lib="$work/clock-host.a"
 sh tests/build_blood_test_abi.sh "$lib" --host
+run app-preferences-ui -Wno-unused-function tests/app_preferences_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
 run clock-settings -Wno-unused-function tests/clock_settings_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
+run desktop-output-lifecycle -Wno-unused-function tests/desktop_output_lifecycle_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
 lib="$work/policy.a"
 if [ "${1:-}" = --session ]; then
     # These three tests require a disposable private named bus, never the
@@ -100,6 +117,8 @@ if [ "${WORKSPACE:-}" = "$root" ]; then
         SANGUI_TEST_SOCKET=1 python3 tests/local_runner.py "$daemon"
         python3 tests/mock_palette_wallpaper.py "$daemon"
         python3 tests/mock_desktop_widgets.py "$daemon"
+        python3 tests/mock_desktop_grid.py "$daemon"
+        python3 tests/mock_desktop_runtime.py "$daemon"
         python3 tests/clock_format_native.py "$daemon"
         python3 tests/mock_clock_seconds.py "$daemon"
         sh tests/motion_native.sh

@@ -6,7 +6,7 @@ namespace sangui
 priv enum SettingOptionSet {
     NoOptions, Zones, Positions, Presets, Align, LockBackground, ColorSources,
     CaptureBehavior, Keyboard, ClockFormat, ClockTime, WidgetClock, WidgetLanguage,
-    WidgetMetric, WidgetMedia, FileChooser, StartRows, NoticeBell, MotionScheme, MixerLayout, LockOutput, LockSecondary
+    WidgetMetric, WidgetMedia, FileChooser, StartRows, NoticeBell, MotionScheme, MixerLayout, LockOutput, LockSecondary, NightMode
 }
 @derive(Copy, Eq)
 priv enum SettingUnit { None, Milliseconds, Percent, Pixels, Seconds }
@@ -34,6 +34,7 @@ priv fn setting_option_set(code:i32)->SettingOptionSet {
         112 => .MixerLayout,
         88 => .LockOutput,
         89 => .LockSecondary,
+        330 => .NightMode,
         _ => .NoOptions
     }
 }
@@ -42,7 +43,7 @@ priv fn setting_option_set_count(set:SettingOptionSet)->i32 {
         .NoOptions => 0,
         .WidgetClock => 12,
         .WidgetMedia|.MotionScheme => 4,
-        .Zones|.Positions|.Align|.ClockFormat|.WidgetLanguage => 3,
+        .Zones|.Positions|.Align|.ClockFormat|.WidgetLanguage|.NightMode => 3,
         _ => 2
     }
 }
@@ -73,6 +74,7 @@ priv fn setting_fixed_label(code:i32,option:i32)->str {
         .MixerLayout => ["Mixing desk","Channel rack"][i].clone(),
         .LockOutput => ["Mirror on all","Primary only"][i].clone(),
         .LockSecondary => ["Clock & wallpaper","Wallpaper only"][i].clone(),
+        .NightMode => ["Off","Manual","Schedule"][i].clone(),
         .NoOptions => ""
     }
 }
@@ -87,6 +89,8 @@ priv fn setting_policy_unit(code:i32)->str {
     match setting_policy_unit_kind(code) {.None=>"",.Milliseconds=>"ms",.Percent=>"%",.Pixels=>"px",.Seconds=>"s"}
 }
 priv fn setting_policy_step(code:i32,value:i32,direction:i32)->i32 {
+    if code==331 {return std.num.max(3000i64,std.num.min(6500i64,(if value<3000 {4200i64} else {value.to_i64()})+100*direction.to_i64())).to_i32()}
+    if code==332||code==333 {let old=if value<0||value>=1440 {if code==332 {1320i64} else {420i64}}else{value.to_i64()};return (((old+15*direction.to_i64())%1440+1440)%1440).to_i32()}
     if code>=91&&code<=96 {return std.num.max(0i64,std.num.min(86400i64,value.to_i64()+30i64*direction.to_i64())).to_i32()}
     if code==87 {return std.num.max(1000i64,std.num.min(60000i64,value.to_i64()+1000i64*direction.to_i64())).to_i32()}
     if code==26&&direction<0&&value<=32 {return 0}
@@ -155,4 +159,11 @@ test "notification placement has bounded pixel stepping" {
     assert setting_fixed_options(81)==2&&setting_fixed_label(81,0)=="Left of clock"
     assert setting_policy_unit(83)=="px"&&setting_policy_unit(84)=="px"
     assert setting_policy_step(83,0,-1)==0&&setting_policy_step(84,94,1)==96&&setting_policy_step(83,12,1)==16
+}
+
+test "night light settings steps preserve bounded warmth and local time" {
+    assert setting_fixed_options(330)==3&&setting_fixed_label(330,2)=="Schedule"
+    assert setting_policy_step(331,3000,-1)==3000&&setting_policy_step(331,6500,1)==6500
+    assert setting_policy_step(331,4200,1)==4300
+    assert setting_policy_step(332,1435,1)==10&&setting_policy_step(333,0,-1)==1425
 }

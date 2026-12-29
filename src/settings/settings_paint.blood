@@ -43,14 +43,14 @@ priv fn paint_setting(h:u64,s:SettingSlot) needs {ShmHost} {
         ShmHost.paint_round(h,x,y,bw,ht,14,bg);ShmHost.paint_round(h,x+w-bw,y,bw,ht,14,bg);ShmHost.paint_round(h,ix,y,iw,ht,12,bg)
         ShmHost.setting_mark(h,1,x,y,w,ht,fg)
         if edit {ShmHost.paint_outline(h,ix,y,iw,ht,12,10,ShmHost.color(10));ShmHost.setting_entry(h,ix+5,y,iw-10,ht,1,std.bytes.of_str("0"))}
-        else {let unit=setting_text_value(s.code,0,1);panel_center(h,if s.code==26&&value==0 {"Auto"} else {"${value} ${unit}"},Rect{x:ix,y:y,w:iw,h:ht},if iw<46 {10} else {13},0,fg)}
+        else {let unit=setting_text_value(s.code,0,1);panel_center(h,if s.code==26&&value==0 {"Auto"} else if s.code==331 {if value<0 {"Invalid"} else {"${value} K"}} else if s.code==332||s.code==333 {night_time_label(value)} else {"${value} ${unit}"},Rect{x:ix,y:y,w:iw,h:ht},if iw<46 {10} else {13},0,fg)}
     } else if s.kind==KIND_SLIDER {
         let tw=std.num.max(1,w-72);let pos=(std.num.max(65,std.num.min(100,value))-65)*tw/35;let cy=y+ht/2
         ShmHost.paint_round(h,x+8,cy-2,tw,4,4,bg);ShmHost.paint_round(h,x+8,cy-2,pos,4,4,accent);ShmHost.paint_round(h,x+8+pos-6,cy-6,12,12,12,accent)
         if selected {ShmHost.paint_outline(h,x+8+pos-8,cy-8,16,16,16,10,fg)}
         panel_center(h,"${value}%",Rect{x:x+w-58,y:y,w:58,h:ht},13,1,fg)
     } else if s.kind==KIND_ACTION {
-        ShmHost.paint_round(h,x,y,w,ht,14,bg);panel_center(h,if s.code==156 {"Use defaults"} else {"Retry player"},Rect{x:x,y:y,w:w,h:ht},13,1,fg)
+        ShmHost.paint_round(h,x,y,w,ht,14,bg);panel_center(h,if s.code==156 {"Use defaults"} else if s.code==310||s.code==311 {"Open"} else {"Retry player"},Rect{x:x,y:y,w:w,h:ht},13,1,fg)
     } else if s.kind==KIND_TEXT {
         let placeholder=setting_placeholder(s.code);ShmHost.paint_round(h,x,y,w,ht,14,bg)
         if edit {ShmHost.paint_outline(h,x,y,w,ht,14,10,ShmHost.color(10));ShmHost.setting_entry(h,x+10,y,w-20,ht,0,std.bytes.of_str(placeholder))}
@@ -78,4 +78,14 @@ priv fn paint_setting_popup(h:u64,r:Rect) needs {ShmHost} {
     }
     if count>rows {let th=std.num.max(10,(ht-12-header)*rows/count);let ty=y+6+header+(ht-12-header-th)*offset/std.num.max(1,count-rows);ShmHost.paint_round(h,x+w-5,ty,2,th,2,ShmHost.color(5))}
     ShmHost.editor_restore(h)
+}
+
+priv fn night_time_label(minute:i32)->str {
+    if minute<0||minute>=1440 {return "Invalid"}
+    let h=minute/60;let m=minute%60
+    let hh=if h<10 {"0${h}"}else{"${h}"};let mm=if m<10 {"0${m}"}else{"${m}"}
+    "${hh}:${mm}"
+}
+test "night light time control displays local 24-hour time" {
+    assert night_time_label(0)=="00:00"&&night_time_label(65)=="01:05"&&night_time_label(1439)=="23:59"&&night_time_label(-1)=="Invalid"
 }

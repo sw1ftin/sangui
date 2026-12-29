@@ -1,0 +1,129 @@
+namespace sangui
+
+priv fn desktop_grid_card(h:u64,e:DesktopGridEditor,i:i32,now:u64,date:std.time.DateTime,history:DesktopHistory,resources:WidgetResources,status:i32,title:str,artist:str) needs {ShmHost} {
+    let r=desktop_grid_visual(e,i,now)
+    let selected=e.selected==i
+    let accent=ShmHost.color(3)
+    ShmHost.paint_round(h,r.x,r.y,r.w,r.h,20,ShmHost.color(1))
+    ShmHost.start_clip(h,r.x,r.y,r.w,r.h)
+    ShmHost.paint_translate(h,r.x,r.y)
+    desktop_draw_body(h,DESKTOP_CLOCK+i,true,date,history,resources,status,title,artist)
+    ShmHost.start_unclip(h)
+    ShmHost.paint_outline(h,r.x+1,r.y+1,r.w-2,r.h-2,20,if selected {20} else {10},if selected {accent} else {ShmHost.color(6)})
+    for row in 0..3i32 {for col in 0..2i32 {
+        ShmHost.paint_round(h,r.x+r.w-19+col*6,r.y+8+row*6,3,3,3,if selected {accent} else {ShmHost.color(5)})
+    }}
+    ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,if e.held==i {CURSOR_GRABBING} else {CURSOR_GRAB})
+}
+priv fn desktop_grid_button(h:u64,r:Rect,label:str,active:bool,enabled:bool) needs {ShmHost} {
+    ShmHost.paint_round(h,r.x,r.y,r.w,r.h,12,if active {ShmHost.color(3)} else {ShmHost.color(2)})
+    if !active {ShmHost.paint_outline(h,r.x,r.y,r.w,r.h,12,10,ShmHost.color(6))}
+    ShmHost.paint_center(h,std.bytes.of_str(label),r.x+2,r.y,r.w-4,r.h,12,1,if active {ShmHost.color(1)} else if enabled {ShmHost.color(4)} else {ShmHost.color(5)})
+    if enabled {ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)}
+}
+priv fn desktop_grid_card_button(h:u64,r:Rect,name:str,active:bool,selected:bool,enabled:bool) needs {ShmHost} {
+    ShmHost.paint_round(h,r.x,r.y,r.w,r.h,12,ShmHost.color(2))
+    ShmHost.paint_outline(h,r.x,r.y,r.w,r.h,12,if selected {15} else {10},if selected {ShmHost.color(3)} else {ShmHost.color(6)})
+    let col=if enabled {ShmHost.color(4)} else {ShmHost.color(5)}
+    if active {
+        ShmHost.paint_center(h,std.bytes.of_str(name),r.x+2,r.y,r.w-30,r.h,12,1,col)
+        ShmHost.rect(h,r.x+r.w-28,r.y+5,1,r.h-10,ShmHost.color(6))
+        let _=ShmHost.semantic_icon(h,std.bytes.of_str("close"),r.x+r.w-22,r.y+8,16,col)
+    }else {
+        let _=ShmHost.semantic_icon(h,std.bytes.of_str("add"),r.x+6,r.y+8,16,col)
+        ShmHost.paint_center(h,std.bytes.of_str(name),r.x+24,r.y,r.w-26,r.h,12,1,col)
+    }
+    if enabled {ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)}
+}
+priv fn desktop_grid_draw(h:u64,e:DesktopGridEditor,name:str,monitor_count:i32,now:u64,date:std.time.DateTime,history:DesktopHistory,resources:WidgetResources,status:i32,title:str,artist:str)->i32 needs {ShmHost} {
+    let ready=ShmHost.begin(h)
+    if ready<=0 {return ready}
+    let w=ShmHost.width(h);let ht=ShmHost.height(h)
+    ShmHost.desktop_grid_background(h,62,ShmHost.color(0))
+    ShmHost.desktop_grid_lines(h,12,8,ShmHost.color(5))
+    ShmHost.desktop_grid_lines(h,48,18,ShmHost.color(5))
+    if e.held>=0 {
+        let r=e.drag.target
+        ShmHost.paint_outline(h,r.x,r.y,r.w,r.h,20,20,ShmHost.color(3))
+    }
+    for i in 0..3i32 {if i!=e.selected&&desktop_grid_visible(e,i) {desktop_grid_card(h,e,i,now,date,history,resources,status,title,artist)}}
+    if desktop_grid_visible(e,e.selected) {desktop_grid_card(h,e,e.selected,now,date,history,resources,status,title,artist)}
+    let bar=desktop_grid_bar(w,ht)
+    if e.mask==0 {
+        ShmHost.paint_center(h,std.bytes.of_str("Add a widget below"),12,ht/2-20,w-24,28,18,1,ShmHost.color(4))
+        ShmHost.paint_center(h,std.bytes.of_str("Choose a card, then drag it into place."),12,ht/2+10,w-24,20,12,0,ShmHost.color(5))
+    }
+    // Keep every cell reachable while the user is holding a card.
+    if e.held<0 {
+        ShmHost.paint_round(h,bar.x,bar.y,bar.w,bar.h,22,ShmHost.color(1))
+        ShmHost.paint_outline(h,bar.x,bar.y,bar.w,bar.h,22,10,ShmHost.color(6))
+        ShmHost.cursor_region(h,bar.x,bar.y,bar.w,bar.h,1)
+        desktop_grid_button(h,desktop_grid_action_rect(bar,1),"<",false,monitor_count>1)
+        desktop_grid_button(h,desktop_grid_action_rect(bar,2),">",false,monitor_count>1)
+        widget_label(h,name,bar.x+86,bar.y+10,bar.w-176,30,14,1,ShmHost.color(4))
+        desktop_grid_button(h,desktop_grid_action_rect(bar,3),"Done",true,true)
+        let names=["Clock","Media","Resources"]
+        for i in 0..3i32 {
+            let active=(e.mask&(1<<i))!=0
+            desktop_grid_card_button(h,desktop_grid_action_rect(bar,i+4),names[i.to_u64()],active,e.selected==i,e.rects[i.to_u64()].w>0)
+        }
+        if e.error {
+            let msg=Rect{x:bar.x,y:bar.y-38,w:bar.w,h:32}
+            ShmHost.paint_round(h,msg.x,msg.y,msg.w,msg.h,14,ShmHost.color(1))
+            widget_label(h,"Not saved. Try again.",msg.x+10,msg.y,msg.w-20,msg.h,12,1,ShmHost.color(4))
+        }
+    }
+    ShmHost.cc_motion_frames(h,if e.settle>=0&&now<e.settle_at+e.settle_ms {1} else {0})
+    if ShmHost.present(h)<0 {return -1}
+    1
+}
+priv fn desktop_grid_preview(path:str,w:i32,ht:i32,scale:i32,state:i32)->u8 needs {ShmHost} {
+    if w<300||w>1920||ht<240||ht>1080||(scale!=1&&scale!=2)||state<0||state>2 {return 2u8}
+    let h=ShmHost.preview_scaled(w,ht,scale)
+    if h==0 {return 2u8}
+    defer ShmHost.close(h)
+    ShmHost.mode(h,163)
+    let e=desktop_grid_new(w,ht)
+    let now=100u64
+    if state==1 {
+        let _=desktop_grid_event(mut e,w,ht,1,44,44,now)
+        let _=desktop_grid_event(mut e,w,ht,2,377,159,now)
+    }
+    if state==2 {e.mask=0}
+    let date=std.time.at_offset(std.time.Timestamp{ns:1798372800000000000},0)
+    let history=desktop_history()
+    for i in 0..32i32 {history=desktop_history_push(history,(i+1).to_u64()*1000,18+(i*19)%50,48+(i*3)%15)}
+    if desktop_grid_draw(h,e,"DP-1",2,now,date,history,widget_resource_fixture(),31,"Example track","Local player fixture")!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
+    0u8
+}
+
+// Real Wayland layer, actual Blood event path and actual config write. The
+// standalone fixture never connects to a person's running shell.
+priv fn desktop_grid_protocol_fixture()->u8 needs {ShmHost,WidgetHost} {
+    let d=desktop_runtime()
+    d.editor=ShmHost.desktop_editor_fixture()
+    if d.editor==0 {return 2u8}
+    d.editor_output="DP-1";d.editor_ow=800;d.editor_oh=600;d.grid=desktop_grid_new(800,600)
+    d.editor_all=true
+    d.editor_dirty=true
+    let start=ShmHost.now_ms()
+    let date=std.time.at_offset(std.time.Timestamp{ns:1798372800000000000},0)
+    let history=desktop_history()
+    for i in 0..32i32 {history=desktop_history_push(history,(i+1).to_u64()*1000,18+(i*19)%50,48+(i*3)%15)}
+    d.history=history
+    while d.editor!=0 {
+        if ShmHost.now_ms()-start>7000 {desktop_close_editor(mut d);return 3u8}
+        desktop_paint(mut d,date,widget_resource_fixture(),31,"Example track","Local player fixture")
+        if d.editor==0 {return 4u8}
+        let h=d.editor
+        let event=ShmHost.poll(h,25)
+        if (event&1)!=0 {desktop_close_editor(mut d);return 5u8}
+        if (event&2)!=0 {d.editor_dirty=true}
+        // Poll again drains only queued events; desktop_grid_poll is the actual runtime path.
+        desktop_grid_poll(mut d)
+    }
+    let pos:[i32;2]=[0;2]
+    if ShmHost.desktop_load_position(std.bytes.of_str("DP-1"),DESKTOP_CLOCK,mut pos)==0||pos[0]!=360||pos[1]!=144 {return 6u8}
+    if ShmHost.desktop_kind_enabled(std.bytes.of_str("DP-1"),DESKTOP_RESOURCES)!=0 {return 7u8}
+    0u8
+}

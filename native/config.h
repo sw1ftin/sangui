@@ -2,6 +2,7 @@
 #define SANGUI_CONFIG_H
 #include <glib.h>
 #include <stdint.h>
+#include "google_calendar_config.h"
 enum { M_WORKSPACES=1,M_START,M_TASKS,M_WM_LAYOUT,M_LANGUAGE,M_CLOCK,M_SETTINGS,M_TRAY,M_SPACER,M_SCREENSHOT,M_RUNNER,M_AGENT_HUB,M_CLIPBOARD=13,M_CPU=14,M_MEMORY,M_GPU,M_DISK,M_NETWORK,M_MEDIA,M_CONTROLS=31,M_PLUGIN=100 };
 enum { C_BG,C_PANEL,C_CARD,C_ACCENT,C_TEXT,C_MUTED,C_LINE,C_HOVER,C_SELECTED,C_ON_ACCENT,C_FOCUS };
 int cfg_clipboard_enabled(void);
@@ -21,6 +22,8 @@ int cfg_set_wallpaper_path(const char *path);
 void cfg_load(void);
 void cfg_close(void);
 int cfg_save(void);
+int cfg_google_calendar_read(GoogleCalendarConfig *out);
+int cfg_google_calendar_write(const GoogleCalendarConfig *value);
 int cfg_nmodules(void);
 int cfg_instance(int index);
 int cfg_instance_kind(int id);
@@ -34,6 +37,9 @@ int cfg_set_instance_gap(int id,int value);
 int cfg_set_instance_align(int id,int value);
 int cfg_set_instance_option(int id,int value);
 int cfg_cc_osd(void);
+int cfg_night_value(int field);
+int cfg_set_night_value(int field,int value);
+int cfg_night_parse_time(const char *text);
 int cfg_cc_mixer(void);
 int cfg_cc_mixer_layout(void);
 int cfg_set_cc_mixer_layout(int layout);
@@ -94,6 +100,9 @@ int cfg_desktop_set_edit(int value);
 uint64_t cfg_desktop_revision(void);
 char *cfg_desktop_output(void);
 int cfg_desktop_explicit_output(void);
+int cfg_desktop_set_output(const char *output);
+int cfg_desktop_kind_enabled(const char *output,int kind);
+int cfg_desktop_set_kind_enabled(const char *output,int kind,int value);
 int cfg_desktop_position(const char *output,int kind,int *x,int *y);
 int cfg_desktop_set_position(const char *output,int kind,int x,int y);
 int cfg_video_output_count(void);

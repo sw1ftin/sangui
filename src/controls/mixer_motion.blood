@@ -2,11 +2,11 @@ namespace sangui
 
 priv struct MixerMotion {
     resize:PulseResize,size:PulseSize,master:SpringState,fader:SpringState,press:SpringState,
-    master_seen:bool,fader_id:i32,fader_identity:i32,fader_index:i32,press_index:i32
+    master_seen:bool,fader_id:i32,fader_identity:i32,fader_index:i32,press_index:i32,drag_index:i32,drag_value:i32
 }
 priv fn mixer_motion_new()->MixerMotion {
     MixerMotion{resize:pulse_resize_new(),size:PulseSize{w:0,h:0,ready:false},master:spring_state(0.0,0),
-        fader:spring_state(0.0,0),press:spring_state(1.0,0),master_seen:false,fader_id:-1,fader_identity:0,fader_index:-1,press_index:-1}
+        fader:spring_state(0.0,0),press:spring_state(1.0,0),master_seen:false,fader_id:-1,fader_identity:0,fader_index:-1,press_index:-1,drag_index:-1,drag_value:-1}
 }
 priv fn mixer_scheme(raw:i32,enabled:bool)->MotionScheme {if enabled {launcher_scheme(raw)} else {.Off}}
 priv fn mixer_shape_spec()->SpringSpec needs {ShmHost} {pulse_shape_spec()}
@@ -24,16 +24,16 @@ priv fn mixer_prepare(h:u64,parent:u64,s:[i32;12],mut ui:MixerUi,mut a:MixerMoti
     a.size=size
     if !size.ready {ui.ready=false;ShmHost.cc_render_token(h,0)}
     let n=s[CC_AUDIO.to_u64()]
-    if n<0 {a.master_seen=false}
-    else if !a.master_seen {a.master=spring_state(n.to_f64(),now);a.master_seen=true}
-    else {let _=spring_retarget(mut a.master,n.to_f64(),now,shape);let _=spring_step(mut a.master,now)}
-    if ui.tab!=0||ui.focus<0 {a.fader_id=-1;a.fader_index=-1;a.fader=spring_state(0.0,now)}
-    else {
-        let row:[i32;5]=[0;5]
-        if CcHost.mixer_row(0,ui.focus,mut row)!=0&&row[1]>=0 {
-            if a.fader_id!=row[0]||a.fader_identity!=row[4]||a.fader_index!=ui.focus {a.fader_id=row[0];a.fader_identity=row[4];a.fader_index=ui.focus;a.fader=spring_state(row[1].to_f64(),now)}
-            else {let _=spring_retarget(mut a.fader,row[1].to_f64(),now,shape);let _=spring_step(mut a.fader,now)}
-        } else {a.fader_id=-1;a.fader_index=-1;a.fader=spring_state(0.0,now)}
+    a.master=spring_state(n.to_f64(),now);a.master_seen=n>=0
+    a.fader_index=-1;a.fader=spring_state(0.0,now);a.drag_index=-1;a.drag_value=-1
+    let drag:[i32;4]=[0;4]
+    if ui.ready&&ui.painted_cc==CcHost.revision()&&ui.painted==CcHost.mixer_revision()&&ShmHost.cc_drag_state(h,mut drag)!=0 {
+        let master=mixer_master_gesture(s,l,drag)
+        if master.field==CC_AUDIO {a.drag_index=-2;a.drag_value=master.value}
+        else {
+            let hit=mixer_gesture_layout(ui.tab,l,ui.page,CcHost.mixer_count(ui.tab),drag);let row:[i32;5]=[0;5]
+            if ui.tab==0&&hit.op==0&&CcHost.mixer_status()!=1&&CcHost.mixer_row(0,hit.row,mut row)!=0&&row[1]>=0 {a.drag_index=hit.row;a.drag_value=hit.value}
+        }
     }
     let xy:[i32;2]=[0;2];let pressed=-1i32
     if ui.ready&&ShmHost.cc_press_state(h,mut xy)!=0 {

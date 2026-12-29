@@ -1,0 +1,37 @@
+namespace sangui
+priv const DISPLAY_IDLE:i32=0
+priv const DISPLAY_TESTING:i32=1
+priv const DISPLAY_CONFIRM:i32=2
+priv const DISPLAY_KEEPING:i32=3
+priv const DISPLAY_REVERTING:i32=4
+priv const DISPLAY_KEPT:i32=5
+priv const DISPLAY_RESTORED:i32=6
+priv const DISPLAY_UNCHANGED:i32=7
+priv const DISPLAY_UNKNOWN:i32=8
+priv const DISPLAY_REJECTED:i32=9
+@derive(Copy, Eq)
+priv struct DisplayTransaction {phase:i32,token:u64,deadline:u64}
+priv fn display_txn()->DisplayTransaction {DisplayTransaction{phase:DISPLAY_IDLE,token:0,deadline:0}}
+priv fn display_txn_begin(mut tx:DisplayTransaction,token:u64,explicit:bool,capable:bool)->bool {
+    if tx.phase>DISPLAY_IDLE&&tx.phase<DISPLAY_KEPT||token==0||!explicit||!capable {return false}
+    tx=DisplayTransaction{phase:DISPLAY_TESTING,token:token,deadline:0}
+    true
+}
+// Only the independent guardian's observed exact state permits Keep.
+priv fn display_txn_observed(mut tx:DisplayTransaction,token:u64,now:u64,deadline:u64)->bool {
+    if tx.phase!=DISPLAY_TESTING||token!=tx.token||deadline<=now {return false}
+    tx.phase=DISPLAY_CONFIRM;tx.deadline=deadline;true
+}
+// Returns only an intent to the guardian. It cannot itself mark success.
+priv fn display_txn_decide(mut tx:DisplayTransaction,keep:bool,now:u64)->i32 {
+    if tx.phase==DISPLAY_CONFIRM&&keep&&now<tx.deadline {tx.phase=DISPLAY_KEEPING;return 1}
+    if tx.phase==DISPLAY_CONFIRM||tx.phase==DISPLAY_TESTING&&!keep {tx.phase=DISPLAY_REVERTING;return 2}
+    0
+}
+priv fn display_txn_result(mut tx:DisplayTransaction,token:u64,result:i32)->bool {
+    if token!=tx.token||tx.phase<DISPLAY_TESTING||tx.phase>DISPLAY_REVERTING {return false}
+    if result==DISPLAY_KEPT&&tx.phase!=DISPLAY_KEEPING {return false}
+    if result!=DISPLAY_KEPT&&result!=DISPLAY_RESTORED&&result!=DISPLAY_UNCHANGED&&result!=DISPLAY_UNKNOWN&&result!=DISPLAY_REJECTED {return false}
+    tx.phase=result;tx.deadline=0
+    true
+}

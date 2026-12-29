@@ -1,0 +1,65 @@
+namespace sangui
+
+test "desktop grid follows one pixel motion without snapping the held card" {
+    let r=Rect{x:24,y:36,w:240,h:108}
+    let d=desktop_grid_press(r,40,52)
+    let n=desktop_grid_motion(d,1920,1080,41,53)
+    assert n.preview.x==25&&n.preview.y==37
+    assert n.target.x==24&&n.target.y==36
+    let m=desktop_grid_motion(n,1920,1080,142,129)
+    assert m.preview.x==126&&m.preview.y==113
+    assert m.target.x==132&&m.target.y==108
+}
+test "desktop grid clamps pointer-follow and snap to exact output edges" {
+    let r=Rect{x:24,y:36,w:240,h:108}
+    let d=desktop_grid_press(r,40,52)
+    let m=desktop_grid_motion(d,801,607,5000,5000)
+    assert m.preview.x==561&&m.preview.y==499&&m.target==m.preview
+    let n=desktop_grid_motion(m,801,607,-5000,-5000)
+    assert n.preview.x==0&&n.preview.y==0&&n.target==n.preview
+}
+test "desktop grid invalid geometry does not create an oversized target" {
+    let r=Rect{x:24,y:36,w:240,h:108}
+    let d=desktop_grid_press(r,40,52)
+    let n=desktop_grid_motion(d,200,100,100,100)
+    assert n.preview==r&&n.target==r
+}
+test "desktop grid toolbar and cards share actual geometry; release saves only target" {
+    let e=desktop_grid_new(1280,720)
+    assert desktop_grid_event(mut e,1280,720,1,44,44,0)==0&&e.held==0
+    assert desktop_grid_event(mut e,1280,720,2,47,45,1)==0
+    assert desktop_grid_visual(e,0,1).x==27&&e.rects[0].x==24
+    assert desktop_grid_event(mut e,1280,720,3,83,65,2)==10
+    desktop_grid_commit(mut e,true,2,100)
+    assert e.held== -1&&e.rects[0].x==60&&e.rects[0].y==48
+    assert desktop_grid_visual(e,0,2).x==63
+    assert desktop_grid_visual(e,0,102)==e.rects[0]
+    let r=desktop_grid_action_rect(desktop_grid_bar(1280,720),3)
+    assert desktop_grid_event(mut e,1280,720,1,r.x+4,r.y+4,110)==0
+    assert desktop_grid_event(mut e,1280,720,3,r.x+4,r.y+4,111)==3
+}
+test "desktop editor cancels drag and rejected storage does not move saved card" {
+    let e=desktop_grid_new(800,600)
+    let r=e.rects[0]
+    let _=desktop_grid_event(mut e,800,600,1,50,50,0)
+    let _=desktop_grid_event(mut e,800,600,2,90,90,1)
+    let _=desktop_grid_event(mut e,800,600,3,90,90,2)
+    desktop_grid_commit(mut e,false,2,0)
+    assert e.error&&e.rects[0]==r&&e.held== -1
+    let _=desktop_grid_event(mut e,800,600,1,50,50,3)
+    let _=desktop_grid_event(mut e,800,600,6,90,90,4)
+    assert e.held== -1&&e.rects[0]==r
+}
+test "desktop editor does not capture outputs too small for its controls" {
+    assert desktop_grid_supported(300,240)&&desktop_grid_supported(360,360)
+    assert !desktop_grid_supported(299,400)&&!desktop_grid_supported(800,239)
+}
+test "desktop compact toolbar selects overlapping visible cards separately from removal" {
+    let e=desktop_grid_new(360,360)
+    let bar=desktop_grid_bar(360,360)
+    let media=desktop_grid_action_rect(bar,5)
+    assert desktop_grid_toolbar_hit(e,bar,media.x+10,media.y+10)==21
+    assert desktop_grid_toolbar_hit(e,bar,media.x+media.w-10,media.y+10)==5
+    e.mask=5
+    assert desktop_grid_toolbar_hit(e,bar,media.x+10,media.y+10)==5
+}

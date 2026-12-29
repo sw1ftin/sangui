@@ -4,7 +4,7 @@ Blood owns the control state, explicit pointer-hit actions, status labels,
 OSD transition/deadline, and Cairo-host UI. Linux transport is
 `native/control_center.c`; it requires only the existing GIO/GLib dependencies.
 Optional commands: WirePlumber's `wpctl`, PulseAudio-compatible `pactl`
-for event subscription, and `brightnessctl` for brightness changes. No
+for event subscription, and `brightnessctl` / `ddcutil` for brightness changes. No
 commands execute when controls are not requested, apart from explicitly
 enabled caffeine holding its descriptor.
 
@@ -14,7 +14,7 @@ Open Settings → Panel layout → Widget library, select **Controls**, and
 add or drag it to the panel. This opt-in strip is off by default; the
 clock remains a separate widget. Its 214 logical pixels contain six
 independent controls in order: battery/power profiles, audio,
-brightness, network, Bluetooth and caffeine. Click one icon for
+display/keyboard brightness, network, Bluetooth and caffeine. Click one icon for
 its compact, separate popup; click it again or press Escape to close.
 Clipped icons do not accept actions. An unavailable device or backend
 is indicated in grey, with an explicit unavailable state in its popup.
@@ -22,8 +22,7 @@ The controls never request credentials or change device settings until
 a valid left-button press/release or explicit keyboard action on the relevant control.
 
 The adaptive Power popup shows the observed charge, state, and positive compatible time estimate (only when provided by UPower), the actually advertised power profiles, and the Keep awake session inhibitor. On a desktop without a battery, battery details are omitted.
-Sound combines a compact master volume/mute row, current output and input selectors, and observed app streams. The default **Mixing desk** uses vertical channel faders; **Channel rack** uses horizontal controls. Choose Settings → Tools & Services → System services → Mixer layout, or set `[controls] mixer_layout=desk` (default) or `rack`. Both share the same actual backend and settings. Inner sizing/fader/press motion follows the global motion scheme and the Hover feedback setting, separately from popup-opening effects. The popup grows with observed contents up to available screen space and a compact maximum; wheel/paging controls appear only for additional rows/columns. Outputs with less than 300 logical pixels of available popup height use the space-efficient rack temporarily, preserving the saved desk preference and at least 40 logical pixels of fader travel whenever the desk is shown. Clicking an output/input opens the observed device list; clicking the same header returns to applications. Tab cycles views, Up/Down focuses rows, Left/Right adjusts volume, Enter toggles mute or selects a device. Mouse volume changes commit once at release. The mixer is enabled by default when Controls is present; disable it in Settings → Tools & Services → System services → Audio mixer, or set `[controls] mixer=false`. Brightness is bounded to
-1–100%. Network and Bluetooth menus grow with their observed cached network/device rows, within the output work area, and page only beyond capacity. Network and Power share the same bounded content-size spring and Hover feedback setting as Sound; input is disabled until the compositor confirms the settled geometry. Network distinguishes observed Ethernet state, link speed and NetworkManager primary connection, including when Wi-Fi radio is off. Wi-Fi and Bluetooth retain their radio toggle. Bluetooth device symbols and battery values use reported device properties. Scan is explicit; known Wi-Fi profiles and paired Bluetooth devices are actionable. Unconfigured secured Wi-Fi and unpaired Bluetooth say to configure/pair in system settings; Sangui does not handle credentials. Set `[controls] connections=false` or switch off the Connection picker in Settings → Tools & Services → System services for the original radio-only popup.
+Sound combines a compact master volume/mute row, current output and input selectors, and observed app streams. The default **Mixing desk** uses vertical channel faders; **Channel rack** uses horizontal controls. Choose Settings → Tools & Services → System services → Mixer layout, or set `[controls] mixer_layout=desk` (default) or `rack`. Both share the same actual backend and settings. Inner sizing/fader/press motion follows the global motion scheme and the Hover feedback setting, separately from popup-opening effects. The popup grows with observed contents up to available screen space and a compact maximum; wheel/paging controls appear only for additional rows/columns. Outputs with less than 300 logical pixels of available popup height use the space-efficient rack temporarily, preserving the saved desk preference and at least 40 logical pixels of fader travel whenever the desk is shown. Clicking an output/input opens the observed device list; clicking the same header returns to applications. Tab cycles views, Up/Down focuses rows, Left/Right adjusts volume, Enter toggles mute or selects a device. While held, volume and brightness slider values follow the raw pointer immediately; changes commit exactly once at release. The mixer is enabled by default when Controls is present; disable it in Settings → Tools & Services → System services → Audio mixer, or set `[controls] mixer=false`. Display brightness uses independently observed kernel and optional DDC/CI monitor devices; keyboard backlight appears only for actual supported keyboard LED devices. The content-sized Display popup uses the same tactile sliders and shared motion, explicit refresh, and actual value/max. Screen brightness is bounded to nonzero hardware raw values; keyboard may be turned off. Network and Bluetooth menus grow with their observed cached network/device rows, within the output work area, and page only beyond capacity. Network and Power share the same bounded content-size spring and Hover feedback setting as Sound; input is disabled until the compositor confirms the settled geometry. Network distinguishes observed Ethernet state, link speed and NetworkManager primary connection, including when Wi-Fi radio is off. Wi-Fi and Bluetooth retain their radio toggle. Bluetooth device symbols and battery values use reported device properties. Scan is explicit; known Wi-Fi profiles and paired Bluetooth devices are actionable. Unconfigured secured Wi-Fi and unpaired Bluetooth say to configure/pair in system settings; Sangui does not handle credentials. Set `[controls] connections=false` or switch off the Connection picker in Settings → Tools & Services → System services for the original radio-only popup.
 Caffeine is a session-only inhibitor, not a persisted setting.
 If caffeine is on, removing the strip does not silently cancel the
 user's inhibitor: add the strip again and toggle caffeine off, or
@@ -72,9 +71,7 @@ Audio queries the current default sink with wpctl. It accepts 0–100%
 volume and mute; amplified levels above 100% are represented at the 100%
 end of this bounded control. One pactl subscribe child is active only with
 audio demand; sink/source/server events coalesce for 100ms. The advanced mixer uses optional pactl JSON support (PulseAudio or PipeWire Pulse server); rows are bounded to 48 per tab. Explicit refresh and observed audio events refresh only an open mixer; bounded subprocess operations run off the UI thread, canceled on close. Every edit checks the rendered revision and re-reads the exact target identity before dispatch. Unsupported or disconnected backends show unavailable rather than synthetic devices. No recording is initiated, and no shell is used. The basic master slider remains the wpctl control. The adapter does not
-claim device-level PipeWire recording status. Brightness reads the first
-usable kernel backlight's current/max sysfs properties and uses explicit
-brightnessctl arguments (1–100%, never intentionally sets a black screen).
+claim device-level PipeWire recording status. The basic brightness OSD remains best-effort on the first usable kernel backlight. The advanced Display popup reads actual kernel device scales, standard keyboard backlight LEDs, and external DRM-linked DDC targets (using monitor model only when supplied in the actual EDID), with optional `brightnessctl` and `ddcutil` commands. It uses exact target identity, observed raw scale, no shell, and explicit user gestures. DDC reads are targeted only for connected real DRM/EDID/bus identities while the popup is open; no broad hidden scan. Unsupported tools expose read-only observed rows or N/A, not a fabricated off state.
 A file monitor and explicit refresh provide best-effort event delivery;
 not all drivers emit useful events. No screen gamma/night-light or
 mic/camera/screenshare indicator is exposed because a functioning backend
@@ -109,6 +106,8 @@ blood build --release -o ./sangui
 ./sangui --preview-connections 0 wifi.png
 ./sangui --preview-connections 1 bluetooth.png
 sh tests/connections_native.sh
+sh tests/brightness_native.sh
+./sangui --preview-brightness 0 2 1920 1080 display.png
 ./sangui --preview-control-osd osd.png
 python3 tests/control_center_integration.py ./sangui
 sh tests/blood_config_fixture.sh
@@ -121,3 +120,43 @@ that the tile and OSD are optional and persist correctly. Live
 compositor and actual device changes are not claimed. All additions use
 the repository license and existing linked GLib/GIO libraries; optional
 system executables are not bundled.
+
+If a kernel brightness row says **Install brightnessctl**, the existing brightness
+can be read, but its optional userspace control tool is missing. On Arch/CachyOS
+install the official `brightnessctl` package and refresh the Display popup.
+For supported external monitors, `ddcutil` is separate. **Access denied** is
+reported only for an observed permission/authorization error; unsupported
+devices, timeouts and changed target identities are distinguished. The tools
+use the permissions of your ordinary local session (see the upstream
+[brightnessctl permissions guide](https://github.com/Hummer12007/brightnessctl#permissions)).
+Sangui does not run elevated or modify device permissions.
+
+## Night Light
+
+Settings → Network & Devices → Night Light offers **Off** (default), **Manual**,
+or a local-time **Schedule**, including overnight ranges. Temperatures from
+3000–6500 K use an approximate warm display correction; 6500 K is neutral and
+releases gamma controls. Equal start and end times disable the schedule.
+
+The compositor must advertise `zwlr_gamma_control_manager_v1`. Sangui uses
+one control per supported output on its existing output-probe connection,
+does not displace other gamma controllers, and releases controls when disabled
+or on exit. Unsupported or refused outputs are reported instead of pretending
+that the color changed. An active schedule rechecks local time on minute
+boundaries, including changes to the system clock. It does not poll while off
+or in manual mode.
+
+The same preferences can be edited in the INI file and reloaded:
+
+```ini
+[night-light]
+mode=off
+temperature=4200
+start=22:00
+end=07:00
+```
+
+The nominal temperature is not a calibrated measurement of a specific monitor.
+The Blood model uses a Planckian-locus chromaticity approximation (Kang et al.,
+2002), normalized to its 6500 K white point before conversion to bounded
+per-channel ramps.

@@ -147,6 +147,9 @@ int cfg_save(void){
  g_key_file_set_integer(key,"panel","language",language);g_key_file_set_boolean(key,"panel","labels",labels);g_key_file_set_boolean(key,"appearance","motion",motion);g_key_file_set_string(key,"appearance","theme",theme);g_key_file_set_string(key,"appearance","icons",icons);g_key_file_set_string(key,"appearance","background",background);
  gsize len=0;char*data=g_key_file_to_data(key,&len,NULL);bool ok=g_file_set_contents(file,data,(gssize)len,NULL);g_free(data);return ok?0:-1;
 }
+static int google_config_save(void *unused){(void)unused;return cfg_save();}
+int cfg_google_calendar_read(GoogleCalendarConfig *out){return google_calendar_config_read(key,out);}
+int cfg_google_calendar_write(const GoogleCalendarConfig *value){return google_calendar_config_apply(key,value,google_config_save,NULL);}
 /* Presentation-only profile. The locker's PAM account is unchanged. */
 static bool profile_name_valid(const char *value){
  if(!value||strlen(value)>128||!g_utf8_validate(value,-1,NULL)||g_utf8_strlen(value,-1)>64)return false;
@@ -297,6 +300,30 @@ int cfg_set_cc_connections(int enabled){
  char *old=g_key_file_get_value(key,"controls","connections",NULL);
  g_key_file_set_boolean(key,"controls","connections",enabled!=0);int r=cfg_save();
  if(r){if(old)g_key_file_set_value(key,"controls","connections",old);else g_key_file_remove_key(key,"controls","connections",NULL);}g_free(old);return r;
+}
+int cfg_night_parse_time(const char *s){
+ if(!s||strlen(s)!=5||s[2]!=':'||!g_ascii_isdigit(s[0])||!g_ascii_isdigit(s[1])||!g_ascii_isdigit(s[3])||!g_ascii_isdigit(s[4]))return -1;
+ int h=(s[0]-'0')*10+s[1]-'0',m=(s[3]-'0')*10+s[4]-'0';return h<24&&m<60?h*60+m:-1;
+}
+static const char*night_keys[]={"mode","temperature","start","end"};
+static const char*night_modes[]={"off","manual","schedule"};
+int cfg_night_value(int field){
+ if(field<0||field>3)return -1;
+ const int defaults[]={0,4200,22*60,7*60};
+ if(!key||!g_key_file_has_key(key,"night-light",night_keys[field],NULL))return defaults[field];
+ char*v=g_key_file_get_string(key,"night-light",night_keys[field],NULL);int n=-1;
+ if(field==0){for(int i=0;i<3;i++)if(!g_strcmp0(v,night_modes[i]))n=i;}
+ else if(field==1){GError*err=NULL;int t=g_key_file_get_integer(key,"night-light",night_keys[field],&err);if(!err&&t>=3000&&t<=6500)n=t;g_clear_error(&err);}
+ else n=cfg_night_parse_time(v);
+ g_free(v);return n;
+}
+int cfg_set_night_value(int field,int value){
+ if(!key||field<0||field>3||(field==0&&(value<0||value>2))||(field==1&&(value<3000||value>6500))||(field>=2&&(value<0||value>=1440)))return -1;
+ const char*n=night_keys[field];char*old=g_key_file_get_value(key,"night-light",n,NULL);
+ if(field==0)g_key_file_set_string(key,"night-light",n,night_modes[value]);
+ else if(field==1)g_key_file_set_integer(key,"night-light",n,value);
+ else {char t[16];snprintf(t,sizeof t,"%02d:%02d",value/60,value%60);g_key_file_set_string(key,"night-light",n,t);}
+ int rc=cfg_save();if(rc){if(old)g_key_file_set_value(key,"night-light",n,old);else g_key_file_remove_key(key,"night-light",n,NULL);}g_free(old);return rc;
 }
 int cfg_cc_mixer_layout(void){
  char*v=key?g_key_file_get_string(key,"controls","mixer_layout",NULL):NULL;
@@ -779,6 +806,29 @@ int cfg_desktop_explicit_output(void){
 char*cfg_desktop_output(void){
  char*p=key?g_key_file_get_string(key,"desktop-widgets","output",NULL):NULL;
  if(!desktop_output_valid(p)){g_free(p);return cfg_panel_primary();}return p;
+}
+int cfg_desktop_set_output(const char*output){
+ if(!key||!desktop_output_valid(output))return -1;
+ char*old=g_key_file_get_value(key,"desktop-widgets","output",NULL);
+ if(old&&!strcmp(old,output)){g_free(old);return 0;}
+ g_key_file_set_string(key,"desktop-widgets","output",output);int rc=cfg_save();
+ if(rc)desktop_restore("desktop-widgets","output",old);else desktop_revision++;
+ g_free(old);return rc;
+}
+int cfg_desktop_kind_enabled(const char*output,int kind){
+ const char*name=desktop_kind(kind);if(!key||!name||!desktop_output_valid(output))return 0;
+ char*g=g_strdup_printf("desktop-widget:%s",output),*k=g_strdup_printf("%s-enabled",name);
+ GError*err=NULL;int enabled=g_key_file_get_boolean(key,g,k,&err);
+ if(err){g_error_free(err);enabled=cfg_desktop_flag(kind-159);}
+ g_free(g);g_free(k);return enabled!=0;
+}
+int cfg_desktop_set_kind_enabled(const char*output,int kind,int value){
+ const char*name=desktop_kind(kind);if(!key||!name||!desktop_output_valid(output)||(value!=0&&value!=1))return -1;
+ char*g=g_strdup_printf("desktop-widget:%s",output),*k=g_strdup_printf("%s-enabled",name);
+ char*old=g_key_file_get_value(key,g,k,NULL);
+ g_key_file_set_boolean(key,g,k,value!=0);int rc=cfg_save();
+ if(rc)desktop_restore(g,k,old);else desktop_revision++;
+ g_free(g);g_free(k);g_free(old);return rc;
 }
 int cfg_desktop_position(const char*output,int kind,int*x,int*y){
  const char*name=desktop_kind(kind);if(!key||!name||!desktop_output_valid(output)||!x||!y)return -1;
