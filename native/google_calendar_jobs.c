@@ -138,7 +138,7 @@ static gboolean result_valid(GoogleJobs*j,uint64_t id){return id&&id==j->id&&j->
 static const char *result_text(GoogleJobs*j,int row,int field){
  if(row<0){if(field==GOOGLE_JOB_NEXT)return j->rows.rows?j->rows.next:j->sources.next;if(field==GOOGLE_JOB_CURSOR)return j->rows.cursor;return NULL;}
  if(row>=j->info.count)return NULL;
- if(j->rows.rows){GoogleRecord*r=g_ptr_array_index(j->rows.rows,row);return field==GOOGLE_JOB_ID?r->id:field==GOOGLE_JOB_REVISION?r->revision:field==GOOGLE_JOB_TITLE?r->title:field==GOOGLE_JOB_SERIES?r->series:NULL;}
+ if(j->rows.rows){GoogleRecord*r=g_ptr_array_index(j->rows.rows,row);return field==GOOGLE_JOB_ID?r->id:field==GOOGLE_JOB_REVISION?r->revision:field==GOOGLE_JOB_TITLE?r->title:field==GOOGLE_JOB_SERIES?r->series:field==GOOGLE_JOB_PARENT?r->parent:NULL;}
  if(j->sources.rows){GoogleSource*s=g_ptr_array_index(j->sources.rows,row);return field==GOOGLE_JOB_ID?s->id:field==GOOGLE_JOB_TITLE?s->label:NULL;}return NULL;
 }
 int google_jobs_text(GoogleJobs*j,uint64_t id,int row,int field,char*out,size_t cap){

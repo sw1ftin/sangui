@@ -74,7 +74,7 @@ priv fn google_settings_catalog_fixture_abi()->i32 {
 priv fn google_fixture_write(h:u64)->i32 needs {GoogleJobsHost,GoogleFixtureHost} {
     let source=RemoteSource{provider:1,connection:"00112233445566778899aabbccddeeff",source:"fixture"}
     let current=remote_snapshot(source);current.complete=true;current.generation=9
-    current.rows.push(RemoteEntry{id:"event",revision:"\"etag\"",title:"Meeting",series:"",updated:0,kind:REMOTE_ALL_DAY,start:700000,end:700001,original_kind:0,original_start:0,completed:false,deleted:false,editable:true})
+    current.rows.push(RemoteEntry{id:"event",revision:"\"etag\"",title:"Meeting",series:"",parent:"",updated:0,kind:REMOTE_ALL_DAY,start:700000,end:700001,original_kind:0,original_start:0,completed:false,deleted:false,editable:true})
     let gate=remote_gate();gate.enabled=true;gate.authorized=true;gate.generation=9;gate.scopes=5;gate.status=1
     let draft=GoogleWriteDraft{operation:2,kind:1,id:"event",revision:"wrong",title:"Changed",start:"2026-12-28",end:"2026-12-29",completed:false,creation_id:""}
     let catalog=google_catalog(source.connection,1);catalog.complete=true;catalog.generation=9;catalog.rows.push(GoogleCatalogEntry{id:"fixture",label:"Personal",readable:true,writable:true,primary:true})

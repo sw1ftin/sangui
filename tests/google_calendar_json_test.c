@@ -16,10 +16,10 @@ int main(void){
  assert(b->kind==2&&b->end-b->start==5400&&b->start==1798482600);
  assert(c->deleted&&c->kind==0&&!strcmp(c->id,"gone"));
  google_page_clear(&p);
- const char*tasks="{\"items\":[{\"id\":\"todo\",\"etag\":\"r1\",\"title\":\"Task\",\"due\":\"2027-01-01T00:00:00+14:00\",\"status\":\"completed\"},{\"id\":\"none\",\"etag\":\"r2\",\"title\":\"No date\",\"status\":\"needsAction\"},{\"id\":\"gone\",\"deleted\":true}],\"nextPageToken\":\"next\"}";
+ const char*tasks="{\"items\":[{\"id\":\"todo\",\"parent\":\"none\",\"etag\":\"r1\",\"title\":\"Task\",\"due\":\"2027-01-01T00:00:00+14:00\",\"status\":\"completed\"},{\"id\":\"none\",\"etag\":\"r2\",\"title\":\"No date\",\"status\":\"needsAction\"},{\"id\":\"gone\",\"deleted\":true}],\"nextPageToken\":\"next\"}";
  assert(parse(tasks,2,&p)==0&&p.rows->len==3&&!strcmp(p.next,"next")&&!p.cursor[0]);
  a=g_ptr_array_index(p.rows,0);b=g_ptr_array_index(p.rows,1);c=g_ptr_array_index(p.rows,2);
- assert(a->kind==3&&a->completed&&a->start==739982&&a->end==0);
+ assert(a->kind==3&&a->completed&&a->start==739982&&a->end==0&&!strcmp(a->parent,"none"));
  assert(b->kind==3&&b->start==0&&!b->completed&&c->deleted);
  google_page_clear(&p);
  const char*bad[]={"[]","{}","{\"error\":{\"message\":\"not an empty page\"}}","{\"kind\":\"tasks#tasks\",\"items\":[]}","{\"items\":null}","{\"items\":[{\"id\":\"x\\u0000y\",\"status\":\"cancelled\"}]}",

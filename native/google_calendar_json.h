@@ -5,7 +5,7 @@
 #include <stddef.h>
 
 typedef struct {
- char *id,*revision,*title,*series;
+ char *id,*revision,*title,*series,*parent;
  int64_t updated,start,end,original_start;
  int32_t kind,original_kind;
  gboolean completed,deleted,editable;

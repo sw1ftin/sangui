@@ -19,3 +19,14 @@ test "Google write source requires exact complete fresh catalog and writable ACL
     catalog.generation=2;assert !google_write_source_writable(catalog,current)
     catalog.generation=3;catalog.rows[0].id="other";assert !google_write_source_writable(catalog,current)
 }
+
+test "remote task deletion refuses a parent with visible children" {
+    let source=RemoteSource{provider:2,connection:"00112233445566778899aabbccddeeff",source:"fixture"}
+    let current=remote_snapshot(source);current.complete=true;current.generation=3
+    current.rows.push(RemoteEntry{id:"parent",revision:"rev",title:"Parent",series:"",parent:"",updated:0,kind:3,start:0,end:0,original_kind:0,original_start:0,completed:false,deleted:false,editable:true})
+    current.rows.push(RemoteEntry{id:"child",revision:"r2",title:"Child",series:"",parent:"parent",updated:0,kind:3,start:0,end:0,original_kind:0,original_start:0,completed:false,deleted:false,editable:true})
+    let gate=remote_gate();gate.enabled=true;gate.authorized=true;gate.scopes=10;gate.generation=3;gate.status=1
+    assert remote_write_plan(gate,current,"parent","rev",3,true,true)==0
+    assert remote_write_plan(gate,current,"parent","rev",2,true,true)==1
+    assert remote_write_plan(gate,current,"child","r2",3,true,true)==1
+}

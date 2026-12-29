@@ -9,7 +9,7 @@ priv const REMOTE_ROW_LIMIT:u64=500
 priv const REMOTE_PAGE_LIMIT:i32=10
 
 priv struct RemoteSource {provider:i32,connection:str,source:str}
-priv struct RemoteEntry {id:str,revision:str,title:str,series:str,updated:i64,kind:i32,start:i64,end:i64,original_kind:i32,original_start:i64,completed:bool,deleted:bool,editable:bool}
+priv struct RemoteEntry {id:str,revision:str,title:str,series:str,parent:str,updated:i64,kind:i32,start:i64,end:i64,original_kind:i32,original_start:i64,completed:bool,deleted:bool,editable:bool}
 priv fn remote_text_valid(text:str,limit:u64,empty:bool)->bool {
     if text.len()>limit||!empty&&text.len()==0 {return false}
     for i in 0..text.len() {let c=text.byte(i);if c<32||c==127 {return false}}
@@ -32,7 +32,8 @@ priv fn remote_title_valid(title:str)->bool {
 }
 priv fn remote_entry_valid(entry:RemoteEntry,provider:i32)->bool {
     if !remote_text_valid(entry.id,512,false)||!remote_text_valid(entry.revision,512,entry.deleted)||entry.updated<0 {return false}
-    if entry.deleted {return entry.kind==0&&entry.title==""&&entry.start==0&&entry.end==0&&!entry.completed&&!entry.editable&&entry.series==""&&entry.original_kind==0&&entry.original_start==0}
+    if entry.deleted {return entry.kind==0&&entry.title==""&&entry.start==0&&entry.end==0&&!entry.completed&&!entry.editable&&entry.series==""&&entry.parent==""&&entry.original_kind==0&&entry.original_start==0}
+    if entry.parent!=""&&(provider!=REMOTE_TASKS||entry.parent==entry.id||!remote_text_valid(entry.parent,512,false)) {return false}
     if entry.series!="" {
         if provider!=REMOTE_CALENDAR||!remote_text_valid(entry.series,512,false)||entry.series==entry.id {return false}
         if entry.original_kind==REMOTE_ALL_DAY {
