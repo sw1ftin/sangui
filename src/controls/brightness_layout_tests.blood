@@ -9,11 +9,11 @@ test "display controls grow only for observed devices and bound overflow to work
 }
 test "display slider maps bounded drag to original backend index and nonzero screen raw" {
     let l=brightness_layout(20,320,280);let r=brightness_slider_rect(l,0)
-    let a=brightness_hit(l,1,20,r.x+16,r.y+4);let b=brightness_hit(l,1,20,r.x+r.w-16,r.y+4)
-    assert a.op==0&&a.row==l.capacity&&a.percent==0
+    let a=brightness_hit(l,l.row_h,20,r.x+16,r.y+4);let b=brightness_hit(l,l.row_h,20,r.x+r.w-16,r.y+4)
+    assert a.op==0&&a.row==1&&a.percent==0
     assert b.op==0&&b.row==a.row&&b.percent==100
-    assert brightness_gesture(l,1,20,[r.x+16,r.y+4,r.x+r.w-16,r.y+4])==b
-    assert brightness_gesture(l,1,20,[r.x+16,r.y+4,0,0]).op==-1
+    assert brightness_gesture(l,l.row_h,20,[r.x+16,r.y+4,r.x+r.w-16,r.y+4])==b
+    assert brightness_gesture(l,l.row_h,20,[r.x+16,r.y+4,0,0]).op==-1
     assert brightness_raw(std.num.max(1,a.percent),3,1)==1&&brightness_raw(a.percent,3,3)==0
 }
 test "keyboard backlight uses actual discrete raw steps without pretending percentages are continuous" {
@@ -22,4 +22,11 @@ test "keyboard backlight uses actual discrete raw steps without pretending perce
     assert brightness_keyboard_raw(1,3,1,-1)==1
     assert brightness_keyboard_raw(90,100,2,1)==95
     assert brightness_keyboard_raw(-1,100,2,1)==-1
+}
+
+test "brightness scroll filters partially visible slider input and reveals exact devices" {
+    let l=brightness_layout(20,320,280);let r=brightness_scroll_slider(l,0,22)
+    assert brightness_hit(l,22,20,r.x+20,49).op==-1
+    let u=brightness_ui_new();brightness_scroll_move(mut u,l,20,27,100,100);brightness_scroll_tick(mut u,l,20,150,100);assert u.scroll.pixel>0&&u.scroll.pixel<27
+    brightness_scroll_move(mut u,l,20,27,150,100);brightness_scroll_tick(mut u,l,20,250,100);assert u.scroll.pixel==54&&!u.scroll.active
 }

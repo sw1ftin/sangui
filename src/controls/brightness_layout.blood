@@ -9,40 +9,36 @@ priv fn brightness_layout(count:i32,work_w:i32,work_h:i32)->BrightnessLayout {
     let n=std.num.max(0,std.num.min(count,24));let w=std.num.min(324,work_w-24);let max_h=std.num.min(560,work_h-24)
     if w<220||max_h<136 {return BrightnessLayout{w:0,h:0,row_h:0,capacity:0,overflow:false}}
     let row_h=if max_h<330 {56} else {64}
-    let full=std.num.max(0,(max_h-58)/row_h);let overflow=n>full
-    let capacity=std.num.min(n,if overflow {std.num.max(0,(max_h-86)/row_h)} else {full})
-    if n>0&&capacity==0 {return BrightnessLayout{w:0,h:0,row_h:0,capacity:0,overflow:false}}
-    let h=if n==0 {94} else {58+capacity*row_h+if overflow {28} else {0}}
+    let viewport=std.num.max(0,max_h-58);let overflow=n*row_h>viewport
+    let capacity=std.num.min(n,(viewport+row_h-1)/row_h+1)
+    let h=if n==0 {94} else {std.num.min(max_h,58+n*row_h)}
     BrightnessLayout{w:w,h:h,row_h:row_h,capacity:capacity,overflow:overflow}
 }
-priv fn brightness_page(l:BrightnessLayout,n:i32,page:i32)->i32 {
-    if l.capacity<=0 {0} else {std.num.max(0,std.num.min(std.num.max(0,(n-1)/l.capacity),page))}
-}
+priv fn brightness_viewport(l:BrightnessLayout)->i32 {std.num.max(0,l.h-58)}
+priv fn brightness_content(l:BrightnessLayout,n:i32)->i32 {std.num.max(0,n)*l.row_h}
+priv fn brightness_offset(l:BrightnessLayout,n:i32,offset:i32)->i32 {list_scroll_clamp(offset.to_f64(),brightness_content(l,n),brightness_viewport(l)).to_i32()}
 priv fn brightness_row_rect(l:BrightnessLayout,slot:i32)->Rect {
-    if slot<0||slot>=l.capacity {return Rect{x:0,y:0,w:0,h:0}}
+    if slot<0||l.row_h<=0 {return Rect{x:0,y:0,w:0,h:0}}
     Rect{x:14,y:50+slot*l.row_h,w:l.w-28,h:l.row_h-2}
+}
+priv fn brightness_scroll_row(l:BrightnessLayout,slot:i32,offset:i32)->Rect {
+    let r=brightness_row_rect(l,slot);Rect{x:r.x,y:r.y-offset,w:r.w,h:r.h}
 }
 priv fn brightness_slider_rect(l:BrightnessLayout,slot:i32)->Rect {
     let r=brightness_row_rect(l,slot);if r.w<=0 {return r}
     Rect{x:r.x+32,y:r.y+26,w:r.w-44,h:l.row_h-31}
 }
+priv fn brightness_scroll_slider(l:BrightnessLayout,slot:i32,offset:i32)->Rect {
+    let r=brightness_slider_rect(l,slot);Rect{x:r.x,y:r.y-offset,w:r.w,h:r.h}
+}
 priv fn brightness_refresh_rect(l:BrightnessLayout)->Rect {Rect{x:l.w-44,y:8,w:32,h:32}}
 priv fn brightness_inside(r:Rect,x:i32,y:i32)->bool {r.w>0&&r.h>0&&x>=r.x&&x<r.x+r.w&&y>=r.y&&y<r.y+r.h}
-priv fn brightness_hit(l:BrightnessLayout,page:i32,n:i32,x:i32,y:i32)->BrightnessHit {
+priv fn brightness_hit(l:BrightnessLayout,offset:i32,n:i32,x:i32,y:i32)->BrightnessHit {
     if l.w<=0||l.h<=0||x<0||x>=l.w||y<0||y>=l.h {return brightness_none()}
     if brightness_inside(brightness_refresh_rect(l),x,y) {return BrightnessHit{op:1,row:-1,percent:-1}}
-    let p=brightness_page(l,n,page)
-    if l.overflow&&y>=l.h-28&&y<l.h-4 {
-        if x>=l.w-88&&x<l.w-48&&p>0 {return BrightnessHit{op:2,row:-1,percent:-1}}
-        if x>=l.w-44&&(p+1)*l.capacity<n {return BrightnessHit{op:3,row:-1,percent:-1}}
-    }
-    for i in 0..l.capacity {
-        let row=p*l.capacity+i;let box=brightness_slider_rect(l,i)
-        if row<n&&brightness_inside(box,x,y) {
-            let travel=std.num.max(1,box.w-32);let pos=std.num.max(0,std.num.min(travel,x-box.x-16))
-            return BrightnessHit{op:0,row:row,percent:(pos*100+travel/2)/travel}
-        }
-    }
+    if y<50||y>=50+brightness_viewport(l)||l.row_h<=0 {return brightness_none()}
+    let o=brightness_offset(l,n,offset);let row=(y-50+o)/l.row_h;let box=brightness_scroll_slider(l,row,o)
+    if row<n&&brightness_inside(box,x,y) {let travel=std.num.max(1,box.w-32);let pos=std.num.max(0,std.num.min(travel,x-box.x-16));return BrightnessHit{op:0,row:row,percent:(pos*100+travel/2)/travel}}
     brightness_none()
 }
 priv fn brightness_gesture(l:BrightnessLayout,page:i32,n:i32,xy:[i32;4])->BrightnessHit {

@@ -48,16 +48,26 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
     if args.len()==2&&args[0]=="--preview-notification-center" {return notice_preview(args[1],false)}
     if args.len()==2&&args[0]=="--preview-notification-toast" {return notice_preview(args[1],true)}
     if args.len()==3&&args[0]=="--preview-notification-motion" {return notice_preview_motion(args[2],args[1])}
+    if args.len()==1&&args[0]=="--device-settings-fixture" {return device_settings_fixture()}
+    if args.len()==8&&args[0]=="--preview-device-settings" {return device_preview(args[7],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])),ShmHost.parse_int(std.bytes.of_str(args[5])),ShmHost.parse_int(std.bytes.of_str(args[6])))}
+    if args.len()==7&&args[0]=="--preview-quick-settings" {return quick_design_preview(args[6],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])),ShmHost.parse_int(std.bytes.of_str(args[5])))}
+    if args.len()==4&&args[0]=="--preview-quick-cluster" {return quick_cluster_preview(args[3],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])))}
     if args.len()==2&&args[0]=="--preview-control-strip" {return cc_strip_preview(args[1])}
     if args.len()==2&&args[0]=="--preview-control-osd" {return cc_osd_preview(args[1])}
     if args.len()==3&&args[0]=="--control-pointer-fixture" {return cc_pointer_fixture(ShmHost.parse_int(std.bytes.of_str(args[1])),args[2])}
+    if args.len()==1&&args[0]=="--brightness-scroll-fixture" {return brightness_scroll_fixture()}
+    if args.len()==7&&args[0]=="--preview-brightness-scroll" {return brightness_preview_at(args[6],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])),ShmHost.parse_int(std.bytes.of_str(args[5])))}
     if args.len()==1&&args[0]=="--brightness-gesture-fixture" {return brightness_gesture_fixture()}
     if args.len()==6&&args[0]=="--preview-brightness" {return brightness_preview(args[5],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])))}
     if args.len()==1&&args[0]=="--pulse-gesture-fixture" {return pulse_gesture_fixture()}
+    if args.len()==1&&args[0]=="--pulse-network-scroll-fixture" {return pulse_network_scroll_fixture()}
+    if args.len()==7&&args[0]=="--preview-pulse-network-scroll" {return pulse_network_preview_at(args[6],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])),ShmHost.parse_int(std.bytes.of_str(args[5])))}
     if args.len()==6&&args[0]=="--preview-pulse-network" {return pulse_network_preview(args[5],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])))}
     if args.len()==6&&args[0]=="--preview-pulse-power" {return pulse_power_preview(args[5],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])))}
     if args.len()==3&&args[0]=="--preview-connections" {return conn_preview(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))}
     if args.len()==5&&args[0]=="--preview-mixer-motion" {return mixer_motion_preview(args[4],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),args[3]=="save")}
+    if args.len()==2&&args[0]=="--mixer-scroll-fixture" {return mixer_continuous_fixture(ShmHost.parse_int(std.bytes.of_str(args[1])))}
+    if args.len()==9&&args[0]=="--preview-mixer-scroll" {return mixer_preview_layout_at(args[8],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])),ShmHost.parse_int(std.bytes.of_str(args[5])),ShmHost.parse_int(std.bytes.of_str(args[6])),ShmHost.parse_int(std.bytes.of_str(args[7])))}
     if args.len()==2&&args[0]=="--mixer-geometry-fixture" {return mixer_geometry_fixture(args[1])}
     if args.len()==2&&args[0]=="--mixer-motion-settings-fixture" {return mixer_motion_settings_fixture(ShmHost.parse_int(std.bytes.of_str(args[1])))}
     if args.len()==8&&args[0]=="--preview-mixer-layout" {
@@ -352,6 +362,23 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
         ShmHost.mode(p,3);ShmHost.preview_settings_search(p,std.bytes.of_str(args[1]))
         if draw_menu(p,3)!=1||ShmHost.save(p,std.bytes.of_str(args[4]))!=0 {return 2u8}
         return 0u8
+    }
+    if args.len()==7&&args[0]=="--preview-settings-dropdown-frame" {
+        let w=ShmHost.parse_int(std.bytes.of_str(args[4]))
+        let p=ShmHost.preview_scaled(w,if w<780 {620} else {680},ShmHost.parse_int(std.bytes.of_str(args[3])))
+        if p==0 {return 2u8};defer ShmHost.close(p)
+        ShmHost.mode(p,3);ShmHost.preview_settings_tab(p,ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])))
+        ShmHost.preview_dropdown_frame(p,ShmHost.parse_int(std.bytes.of_str(args[5])))
+        if draw_menu(p,3)!=1||ShmHost.save(p,std.bytes.of_str(args[6]))!=0 {return 2u8};return 0u8
+    }
+    if args.len()==7&&args[0]=="--preview-settings-nav" {
+        let w=ShmHost.parse_int(std.bytes.of_str(args[4]));let age=std.num.max(0,std.num.min(1000,ShmHost.parse_int(std.bytes.of_str(args[5])))).to_u64()
+        let p=ShmHost.preview_scaled(w,if w<780 {620} else {680},ShmHost.parse_int(std.bytes.of_str(args[3])))
+        if p==0 {return 2u8};defer ShmHost.close(p);ShmHost.mode(p,3)
+        ShmHost.preview_settings_nav_time(p,1000);ShmHost.preview_settings_tab(p,ShmHost.parse_int(std.bytes.of_str(args[1])),0)
+        if draw_menu(p,3)!=1 {return 2u8}
+        ShmHost.preview_settings_tab(p,ShmHost.parse_int(std.bytes.of_str(args[2])),0);if draw_menu(p,3)!=1 {return 2u8}
+        ShmHost.preview_settings_nav_time(p,1000+1000*age);if draw_menu(p,3)!=1||ShmHost.save(p,std.bytes.of_str(args[6]))!=0 {return 2u8};return 0u8
     }
     if (args.len()==5||args.len()==6||args.len()==7)&&args[0]=="--preview-settings-tab" {
         let width=if args.len()>=6 {ShmHost.parse_int(std.bytes.of_str(args[4]))} else {900}

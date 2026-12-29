@@ -1,0 +1,35 @@
+namespace sangui
+
+priv fn dropdown_spec(raw:i32,duration:i32)->SpringSpec {
+    spring_spec(launcher_scheme(raw),.Fast,.Effects,std.num.max(60,std.num.min(300,duration)).to_u64(),0.0)
+}
+@c_fn("sangui_shm_dropdown_native_frame")
+priv fn dropdown_native_frame(raw:i32,duration:i32,opening:i32,preview:i32,now:u64,mut values:[f64],mut times:[u64],mut out:[f64])->i32 {
+    if values.len()!=16||times.len()!=11||out.len()!=1 {return 0}
+    let spec=dropdown_spec(raw,duration)
+    let target=if opening!=0 {1.0} else {0.0}
+    let start=if preview!=0 {0u64} else {now}
+    let s=spring_state(if opening!=0 {0.42} else {1.0},start)
+    if times[0]!=0 {s=launcher_unpacked(values,times,0,dropdown_spec(times[1].to_i32(),times[2].to_i32()))}
+    else {let _=spring_retarget(mut s,target,start,spec)}
+    let _=spring_retarget(mut s,target,now,spec)
+    launcher_pack(s,mut values,mut times,0)
+    times[0]=1;times[1]=raw.to_u64();times[2]=duration.to_u64()
+    out[0]=std.f64.max(0.0,std.f64.min(1.0,s.value))
+    if spring_active(s) {1} else {0}
+}
+test "dropdown fade is monotone, reversible and snaps with motion off" {
+    let v:[f64;16]=[0.0;16];let t:[u64;11]=[0;11];let out:[f64;1]=[0.0]
+    assert dropdown_native_frame(0,120,1,1,0,mut v,mut t,mut out)==1&&out[0]==0.42
+    let _=dropdown_native_frame(0,120,1,1,20000,mut v,mut t,mut out);let first=out[0]
+    assert first>0.42&&first<1.0
+    let _=dropdown_native_frame(0,120,0,1,20000,mut v,mut t,mut out);assert out[0]==first
+    let _=dropdown_native_frame(0,120,0,1,40000,mut v,mut t,mut out);assert out[0]<first
+    assert dropdown_native_frame(0,120,0,1,240000,mut v,mut t,mut out)==0&&out[0]==0.0
+    assert dropdown_native_frame(3,120,1,1,240000,mut v,mut t,mut out)==0&&out[0]==1.0
+}
+test "reduced dropdown reaches full opacity within 70 ms, no geometry movement" {
+    let v:[f64;16]=[0.0;16];let t:[u64;11]=[0;11];let out:[f64;1]=[0.0]
+    assert dropdown_native_frame(2,200,1,1,0,mut v,mut t,mut out)==1
+    assert dropdown_native_frame(2,200,1,1,70000,mut v,mut t,mut out)==0&&out[0]==1.0
+}

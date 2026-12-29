@@ -186,9 +186,12 @@ priv fn group_live_fixture(path:str,scale:i32)->u8 needs {ShmHost} {
     // A mapped preview is also cancelled when returning to the panel to reorder.
     group_preview_enter(mut s,token,epoch,1500u64,350u64)
     if !group_preview_tick(mut s,1850u64) {return 2u8}
+    if ShmHost.group_begin(panel,token)!=3||group_draw_live(popup,l,n,s.pressed)!=1||ShmHost.group_valid(panel)==0 {return 2u8}
     ShmHost.group_fixture_pointer(panel,1,icon_x,icon_y)
     ShmHost.group_fixture_pointer(panel,4,icon_x+20,icon_y)
-    if !group_preview_yield_to_panel(mut s,panel)||s.phase!=0 {return 2u8}
+    if ShmHost.group_fixture_dragged(panel)==0||!group_preview_yield_to_panel(mut s,panel)||s.phase!=0 {return 2u8}
+    ShmHost.group_stop()
+    if ShmHost.group_valid(panel)!=0 {return 2u8}
     ShmHost.group_fixture_pointer(panel,2,-1,-1)
     let _drop=ShmHost.panel_click(panel)
     if group_preview_yield_to_panel(mut s,panel) {return 2u8}

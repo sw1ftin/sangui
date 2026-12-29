@@ -32,6 +32,97 @@ static int pulse_protocol_fixture(void){
  }
  assert(!s->cc_frames);sangui_shm_close(h);cfg_close();return 0;
 }
+static void nav_live_paint(uint64_t h){
+ struct host*s=host(h);int result=sangui_shm_begin(h);assert(result>=0);if(!result){assert(s->frame_callback||s->waiting);return;}
+ sangui_shm_fill(h,cfg_color(C_BG));sangui_shm_settings(h);assert(!sangui_shm_present(h));
+}
+static int nav_protocol_fixture(int scheme){
+ cfg_load();assert(!cfg_set_animation_scheme(scheme)&&!cfg_set_animation_ms(MOTION_HOVER,120));
+ struct host parent={.width=1920,.height=40};parent.outputs[0]=(struct output){.wl=(struct wl_output*)1,.name=5,.entered=true,.scale=1,.logical_h=1080};
+ uint64_t h=open_layer(680,83,&parent,540,900);assert(h);struct host*s=host(h);assert(wl_display_roundtrip(s->display)>=0&&s->configured);
+ /* The private server models layer transport; same real Settings renderer and event gate. */
+ s->mode=3;s->settings_tab=SG_THEMES;s->pending=0;nav_live_paint(h);assert(!s->settings_nav_frames&&s->settings_nav_values[8]==260);
+ assert(wl_display_roundtrip(s->display)>=0);s->pending=0;
+ int x=settings_origin(s)+20+2*(560/settings_group_page_count(SG_APPEARANCE_GROUP))+20;assert(settings_nav_hit(s,x,84)==20200+SG_TRANSPARENCY);
+ s->click_button=0x110;s->click_x=x;s->click_y=84;assert(sangui_shm_settings_event(h,CLICK)==1&&s->settings_tab==SG_TRANSPARENCY);
+ nav_live_paint(h);int target=x-20;
+ if(scheme<2)assert(s->settings_nav_frames&&s->settings_nav_values[8]<target);
+ else assert(!s->settings_nav_frames&&s->settings_nav_values[8]==target);
+ uint64_t start=millis();while(s->settings_nav_frames||s->frame_callback||s->animating){assert(millis()-start<800);int e=sangui_shm_poll(h,400);assert(!(e&CLOSED));assert(settings_nav_hit(s,x,84)==20200+SG_TRANSPARENCY);if(e&REDRAW)nav_live_paint(h);}
+ assert(s->settings_nav_values[8]==target&&!s->frame_callback);s->pending=0;
+ assert(wl_display_roundtrip(s->display)>=0);uint64_t idle=millis();while(millis()-idle<180){int e=sangui_shm_poll(h,30);assert(!(e&(CLOSED|REDRAW)));assert(!s->frame_callback);}
+ sangui_shm_close(h);cfg_close();return 0;
+}
+static void dropdown_live_paint(uint64_t h){
+ struct host*s=host(h);int result=sangui_shm_begin(h);assert(result>=0);if(!result){assert(s->frame_callback||s->waiting);return;}sangui_shm_fill(h,cfg_color(C_BG));
+ int32_t info[6];if(sangui_shm_setting_popup_register(h,40,10,180,148,info,6)){
+  assert(info[0]==SET_PRESET&&info[5]==(s->setting_dropdown!=0));
+  sangui_shm_paint_group(h,-1);sangui_shm_rect(h,40,10,180,148,cfg_color(C_TEXT));sangui_shm_paint_group(h,sangui_shm_setting_alpha(h));
+ }
+ assert(!sangui_shm_present(h));
+}
+static void dropdown_until_idle(uint64_t h){
+ struct host*s=host(h);uint64_t t=millis();while(s->dropdown_motion.active||s->frame_callback){
+  assert(millis()-t<750);int e=sangui_shm_poll(h,500);assert(!(e&CLOSED));if(e&REDRAW)dropdown_live_paint(h);
+ }
+}
+static int dropdown_protocol_fixture(int scheme){
+ cfg_load();assert(!cfg_set_animation_scheme(scheme));assert(!cfg_set_animation_ms(MOTION_HOVER,120));
+ struct host parent={.width=1920,.height=40};parent.outputs[0]=(struct output){.wl=(struct wl_output*)1,.name=5,.entered=true,.scale=1,.logical_h=1080};
+ uint64_t h=open_layer(160,83,&parent,720,324);assert(h);struct host*s=host(h);assert(wl_display_roundtrip(s->display)>=0&&s->configured);
+ /* The private server models layer transport. Exercise the same Settings paint/event and frame callback path on the configured surface. */
+ s->mode=3;s->pending=0;setting_open_dropdown(s,SET_PRESET);dropdown_live_paint(h);
+ assert(s->setting_dropdown_painted==SET_PRESET&&s->setting_popup_w==180&&s->setting_popup_h==148);
+ if(scheme==3)assert(s->dropdown_motion.alpha==1&&!s->frame_callback);else assert(s->dropdown_motion.alpha<1&&s->frame_callback);
+ dropdown_until_idle(h);s->pending=0;assert(s->setting_dropdown==SET_PRESET&&s->dropdown_motion.alpha==1&&!s->frame_callback);
+ uint64_t idle=millis();while(millis()-idle<180){int e=sangui_shm_poll(h,30);assert(!(e&(CLOSED|REDRAW)));assert(!s->frame_callback);}
+ s->keycode=3;assert(sangui_shm_settings_event(h,KEY)==0);assert(s->setting_dropdown_selected==1);
+ s->keycode=1;(void)sangui_shm_settings_event(h,KEY);assert(!s->setting_dropdown&&cfg_effect_preset()==3);
+ if(scheme!=3){assert(setting_popup_closing_hit(s,50,50));s->click_button=0x110;s->click_x=50;s->click_y=50;assert(!sangui_shm_settings_event(h,CLICK));}
+ dropdown_live_paint(h);dropdown_until_idle(h);assert(!s->setting_dropdown_visual&&!s->frame_callback);assert(wl_display_roundtrip(s->display)>=0);sangui_shm_close(h);cfg_close();return 0;
+}
+static int dropdown_scroll_protocol_fixture(int scheme){
+ cfg_load();assert(!cfg_set_animation_scheme(scheme));assert(!cfg_set_animation_ms(MOTION_HOVER,120));
+ struct host parent={.width=1920,.height=40};parent.outputs[0]=(struct output){.wl=(struct wl_output*)1,.name=5,.entered=true,.scale=1,.logical_h=1080};
+ uint64_t h=open_layer(160,83,&parent,720,324);assert(h);struct host*s=host(h);assert(wl_display_roundtrip(s->display)>=0&&s->configured);
+ s->mode=3;s->pending=0;s->setting_dropdown=s->setting_dropdown_visual=SET_APP_ICON_THEME;s->icon_theme_hit_count=20;
+ assert(sangui_shm_begin(h)==1);sangui_shm_fill(h,cfg_color(C_BG));int32_t info[6];assert(sangui_shm_setting_popup_register(h,40,10,180,148,info,6));assert(!sangui_shm_present(h));
+ while(s->frame_callback){int e=sangui_shm_poll(h,500);assert(!(e&CLOSED));if(e&REDRAW){assert(sangui_shm_begin(h)==1);sangui_shm_fill(h,cfg_color(C_BG));sangui_shm_setting_popup_register(h,40,10,180,148,info,6);assert(!sangui_shm_present(h));}}
+ s->pending=0;pointer_axis(s,NULL,0,WL_POINTER_AXIS_VERTICAL_SCROLL,wl_fixed_from_int(9));
+ assert(s->setting_dropdown_scroll_active==(scheme<2));int previous=0,frames=0;uint64_t t=millis();
+ do{if(sangui_shm_begin(h)==1){sangui_shm_fill(h,cfg_color(C_BG));assert(sangui_shm_setting_popup_register(h,40,10,180,148,info,6));assert(info[2]>=previous&&info[2]<=27);previous=info[2];frames++;assert(!sangui_shm_present(h));}
+ if(s->frame_callback){int e=sangui_shm_poll(h,500);assert(!(e&CLOSED));}assert(millis()-t<750);
+ }while(s->setting_dropdown_scroll_active||s->frame_callback);
+ assert(previous==27&&frames>=1);if(scheme<2)assert(frames>=2);else assert(frames==1);
+ s->pending=0;uint64_t idle=millis();while(millis()-idle<180){assert(!(sangui_shm_poll(h,30)&(CLOSED|REDRAW)));assert(!s->frame_callback);}
+ pointer_axis_source(s,NULL,WL_POINTER_AXIS_SOURCE_FINGER);pointer_axis(s,NULL,0,WL_POINTER_AXIS_VERTICAL_SCROLL,wl_fixed_from_double(2.5));pointer_axis_frame(s,NULL);
+ assert(!s->setting_dropdown_scroll_active&&fabs(s->setting_dropdown_scroll-29.5)<.01);sangui_shm_close(h);cfg_close();return 0;
+}
+static void dropdown_pixel_fixture(void){
+ cfg_load();uint64_t h=sangui_shm_preview(480,380);assert(h);struct host*s=host(h);s->mode=3;
+ s->setting_dropdown=s->setting_dropdown_visual=SET_APP_ICON_THEME;s->icon_theme_hit_count=20;
+ int32_t info[6];assert(sangui_shm_setting_popup_register(h,40,10,180,148,info,6));assert(info[2]==0);
+ pointer_axis(s,NULL,0,WL_POINTER_AXIS_VERTICAL_SCROLL,wl_fixed_from_int(9));
+ assert(sangui_shm_setting_popup_register(h,40,10,180,148,info,6));assert(info[2]==27);
+ assert(setting_popup_pick(s,50,42)==0&&setting_popup_pick(s,50,43)==1);
+ s->keycode=3;for(int i=0;i<8;i++)assert(!sangui_shm_settings_event(h,KEY));
+ assert(sangui_shm_setting_popup_register(h,40,10,180,148,info,6)&&info[3]==8);
+ assert(info[2]>=8*28-(148-8-28)+28&&info[2]<=8*28);
+ setting_cancel_dropdown(s);assert(!s->setting_dropdown_scroll_active);sangui_shm_close(h);cfg_close();
+}
+static void shared_axis_fixture(void){
+ cfg_load();assert(!cfg_set_animation_scheme(0)&&!cfg_set_animation_style(MOTION_DRAG,1));
+ struct clip_history history={0};clip_enable(&history,true);for(int i=0;i<12;i++){char text[32];int n=snprintf(text,sizeof text,"Fixture entry %d",i);assert(clip_add(&history,CLIP_TEXT,text,(size_t)n,100+i));}
+ uint64_t h=sangui_shm_preview(360,300);assert(h);struct host*s=host(h);s->mode=72;uint32_t roles[7];shell_clip_roles(roles);s->clip_panel=clip_panel_open(&history,NULL,roles);assert(s->clip_panel);
+ cairo_surface_t*surface=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,360,300);cairo_t*cr=cairo_create(surface);uint64_t t=millis();clip_panel_frame(s->clip_panel,cr,t,false);sangui_clip_paint((uintptr_t)s->clip_panel,360);uint64_t chosen=clip_panel_selected_id(s->clip_panel);
+ pointer_axis_source(s,NULL,WL_POINTER_AXIS_SOURCE_FINGER);s->scroll_axis_y=2.5;s->pending=0;pointer_axis_frame(s,NULL);assert((s->pending&REDRAW)&&!s->scroll_axis_y&&!s->scroll_axis_source_valid&&!s->axis_direct);assert(clip_panel_selected_id(s->clip_panel)==chosen&&!clip_panel_animating(s->clip_panel,millis()));
+ clip_panel_frame(s->clip_panel,cr,millis(),false);sangui_clip_paint((uintptr_t)s->clip_panel,360);
+ pointer_axis_source(s,NULL,WL_POINTER_AXIS_SOURCE_WHEEL);s->scroll_axis_y=10;s->pending=0;pointer_axis_frame(s,NULL);assert((s->pending&REDRAW)&&clip_panel_animating(s->clip_panel,millis()));
+ clip_panel_close(s->clip_panel);s->clip_panel=NULL;clip_clear(&history);cairo_destroy(cr);cairo_surface_destroy(surface);
+ s->mode=3;s->setting_dropdown=s->setting_dropdown_visual=SET_APP_ICON_THEME;s->icon_theme_hit_count=20;int32_t info[6];assert(sangui_shm_setting_popup_register(h,40,10,180,148,info,6));
+ pointer_axis_source(s,NULL,WL_POINTER_AXIS_SOURCE_FINGER);s->scroll_axis_y=10;s->dropdown_axis_delta=2.5;pointer_axis_frame(s,NULL);assert(fabs(s->setting_dropdown_scroll-2.5)<.01&&!s->scroll_axis_y&&!s->dropdown_axis_delta&&!s->scroll_axis_source_valid&&!s->axis_direct);
+ sangui_shm_close(h);cfg_close();puts("PASS: shared v5 axis frames isolate clipboard wheel/finger and Settings direct scroll");
+}
 static void group_motion_paint(uint64_t h){
  int offset=sangui_shm_group_scroll_sample(h,240);assert(sangui_shm_begin(h)==1);sangui_shm_fill(h,cfg_color(C_BG));sangui_shm_rect(h,10+offset,20,10,10,0xff00ff);assert(sangui_shm_present(h)==0);
 }
@@ -75,6 +166,11 @@ static int launcher_scroll_protocol_fixture(int kind,int scheme){
  s->result_count=0;puts("PASS: live Start/Quick Run continuous wheel, direct finger, fractional terminal, no idle callbacks");sangui_shm_close(h);cfg_close();return 0;
 }
 int main(int argc,char**argv){
+ if(argc==2&&!strcmp(argv[1],"shared-axis")){shared_axis_fixture();return 0;}
+ if(argc==3&&!strcmp(argv[1],"dropdown-scroll-protocol"))return dropdown_scroll_protocol_fixture(atoi(argv[2]));
+ if(argc==2&&!strcmp(argv[1],"dropdown-pixels")){dropdown_pixel_fixture();return 0;}
+ if(argc==3&&!strcmp(argv[1],"dropdown-protocol"))return dropdown_protocol_fixture(atoi(argv[2]));
+ if(argc==3&&!strcmp(argv[1],"nav-protocol"))return nav_protocol_fixture(atoi(argv[2]));
  if(argc==4&&!strcmp(argv[1],"launcher-scroll-protocol"))return launcher_scroll_protocol_fixture(atoi(argv[2]),atoi(argv[3]));
  if(argc==2&&!strcmp(argv[1],"group-scroll-protocol"))return group_scroll_protocol_fixture();
  if(argc==2&&!strcmp(argv[1],"pulse-protocol"))return pulse_protocol_fixture();

@@ -85,7 +85,13 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     defer notice_runtime_stop(mut notifications)
     let cc_state=cc_empty()
     let cc_rev=CcHost.revision()
+    let device_ui=device_ui_new()
+    let last_device_page=0i32
+    let last_device_owner=-2i32
     let cc_kind=-1i32
+    let quick_motion=list_position_at(0)
+    let quick_painted=0u32
+    let quick_layout_painted=quick_layout(0,0,0)
     let cc_advanced=0i32
     let pulse_ui=pulse_control_new()
     let brightness_ui=brightness_ui_new()
@@ -139,19 +145,25 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         let cc_enabled=cc_module_enabled()
         let show_osd=ShmHost.cc_osd_enabled()!=0
         if menu!=0&&mode==CC_POPUP&&(!cc_enabled||cc_advanced!=cc_control_variant(cc_kind,ShmHost.cc_mixer_enabled()!=0,ShmHost.cc_connections_enabled()!=0)) {ShmHost.close(menu);menu=0u64;cc_kind=-1}
-        CcHost.enable(cc_demand(cc_enabled,show_osd,cc_state))
+        let settings_device=if settings!=0 {ShmHost.device_page(settings)} else {0}
         let mixer_visible=menu!=0&&mode==CC_POPUP&&cc_advanced==1
-        CcHost.mixer_enable(if mixer_visible {1} else {0})
         let conn_visible=menu!=0&&mode==CC_POPUP&&cc_advanced==2
         let brightness_visible=menu!=0&&mode==CC_POPUP&&cc_advanced==4
-        CcHost.brightness_enable(if brightness_visible {1} else {0})
+        let conn_owner=device_conn_owner(settings_device,if conn_visible {cc_kind} else {-1})
+        if settings_device!=last_device_page||conn_owner!=last_device_owner {
+            if settings_device!=last_device_page {device_page_reset(mut device_ui,settings_device)}
+            last_device_page=settings_device;last_device_owner=conn_owner;settings_dirty=true
+        }
+        CcHost.enable(cc_demand(cc_enabled,show_osd,cc_state)|device_mask(settings_device))
+        CcHost.mixer_enable(if mixer_visible||settings_device==DEV_SOUND {1} else {0})
+        CcHost.brightness_enable(if brightness_visible||settings_device==DEV_BRIGHTNESS {1} else {0})
         let next_brightness_rev=CcHost.brightness_revision()
-        if next_brightness_rev!=brightness_rev {brightness_rev=next_brightness_rev;if brightness_visible {menu_dirty=true}}
-        CcHost.conn_enable(if conn_visible {if cc_kind==CC_WIFI {0} else {1}} else {-1})
+        if next_brightness_rev!=brightness_rev {brightness_rev=next_brightness_rev;if brightness_visible {menu_dirty=true};if settings_device==DEV_BRIGHTNESS {settings_dirty=true}}
+        CcHost.conn_enable(conn_owner)
         let next_conn_rev=CcHost.conn_revision()
-        if next_conn_rev!=conn_rev {conn_rev=next_conn_rev;if conn_visible {menu_dirty=true}}
+        if next_conn_rev!=conn_rev {conn_rev=next_conn_rev;if conn_visible {menu_dirty=true};if settings_device==DEV_NETWORK||settings_device==DEV_BLUETOOTH {settings_dirty=true}}
         let next_mixer_rev=CcHost.mixer_revision()
-        if next_mixer_rev!=mixer_rev {mixer_rev=next_mixer_rev;if mixer_visible {menu_dirty=true}}
+        if next_mixer_rev!=mixer_rev {mixer_rev=next_mixer_rev;if mixer_visible {menu_dirty=true};if settings_device==DEV_SOUND {settings_dirty=true}}
         let cc_now=ShmHost.now_ms()
         let next_cc_rev=CcHost.revision()
         if next_cc_rev!=cc_rev {
@@ -162,7 +174,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                 if updated!=osd {osd=updated;osd_dirty=true}
             }
             cc_state=next;dirty=true
-            if menu!=0&&mode==CC_POPUP {menu_dirty=true}
+            if menu!=0&&mode==CC_POPUP {menu_dirty=true};if device_page_valid(settings_device) {settings_dirty=true}
         }
         if !show_osd||osd.kind>=0&&cc_now>=osd.until {osd=cc_osd_new()}
         if osd.kind<0&&osd_surface!=0 {ShmHost.cc_osd_track(0);ShmHost.close(osd_surface);osd_surface=0u64;osd_dirty=false}
@@ -267,15 +279,15 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         } else if toggle==CC_POPUP {
             let hit=ShmHost.cc_panel_hit(h)
             if hit!=0 {
-                let selected=cc_panel_kind((hit&4294967295).to_i32(),(hit>>32).to_i32())
+                let layout=(hit>>48).to_i32();let selected=if layout==1 {cc_panel_kind((hit&4294967295).to_i32(),((hit>>32)&65535).to_i32())} else {QUICK_OVERVIEW}
                 if selected>=0 {
                     let close_only=menu!=0&&menu_parent==h&&mode==CC_POPUP&&cc_kind==selected
                     if menu!=0 {ShmHost.close(menu);menu=0u64}
                     if !close_only {
-                        mode=CC_POPUP;cc_kind=selected;cc_advanced=cc_control_variant(selected,ShmHost.cc_mixer_enabled()!=0,ShmHost.cc_connections_enabled()!=0);pulse_ui=pulse_control_new();brightness_ui=brightness_ui_new();cc_failed=false;mixer=mixer_new();mixer_anim=mixer_motion_new();conn=conn_new()
+                        mode=CC_POPUP;quick_motion=list_position_at(0);quick_painted=0;quick_layout_painted=quick_layout(0,0,0);cc_kind=selected;cc_advanced=cc_control_variant(selected,ShmHost.cc_mixer_enabled()!=0,ShmHost.cc_connections_enabled()!=0);pulse_ui=pulse_control_new();brightness_ui=brightness_ui_new();cc_failed=false;mixer=mixer_new();mixer_anim=mixer_motion_new();conn=conn_new()
                         CcHost.refresh(cc_mask(selected))
                         cc_state=cc_snapshot()
-                        menu=if cc_advanced==4 {brightness_open(h)} else {pulse_control_open(h,selected,cc_advanced,cc_state)};menu_parent=h;menu_dirty=true
+                        menu=if cc_advanced==5 {quick_open(h)} else if cc_advanced==4 {brightness_open(h)} else {pulse_control_open(h,selected,cc_advanced,cc_state)};menu_parent=h;menu_dirty=true
                     }
                     dirty=true
                 }
@@ -314,7 +326,8 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                     ShmHost.runner_frame(menu,visual,if spring_active(runner_motion) {1} else {0})
 
                 }
-                let result=if mode==CC_POPUP&&cc_advanced==1 {if mixer_prepare(menu,menu_parent,cc_state,mut mixer,mut mixer_anim) {mixer_live_draw(menu,menu_parent,cc_state,mut mixer,mixer_anim,cc_failed)} else {-1}}
+                let result=if mode==CC_POPUP&&cc_advanced==5 {let old=quick_layout(ShmHost.width(menu_parent),ShmHost.group_output_height(menu_parent)-BAR_HEIGHT,quick_motion.pixel);let _=list_position_tick(mut quick_motion,QUICK_ROWS*58,old.h-54,ShmHost.now_ms(),control_list_scroll_duration());let l=quick_layout(ShmHost.width(menu_parent),ShmHost.group_output_height(menu_parent)-BAR_HEIGHT,quick_motion.pixel);ShmHost.cc_motion_frames(menu,if quick_motion.active {1} else {0});let r=quick_live_draw(menu,l,cc_state,CcHost.network_type(),ShmHost.cc_night_state(),cc_rev,cc_failed);if r==1 {quick_painted=cc_rev;quick_layout_painted=l};r}
+                    else if mode==CC_POPUP&&cc_advanced==1 {if mixer_prepare(menu,menu_parent,cc_state,mut mixer,mut mixer_anim) {mixer_live_draw(menu,menu_parent,cc_state,mut mixer,mixer_anim,cc_failed)} else {-1}}
                     else if mode==CC_POPUP&&(cc_advanced==2||cc_advanced==3) {pulse_control_draw(menu,menu_parent,cc_kind,cc_advanced,cc_state,mut pulse_ui,mut conn,cc_failed)}
                     else if mode==CC_POPUP&&cc_advanced==4 {brightness_live_draw(menu,menu_parent,mut brightness_ui)}
                     else if mode==CC_POPUP {cc_draw(menu,cc_state,cc_kind,cc_failed)}
@@ -359,39 +372,48 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                     else if mode == 8 { task_menu_event(menu, me) }
                     else if mode==1&&ShmHost.home_view(menu)>=0 {home_event_live(menu,me)}
                     else if mode==CC_POPUP {
-                        if cc_advanced==1 {
+                        if cc_advanced!=5&&(me&4)!=0&&ShmHost.cc_back_hit(menu)!=0 {
+                            ShmHost.close(menu);menu=quick_open(menu_parent);cc_kind=QUICK_OVERVIEW;cc_advanced=5;cc_failed=false;quick_painted=0;menu_dirty=menu!=0;dirty=true
+                        } else if cc_advanced==5 {
+                            let scroll=ShmHost.cc_scroll_pixels(menu)
+                            if scroll!=0 {let l=quick_layout(ShmHost.width(menu_parent),ShmHost.group_output_height(menu_parent)-BAR_HEIGHT,quick_motion.pixel);if list_position_move(mut quick_motion,QUICK_ROWS*58,l.h-54,scroll,ShmHost.now_ms(),control_list_scroll_duration()) {menu_dirty=true;ShmHost.cc_render_token(menu,0)}}
+                            if scroll==0&&quick_painted==cc_rev&&(me&4)!=0 {
+                                let xy:[i32;4]=[0;4];let request=if ShmHost.cc_pointer(menu,mut xy)!=0 {quick_gesture(quick_layout_painted,cc_state,xy)} else {quick_none()}
+                                if request.op==1 {cc_failed=CcHost.action(request.kind,request.value)!=0;menu_dirty=true;dirty=true}
+                                else if request.op==4||request.op==0&&request.kind==CC_NIGHT {ShmHost.close(menu);menu=0u64;if settings==0 {settings=open_popup(h,3)};if settings!=0 {ShmHost.cc_open_settings(settings,if request.kind==CC_NIGHT {1} else {0});settings_dirty=true};dirty=true}
+                                else if request.op==0 {
+                                    ShmHost.close(menu);menu=0u64;cc_kind=request.kind;cc_advanced=cc_control_variant(cc_kind,ShmHost.cc_mixer_enabled()!=0,ShmHost.cc_connections_enabled()!=0);pulse_ui=pulse_control_new();brightness_ui=brightness_ui_new();cc_failed=false;mixer=mixer_new();mixer_anim=mixer_motion_new();conn=conn_new();CcHost.refresh(cc_mask(cc_kind));cc_state=cc_snapshot();menu=if cc_advanced==4 {brightness_open(menu_parent)} else {pulse_control_open(menu_parent,cc_kind,cc_advanced,cc_state)};if menu!=0 {ShmHost.cc_back_set(menu,1)};menu_dirty=menu!=0;dirty=true
+                                }
+                            }
+                        } else if cc_advanced==1 {
                             if (me&4)!=0 {
                                 let xy:[i32;4]=[0;4]
                                 if ShmHost.cc_pointer(menu,mut xy)!=0&&mixer.ready {
                                     let master=if mixer.painted_cc==CcHost.revision() {mixer_master_gesture(cc_state,mixer.layout,xy)} else {CcAction{field:-1,value:-1}}
                                     if master.field>=0 {cc_failed=CcHost.action(master.field,master.value)!=0;menu_dirty=true;dirty=true}
                                     else {
-                                        let hit=mixer_gesture_layout(mixer.tab,mixer.layout,mixer.page,CcHost.mixer_count(mixer.tab),xy)
+                                        let hit=mixer_gesture_layout(mixer.tab,mixer.layout,mixer.scroll.pixel,CcHost.mixer_count(mixer.tab),xy)
                                         if mixer_apply(mut mixer,hit) {menu_dirty=true}
                                     }
                                 }
                             }
                             if (me&8)!=0 {let a:[i32;6]=[0;6];ShmHost.popup_input(menu,mut a);if mixer_keyboard(mut mixer,a[0]) {menu_dirty=true}}
-                            let scroll=ShmHost.cc_scroll(menu)
-                            if scroll!=0&&mixer.ready&&mixer.layout.overflow {
-                                let page=mixer_capacity_page(CcHost.mixer_count(mixer.tab),mixer.page+scroll,mixer.layout.capacity)
-                                if page!=mixer.page {mixer.page=page;mixer.focus=-1;mixer.epoch=mixer.epoch+1;menu_dirty=true}
-                            }
+                            let scroll=if mixer.layout.desk {ShmHost.cc_scroll_desk(menu)} else {ShmHost.cc_scroll_pixels(menu)}
+                            if scroll!=0&&mixer.ready&&mixer.layout.overflow {mixer_scroll_move(mut mixer,mixer.layout,CcHost.mixer_count(mixer.tab),scroll,ShmHost.now_ms(),control_list_scroll_duration());mixer.focus=-1;menu_dirty=true}
                         } else if cc_advanced==2 {
                             let hit=conn_none();let count=CcHost.conn_count();let layout=pulse_ui.network
                             let ready=pulse_ui.ready&&pulse_ui.painted==CcHost.revision()&&pulse_ui.conn_painted==CcHost.conn_revision()
                             if ready&&(me&4)!=0 {
                                 let xy:[i32;4]=[0;4]
-                                if ShmHost.cc_pointer(menu,mut xy)!=0 {hit=network_gesture(if cc_kind==CC_WIFI {0} else {1},layout,conn.page,count,xy)}
+                                if ShmHost.cc_pointer(menu,mut xy)!=0 {hit=network_gesture(if cc_kind==CC_WIFI {0} else {1},layout,conn.scroll.pixel,count,xy)}
                             }
                             if ready&&(me&8)!=0 {let a:[i32;6]=[0;6];ShmHost.popup_input(menu,mut a);hit=pulse_network_key(mut conn,layout,count,a[0]);menu_dirty=true}
                             if hit.op==5 {
                                 let radio=if cc_kind==CC_WIFI {conn_net().radio} else {cc_state[cc_kind.to_u64()]}
                                 if radio>=0 {cc_failed=CcHost.action(cc_kind,1-radio)!=0;menu_dirty=true;dirty=true}
-                            } else if hit.op==3||hit.op==4 {conn.page=network_page(layout,count,conn.page+if hit.op==3 {-1} else {1});conn.focus=-1;menu_dirty=true}
-                            else if conn_apply(mut conn,hit) {menu_dirty=true}
-                            let scroll=ShmHost.cc_scroll(menu)
-                            if ready&&scroll!=0&&layout.overflow {let page=network_page(layout,count,conn.page+scroll);if page!=conn.page {conn.page=page;conn.focus=-1;menu_dirty=true}}
+                            } else if conn_apply(mut conn,hit) {menu_dirty=true}
+                            let scroll=ShmHost.cc_scroll_pixels(menu)
+                            if ready&&scroll!=0&&layout.overflow {network_scroll_move(mut conn,layout,count,scroll,ShmHost.now_ms(),control_list_scroll_duration());conn.focus=-1;menu_dirty=true}
                         } else if cc_advanced==3 {
                             let request=CcAction{field:-1,value:-1}
                             let ready=pulse_ui.ready&&pulse_ui.painted==CcHost.revision()
@@ -472,14 +494,20 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         if agenda.active&&(menu==0||mode!=WIDGET_CAL_MODE) {agenda_session_close(mut agenda,agenda_today_date(date))}
         if agenda.active&&ShmHost.agenda_enabled()==0 {ShmHost.close(menu);menu=0u64;agenda_session_close(mut agenda,agenda_today_date(date));dirty=true}
         if settings != 0 {
-            if settings_dirty { if draw_menu(settings, 3) < 0 { ShmHost.close(settings); settings = 0u64 }; settings_dirty = false }
+            if settings_dirty {
+                let page=ShmHost.device_page(settings)
+                let painted=if device_page_valid(page) {device_live_draw(settings,mut device_ui,cc_state,conn_owner)} else {ShmHost.cc_motion_frames(settings,0);ShmHost.cc_render_token(settings,0);draw_menu(settings,3)}
+                if painted<0 {ShmHost.close(settings);settings=0u64;device_ui=device_ui_new()};settings_dirty=false
+            }
             if settings != 0 {
                 let se = ShmHost.poll(settings, 0)
-                if (se & 1) != 0 { ShmHost.close(settings); settings = 0u64;dirty=true;menu_dirty=true }
+                if (se & 1) != 0 { ShmHost.close(settings); settings = 0u64;device_ui=device_ui_new();dirty=true;menu_dirty=true }
                 else {
                     apply_text_input(settings)
                     settings_search_prepare(settings)
-                    let result = ShmHost.settings_event(settings, se)
+                    let device_event=device_live_event(settings,se,mut device_ui,cc_state,conn_owner)
+                    let result=if device_event.consumed {0} else {ShmHost.settings_event(settings,se)}
+                    if device_event.changed {settings_dirty=true;dirty=true;menu_dirty=true}
                     ShmHost.clip_sync(probe)
                     if result == 1 { plan_dirty=true;retry_panels=true;refresh_palette(); let _export=export_target_themes(mut app_theme_state); dirty = true; settings_dirty = true; menu_dirty=true }
                     else if result==4 {plan_dirty=true;dirty=true;settings_dirty=true;menu_dirty=true}

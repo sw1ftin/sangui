@@ -1,0 +1,30 @@
+namespace sangui
+
+@derive(Copy,Eq)
+priv struct ListPosition {pixel:i32,from:i32,target:i32,started:u64,active:bool}
+priv fn list_position_at(pixel:i32)->ListPosition {ListPosition{pixel:pixel,from:pixel,target:pixel,started:0,active:false}}
+priv fn list_position_tick(mut s:ListPosition,content:i32,viewport:i32,now:u64,duration:i32)->bool {
+    let previous=s.pixel;s.target=list_scroll_clamp(s.target.to_f64(),content,viewport).to_i32()
+    s.pixel=list_scroll_clamp(s.pixel.to_f64(),content,viewport).to_i32()
+    if s.active {s.pixel=(list_scroll_sample(s.from.to_f64(),s.target.to_f64(),now-s.started,duration,content,viewport)+0.5).to_i32();if s.pixel==s.target {s.active=false}}
+    previous!=s.pixel
+}
+priv fn list_position_move(mut s:ListPosition,content:i32,viewport:i32,delta:i32,now:u64,duration:i32)->bool {
+    let target=list_scroll_target(s.pixel.to_f64(),s.target.to_f64(),delta.to_f64(),content,viewport,duration<=0).to_i32()
+    if duration<=0 {let changed=s.pixel!=target;s=list_position_at(target);return changed}
+    if target==s.target {return false};s.from=s.pixel;s.target=target;s.started=now;s.active=target!=s.pixel;true
+}
+priv fn list_position_reveal(mut s:ListPosition,content:i32,viewport:i32,start:i32,end:i32)->bool {
+    let target=list_scroll_reveal(s.pixel.to_f64(),start,end,content,viewport).to_i32();let changed=s.pixel!=target;s=list_position_at(target);changed
+}
+
+test "list position accumulates wheel targets and cancels motion on direct input and clipping" {
+    let s=list_position_at(0)
+    assert list_position_move(mut s,500,100,27,100,100)&&s.active&&s.pixel==0
+    assert list_position_tick(mut s,500,100,150,100)&&s.pixel>0&&s.pixel<27
+    assert list_position_move(mut s,500,100,27,150,100)&&s.target==54
+    assert list_position_tick(mut s,500,100,250,100)&&s.pixel==54&&!s.active
+    assert !list_position_move(mut s,500,100,0,250,100)
+    assert list_position_reveal(mut s,500,100,200,230)&&s.pixel==130&&!s.active
+    assert list_position_tick(mut s,100,100,251,100)&&s.pixel==0
+}
