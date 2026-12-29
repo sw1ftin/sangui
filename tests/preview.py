@@ -156,3 +156,5 @@ if __name__ == '__main__':
     subprocess.run([sys.executable, Path(__file__).with_name("input_embedded_visual.py"), sys.argv[1]], check=True)
 
     subprocess.run([sys.executable, Path(__file__).with_name("places_icons.py"), sys.argv[1]], check=True)
+
+    subprocess.run([sys.executable, Path(__file__).with_name("designer_scroll.py"), sys.argv[1]], check=True)

@@ -7,8 +7,20 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
     if args.len()==1&&args[0]=="--desktop-widget-protocol" {return desktop_protocol_fixture()}
     if args.len()==5&&args[0]=="--preview-desktop-widget" {return desktop_preview_state(args[4],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])))}
     if args.len()==3&&args[0]=="--preview-desktop-widget" {return desktop_preview(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))}
-    if args.len()==1&&(args[0]=="agent-hub-window"||args[0]=="agent-hub") {return run_agent_hub(0)}
-    if args.len()==2&&args[0]=="agent-hub-drawer" {return run_agent_hub(ShmHost.parse_int(std.bytes.of_str(args[1])))}
+    if args.len()==1&&(args[0]=="agent-hub-window"||args[0]=="agent-hub") {return run_agent_hub(0,-1)}
+    if args.len()==2&&args[0]=="agent-hub-drawer" {return run_agent_hub(ShmHost.parse_int(std.bytes.of_str(args[1])),-1)}
+    if args.len()==3&&args[0]=="agent-hub-drawer" {
+        if args[2]!="left"&&args[2]!="right" {return 2u8}
+        return run_agent_hub(ShmHost.parse_int(std.bytes.of_str(args[1])),if args[2]=="left" {1} else {0})
+    }
+    if args.len()==1&&args[0]=="--agent-button-edge-fixture" {
+        let h=ShmHost.preview(960,BAR_HEIGHT);if h==0 {return 2u8};defer ShmHost.close(h)
+        if draw(h,.Hyprland,"09:41")!=1 {return 2u8}
+        let out:[i32;32]=[0;32];let n=ShmHost.agent_button_edges_fixture(h,mut out);if n<0 {return 2u8}
+        let line=""
+        for i in 0..n {if i>0 {line.push(",")};line.push(if out[i.to_u64()]==1 {"left"} else {"right"})}
+        line.push("\n");try {std.sys.Stdio.write_out(std.bytes.of_str(line))?} catch {std.sys.IoError{..}=>return 2u8};return 0u8
+    }
     if args.len()==3&&args[0]=="--preview-palette-motion" {return preview_palette_motion(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))}
     if args.len()==2&&args[0]=="--clock-format-fixture" {return clock_format_fixture(ShmHost.parse_int(std.bytes.of_str(args[1])))}
     if args.len()==4&&args[0]=="--preview-calendar-locale" {return clock_calendar_preview(ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),args[3])}
@@ -57,6 +69,7 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
         clipboard_draw(c,CLIP_WIDTH)
         return if ClipboardHost.save(c,std.bytes.of_str(args[1]))==0 {0u8} else {2u8}
     }
+    if args.len()==7&&args[0]=="--preview-agent-scroll" {return preview_agent_drawer_at(args[6],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])),ShmHost.parse_int(std.bytes.of_str(args[5])))}
     if args.len()==6&&args[0]=="--preview-agent-drawer" {return preview_agent_drawer(args[5],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])))}
     if args.len()==2&&args[0]=="--preview-agent-hub" {return preview_agent_hub(args[1],false)}
     if args.len()==2&&args[0]=="--preview-agent-permission" {return preview_agent_hub(args[1],true)}
@@ -378,6 +391,25 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
         ShmHost.mode(p,3);ShmHost.preview_settings_search(p,std.bytes.of_str(args[1]))
         if draw_menu(p,3)!=1||ShmHost.save(p,std.bytes.of_str(args[4]))!=0 {return 2u8}
         return 0u8
+    }
+    if args.len()==3&&args[0]=="--designer-fixture" {
+        let width=ShmHost.parse_int(std.bytes.of_str(args[2]))
+        let p=ShmHost.preview_scaled(width,if width<780 {620} else {680},ShmHost.parse_int(std.bytes.of_str(args[1])))
+        if p==0 {return 2u8};defer ShmHost.close(p)
+        ShmHost.mode(p,3)
+        for action in [13i32,14,11,12,0,1,2,2,7,1,8,9,1,3,4,5,6,13,14] {
+            if draw_menu(p,3)!=1||ShmHost.designer_fixture(p,action)==0 {return 2u8}
+        }
+        return 0u8
+    }
+    if args.len()==5&&args[0]=="--preview-designer-scroll" {
+        let width=ShmHost.parse_int(std.bytes.of_str(args[3]))
+        let p=ShmHost.preview_scaled(width,if width<780 {620} else {680},ShmHost.parse_int(std.bytes.of_str(args[1])))
+        if p==0 {return 2u8};defer ShmHost.close(p)
+        ShmHost.mode(p,3)
+        if draw_menu(p,3)!=1 {return 2u8}
+        if args[2]=="bottom"||args[2]=="inspector" {let _=ShmHost.designer_fixture(p,if args[2]=="bottom" {6} else {10});if draw_menu(p,3)!=1 {return 2u8}}
+        return if ShmHost.save(p,std.bytes.of_str(args[4]))==0 {0u8} else {2u8}
     }
     if args.len()==7&&args[0]=="--preview-settings-dropdown-frame" {
         let w=ShmHost.parse_int(std.bytes.of_str(args[4]))

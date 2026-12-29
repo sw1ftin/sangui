@@ -58,12 +58,13 @@ class AgentDrawer(Server):
         else:super().request(oid,opcode,p)
 
 binary=Path(sys.argv[1]).resolve()
-for scale,left in ((1,False),(2,True)):
+for scale,left,override in ((1,False,None),(2,True,None),(1,False,"left"),(2,True,"right")):
     with tempfile.TemporaryDirectory() as d:
         folder=Path(d)/'sangui';folder.mkdir(mode=0o700)
         profile=folder/'agent-hub.ini';profile.write_text(f'[hub]\nleft={int(left)}\n');profile.chmod(0o600)
         client,peer=socket.socketpair();env=dict(os.environ,XDG_CONFIG_HOME=d,WAYLAND_SOCKET=str(client.fileno()));env.pop('WAYLAND_DISPLAY',None)
-        proc=subprocess.Popen([binary,'agent-hub-drawer','7'],env=env,pass_fds=(client.fileno(),),stderr=subprocess.PIPE);client.close();server=AgentDrawer(peer,scale,left)
+        original=profile.read_bytes();args=[binary,'agent-hub-drawer','7']+([override] if override else [])
+        proc=subprocess.Popen(args,env=env,pass_fds=(client.fileno(),),stderr=subprocess.PIPE);client.close();server=AgentDrawer(peer,scale,override=='left' if override else left)
         try:
             end=time.monotonic()+8
             while proc.poll() is None and time.monotonic()<end:
@@ -75,7 +76,17 @@ for scale,left in ((1,False),(2,True)):
             assert proc.wait(timeout=3)==0,proc.stderr.read()
             assert server.input_empty and server.input_full and len(server.frames)>=2
             assert not (folder/'agent-bookmark.json').exists()
+            assert profile.read_bytes()==original
         finally:
             if proc.poll() is None:proc.kill();proc.wait()
             server.close();peer.close()
+# Panel button geometry uses actual rendered module placement, not the global preferred edge.
+with tempfile.TemporaryDirectory() as d:
+    folder=Path(d)/'sangui';folder.mkdir(mode=0o700)
+    env=dict(os.environ,XDG_CONFIG_HOME=d);env.pop('WAYLAND_DISPLAY',None);env.pop('WAYLAND_SOCKET',None)
+    run=lambda:subprocess.check_output([binary,'--agent-button-edge-fixture'],env=env,text=True).strip()
+    assert run()=='' # optional Agent Hub is absent from default panel
+    cfg=folder/'config.ini';payload='SANGUI-WIDGETS\t1\t4\t0\n'+''.join(f'I\t{i+1}\tagent-hub\t{i}\t0\t0\t2\t0\t0\n' for i in range(3))
+    cfg.write_text('[panel]\ninstances-v1='+payload.replace('\t','\\t').replace('\n','\\n')+'\n')
+    assert run()=='left,right,right'
 print('PASS: Agent Hub layer-shell overlay, selected output, non-reserving left/right, slide input exclusion, 1×/2× and release-click close')

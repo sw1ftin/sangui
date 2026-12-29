@@ -108,6 +108,7 @@ lib="$work/policy.a"
 run agent-profile tests/agent_profiles_test.c native/agent_hub.c $(pkg-config --cflags --libs glib-2.0 json-c)
 lib="$work/clock-host.a"
 sh tests/build_blood_test_abi.sh "$lib" --host
+run agent-scroll-host -Wno-unused-function tests/agent_scroll_host_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
 run app-preferences-ui -Wno-unused-function tests/app_preferences_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
 run quick-settings -Wno-unused-function tests/quick_settings_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
 run typography-settings -Wno-unused-function tests/typography_settings_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
@@ -148,6 +149,9 @@ if [ "${WORKSPACE:-}" = "$root" ]; then
         sh tests/motion_native.sh
         python3 tests/mock_agenda_input.py "$daemon"
         python3 tests/agenda_preview.py "$daemon"
+        python3 tests/designer_scroll.py "$daemon"
+        python3 tests/mock_agent_window.py "$daemon"
+        python3 tests/agent_hub.py "$daemon"
     fi
 fi
 

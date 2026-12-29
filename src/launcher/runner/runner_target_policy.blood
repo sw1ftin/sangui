@@ -1,0 +1,34 @@
+namespace sangui
+
+priv fn runner_target_pick(rects:[i32],cursor:bool,x:f64,y:f64,focused:i32,primary:i32)->i32 {
+    if rects.len()%6!=0||rects.len()>96 {return -1}
+    let first=-1i32
+    let hit=-1i32
+    let focus_hit=false
+    let primary_hit=false
+    let focus_valid=false
+    let primary_valid=false
+    for i in 0..rects.len()/6 {
+        let o=i*6;let slot=i.to_i32()
+        if rects[o]==0 {continue}
+        if first<0 {first=slot}
+        if slot==focused {focus_valid=true}
+        if slot==primary {primary_valid=true}
+        if !cursor||rects[o+5]==0||rects[o+3]<=0||rects[o+4]<=0 {continue}
+        let left=rects[o+1].to_f64();let top=rects[o+2].to_f64()
+        if x>=left&&x<left+rects[o+3].to_f64()&&y>=top&&y<top+rects[o+4].to_f64() {
+            if hit<0 {hit=slot}
+            if slot==focused {focus_hit=true}
+            if slot==primary {primary_hit=true}
+        }
+    }
+    if hit>=0 {return if focus_hit {focused} else if primary_hit {primary} else {hit}}
+    if focus_valid {focused} else if primary_valid {primary} else {first}
+}
+
+@c_fn("sangui_shm_runner_target_pick")
+priv fn runner_target_pick_abi(rects:[i32],cursor:i32,x:f64,y:f64,focused:i32,primary:i32)->i32 {
+    runner_target_pick(rects,cursor!=0,x,y,focused,primary)
+}
+
+priv fn runner_target_same(old:u32,next:u32)->bool {old!=0&&old==next}

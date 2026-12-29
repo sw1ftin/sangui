@@ -110,3 +110,16 @@ test "clock modes select independent time and date strings" {
     assert widget_clock_text(t,2)=="00:00 01.01"
     assert widget_clock_text(t,3)=="01.01.1970"
 }
+
+test "repeatable spacers have distinct ids and mutable widths" {
+    let p=sangui_config.widget_panel()
+    let first=sangui_config.widget_add(mut p,"spacer",0,0)
+    let second=sangui_config.widget_add(mut p,"spacer",1,0)
+    let third=sangui_config.widget_add(mut p,"spacer",1,0)
+    assert first>0&&second>first&&third>second
+    assert sangui_config.widget_edit(mut p,second,96,0,0,0,0)
+    assert p.items[0].width==0&&p.items[1].width==96&&p.items[2].width==0
+    assert sangui_config.widget_remove(mut p,second)&&p.items.len()==2
+    assert sangui_config.widget_undo(mut p)&&p.items.len()==3
+    assert p.items[1].id==second&&p.items[1].width==96
+}

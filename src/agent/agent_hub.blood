@@ -48,11 +48,11 @@ priv struct AgentState {
     can_list:bool, can_load:bool, can_resume:bool,
     status:str, reply:str, tool:str, permission_id:str, permission_allow:str,
     permission_deny:str, permission_detail:str, deadline:u64,
-    sessions:Vec<str>,session_titles:Vec<str>,session_cwds:Vec<str>,next_cursor:str,
+    sessions:Vec<str>,session_titles:Vec<str>,session_cwds:Vec<str>,next_cursor:str,list_cursors:Vec<str>,
     model_id:str,model_current:str,model_values:Vec<str>,model_names:Vec<str>,model_legacy:bool,pending_model:str,session_title:str,revision:u64
 }
 priv fn agent_state()->AgentState {
-    AgentState{phase:ACP_IDLE,next_id:1,pending_id:0,session:"",can_list:false,can_load:false,can_resume:false,status:"Not connected",reply:"",tool:"",permission_id:"",permission_allow:"",permission_deny:"",permission_detail:"",deadline:0,sessions:[],session_titles:[],session_cwds:[],next_cursor:"",model_id:"",model_current:"",model_values:[],model_names:[],model_legacy:false,pending_model:"",session_title:"",revision:0}
+    AgentState{phase:ACP_IDLE,next_id:1,pending_id:0,session:"",can_list:false,can_load:false,can_resume:false,status:"Not connected",reply:"",tool:"",permission_id:"",permission_allow:"",permission_deny:"",permission_detail:"",deadline:0,sessions:[],session_titles:[],session_cwds:[],next_cursor:"",list_cursors:[],model_id:"",model_current:"",model_values:[],model_names:[],model_legacy:false,pending_model:"",session_title:"",revision:0}
 }
 priv fn agent_quote(s:str)->str {std.json.encode(s)}
 priv fn agent_request(id:i32,method:str,params:str)->str {
@@ -113,12 +113,19 @@ priv fn agent_open_session(h:u64,move s:AgentState,cwd:str,session:str,now:u64)-
     s.reply="";s.session=session.clone();s.session_title="";s.model_id="";s.model_current="";s.model_values=[];s.model_names=[];s.model_legacy=false;s.status="Opening session…"
     let params=agent_session_params(cwd,s.session.clone());agent_call(h,move s,method,params,ACP_SESSION,now)
 }
+priv fn agent_session_append(mut s:AgentState,id:str,title:str,cwd:str) {
+    if id==""||s.sessions.len()>=400 {return}
+    for seen in s.sessions {if seen==id {return}}
+    s.sessions.push(id.clone());s.session_titles.push(if title=="" {id.clone()} else {title.clone()});s.session_cwds.push(cwd.clone())
+}
 priv fn agent_list(h:u64,move s:AgentState,cwd:str,now:u64)->AgentState needs {AcpPipe} {
     if s.phase!=ACP_READY||!s.can_list {return s}
-    s.status="Listing sessions…";s.next_cursor="";s.sessions=[];s.session_titles=[];s.session_cwds=[];agent_call(h,move s,"session/list","{\"cwd\":${agent_quote(cwd)}}",ACP_LIST,now)
+    s.status="Listing sessions…";s.next_cursor="";s.list_cursors=[];s.sessions=[];s.session_titles=[];s.session_cwds=[];agent_call(h,move s,"session/list","{\"cwd\":${agent_quote(cwd)}}",ACP_LIST,now)
 }
 priv fn agent_list_more(h:u64,move s:AgentState,cwd:str,now:u64)->AgentState needs {AcpPipe} {
-    if s.phase!=ACP_READY||!s.can_list||s.next_cursor=="" {return s}
+    if s.phase!=ACP_READY||!s.can_list||s.next_cursor==""||s.sessions.len()>=400||s.list_cursors.len()>=16 {return s}
+    for seen in s.list_cursors {if seen==s.next_cursor {return s}}
+    s.list_cursors.push(s.next_cursor.clone())
     let params="{\"cwd\":${agent_quote(cwd)},\"cursor\":${agent_quote(s.next_cursor)}}"
     s.status="Listing more sessions…";agent_call(h,move s,"session/list",params,ACP_LIST,now)
 }
@@ -256,6 +263,7 @@ priv fn agent_receive(h:u64,move s:AgentState)->AgentState needs {AcpPipe} {
         let message=agent_error_message(agent_raw(h,"error/code"),s.phase,agent_string(h,"error/data/errorName"))
         if s.phase==ACP_INIT {return agent_fail(move s,message)}
         if s.phase==ACP_SESSION {s.session="";s.model_id=""}
+        if s.phase==ACP_LIST&&s.list_cursors.len()>0 {let _=s.list_cursors.pop() ?? ""}
         s=agent_permission(h,move s,false);s.phase=ACP_READY;s.status=message;return s
     }
     if !agent_has(h,"result") {return agent_fail(move s,"Missing ACP response result")}
@@ -271,14 +279,17 @@ priv fn agent_receive(h:u64,move s:AgentState)->AgentState needs {AcpPipe} {
         if s.session=="" {return agent_fail(move s,"Agent did not return session id")}
         agent_models(h,mut s,"result");s.status="Session ready"
     } else if s.phase==ACP_LIST {
-        let sessions:Vec<str>=[];let titles:Vec<str>=[];let dirs:Vec<str>=[]
         let i=0i32
         while i<100 {
             let sid=agent_string(h,"result/sessions/${i}/sessionId")
             if sid=="" {break}
-            sessions.push(sid.clone());let title=agent_string(h,"result/sessions/${i}/title");titles.push(if title=="" {sid} else {title});dirs.push(agent_string(h,"result/sessions/${i}/cwd"));i=i+1
+            agent_session_append(mut s,sid,agent_string(h,"result/sessions/${i}/title"),agent_string(h,"result/sessions/${i}/cwd"));i=i+1
         }
-        s.sessions=sessions;s.session_titles=titles;s.session_cwds=dirs;s.next_cursor=agent_string(h,"result/nextCursor");s.status="${i} sessions"
+        let next=agent_string(h,"result/nextCursor");let repeated=false
+        for seen in s.list_cursors {if seen==next {repeated=true;break}}
+        let limited=s.sessions.len()>=400||s.list_cursors.len()>=16
+        s.next_cursor=if repeated||limited {""} else {next}
+        s.status=if limited {"${s.sessions.len()} sessions · limit reached"} else if repeated {"${s.sessions.len()} sessions · repeated cursor stopped"} else {"${s.sessions.len()} sessions"}
     } else if s.phase==ACP_CONFIG {
         agent_models(h,mut s,"result");if s.model_legacy&&!agent_has(h,"result/models")&&s.pending_model!="" {s.model_current=s.pending_model.clone()};s.pending_model="";s.status="Model selection confirmed by agent"
     } else if s.phase==ACP_PROMPT||s.phase==ACP_CANCEL {

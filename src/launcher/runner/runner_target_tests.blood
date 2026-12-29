@@ -1,0 +1,30 @@
+namespace sangui
+
+test "runner target follows logical cursor not focused monitor" {
+    let a:[i32;12]=[1,-1920,0,1920,1080,1,1,0,0,1280,720,1]
+    assert runner_target_pick(a,true,0.0,100.0,0,0)==1
+    assert runner_target_pick(a,true,-1.0,100.0,1,1)==0
+    assert runner_target_pick(a,true,1279.9,719.9,0,0)==1
+    assert runner_target_pick(a,true,1280.0,720.0,0,1)==0
+}
+test "runner target chooses focused or primary when cursor unavailable" {
+    let a:[i32;12]=[1,0,0,100,100,0,1,100,0,100,100,1]
+    assert runner_target_pick(a,false,0.0,0.0,1,0)==1
+    assert runner_target_pick(a,true,50.0,50.0,-1,0)==0
+    assert runner_target_pick(a,false,0.0,0.0,-1,-1)==0
+    let gone:[i32;12]=[0,0,0,100,100,1,0,0,0,100,100,1]
+    assert runner_target_pick(gone,true,10.0,10.0,0,1)==-1
+}
+test "runner target ambiguous overlap prefers focus then primary" {
+    let a:[i32;12]=[1,0,0,100,100,1,1,50,0,100,100,1]
+    assert runner_target_pick(a,true,70.0,50.0,1,0)==1
+    assert runner_target_pick(a,true,70.0,50.0,-1,0)==0
+    assert runner_target_pick(a,true,70.0,50.0,-1,-1)==0
+}
+
+test "runner toggle retains only the same output generation" {
+    assert runner_target_same(12u32,12u32)
+    assert !runner_target_same(0u32,0u32)
+    assert !runner_target_same(12u32,13u32)
+    assert !runner_target_same(12u32,0u32)
+}

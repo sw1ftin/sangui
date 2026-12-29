@@ -470,11 +470,11 @@ priv fn hp_designer_meta(type:i32,kind:i32)->str needs {HostPagePaint} {
     let b:[u8;256]=[0;256];let n=HostPagePaint.designer_meta(type,kind,mut b)
     if n<=0||n>256 {return ""};std.text.from_utf8_lossy(b[0..n.to_u64()])
 }
-priv fn hp_designer_header(h:u64,undo:bool) needs {HostPagePaint} {
+priv fn hp_designer_header(h:u64,undo:bool,library_y:i32) needs {HostPagePaint} {
     hp_text(h,"Panel layout",20,108,28,15,1,4)
     hp_text(h,"Changes apply immediately",144,108,28,11,0,5)
     hp_fill(h,510,108,70,26,6,2);hp_center(h,"Undo",510,108,70,26,12,1,if undo {4} else {5})
-    hp_text(h,"Widget library",20,274,28,15,1,4);hp_text(h,"Drag to panel or click to select",166,274,28,11,0,5)
+    hp_text(h,"Widget library",20,library_y-32,28,15,1,4);hp_text(h,"Drag or add",166,library_y-32,28,11,0,5)
 }
 priv fn hp_designer_zone(h:u64,a:[i32]) needs {HostPagePaint} {
     let names=["LEFT","CENTER","RIGHT"];let hot=a[5]!=0
@@ -483,40 +483,42 @@ priv fn hp_designer_zone(h:u64,a:[i32]) needs {HostPagePaint} {
     hp_text(h,names[a[0].to_u64()],a[1]+9,a[2]+3,20,11,1,if a[6]!=0 {3} else {5})
 }
 priv fn hp_designer_tile(h:u64,a:[i32]) needs {HostPagePaint} {
-    let z=a[0];let x=a[1];let y=a[2];let w=a[3];let ht=a[4];let selected=a[7]!=0;let hot=a[8]!=0;let faded=a[9]!=0;let type=a[10]
+    let z=a[0];let x=a[1];let y=a[2];let w=a[3];let ht=a[4];let selected=a[7]!=0;let hot=a[8]!=0;let faded=a[9]!=0;let type=a[10];let disabled=a.len()>13&&a[13]!=0
     if faded {HostPagePaint.designer_group(h,-1)}
     hp_fill(h,x,y,w,ht,7,if z>=0&&selected {8} else {2})
     if selected||hot {HostPagePaint.designer_border(h,x,y,w,ht,HostPagePaint.color(if selected {10} else {5}))}
     let label=hp_designer_meta(type,0)
     if z>=0 {HostPagePaint.designer_symbol(h,type,x+(w-18)/2,y+5);hp_center(h,label,x,y+23,w,17,10,0,4)}
     else {
-        HostPagePaint.designer_symbol(h,type,x+9,y+9);HostPagePaint.clip(h,x+32,y,w-35,ht)
-        hp_text(h,label,x+34,y+4,23,12,1,4);hp_text(h,"Drag to add",x+34,y+25,20,10,0,5);HostPagePaint.unclip(h)
+        HostPagePaint.designer_symbol(h,type,x+9,y+7);hp_fit(h,label,x+7,y+28,w-14,18,11,0,4)
+        hp_fill(h,x+w-24,y+4,20,20,5,if hot&&!disabled {8} else {1})
+        hp_fill(h,x+w-19,y+13,10,2,1,if disabled {6}else{5});if !disabled {hp_fill(h,x+w-15,y+9,2,10,1,5)}
     }
     if faded {HostPagePaint.designer_group(h,38)}
     if z>=0&&a[11]!=0&&hot {let bx=a[5];hp_fill(h,if a[12]<bx+w/2 {bx-2} else {bx+w},a[6]+1,2,ht-2,1,3)}
 }
 priv fn hp_designer_inspector(h:u64,a:[i32]) needs {HostPagePaint} {
-    let id=a[0];let on=a[1]!=0;let type=a[2]
+    let id=a[0];let on=a[1]!=0;let type=a[2];let disabled=a.len()>10&&a[10]!=0
     hp_fill(h,20,436,560,148,9,1);hp_outline(h,20,436,560,148,9,10,6)
     if id!=0 {
         let name=hp_designer_meta(type,1);let title=if on {"${name}  #${id-10000}"} else {"Add ${name}"}
         hp_text(h,title,34,442,30,15,1,4)
-        hp_fill(h,450,442,112,28,6,if on {2} else {3});hp_center(h,if on {"Remove"} else {"Add"},450,442,112,28,12,1,if on {4} else {9})
+        hp_fill(h,450,442,112,28,6,if on||disabled {2} else {3});hp_center(h,if on {"Remove"} else if disabled {"Unavailable"} else {"Add"},450,442,112,28,12,1,if on {4} else if disabled {5} else {9})
         if on {
             hp_text(h,"Zone",34,480,28,12,0,5);hp_text(h,"Width",196,480,28,12,0,5);hp_text(h,"Min",386,480,28,12,0,5)
             hp_text(h,"Gap",34,516,28,12,0,5);hp_text(h,"Align",196,516,28,12,0,5)
             if type==5||type==6||type>=14&&type<=20 {hp_text(h,"Mode",34,552,28,12,0,5)}
             if type==31 {hp_text(h,"Mode",34,552,28,12,0,5);hp_text(h,"Volume OSD",326,552,28,12,0,5)}
-        } else {hp_text(h,"Drag to a zone or click Add. Each placement has its own settings.",34,484,24,12,0,5)}
+        } else {hp_text(h,if disabled {"Already placed or panel limit reached."} else {"Drag to a zone or click Add. Each placement has its own settings."},34,484,24,12,0,5)}
     } else {
-        hp_text(h,"Select a widget to configure",34,455,30,15,1,4);hp_text(h,"Drag a zone heading to swap groups. Drop outside to cancel.",34,489,24,12,0,5)
+        hp_text(h,"Select a widget to configure",34,455,30,15,1,4);hp_text(h,"Drop outside the panel layout to remove. Undo restores changes.",34,489,24,12,0,5)
     }
     if a[3]==0 {return}
     let x=a[6];let y=a[7]
     if a[4]!=0 {
+        let removing=a.len()>9&&a[9]!=0
         hp_fill(h,x-29,y-19,58,38,7,2);hp_outline(h,x-29,y-19,58,38,7,14,3)
-        HostPagePaint.designer_symbol(h,a[8],x-9,y-15);hp_center(h,hp_designer_meta(a[8],0),x-29,y+3,58,16,10,0,4)
+        HostPagePaint.designer_symbol(h,a[8],x-9,y-15);hp_center(h,if removing {"Remove"} else {hp_designer_meta(a[8],0)},x-29,y+3,58,16,10,0,if removing {3} else {4})
     } else if a[5]>=0&&a[5]<3 {
         let names=["Left","Center","Right"]
         hp_fill(h,x-38,y-15,76,30,7,2);hp_outline(h,x-38,y-15,76,30,7,13,3)
@@ -525,12 +527,12 @@ priv fn hp_designer_inspector(h:u64,a:[i32]) needs {HostPagePaint} {
 }
 @c_fn("sangui_shm_host_paint_designer")
 priv fn host_paint_designer_abi(h:u64,kind:i32,a:[i32]) needs {HostPagePaint} {
-    if kind==0&&a.len()>=1 {hp_designer_header(h,a[0]!=0)}
+    if kind==0&&a.len()>=2 {hp_designer_header(h,a[0]!=0,a[1])}
     else if kind==1&&a.len()>=7&&a[0]>=0&&a[0]<3 {hp_designer_zone(h,a)}
     else if kind==2&&a.len()>=3&&a[0]>=0&&a[0]<3 {
-        let z=a[0];let n=a[1];let scroll=a[2]
+        let z=a[0];let n=a[1]
         if n==0 {hp_center(h,"Drop widgets here",20+z*188,178,184,40,12,0,5)}
-        if n>6 {hp_center(h,"${scroll+1}–${std.num.min(n,scroll+6)} / ${n}",20+z*188+98,143,80,20,10,0,5)}
+        if n>6 {hp_center(h,"${n} widgets",20+z*188+98,143,80,20,10,0,5)}
     } else if kind==3&&a.len()>=13 {hp_designer_tile(h,a)}
     else if kind==4&&a.len()>=9 {hp_designer_inspector(h,a)}
 }

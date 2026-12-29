@@ -54,6 +54,7 @@ long long ipc_overview_task_workspace(int i);
 int ipc_overview_task_visible(int i);
 int ipc_overview_capture_valid(int i,unsigned revision);
 const char *ipc_overview_focused_monitor(void);
+int ipc_cursor_position(double *x,double *y);
 int ipc_overview_move(const char *address,long long source,long long target,unsigned revision);
 void ipc_overview_fixture(void);
 #endif

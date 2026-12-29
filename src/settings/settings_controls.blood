@@ -15,17 +15,17 @@ priv fn setting_slots(tab:i32,ox:i32,delta:i32,widget:i32)->Vec<SettingSlot> {
     let a:Vec<SettingSlot>=[]
     let x=ox+304
     if tab==0&&widget>0 {
-        a.push(slot(25,KIND_SELECT,0,ox+76,480,108,28))
-        a.push(slot(26,KIND_NUMBER,1,ox+246,480,128,28))
-        a.push(slot(43,KIND_NUMBER,2,ox+420,480,142,28))
-        a.push(slot(44,KIND_NUMBER,3,ox+76,516,108,28))
-        a.push(slot(45,KIND_SELECT,4,ox+246,516,128,28))
-        if widget==6 {a.push(slot(46,KIND_SELECT,5,ox+84,552,290,28))}
-        else if widget==5 {a.push(slot(47,KIND_SELECT,5,ox+84,552,290,28))}
-        else if widget>=14&&widget<=18 {a.push(slot(48,KIND_SELECT,5,ox+84,552,290,28))}
-        else if widget==19 {a.push(slot(49,KIND_SELECT,5,ox+84,552,290,28))}
-        else if widget==20 {a.push(slot(381,KIND_SELECT,5,ox+84,552,290,28))}
-        if widget==CC_MODULE {a.push(slot(380,KIND_SELECT,5,ox+84,552,230,28));a.push(slot(42,KIND_TOGGLE,6,ox+444,552,118,28))}
+        a.push(slot(25,KIND_SELECT,0,ox+76,480+delta,108,28))
+        a.push(slot(26,KIND_NUMBER,1,ox+246,480+delta,128,28))
+        a.push(slot(43,KIND_NUMBER,2,ox+420,480+delta,142,28))
+        a.push(slot(44,KIND_NUMBER,3,ox+76,516+delta,108,28))
+        a.push(slot(45,KIND_SELECT,4,ox+246,516+delta,128,28))
+        if widget==6 {a.push(slot(46,KIND_SELECT,5,ox+84,552+delta,290,28))}
+        else if widget==5 {a.push(slot(47,KIND_SELECT,5,ox+84,552+delta,290,28))}
+        else if widget>=14&&widget<=18 {a.push(slot(48,KIND_SELECT,5,ox+84,552+delta,290,28))}
+        else if widget==19 {a.push(slot(49,KIND_SELECT,5,ox+84,552+delta,290,28))}
+        else if widget==20 {a.push(slot(381,KIND_SELECT,5,ox+84,552+delta,290,28))}
+        if widget==CC_MODULE {a.push(slot(380,KIND_SELECT,5,ox+84,552+delta,230,28));a.push(slot(42,KIND_TOGGLE,6,ox+444,552+delta,118,28))}
     } else if tab==1 {
         a.push(slot(27,KIND_SELECT,0,x,120,260,32))
     } else if tab==2 {
@@ -143,7 +143,9 @@ priv fn draw_settings_controls(h:u64) needs {ShmHost} {
     ShmHost.setting_begin(h)
     let slots=setting_slots(ShmHost.setting_tab(h),ShmHost.setting_origin(h),ShmHost.setting_delta(h),ShmHost.setting_widget(h))
     let selected=ShmHost.setting_open(h)
+    let designer=ShmHost.setting_tab(h)==0
     for s in slots.view_of() {
+        if designer&&(s.rect.y<104||s.rect.y+s.rect.h>ShmHost.height(h)-36) {continue}
         paint_setting(h,s)
     }
     if selected!=0 {
