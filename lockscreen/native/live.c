@@ -49,20 +49,24 @@ static bool idle_eligible(void){return L.locked&&!L.finished&&pulse_lock_idle_el
 static int idle_elapsed(int64_t now){int64_t ms=now-L.idle_started;return ms<0?0:ms>240?240:(int)ms;}
 static void idle_update(int64_t now){
  bool eligible=idle_eligible();
+ int old_target=L.idle_target,old_progress=L.idle_progress;
  int next=pulse_lock_idle_progress(L.idle_from,L.idle_target,idle_elapsed(now),pulse_lock_setting(6));
  if(!eligible){L.idle_activity=now;L.idle_from=L.idle_target=next=0;}
  else{
    int target=now-L.idle_activity>=pulse_lock_setting(11)?1000:0;
    if(target!=L.idle_target){L.idle_from=next;L.idle_target=target;L.idle_started=now;next=pulse_lock_idle_progress(next,target,0,pulse_lock_setting(6));}
  }
- if(next!=L.idle_progress){L.idle_progress=next;dirty();}
+ L.idle_progress=next;
+ // A transition start/reversal or terminal frame wakes every output. During
+ // motion each output's own compositor frame callback determines its cadence.
+ if(old_target!=L.idle_target||(old_progress!=next&&(!eligible||next==L.idle_target)))dirty();
 }
 static void idle_activity(void){if(!L.locked||L.finished)return;L.idle_activity=monotonic();idle_update(L.idle_activity);}
 int pulse_lock_live_idle_progress(void){return L.idle_progress;}
 static int idle_timeout(int timeout,int64_t now){
  if(!idle_eligible())return timeout;
  int64_t until=L.idle_activity+pulse_lock_setting(11)-now;
- int next=L.idle_progress!=L.idle_target?16:L.idle_target==0?(until<=0?0:until>60000?60000:(int)until):-1;
+ int next=L.idle_progress!=L.idle_target?-1:L.idle_target==0?(until<=0?0:until>60000?60000:(int)until):-1;
  return next<0?timeout:timeout<0||next<timeout?next:timeout;
 }
 static void clear_secret(void){lock_secret_clear(&L.secret);}
@@ -215,7 +219,7 @@ int pulse_lock_live_present(uint64_t canvas){
  struct wl_shm_pool*pool=wl_shm_create_pool(L.shm,fd,(int32_t)bytes);close(fd);if(!pool){discard_frame(f);return -1;}
  f->buffer=wl_shm_pool_create_buffer(pool,0,w,h,stride,WL_SHM_FORMAT_XRGB8888);wl_shm_pool_destroy(pool);if(!f->buffer){discard_frame(f);return -1;}
  f->next=o->frames;o->frames=f;o->released++;wl_buffer_add_listener(f->buffer,&buffer_listener,f);
- wl_surface_set_buffer_scale(o->surface,p->s);wl_surface_attach(o->surface,f->buffer,0,0);wl_surface_damage_buffer(o->surface,0,0,w,h);if(L.state==3&&pulse_lock_live_elapsed()<pulse_lock_setting(7)&&!o->animation){o->animation=wl_surface_frame(o->surface);if(o->animation)wl_callback_add_listener(o->animation,&animation_listener,o);}wl_surface_commit(o->surface);if(L.active&&L.active->focus==o->surface)L.active->shown=output_presentation(o)==0&&L.active->focus_synced&&lock_group_ready(&L.active->group,L.active->xkb);return 0;
+ wl_surface_set_buffer_scale(o->surface,p->s);wl_surface_attach(o->surface,f->buffer,0,0);wl_surface_damage_buffer(o->surface,0,0,w,h);if(((L.state==3&&pulse_lock_live_elapsed()<pulse_lock_setting(7))||(output_presentation(o)==0&&L.idle_progress!=L.idle_target))&&!o->animation){o->animation=wl_surface_frame(o->surface);if(o->animation)wl_callback_add_listener(o->animation,&animation_listener,o);}wl_surface_commit(o->surface);if(L.active&&L.active->focus==o->surface)L.active->shown=output_presentation(o)==0&&L.active->focus_synced&&lock_group_ready(&L.active->group,L.active->xkb);return 0;
 }
 int pulse_lock_live_locked(void){return L.locked;}
 int pulse_lock_live_accepted(void){return L.accepted;}

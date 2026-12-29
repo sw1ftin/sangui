@@ -15,23 +15,31 @@
 #include "paint.h"
 #include "profile.h"
 static char *wall,*primary_output;
+// Only static, fully opaque wallpaper pixels are cached, never UI or secrets.
+struct background_cache {cairo_surface_t *image;int w,h,s,photo;uint64_t used;size_t bytes;};
+static struct background_cache backgrounds[4];
+static uint64_t background_clock;
+static size_t background_bytes;
+#define BACKGROUND_LIMIT ((size_t)128*1024*1024)
+static void background_drop(struct background_cache *b){if(b->image){cairo_surface_destroy(b->image);background_bytes-=b->bytes;}memset(b,0,sizeof *b);}
+static void background_clear(void){for(size_t i=0;i<4;i++)background_drop(&backgrounds[i]);background_clock=0;}
 static int conf[14]; // indices 0..7 visual settings; 9 keyboard layout
 extern int32_t pulse_lock_preview_valid(int32_t,int32_t,int32_t);
 extern int32_t pulse_lock_blur_size(int32_t,int32_t);
 extern int32_t pulse_lock_blur_rgb24(uint32_t*,uint64_t,uint32_t*,uint64_t,int32_t,int32_t,int32_t);
 void pulse_lock_config_open(void){
- cfg_load();
+ background_clear();cfg_load();
  conf[0]=cfg_lock_setting(0);conf[1]=cfg_lock_setting(1);conf[2]=cfg_lock_setting(2);conf[3]=!cfg_lock_setting(3);
  conf[4]=cfg_lock_setting(4);conf[5]=cfg_lock_setting(5);conf[6]=cfg_motion()&&cfg_lock_setting(6);conf[7]=conf[6]?cfg_lock_setting(7):0;
  conf[9]=cfg_lock_setting(9);conf[10]=cfg_lock_setting(10);conf[11]=cfg_lock_setting(11);conf[12]=cfg_lock_setting(12);conf[13]=cfg_lock_setting(13);primary_output=cfg_panel_primary();
  wall=cfg_wallpaper_path();pulse_lock_profile_open();
 }
-void pulse_lock_config_close(void){pulse_lock_profile_close();g_clear_pointer(&wall,g_free);g_clear_pointer(&primary_output,g_free);wallpaper_clear();cfg_close();}
+void pulse_lock_config_close(void){background_clear();pulse_lock_profile_close();g_clear_pointer(&wall,g_free);g_clear_pointer(&primary_output,g_free);wallpaper_clear();cfg_close();}
 int pulse_lock_setting(int i){return i>=0&&i<14?conf[i]:0;}
 const char *pulse_lock_primary_output(void){return primary_output?primary_output:"";}
 uint32_t pulse_lock_color(int i){return i>=0&&i<10?cfg_color(i):0;}
 int pulse_lock_samples(uint32_t *p,uint64_t n){return cfg_auto_palette()?wallpaper_samples(wall,p,n):0;}
-void pulse_lock_set_palette(const uint32_t*p,uint64_t n){if(n==8)cfg_set_palette(p,8);}
+void pulse_lock_set_palette(const uint32_t*p,uint64_t n){if(n==8){background_clear();cfg_set_palette(p,8); }}
 static void rgb(cairo_t*c,uint32_t color){cairo_set_source_rgb(c,((color>>16)&255)/255.,((color>>8)&255)/255.,(color&255)/255.);}
 static void rounded(cairo_t*c,double x,double y,double w,double h,double r){r=fmin(r,fmin(w,h)/2);cairo_new_sub_path(c);cairo_arc(c,x+w-r,y+r,r,-M_PI/2,0);cairo_arc(c,x+w-r,y+h-r,r,0,M_PI/2);cairo_arc(c,x+r,y+h-r,r,M_PI/2,M_PI);cairo_arc(c,x+r,y+r,r,M_PI,3*M_PI/2);cairo_close_path(c);}
 static Canvas *canvas(uint64_t h){return (Canvas *)(uintptr_t)h;}
@@ -56,7 +64,29 @@ static int soft_wallpaper(Canvas*p){
    cairo_save(p->cr);cairo_scale(p->cr,(double)p->w/w,(double)p->h/h);cairo_set_source_surface(p->cr,s,0,0);cairo_pattern_set_filter(cairo_get_source(p->cr),CAIRO_FILTER_BILINEAR);cairo_paint(p->cr);cairo_restore(p->cr);
  }cairo_surface_destroy(s);return ok;
 }
-int pulse_lock_background(uint64_t h){Canvas*p=canvas(h);rgb(p->cr,cfg_color(C_BG));cairo_paint(p->cr);if(!conf[3]||!wall||!soft_wallpaper(p))return 0;cairo_set_source_rgba(p->cr,0,0,0,conf[4]/100.);cairo_paint(p->cr);return 1;}
+static int draw_background(Canvas*p){rgb(p->cr,cfg_color(C_BG));cairo_paint(p->cr);if(!conf[3]||!wall||!soft_wallpaper(p))return 0;cairo_set_source_rgba(p->cr,0,0,0,conf[4]/100.);cairo_paint(p->cr);return 1;}
+int pulse_lock_background(uint64_t h){
+ Canvas*p=canvas(h);
+ // No wallpaper means a solid fill is already cheap, and needs no cache.
+ if(!conf[3]||!wall)return draw_background(p);
+ for(size_t i=0;i<4;i++){struct background_cache *b=&backgrounds[i];if(b->image&&b->w==p->w&&b->h==p->h&&b->s==p->s){
+   b->used=++background_clock;cairo_save(p->cr);cairo_scale(p->cr,1.0/p->s,1.0/p->s);cairo_set_operator(p->cr,CAIRO_OPERATOR_SOURCE);cairo_set_source_surface(p->cr,b->image,0,0);cairo_paint(p->cr);cairo_restore(p->cr);return b->photo;
+ }}
+ int photo=draw_background(p);if(!photo)return photo;
+ size_t bytes=(size_t)cairo_image_surface_get_stride(p->image)*(size_t)p->h*(size_t)p->s;
+ if(bytes>BACKGROUND_LIMIT)return photo;
+ struct background_cache *slot=NULL;
+ for(;;){struct background_cache*oldest=NULL;slot=NULL;for(size_t i=0;i<4;i++){struct background_cache*b=&backgrounds[i];if(!b->image){slot=b;continue;}if(!oldest||b->used<oldest->used)oldest=b;}
+   if(slot&&bytes<=BACKGROUND_LIMIT-background_bytes)break;
+   if(!oldest)return photo;
+   background_drop(oldest);
+ }
+ cairo_surface_t*image=cairo_image_surface_create(CAIRO_FORMAT_RGB24,p->w*p->s,p->h*p->s);
+ if(cairo_surface_status(image)!=CAIRO_STATUS_SUCCESS){cairo_surface_destroy(image);return photo;}
+ cairo_surface_flush(p->image);cairo_surface_flush(image);
+ memcpy(cairo_image_surface_get_data(image),cairo_image_surface_get_data(p->image),bytes);cairo_surface_mark_dirty(image);
+ *slot=(struct background_cache){.image=image,.w=p->w,.h=p->h,.s=p->s,.photo=photo,.used=++background_clock,.bytes=bytes};background_bytes+=bytes;return photo;
+}
 void pulse_lock_text(uint64_t h,const uint8_t*t,uint64_t n,int x,int y,int w,int ht,int sz,int bold,uint32_t color,int align){
  if(!n||n>512||memchr(t,0,n)||w<=0||ht<=0)return;char b[513];memcpy(b,t,n);b[n]=0;if(!g_utf8_validate(b,n,NULL))return;
  cairo_t*c=canvas(h)->cr;cairo_save(c);cairo_rectangle(c,x,y,w,ht);cairo_clip(c);rgb(c,color);cairo_select_font_face(c,"sans-serif",CAIRO_FONT_SLANT_NORMAL,bold?CAIRO_FONT_WEIGHT_BOLD:CAIRO_FONT_WEIGHT_NORMAL);cairo_set_font_size(c,sz);cairo_text_extents_t e;cairo_text_extents(c,b,&e);
