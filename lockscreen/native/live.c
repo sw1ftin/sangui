@@ -224,7 +224,11 @@ uint64_t pulse_lock_live_next(void){
  return 0;
 }
 int pulse_lock_live_elapsed(void){if(L.state!=3||!L.error_start)return 0;int64_t t=monotonic()-L.error_start;return t>1000?1000:t<0?0:(int)t;}
-static void frame_done(void*d,struct wl_callback*c,uint32_t time){(void)time;struct output*o=d;wl_callback_destroy(c);o->animation=NULL;o->dirty=true;}
+static void frame_done(void*d,struct wl_callback*c,uint32_t time){(void)time;struct output*o=d;wl_callback_destroy(c);o->animation=NULL;
+ // A final idle frame may already have been presented after another output
+ // or buffer event. An outstanding callback must not redraw it again.
+ if(L.state==3||L.idle_progress!=L.idle_target)o->dirty=true;
+}
 static const struct wl_callback_listener animation_listener={.done=frame_done};
 int pulse_lock_live_present(uint64_t canvas){
  Canvas*p=(Canvas*)(uintptr_t)canvas;struct output*o=L.painting;struct frame*f=L.paint_frame;L.painting=NULL;L.paint_frame=NULL;if(!o||!p||!f||f->owner!=o||f->busy)return -1;
