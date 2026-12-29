@@ -89,6 +89,8 @@ def run(runtime):
             while True:
                 try:
                     server.pump(time.monotonic() + 10)
+                except ConnectionResetError:
+                    break
                 except AssertionError as e:
                     if str(e) == "client disconnected unexpectedly":
                         break

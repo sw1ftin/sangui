@@ -43,6 +43,11 @@ int main(int argc,char**argv){
  embedded_display_scroll_to(s,56.,115,false);embedded_display_scroll_tick(s,10000);assert(!s->embedded_scroll_active&&s->embedded_display[4]==139);
  embedded_display_scroll_to(s,-1000.,10001,true);assert(!s->embedded_scroll_active&&s->embedded_display[4]==0);
  s->settings_press_active=true;s->pointer_pressed=true;pointer_axis(s,NULL,0,WL_POINTER_AXIS_VERTICAL_SCROLL,wl_fixed_from_int(9));assert(s->settings_press_cancelled);pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_RELEASED);assert(!s->settings_press_cancelled&&s->embedded_display[3]==2);
+ embedded_display_refresh(s,4);click(s,display_origin+350,384);assert(s->embedded_display[3]==2);
+ s->display=(struct wl_display*)(uintptr_t)1;assert(!embedded_display_target(s,display_origin+350,200));embedded_display_mark_painted(s);
+ int hit_x=0,hit_y=0,hit=0;for(int y=130;y<s->height-40&&!hit;y+=4)for(int x=display_origin+300;x<display_origin+570;x+=4){int t=embedded_display_target(s,x,y);if(t>=1000&&t<1004){hit=t;hit_x=x;hit_y=y;break;}}
+ assert(hit);s->embedded_display[4]=72;assert(embedded_display_target(s,hit_x,hit_y)==hit);embedded_display_mark_painted(s);assert(embedded_display_target(s,hit_x,hit_y)==hit+2);
+ s->embedded_display[3]=0;assert(!embedded_display_target(s,hit_x,hit_y));s->display=NULL;
  embedded_display_refresh(s,0);
  s->embedded_display[19]=ED_CONFIRM;s->embedded_display[20]=5;
  assert(!sangui_shm_embedded_display_action(11,s->height,s->embedded_display,G_N_ELEMENTS(s->embedded_display)));
@@ -53,6 +58,7 @@ int main(int argc,char**argv){
  int32_t initial_x=s->embedded_display[7],initial_y=s->embedded_display[8];
  assert(sangui_shm_embedded_display_drag_begin(100,s->height,s->embedded_display,G_N_ELEMENTS(s->embedded_display)));
  assert(sangui_shm_embedded_display_drag_move(25,18,s->height,s->embedded_display,G_N_ELEMENTS(s->embedded_display)));
+ s->embedded_display[18]=1;assert(!sangui_shm_embedded_display_action(11,s->height,s->embedded_display,G_N_ELEMENTS(s->embedded_display)));s->embedded_display[18]=0;
  assert(s->embedded_display[7]!=initial_x||s->embedded_display[8]!=initial_y);
  assert(sangui_shm_embedded_display_drag_end(0,s->embedded_display,G_N_ELEMENTS(s->embedded_display)));
  assert(s->embedded_display[7]==initial_x&&s->embedded_display[8]==initial_y);

@@ -16,7 +16,10 @@ int main(void){
     struct host*s;int peer;uint64_t h=fixture(&s,&peer);uint64_t now=sangui_shm_display_edit_now();
     event(peer,DISPLAY_GUARD_READY,now+15000);embedded_display_guard_tick(s);assert(s->embedded_display[19]==ED_CONFIRM&&s->embedded_display[20]>=14&&!s->embedded_display[21]);
     assert(!embedded_display_action(s,11));no_command(peer); /* cannot Keep before a presented frame */
-    s->embedded_display[21]=1;assert(embedded_display_action(s,11));command(peer,DISPLAY_GUARD_KEEP);assert(s->embedded_display[19]==ED_KEEPING);
+    s->display=(struct wl_display*)(uintptr_t)1;embedded_display_mark_painted(s);s->embedded_display[21]=1;
+    assert(!embedded_display_target(s,settings_origin(s)+500,270));assert(embedded_display_action(s,11));no_command(peer);
+    embedded_display_mark_painted(s);assert(embedded_display_target(s,settings_origin(s)+500,270)==11);
+    assert(embedded_display_action(s,11));command(peer,DISPLAY_GUARD_KEEP);s->display=NULL;assert(s->embedded_display[19]==ED_KEEPING);
     event(peer,DISPLAY_GUARD_KEEP,0);embedded_display_guard_tick(s);assert(!s->embedded_guard_owner&&s->embedded_display[19]==ED_KEPT);close(peer);sangui_shm_close(h);
     h=fixture(&s,&peer);assert(embedded_display_action(s,10)&&s->embedded_display[19]==ED_REVERTING);no_command(peer);
     event(peer,DISPLAY_GUARD_READY,sangui_shm_display_edit_now()+15000);embedded_display_guard_tick(s);command(peer,DISPLAY_GUARD_REVERT);
