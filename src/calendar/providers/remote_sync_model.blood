@@ -1,0 +1,116 @@
+namespace sangui
+
+priv const REMOTE_CALENDAR:i32=1
+priv const REMOTE_TASKS:i32=2
+priv const REMOTE_ALL_DAY:i32=1
+priv const REMOTE_TIMED:i32=2
+priv const REMOTE_TASK:i32=3
+priv const REMOTE_ROW_LIMIT:u64=500
+priv const REMOTE_PAGE_LIMIT:i32=10
+
+priv struct RemoteSource {provider:i32,connection:str,source:str}
+priv struct RemoteEntry {id:str,revision:str,title:str,series:str,updated:i64,kind:i32,start:i64,end:i64,original_kind:i32,original_start:i64,completed:bool,deleted:bool,editable:bool}
+priv fn remote_text_valid(text:str,limit:u64,empty:bool)->bool {
+    if text.len()>limit||!empty&&text.len()==0 {return false}
+    for i in 0..text.len() {let c=text.byte(i);if c<32||c==127 {return false}}
+    true
+}
+priv fn remote_source_valid(source:RemoteSource)->bool {
+    (source.provider==REMOTE_CALENDAR||source.provider==REMOTE_TASKS)&&remote_text_valid(source.connection,128,false)&&remote_text_valid(source.source,512,false)
+}
+priv fn remote_source_equal(a:RemoteSource,b:RemoteSource)->bool {
+    a.provider==b.provider&&a.connection==b.connection&&a.source==b.source
+}
+priv fn remote_title_valid(title:str)->bool {
+    if !agenda_title_valid(title) {return false}
+    let bytes=std.bytes.of_str(title)
+    for i in 0..bytes.len() {
+        if i+2>=bytes.len()||bytes[i]!=226 {continue}
+        if bytes[i+1]==128&&bytes[i+2]>=170&&bytes[i+2]<=174||bytes[i+1]==129&&bytes[i+2]>=166&&bytes[i+2]<=169 {return false}
+    }
+    true
+}
+priv fn remote_entry_valid(entry:RemoteEntry,provider:i32)->bool {
+    if !remote_text_valid(entry.id,512,false)||!remote_text_valid(entry.revision,512,entry.deleted)||entry.updated<0 {return false}
+    if entry.deleted {return entry.kind==0&&entry.title==""&&entry.start==0&&entry.end==0&&!entry.completed&&!entry.editable&&entry.series==""&&entry.original_kind==0&&entry.original_start==0}
+    if entry.series!="" {
+        if provider!=REMOTE_CALENDAR||!remote_text_valid(entry.series,512,false)||entry.series==entry.id {return false}
+        if entry.original_kind==REMOTE_ALL_DAY {
+            if entry.original_start<1||entry.original_start>3652059 {return false}
+        } else if entry.original_kind==REMOTE_TIMED {
+            if entry.original_start< -62135596800i64||entry.original_start>=253402300800i64 {return false}
+        } else {return false}
+    } else if entry.original_kind!=0||entry.original_start!=0 {return false}
+    if !remote_title_valid(entry.title) {return false}
+    if provider==REMOTE_CALENDAR&&!entry.completed {
+        if entry.kind==REMOTE_ALL_DAY {return entry.start>=1&&entry.end>entry.start&&entry.end<=3652060}
+        if entry.kind==REMOTE_TIMED {return entry.start>= -62135596800i64&&entry.end>entry.start&&entry.end<=253402300800i64}
+    }
+    provider==REMOTE_TASKS&&entry.kind==REMOTE_TASK&&entry.start>=0&&entry.start<=3652059&&entry.end==0
+}
+priv fn remote_series_target(entry:RemoteEntry,entire:bool)->str {
+    if entire&&entry.series!="" {entry.series.clone()} else {entry.id.clone()}
+}
+priv fn remote_entry_visible(entry:RemoteEntry,date:AgendaDate,day_start:i64,day_end:i64)->bool {
+    let n=agenda_ordinal(date).to_i64()
+    if n==0||entry.deleted {return false}
+    if entry.kind==REMOTE_ALL_DAY {return entry.start<=n&&entry.end>n}
+    if entry.kind==REMOTE_TIMED {return day_start<day_end&&entry.start<day_end&&entry.end>day_start}
+    entry.kind==REMOTE_TASK&&entry.start==n
+}
+priv fn remote_find(rows:[RemoteEntry],id:str)->i32 {
+    for i in 0..rows.len() {if rows[i].id==id {return i.to_i32()}}
+    -1
+}
+priv struct RemoteSnapshot {source:RemoteSource,rows:Vec<RemoteEntry>,cursor:str,watermark:i64,generation:u64,revision:u64,complete:bool}
+priv fn remote_snapshot(source:RemoteSource)->RemoteSnapshot {
+    RemoteSnapshot{source:source.clone(),rows:[],cursor:"",watermark:0,generation:0,revision:0,complete:false}
+}
+priv struct RemoteBatch {
+    source:RemoteSource,generation:u64,base_revision:u64,rows:Vec<RemoteEntry>,seen_ids:Vec<str>,seen_pages:Vec<str>,
+    requested:str,cursor:str,watermark:i64,pages:i32,require_cursor:bool,failed:bool,complete:bool
+}
+priv fn remote_begin(current:RemoteSnapshot,generation:u64,delta:bool,require_cursor:bool)->RemoteBatch {
+    RemoteBatch{source:current.source.clone(),generation:generation,base_revision:current.revision,rows:if delta {current.rows.clone()} else {[]},seen_ids:[],seen_pages:[],
+        requested:"",cursor:"",watermark:if delta {current.watermark} else {0},pages:0,require_cursor:require_cursor,
+        failed:!remote_source_valid(current.source)||generation==0||delta&&(!current.complete||require_cursor&&current.cursor==""),complete:false}
+}
+priv fn remote_contains(values:[str],value:str)->bool {
+    for s in values {if s==value {return true}}
+    false
+}
+priv fn remote_accept_page(mut batch:RemoteBatch,source:RemoteSource,generation:u64,requested:str,rows:[RemoteEntry],next:str,cursor:str,observed:i64)->bool {
+    if generation!=batch.generation||!remote_source_equal(source,batch.source) {return false}
+    if batch.failed||batch.complete {return false}
+    if requested!=batch.requested||batch.pages>=REMOTE_PAGE_LIMIT||rows.len()>REMOTE_ROW_LIMIT||
+        !remote_text_valid(next,2048,true)||!remote_text_valid(cursor,2048,true)||observed<0||
+        next!=""&&(cursor!=""||next==requested||remote_contains(batch.seen_pages.view_of(),next))||
+        next==""&&batch.require_cursor&&cursor=="" {batch.failed=true;return false}
+    let candidate=batch.rows.clone()
+    let ids=batch.seen_ids.clone()
+    for entry in rows {
+        if !remote_entry_valid(entry,source.provider)||remote_contains(ids.view_of(),entry.id)||ids.len()>=REMOTE_ROW_LIMIT {
+            batch.failed=true;return false
+        }
+        ids.push(entry.id.clone())
+        let index=remote_find(candidate.view_of(),entry.id)
+        if entry.deleted {
+            if index>=0 {try {let _=candidate.remove(index.to_u64())?} catch {std.NotFound{}=>{batch.failed=true;return false}}}
+        } else if index>=0 {candidate[index.to_u64()]=entry.clone()}
+        else {
+            if candidate.len()>=REMOTE_ROW_LIMIT {batch.failed=true;return false}
+            candidate.push(entry.clone())
+        }
+    }
+    batch.rows=move candidate;batch.seen_ids=move ids;batch.seen_pages.push(requested.clone());batch.pages=batch.pages+1
+    batch.requested=next.clone();batch.cursor=cursor.clone();batch.watermark=std.num.max(batch.watermark,observed)
+    batch.complete=next==""
+    true
+}
+priv fn remote_commit(mut current:RemoteSnapshot,batch:RemoteBatch,generation:u64)->bool {
+    if batch.failed||!batch.complete||batch.pages<1||generation!=batch.generation||
+        batch.base_revision!=current.revision||batch.watermark<current.watermark||!remote_source_equal(current.source,batch.source) {return false}
+    current.rows=batch.rows.clone();current.cursor=batch.cursor.clone();current.watermark=batch.watermark
+    current.generation=generation;current.revision=current.revision+1;current.complete=true
+    true
+}

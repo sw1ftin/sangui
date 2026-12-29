@@ -10,7 +10,7 @@ license=('WTFPL AND MIT AND BSD-3-Clause AND HPND-sell-variant AND Unicode-3.0 A
 depends=('glibc' 'cairo' 'freetype2' 'fontconfig' 'wayland' 'libxkbcommon' 'glib2' 'json-c' 'gdk-pixbuf2'
          'librsvg' 'ttf-dejavu' 'hicolor-icon-theme')
 # The project pins this compiler ABI. Upgrade the pin with Sangui, not independently.
-makedepends=('blood-lang=0.0.26' 'clang' 'lld')
+makedepends=('blood-lang=0.0.26' 'clang' 'lld' 'curl' 'libsecret')
 checkdepends=('python' 'desktop-file-utils')
 optdepends=('grim: screenshot capture'
             'slurp: select screenshot regions'
@@ -21,7 +21,9 @@ optdepends=('grim: screenshot capture'
             'ddcutil: optional external DDC/CI monitor brightness control'
             'xdg-utils: open web links and files'
             'xdg-desktop-portal: system file chooser with an appropriate portal backend'
-            'mpvpaper: optional video wallpapers')
+            'mpvpaper: optional video wallpapers'
+            'curl: optional Google Calendar and Tasks transport'
+            'libsecret: optional Google authorization storage; requires a Secret Service provider')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
 sha256sums=('@SOURCE_SHA256@')
 
@@ -49,7 +51,9 @@ build() {
   cat > "$_wrapper" <<'WRAPPER'
 #!/usr/bin/env bash
 set -euo pipefail
-exec "$SANGUI_AUR_CLANG" "-DSANGUI_BUILD_VERSION=\"$SANGUI_AUR_VERSION\"" \
+flags=$(pkg-config --cflags libcurl libsecret-1)
+read -r -a includes <<< "$flags"
+exec "$SANGUI_AUR_CLANG" "${includes[@]}" "-DSANGUI_BUILD_VERSION=\"$SANGUI_AUR_VERSION\"" \
   "-DSANGUI_BUILD_OFFICIAL_RELEASE=0" '-DSANGUI_UPDATE_HELPER_SHA256=""' "$@"
 WRAPPER
   chmod 755 "$_wrapper"

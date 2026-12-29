@@ -1,0 +1,50 @@
+namespace sangui
+
+priv struct GoogleCatalogEntry {id:str,label:str,readable:bool,writable:bool,primary:bool}
+priv struct GoogleCatalog {connection:str,provider:i32,revision:u64,generation:u64,rows:Vec<GoogleCatalogEntry>,complete:bool}
+priv struct GoogleCatalogBatch {connection:str,provider:i32,base_revision:u64,generation:u64,rows:Vec<GoogleCatalogEntry>,seen_pages:Vec<str>,requested:str,pages:i32,failed:bool,complete:bool}
+priv fn google_catalog(connection:str,provider:i32)->GoogleCatalog {
+    GoogleCatalog{connection:connection.clone(),provider:provider,revision:0,generation:0,rows:[],complete:false}
+}
+priv fn google_catalog_begin(c:GoogleCatalog,generation:u64)->GoogleCatalogBatch {
+    GoogleCatalogBatch{connection:c.connection.clone(),provider:c.provider,base_revision:c.revision,generation:generation,rows:[],seen_pages:[],requested:"",pages:0,failed:generation==0||!google_job_identity(c.connection)||c.provider<1||c.provider>2,complete:false}
+}
+priv fn google_catalog_entry_valid(e:GoogleCatalogEntry)->bool {
+    remote_text_valid(e.id,512,false)&&remote_title_valid(e.label)&&(!e.writable||e.readable)
+}
+priv fn google_catalog_find(rows:[GoogleCatalogEntry],id:str)->i32 {
+    for i in 0..rows.len() {if rows[i].id==id {return i.to_i32()}}
+    -1
+}
+priv fn google_catalog_accept(mut b:GoogleCatalogBatch,connection:str,provider:i32,generation:u64,requested:str,rows:[GoogleCatalogEntry],next:str)->bool {
+    if connection!=b.connection||provider!=b.provider||generation!=b.generation||b.failed||b.complete {return false}
+    if requested!=b.requested||b.pages>=REMOTE_PAGE_LIMIT||rows.len()>REMOTE_ROW_LIMIT||!remote_text_valid(next,2048,true)||next!=""&&(next==requested||remote_contains(b.seen_pages.view_of(),next)) {b.failed=true;return false}
+    let candidate=b.rows.clone()
+    for entry in rows {
+        if !google_catalog_entry_valid(entry)||candidate.len()>=REMOTE_ROW_LIMIT||google_catalog_find(candidate.view_of(),entry.id)>=0 {b.failed=true;return false}
+        candidate.push(entry.clone())
+    }
+    b.rows=move candidate;b.seen_pages.push(requested.clone());b.pages=b.pages+1;b.requested=next.clone();b.complete=next==""
+    true
+}
+priv fn google_catalog_commit(mut c:GoogleCatalog,b:GoogleCatalogBatch,generation:u64)->bool {
+    if b.failed||!b.complete||b.pages<1||b.generation!=generation||b.connection!=c.connection||b.provider!=c.provider||b.base_revision!=c.revision {return false}
+    c.rows=b.rows.clone();c.revision=c.revision+1;c.generation=generation;c.complete=true;true
+}
+priv struct GoogleCatalogRead {valid:bool,rows:Vec<GoogleCatalogEntry>,next:str}
+priv fn google_catalog_read(h:u64,id:u64,expected_kind:i32)->GoogleCatalogRead needs {GoogleJobsHost} {
+    let invalid=GoogleCatalogRead{valid:false,rows:[],next:""}
+    let info=google_job_info(h,id)
+    if !info.valid||info.kind!=expected_kind||expected_kind!=3&&expected_kind!=5||info.phase!=2||info.status!=0 {return invalid}
+    let rows:Vec<GoogleCatalogEntry>=[]
+    for i in 0..info.count {
+        let key=google_job_text(h,id,i,1,513);let label=google_job_text(h,id,i,3,4096);let facts=Vec.filled<i64>(8,0)
+        if !key.valid||!label.valid||GoogleJobsHost.facts(h,id,i,mut facts.view_of_mut())!=0||facts[0]<0||facts[0]>1||facts[1]<0||facts[1]>1||facts[2]<0||facts[2]>1 {return invalid}
+        let row=GoogleCatalogEntry{id:key.text.clone(),label:label.text.clone(),readable:facts[0]==1,writable:facts[1]==1,primary:facts[2]==1}
+        if !google_catalog_entry_valid(row)||google_catalog_find(rows.view_of(),row.id)>=0 {return invalid}
+        rows.push(move row)
+    }
+    let next=google_job_text(h,id,-1,5,2049)
+    if !next.valid||!remote_text_valid(next.text,2048,true) {return invalid}
+    GoogleCatalogRead{valid:true,rows:move rows,next:next.text.clone()}
+}

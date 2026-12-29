@@ -50,7 +50,7 @@ priv fn paint_setting(h:u64,s:SettingSlot) needs {ShmHost} {
         if selected {ShmHost.paint_outline(h,x+8+pos-8,cy-8,16,16,16,10,fg)}
         panel_center(h,"${value}%",Rect{x:x+w-58,y:y,w:58,h:ht},13,1,fg)
     } else if s.kind==KIND_ACTION {
-        ShmHost.paint_round(h,x,y,w,ht,14,bg);panel_center(h,if s.code==156 {"Use defaults"} else {"Retry player"},Rect{x:x,y:y,w:w,h:ht},13,1,fg)
+        ShmHost.paint_round(h,x,y,w,ht,14,bg);panel_center(h,if s.code==156 {"Use defaults"} else if s.code==392 {"Choose file"} else if s.code==393 {"Connect"} else if s.code==394 {"Disconnect"} else if s.code==395 {"Cancel"} else if s.code==398 {"Refresh sources"} else {"Retry player"},Rect{x:x,y:y,w:w,h:ht},13,1,fg)
     } else if s.kind==KIND_TEXT {
         let placeholder=setting_placeholder(s.code);ShmHost.paint_round(h,x,y,w,ht,14,bg)
         if edit {ShmHost.paint_outline(h,x,y,w,ht,14,10,ShmHost.color(10));ShmHost.setting_entry(h,x+10,y,w-20,ht,0,std.bytes.of_str(placeholder))}
@@ -72,10 +72,10 @@ priv fn paint_setting_popup(h:u64,r:Rect) needs {ShmHost} {
     if count==0 {paint_fit(h,if code==370 {"No matching fonts"} else {"No matching themes"},Rect{x:x+12,y:y+header+4,w:w-24,h:28},12,0,ShmHost.color(5))}
     ShmHost.editor_clip(h,x+4,y+4+header,w-8,viewport)
     let i=offset/28;while i<count&&i*28-offset<viewport {
-        let option=ShmHost.setting_popup_option(h,i);let yy=y+4+header+i*28-offset
-        if i==selected||a[5]!=0&&panel_hot(h,x+4,yy,w-8,28) {ShmHost.paint_round(h,x+4,yy,w-8,28,10,ShmHost.color(7))}
-        paint_fit(h,setting_text_value(code,option,0),Rect{x:x+12,y:yy,w:w-36,h:28},13,0,ShmHost.color(4))
-        if option==current {ShmHost.setting_mark(h,2,x,yy,w,28,ShmHost.color(3))}
+        let option=ShmHost.setting_popup_option(h,i);let yy=y+4+header+i*28-offset;let enabled=ShmHost.setting_option_enabled(code,option)!=0
+        if enabled&&(i==selected||a[5]!=0&&panel_hot(h,x+4,yy,w-8,28)) {ShmHost.paint_round(h,x+4,yy,w-8,28,10,ShmHost.color(7))}
+        paint_fit(h,setting_text_value(code,option,0),Rect{x:x+12,y:yy,w:w-36,h:28},13,0,ShmHost.color(if enabled {4} else {5}))
+        if option==current {ShmHost.setting_mark(h,2,x,yy,w,28,ShmHost.color(if enabled {3} else {5}))}
         i=i+1
     }
     ShmHost.editor_restore(h)

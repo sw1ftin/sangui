@@ -59,6 +59,7 @@ priv fn agenda_repeat_rect(g:AgendaGeometry)->Rect {let date=agenda_edit_date_re
 priv fn agenda_until_rect(g:AgendaGeometry)->Rect {let repeat=agenda_repeat_rect(g);Rect{x:repeat.x+repeat.w+5,y:repeat.y,w:repeat.w,h:repeat.h}}
 priv fn agenda_repeat_choice_rect(g:AgendaGeometry,index:i32)->Rect {Rect{x:g.list.x+12,y:53+index*23,w:g.list.w-24,h:22}}
 priv fn agenda_list_clip(g:AgendaGeometry)->Rect {Rect{x:g.list.x+12,y:54,w:std.num.max(0,g.list.w-24),h:std.num.max(0,g.list.h-108)}}
+priv fn agenda_list_clip_status(g:AgendaGeometry,status:bool)->Rect {let r=agenda_list_clip(g);Rect{x:r.x,y:r.y,w:r.w,h:std.num.max(0,r.h-if status {18} else {0})}}
 priv fn agenda_pixel_row(g:AgendaGeometry,index:i32,offset:f64)->Rect {let clip=agenda_list_clip(g);Rect{x:clip.x,y:clip.y+index*36-offset.to_i32(),w:clip.w-6,h:34}}
 priv fn agenda_clip_rect(a:Rect,b:Rect)->Rect {let x=std.num.max(a.x,b.x);let y=std.num.max(a.y,b.y);Rect{x:x,y:y,w:std.num.max(0,std.num.min(a.x+a.w,b.x+b.w)-x),h:std.num.max(0,std.num.min(a.y+a.h,b.y+b.h)-y)}}
 priv fn agenda_calendar_day(m:WidgetMonth,offset:i32,x:i32,y:i32)->i32 {agenda_calendar_day_height(m,offset,304,x,y)}
@@ -68,7 +69,9 @@ priv fn agenda_calendar_day_height(m:WidgetMonth,offset:i32,height:i32,x:i32,y:i
     let day=(x-17)/38+(y-85)/row_height*7-offset+1
     if day<1||day>widget_month_days(m.year,m.month) {0} else {day}
 }
-priv fn agenda_hit(s:AgendaState,v:AgendaView,g:AgendaGeometry,month:WidgetMonth,week_offset:i32,valid:bool,x:i32,y:i32)->AgendaHit {
+priv fn agenda_hit(s:AgendaState,v:AgendaView,g:AgendaGeometry,month:WidgetMonth,week_offset:i32,valid:bool,x:i32,y:i32)->AgendaHit {agenda_hit_count(s,v,g,month,week_offset,valid,x,y,0)}
+priv fn agenda_hit_count(s:AgendaState,v:AgendaView,g:AgendaGeometry,month:WidgetMonth,week_offset:i32,valid:bool,x:i32,y:i32,remote_count:i32)->AgendaHit {agenda_hit_remote(s,v,g,month,week_offset,valid,x,y,remote_count,false)}
+priv fn agenda_hit_remote(s:AgendaState,v:AgendaView,g:AgendaGeometry,month:WidgetMonth,week_offset:i32,valid:bool,x:i32,y:i32,remote_count:i32,remote_notice:bool)->AgendaHit {
     let none=agenda_hit_kind(AGENDA_HIT_NONE)
     if v.confirm_id!=0||v.edit_kind!=0 {
         if v.repeat_menu {
@@ -103,12 +106,12 @@ priv fn agenda_hit(s:AgendaState,v:AgendaView,g:AgendaGeometry,month:WidgetMonth
     let can_add=s.items.len()<AGENDA_LIMIT&&s.next_id<4294967295u32
     if can_add&&hit(g.add_event,x,y) {return agenda_hit_kind(AGENDA_HIT_ADD_EVENT)}
     if can_add&&hit(g.add_task,x,y) {return agenda_hit_kind(AGENDA_HIT_ADD_TASK)}
-    let ids=agenda_day(s,v.selected);let count=ids.len().to_i32()
-    let clip=agenda_list_clip(g)
+    let ids=agenda_day(s,v.selected);let count=ids.len().to_i32()+std.num.max(0,remote_count)
+    let clip=agenda_list_clip_status(g,remote_notice)
     if !hit(clip,x,y) {return none}
     let offset=list_scroll_clamp(v.scroll.current,agenda_scroll_clip(count),clip.h)
     let first=offset.to_i32()/36
-    for i in first..count {
+    for i in first..ids.len().to_i32() {
         let r=agenda_pixel_row(g,i,offset);if r.y>=clip.y+clip.h {break};let id=ids[i.to_u64()];let index=agenda_find(s,id)
         if index<0||!hit(r,x,y) {continue}
         if hit(Rect{x:r.x+r.w-34,y:r.y,w:34,h:r.h},x,y) {return AgendaHit{kind:AGENDA_HIT_DELETE,id:id,day:0}}

@@ -19,7 +19,11 @@ name=${0##*/}
 printf '%s %s\n' "$name" "$*" >>"$HOME/calls"
 case "$name" in
     sudo) ;;
-    pkg-config) [[ $1 != --cflags ]] || echo '-I/usr/include/test-multiarch' ;;
+    pkg-config)
+        if [[ $1 == --exists && ${TEST_GOOGLE_HEADERS:-1} == 0 && ($2 == libcurl || $2 == libsecret-1) ]]; then exit 1; fi
+        if [[ $1 == --cflags ]]; then
+            case $2 in libcurl) echo '-I/usr/include/test-curl';; libsecret-1) echo '-I/usr/include/test-secret';; *) echo '-I/usr/include/test-multiarch';; esac
+        fi ;;
     clang) [[ $1 == -I/usr/include/test-multiarch ]] ;;
     blood)
         if [[ $1 == build ]]; then
@@ -50,6 +54,8 @@ if DISTRO=arch TEST_FAIL=1 run_install --skip-deps; then exit 1; fi
 [[ $(cat "$HOME/.local/bin/sangui") == old ]]
 DISTRO=debian run_install --skip-deps
 [[ -x $HOME/.local/bin/sangui ]]
+grep -q '^clang -I/usr/include/test-multiarch -I/usr/include/test-curl -I/usr/include/test-secret -v$' "$HOME/calls"
+DISTRO=debian TEST_GOOGLE_HEADERS=0 run_install --skip-deps
 grep -q '^clang -I/usr/include/test-multiarch -v$' "$HOME/calls"
 [[ -f $HOME/.local/share/applications/sangui.settings.desktop ]]
 [[ -f $HOME/.local/share/applications/sangui.agent-hub.desktop ]]

@@ -1,0 +1,48 @@
+namespace sangui
+
+priv struct GoogleReadFlow {valid:bool,complete:bool,generation:u64,job:u64,request:GoogleJobRequest,catalog:GoogleCatalogBatch,events:RemoteBatch}
+priv fn google_read_flow_catalog(c:GoogleCatalog,generation:u64,scopes:i32,enabled:bool)->GoogleReadFlow {
+    let r=google_job_request(if c.provider==1 {3} else {5},c.connection,scopes);r.enabled=enabled;r.demand=true
+    let catalog=google_catalog_begin(c,generation)
+    let dummy=remote_snapshot(RemoteSource{provider:c.provider,connection:c.connection.clone(),source:""})
+    GoogleReadFlow{valid:!catalog.failed&&google_job_payload(r).len()>0,complete:false,generation:generation,job:0,request:move r,catalog:move catalog,events:remote_begin(dummy,generation,false,false)}
+}
+priv fn google_read_flow_events(current:RemoteSnapshot,generation:u64,scopes:i32,enabled:bool,min:str,max:str)->GoogleReadFlow {
+    let r=google_job_request(if current.source.provider==1 {4} else {6},current.source.connection,scopes);r.enabled=enabled;r.demand=true;r.source=current.source.source.clone();r.min=min.clone();r.max=max.clone()
+    let catalog=google_catalog(current.source.connection,current.source.provider)
+    let batch=remote_begin(current,generation,false,false)
+    // Calendar uses expanded occurrences in the explicitly selected month window; Tasks is unbounded in time but bounded by row/page limits.
+    let range_ok=if current.source.provider==1 {min!=""&&max!=""} else {min==""&&max==""}
+    GoogleReadFlow{valid:range_ok&&!batch.failed&&google_job_payload(r).len()>0,complete:false,generation:generation,job:0,request:move r,catalog:google_catalog_begin(catalog,generation),events:move batch}
+}
+priv fn google_read_bind(mut flow:GoogleReadFlow,id:u64)->bool {
+    if !flow.valid||flow.complete||flow.job!=0||id==0 {return false}
+    flow.job=id;true
+}
+priv fn google_read_match(flow:GoogleReadFlow,id:u64,generation:u64)->bool {
+    flow.valid&&!flow.complete&&id!=0&&flow.job==id&&flow.generation==generation
+}
+priv fn google_read_catalog_complete(mut flow:GoogleReadFlow,id:u64,generation:u64,rows:[GoogleCatalogEntry],next:str)->bool {
+    if !google_read_match(flow,id,generation)||flow.request.kind!=3&&flow.request.kind!=5 {return false}
+    let provider=if flow.request.kind==3 {1} else {2}
+    let connection=flow.request.connection.clone();let requested=flow.request.page.clone()
+    if !google_catalog_accept(mut flow.catalog,connection,provider,generation,requested,rows,next) {flow.valid=false;flow.job=0;return false}
+    flow.job=0;flow.request.page=next.clone();flow.complete=next=="";true
+}
+priv fn google_read_events_complete(mut flow:GoogleReadFlow,id:u64,generation:u64,rows:[RemoteEntry],next:str,cursor:str,observed:i64)->bool {
+    if !google_read_match(flow,id,generation)||flow.request.kind!=4&&flow.request.kind!=6 {return false}
+    let source=RemoteSource{provider:if flow.request.kind==4 {1} else {2},connection:flow.request.connection.clone(),source:flow.request.source.clone()}
+    let requested=flow.request.page.clone()
+    if !remote_accept_page(mut flow.events,source,generation,requested,rows,next,cursor,observed) {flow.valid=false;flow.job=0;return false}
+    flow.job=0;flow.request.page=next.clone();flow.complete=next=="";true
+}
+priv fn google_read_commit_catalog(mut c:GoogleCatalog,flow:GoogleReadFlow,generation:u64)->bool {
+    flow.valid&&flow.complete&&flow.job==0&&google_catalog_commit(mut c,flow.catalog,generation)
+}
+priv fn google_read_commit_events(mut current:RemoteSnapshot,flow:GoogleReadFlow,generation:u64)->bool {
+    flow.valid&&flow.complete&&flow.job==0&&remote_commit(mut current,flow.events,generation)
+}
+priv fn google_read_fail(mut flow:GoogleReadFlow,id:u64,generation:u64)->bool {
+    if !google_read_match(flow,id,generation) {return false}
+    flow.valid=false;flow.job=0;true
+}

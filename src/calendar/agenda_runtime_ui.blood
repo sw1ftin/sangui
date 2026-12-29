@@ -63,7 +63,7 @@ priv fn agenda_runtime_hit(h:u64,mut s:AgendaSession,a:AgendaHit,m:WidgetMonth,r
 }
 priv fn agenda_runtime_scroll_tick(h:u64,mut s:AgendaSession)->bool needs {ShmHost} {
     let g=agenda_geometry(ShmHost.width(h),ShmHost.height(h),s.view.compact_list)
-    let clip=agenda_list_clip(g);let count=agenda_day(s.loaded.state,s.view.selected).len().to_i32()
+    let clip=agenda_list_clip_status(g,s.remote_status!="");let count=(agenda_day(s.loaded.state,s.view.selected).len()+s.remote_rows.len()).to_i32()
     if s.view.edit_kind!=0||s.view.confirm_id!=0||g.list.w==0 {s.view.scroll.active=false;s.view.scroll.target=s.view.scroll.current;ShmHost.agenda_scroll_frames(h,0);return false}
     if ShmHost.animation_scheme()>=2&&s.view.scroll.active {s.view.scroll.current=list_scroll_clamp(s.view.scroll.target,agenda_scroll_clip(count),clip.h);s.view.scroll.active=false}
     let changed=agenda_scroll_tick(mut s.view.scroll,agenda_scroll_clip(count),clip.h,ShmHost.now_ms())
@@ -72,14 +72,14 @@ priv fn agenda_runtime_scroll_tick(h:u64,mut s:AgendaSession)->bool needs {ShmHo
 }
 priv fn agenda_runtime_keyboard(h:u64,mut s:AgendaSession,m:WidgetMonth,g:AgendaGeometry,kind:i32)->bool needs {ShmHost,AgendaHost} {
     if g.list.w==0||s.view.edit_kind!=0||s.view.confirm_id!=0||!s.loaded.valid {return false}
-    let ids=agenda_day(s.loaded.state,s.view.selected);let count=ids.len().to_i32();if count==0 {return false}
+    let ids=agenda_day(s.loaded.state,s.view.selected);let count=(ids.len()+s.remote_rows.len()).to_i32();if count==0 {return false}
     let current=s.view.scroll.focus
     if kind>=10&&kind<=15 {
         let next=if kind==14 {0} else if kind==15 {count-1} else if current<0 {0} else {std.num.max(0,std.num.min(count-1,current+(if kind==10 {-1} else if kind==11 {1} else if kind==12 {-g.rows} else {g.rows}))) }
-        s.presented=false;let _=agenda_scroll_reveal(mut s.view.scroll,next,count,agenda_list_clip(g).h);ShmHost.agenda_scroll_frames(h,0);return true
+        s.presented=false;let _=agenda_scroll_reveal(mut s.view.scroll,next,count,agenda_list_clip_status(g,s.remote_status!="").h);ShmHost.agenda_scroll_frames(h,0);return true
     }
-    if current<0||current>=count||!agenda_presented(s,ShmHost.width(h),ShmHost.height(h))||s.presented_focus!=current {return false}
-    let clip=agenda_list_clip(g);let row=agenda_pixel_row(g,current,s.view.scroll.current)
+    if current<0||current>=ids.len().to_i32()||!agenda_presented(s,ShmHost.width(h),ShmHost.height(h))||s.presented_focus!=current {return false}
+    let clip=agenda_list_clip_status(g,s.remote_status!="");let row=agenda_pixel_row(g,current,s.view.scroll.current)
     if row.y<clip.y||row.y+row.h>clip.y+clip.h {return false}
     let action=if kind==16 {AGENDA_HIT_EDIT} else if kind==17 {AGENDA_HIT_TOGGLE} else if kind==18 {AGENDA_HIT_DELETE} else {AGENDA_HIT_NONE}
     if action==AGENDA_HIT_NONE {return false}
@@ -103,8 +103,8 @@ priv fn agenda_runtime_input(h:u64,mut s:AgendaSession,mut m:WidgetMonth,today:s
             ShmHost.agenda_edit_field(h,1-ShmHost.agenda_edit_current(h));changed=true
         } else if kind==7||(kind==8&&agenda_presented(s,ShmHost.width(h),ShmHost.height(h))) {
             changed=agenda_runtime_hit(h,mut s,agenda_hit_kind(if kind==7 {AGENDA_HIT_CANCEL} else {AGENDA_HIT_SAVE}),m,g.rows)||changed
-        } else if (kind==5||kind==6)&&s.view.edit_kind==0&&s.view.confirm_id==0&&hit(agenda_list_clip(g),((event>>16)&65535).to_i32(),(event&65535).to_i32()) {
-            s.presented=false;let clip=agenda_list_clip(g);let count=agenda_day(s.loaded.state,s.view.selected).len().to_i32();let now=ShmHost.now_ms();let direct=(event>>63)!=0||ShmHost.animation_scheme()>=2
+        } else if (kind==5||kind==6)&&s.view.edit_kind==0&&s.view.confirm_id==0&&hit(agenda_list_clip_status(g,s.remote_status!=""),((event>>16)&65535).to_i32(),(event&65535).to_i32()) {
+            s.presented=false;let clip=agenda_list_clip_status(g,s.remote_status!="");let count=(agenda_day(s.loaded.state,s.view.selected).len()+s.remote_rows.len()).to_i32();let now=ShmHost.now_ms();let direct=(event>>63)!=0||ShmHost.animation_scheme()>=2
             let _=agenda_scroll_tick(mut s.view.scroll,agenda_scroll_clip(count),clip.h,now)
             let raw=agenda_scroll_raw(event);let delta=if raw==0.0 {if kind==5 {-36.0} else {36.0}} else {raw*(if direct {1.0} else {3.0})}
             changed=agenda_scroll_step(mut s.view.scroll,delta,agenda_scroll_clip(count),clip.h,now,if direct {0} else {160},direct)||changed
@@ -114,7 +114,7 @@ priv fn agenda_runtime_input(h:u64,mut s:AgendaSession,mut m:WidgetMonth,today:s
     }
     if (me&4)!=0&&ShmHost.widget_left_click(h)!=0&&agenda_presented(s,ShmHost.width(h),ShmHost.height(h)) {
         let x=ShmHost.click_x(h);let y=ShmHost.click_y(h)
-        let a=agenda_hit(s.loaded.state,s.view,g,m,clock_calendar_offset(m.year,m.month,clock_locale_week_start(locale)),s.loaded.valid,x,y)
+        let a=agenda_hit_remote(s.loaded.state,s.view,g,m,clock_calendar_offset(m.year,m.month,clock_locale_week_start(locale)),s.loaded.valid,x,y,s.remote_rows.len().to_i32(),s.remote_status!="")
         if a.kind!=AGENDA_HIT_NONE {changed=agenda_runtime_hit(h,mut s,a,m,g.rows)||changed}
         else if s.view.edit_kind==0&&s.view.confirm_id==0&&hit(g.calendar,x,y) {
             let footer=g.calendar.h-42
@@ -146,7 +146,7 @@ priv fn agenda_draw_popup(h:u64,mut s:AgendaSession,m:WidgetMonth,today:std.time
             if s.view.edit_kind==0&&s.view.confirm_id==0 {ShmHost.cursor_region(h,x,y,38,row_height,CURSOR_HAND)}
             let day=AgendaDate{year:m.year,month:m.month,day:d}
             if day==s.view.selected {ShmHost.paint_outline(h,x+4,y,30,row_height-1,7,10,ShmHost.color(3))}
-            if markers[d.to_u64()] {ShmHost.paint_round(h,x+17,y+row_height-4,4,3,1,ShmHost.color(if day==agenda_today_date(today) {9} else {3}))}
+            if markers[d.to_u64()]||s.remote_markers[d.to_u64()] {ShmHost.paint_round(h,x+17,y+row_height-4,4,3,1,ShmHost.color(if day==agenda_today_date(today) {9} else {3}))}
         }
         if g.list.w>0&&s.view.selected!=agenda_today_date(today)&&m==widget_month_today(today)&&s.view.edit_kind==0&&s.view.confirm_id==0 {ShmHost.cursor_region(h,16,footer,268,28,CURSOR_HAND)}
         if g.switcher.w>0&&g.list.w==0 {
@@ -158,7 +158,7 @@ priv fn agenda_draw_popup(h:u64,mut s:AgendaSession,m:WidgetMonth,today:std.time
     let day=s.view.selected
     let d=try {std.time.DateTime{date:std.time.parse_date("${clock_year4(day.year)}-${widget_pad(day.month)}-${widget_pad(day.day)}")?,time:today.time}} catch {std.Malformed{..}=>today}
     let names=clock_locale_resolve(d,locale).names
-    agenda_paint_list(h,s.loaded.state,s.view,g,s.loaded.valid,clock_date_label(d,9,names),s.notice,twelve,names)
+    agenda_paint_list(h,s.loaded.state,s.view,g,s.loaded.valid,clock_date_label(d,9,names),s.notice,twelve,names,s.remote_rows.view_of(),s.remote_status)
     if ShmHost.present(h)<0 {s.presented=false;return -1}
     s.presented=true;s.presented_w=ShmHost.width(h);s.presented_h=ShmHost.height(h);s.presented_focus=s.view.scroll.focus;s.presented_offset=s.view.scroll.current
     1
@@ -180,18 +180,18 @@ priv fn agenda_protocol_fixture()->u8 needs {ShmHost,AgendaHost} {
 }
 
 priv fn agenda_popup_preview(path:str,w:i32,height:i32,scale:i32,kind:i32)->u8 needs {ShmHost} {
-    if (w!=300&&w!=580)||height<220||height>304||(scale!=1&&scale!=2)||kind<0||kind>7 {return 2u8}
+    if (w!=300&&w!=580)||height<220||height>304||(scale!=1&&scale!=2)||kind<0||kind>11 {return 2u8}
     let h=ShmHost.preview_scaled(w,height,scale);if h==0 {return 2u8};defer ShmHost.close(h)
     ShmHost.mode(h,WIDGET_CAL_MODE)
     let today=std.time.at_offset(std.time.Timestamp{ns:1798416000000000000},0)
     let day=AgendaDate{year:2026,month:12,day:28}
     let m=WidgetMonth{year:2026,month:12}
     let s=agenda_session_empty(day);s.active=true;s.view.compact_list=kind!=0
-    if kind!=0 {let _=agenda_add(mut s.loaded.state,AGENDA_EVENT,day,630,"Design review");let _=agenda_add(mut s.loaded.state,AGENDA_TASK,day,-1,"Finish notes");let _=agenda_add(mut s.loaded.state,AGENDA_EVENT,day,-1,"Project planning")}
+    if kind>0&&kind<=7||kind==11 {let _=agenda_add(mut s.loaded.state,AGENDA_EVENT,day,630,"Design review");let _=agenda_add(mut s.loaded.state,AGENDA_TASK,day,-1,"Finish notes");let _=agenda_add(mut s.loaded.state,AGENDA_EVENT,day,-1,"Project planning")}
     if kind==2 {s.view.edit_kind=AGENDA_EVENT;ShmHost.agenda_edit_active(h,1)}
     if kind==3 {s.view.confirm_id=1}
     if kind==4 {s.loaded.valid=false}
-    if kind>=5 {
+    if kind>=5&&kind<=7 {
         let _=agenda_edit_range(mut s.loaded.state,1,day,630,690,2,agenda_ordinal(AgendaDate{year:2027,month:1,day:31}),"Design review")
         if !agenda_begin_edit(mut s.view,s.loaded.state,1) {return 2u8}
         ShmHost.agenda_edit_active(h,1)
@@ -199,6 +199,14 @@ priv fn agenda_popup_preview(path:str,w:i32,height:i32,scale:i32,kind:i32)->u8 n
         agenda_entry_set(h,1,agenda_range_input(s.loaded.state.items[0]))
         if kind==6 {s.view.repeat_menu=true;ShmHost.agenda_edit_choice(h,1)}
         if kind==7 {s.view.edit_aux=2;agenda_entry_set(h,1,agenda_iso_date(agenda_ordinal_date(s.view.edit_until)));ShmHost.agenda_edit_field(h,1)}
+    }
+    if kind==8 {s.remote_status="Google · read-only"}
+    if kind==9 {s.remote_status="Google: choose a source in Settings"}
+    if kind==10 {s.remote_status="Google: unlock keyring or reconnect"}
+    if kind==11 {
+        s.remote_status="Google · read-only";s.remote_markers[28]=true
+        s.remote_rows.push(GooglePopupRow{title:"Quarterly project review with intentionally long synthetic title",detail:"10:45 · Google Calendar · read-only",task:false,done:false})
+        s.remote_rows.push(GooglePopupRow{title:"Remote task with a deliberately long title for clipping",detail:"Google Tasks · completed · read-only",task:true,done:true})
     }
     if agenda_draw_popup(h,mut s,m,today,"en",false)<=0||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
     0u8
