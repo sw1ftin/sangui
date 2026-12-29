@@ -89,9 +89,23 @@ priv const WIDGET_CAL_MODE:i32=74
 priv const WIDGET_RESOURCE_MODE:i32=75
 priv const WIDGET_MEDIA_MODE:i32=76
 priv fn widget_metric_bit(id:i32)->i32 {
-    if id==14 {1} else if id==15 {2} else if id==16 {16} else if id==17 {4} else if id==18 {8} else {0}
+    if id==14 {1} else if id==15 {2} else if id==16 {16} else if id==17 {4} else if id==18 {8} else if id==20 {31} else {0}
+}
+priv fn widget_resource_panel_mask(id:i32,option:i32,width:i32)->i32 {
+    if id!=20 {return if width>=24 {widget_metric_bit(id)} else {0}}
+    if option==3 {0} else if option==1 {if width>=64 {3}else{0}} else if width>=160 {31}else{0}
 }
 priv fn widget_demand_mask(visible:i32,mode:i32)->i32 {if mode==WIDGET_RESOURCE_MODE {visible|31} else {visible}}
+priv fn widget_media_visible(status:i32,title:str)->bool {(status&2)!=0||(status&32)!=0&&title!=""}
+priv const WIDGET_MEDIA_TEXT_X:i32=36
+priv const WIDGET_MEDIA_TEXT_END:i32=4
+priv fn widget_media_width(option:i32,title_width:i32,artist_width:i32)->i32 {
+    if option==2 {40} else if option==3 {76} else {std.num.max(84,std.num.min(220,WIDGET_MEDIA_TEXT_X+WIDGET_MEDIA_TEXT_END+if option==1 {std.num.max(title_width,artist_width)} else {title_width}))}
+}
+priv fn widget_media_panel_configured()->bool needs {ShmHost} {
+    for i in 0i32..ShmHost.modules() {if ShmHost.module_kind(i)==19 {return true}}
+    false
+}
 priv fn widget_media_demand(visible:bool,mode:i32)->bool {visible||mode==WIDGET_MEDIA_MODE}
 @derive(Copy)
 priv struct WidgetDemand {metrics:i32,media:bool,seconds:bool}

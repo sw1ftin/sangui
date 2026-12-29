@@ -189,6 +189,8 @@ def matrix():
         add(f"widget-{name}-paper",["--preview-system-widget",kind],theme="Paper")
     widget_config="[panel]\nmodules=cpu;memory;gpu;disk;network;media;clock;\n[zones]\ncpu=0\nmemory=0\ngpu=0\ndisk=1\nnetwork=1\nmedia=1\nclock=2\n"
     add("widget-bar",["--preview-widget-bar"],config=widget_config)
+    for scale in (1,2):
+        add(f"widget-resources-bar-{scale}x",["--preview-widget-bar",scale],config="[panel]\nmodules=start;resources;clock;\n[zones]\nresources=2\n")
     add("notifications-center",["--preview-notification-center"])
     add("notifications-toast",["--preview-notification-toast"])
     for phase in ("entry","drag","exit"):
