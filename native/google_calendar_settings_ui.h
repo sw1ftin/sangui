@@ -18,4 +18,5 @@ int google_settings_ui_catalog_commit(GoogleSettingsUi *,uint64_t,int,const uint
 void google_settings_ui_catalog_finish(GoogleSettingsUi *,uint64_t,int);
 int google_settings_ui_options(int code);
 const char *google_settings_ui_label(int code,int index);
+bool google_settings_ui_option_enabled(int code,int index);
 #endif

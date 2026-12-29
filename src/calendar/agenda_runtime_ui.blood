@@ -142,18 +142,18 @@ priv fn agenda_protocol_fixture()->u8 needs {ShmHost,AgendaHost} {
 }
 
 priv fn agenda_popup_preview(path:str,w:i32,height:i32,scale:i32,kind:i32)->u8 needs {ShmHost} {
-    if (w!=300&&w!=580)||height<220||height>304||(scale!=1&&scale!=2)||kind<0||kind>7 {return 2u8}
+    if (w!=300&&w!=580)||height<220||height>304||(scale!=1&&scale!=2)||kind<0||kind>11 {return 2u8}
     let h=ShmHost.preview_scaled(w,height,scale);if h==0 {return 2u8};defer ShmHost.close(h)
     ShmHost.mode(h,WIDGET_CAL_MODE)
     let today=std.time.at_offset(std.time.Timestamp{ns:1798416000000000000},0)
     let day=AgendaDate{year:2026,month:12,day:28}
     let m=WidgetMonth{year:2026,month:12}
     let s=agenda_session_empty(day);s.active=true;s.view.compact_list=kind!=0
-    if kind!=0 {let _=agenda_add(mut s.loaded.state,AGENDA_EVENT,day,630,"Design review");let _=agenda_add(mut s.loaded.state,AGENDA_TASK,day,-1,"Finish notes");let _=agenda_add(mut s.loaded.state,AGENDA_EVENT,day,-1,"Project planning")}
+    if kind>0&&kind<=7||kind==11 {let _=agenda_add(mut s.loaded.state,AGENDA_EVENT,day,630,"Design review");let _=agenda_add(mut s.loaded.state,AGENDA_TASK,day,-1,"Finish notes");let _=agenda_add(mut s.loaded.state,AGENDA_EVENT,day,-1,"Project planning")}
     if kind==2 {s.view.edit_kind=AGENDA_EVENT;ShmHost.agenda_edit_active(h,1)}
     if kind==3 {s.view.confirm_id=1}
     if kind==4 {s.loaded.valid=false}
-    if kind>=5 {
+    if kind>=5&&kind<=7 {
         let _=agenda_edit_range(mut s.loaded.state,1,day,630,690,2,agenda_ordinal(AgendaDate{year:2027,month:1,day:31}),"Design review")
         if !agenda_begin_edit(mut s.view,s.loaded.state,1) {return 2u8}
         ShmHost.agenda_edit_active(h,1)
@@ -161,6 +161,14 @@ priv fn agenda_popup_preview(path:str,w:i32,height:i32,scale:i32,kind:i32)->u8 n
         agenda_entry_set(h,1,agenda_range_input(s.loaded.state.items[0]))
         if kind==6 {s.view.repeat_menu=true;ShmHost.agenda_edit_choice(h,1)}
         if kind==7 {s.view.edit_aux=2;agenda_entry_set(h,1,agenda_iso_date(agenda_ordinal_date(s.view.edit_until)));ShmHost.agenda_edit_field(h,1)}
+    }
+    if kind==8 {s.remote_status="Google · read-only"}
+    if kind==9 {s.remote_status="Google: choose a source in Settings"}
+    if kind==10 {s.remote_status="Google: unlock keyring or reconnect"}
+    if kind==11 {
+        s.remote_status="Google · read-only";s.remote_markers[28]=true
+        s.remote_rows.push(GooglePopupRow{title:"Quarterly project review with intentionally long synthetic title",detail:"10:45 · Google Calendar · read-only",task:false,done:false})
+        s.remote_rows.push(GooglePopupRow{title:"Remote task with a deliberately long title for clipping",detail:"Google Tasks · completed · read-only",task:true,done:true})
     }
     if agenda_draw_popup(h,s,m,today,"en",false)<=0||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
     0u8

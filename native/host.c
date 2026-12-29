@@ -814,6 +814,7 @@ static bool setting_enabled_at(struct host*s,int code){
  return setting_enabled(code)&&(code!=SET_CLOCK_RESET||clock_settings_target(s)>0);
 }
 static int setting_popup_count(struct host*s){return s->setting_dropdown==SET_APP_ICON_THEME?s->icon_theme_hit_count:s->setting_dropdown>=396&&s->setting_dropdown<=397?google_settings_ui_options(s->setting_dropdown):setting_options(s->setting_dropdown);}
+static bool setting_popup_option_enabled(int code,int i){return code>=396&&code<=397?google_settings_ui_option_enabled(code,i):i>=0;}
 static int setting_popup_option(struct host*s,int i){return s->setting_dropdown==SET_APP_ICON_THEME?(i>=0&&i<s->icon_theme_hit_count?s->icon_theme_hits[i]:-1):i;}
 static void icon_theme_filter(struct host*s){s->icon_theme_hit_count=0;for(int i=0;i<cfg_icon_theme_count()&&s->icon_theme_hit_count<256;i++)if(cfg_icon_theme_matches(i,s->icon_theme_query))s->icon_theme_hits[s->icon_theme_hit_count++]=i;s->setting_dropdown_scroll=s->setting_dropdown_selected=0;}
 static void setting_open_dropdown(struct host*s,int code){
@@ -926,7 +927,7 @@ static int zone(struct host*s,int x,int y){
    if(x>=8&&x<s->width-8)for(int j=0;j<s->runner_hit_count;j++)if(y>=s->runner_hits[j].y&&y<s->runner_hits[j].y+s->runner_hits[j].h)return 200+s->runner_hits[j].index;
  }else if(s->mode==3){
    if(settings_picker_native(s))return -1;
-   if(s->setting_dropdown){int pick=setting_popup_pick(s,x,y);return pick>=0?21000+pick:-1;}
+   if(s->setting_dropdown){int pick=setting_popup_pick(s,x,y);return pick>=0&&setting_popup_option_enabled(s->setting_dropdown,setting_popup_option(s,pick))?21000+pick:-1;}
    int target=settings_nav_hit(s,x,y);if(target>=0)return target;
    if(settings_content_hidden(s))return -1;
    if(prefs_page(s)){int t=prefs_hit(s,x,y);return t?27000+t:-1;}
@@ -1027,7 +1028,7 @@ static int pointer_role(struct host*s){
  if(s->app_context==1)return context_pick(s,x,y)>=0?POINTER_HAND:POINTER_DEFAULT;
  if(s->mode==3){
    if(settings_picker_native(s)){int role=file_chooser_native_hit?file_chooser_native_hit(s->settings_chooser,x,y):0;return role==2?POINTER_TEXT:role==1?POINTER_HAND:POINTER_DEFAULT;}
-   if(s->setting_dropdown)return setting_popup_pick(s,x,y)>=0?POINTER_HAND:POINTER_DEFAULT;
+   if(s->setting_dropdown){int pick=setting_popup_pick(s,x,y);return pick>=0&&setting_popup_option_enabled(s->setting_dropdown,setting_popup_option(s,pick))?POINTER_HAND:POINTER_DEFAULT;}
    int nav=settings_nav_hit(s,x,y);if(nav>=0)return nav==20300?POINTER_TEXT:POINTER_HAND;
    if(settings_content_hidden(s))return POINTER_DEFAULT;
    if(prefs_page(s)){int t=prefs_hit(s,x,y);return t==3?POINTER_TEXT:t?POINTER_HAND:POINTER_DEFAULT;}
@@ -3402,6 +3403,7 @@ int32_t sangui_shm_setting_popup_register(uint64_t h,int32_t x,int32_t y,int32_t
  out[0]=code;out[1]=count;out[2]=s->setting_dropdown_scroll;out[3]=s->setting_dropdown_selected;out[4]=host_setting_value(s,code);return 1;
 }
 int32_t sangui_shm_setting_popup_option(uint64_t h,int32_t index){return setting_popup_option(host(h),index);}
+int32_t sangui_shm_setting_option_enabled(int32_t code,int32_t option){return setting_popup_option_enabled(code,option);}
 int32_t sangui_shm_setting_popup_query(uint64_t h,uint8_t*out,uint64_t cap){struct host*s=host(h);size_t n=strlen(s->icon_theme_query);if(n>cap)return 0;memcpy(out,s->icon_theme_query,n);return n;}
 void sangui_shm_paint_unclip(uint64_t h){cairo_t*cr=host(h)->cr;cairo_save(cr);cairo_reset_clip(cr);}
 static void settings_navigate(struct host*s,int page,int row){
@@ -3697,10 +3699,10 @@ int32_t sangui_shm_settings_event(uint64_t h,int32_t event){
    int pick=-1,code=s->setting_dropdown,count=setting_popup_count(s),rows=setting_popup_rows(s);
    if(event&KEY){
      if(s->keycode==1)pick=s->setting_dropdown_selected;
-     else if(s->keycode==2||s->keycode==3){int32_t move[2];sangui_shm_host_selection_move(s->setting_dropdown_selected,s->setting_dropdown_scroll,s->keycode==2?-1:1,count,rows,move,2);s->setting_dropdown_selected=move[0];s->setting_dropdown_scroll=move[1];return 0;}
+     else if(s->keycode==2||s->keycode==3){int32_t move[2];sangui_shm_host_selection_move(s->setting_dropdown_selected,s->setting_dropdown_scroll,s->keycode==2?-1:1,count,rows,move,2);if(!setting_popup_option_enabled(code,setting_popup_option(s,move[0]))){int32_t skip[2];sangui_shm_host_selection_move(move[0],move[1],s->keycode==2?-1:1,count,rows,skip,2);if(!setting_popup_option_enabled(code,setting_popup_option(s,skip[0])))return 0;move[0]=skip[0];move[1]=skip[1];}s->setting_dropdown_selected=move[0];s->setting_dropdown_scroll=move[1];return 0;}
    }
    if(event&CLICK){if(s->click_button==0x110)pick=setting_popup_pick(s,s->click_x,s->click_y);if(pick<0){if(code==SET_APP_ICON_THEME&&s->click_x>=s->setting_popup_x&&s->click_x<s->setting_popup_x+s->setting_popup_w&&s->click_y>=s->setting_popup_y&&s->click_y<s->setting_popup_y+s->setting_popup_h)return 0;s->setting_dropdown=0;}}
-   if(pick>=0&&pick<count){int actual=setting_popup_option(s,pick);s->setting_dropdown=0;return setting_apply(s,code,actual,1);}
+   if(pick>=0&&pick<count){int actual=setting_popup_option(s,pick);if(!setting_popup_option_enabled(code,actual))return 0;s->setting_dropdown=0;return setting_apply(s,code,actual,1);}
    return 0;
  }
  if(s->setting_edit&&s->setting_edit!=SET_PREF_SEARCH){
