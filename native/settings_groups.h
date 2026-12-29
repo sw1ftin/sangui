@@ -69,7 +69,7 @@ struct sg_item{int page,row;const char*label,*keywords;};
 /* Rows map to the real action/slot row, not a second copy of state. */
 static const struct sg_item sg_items[]={
  {SG_PROFILE,0,"Display name","profile nickname name greeting"},
- {SG_PROFILE,1,"Avatar","profile local photo image"},
+ {SG_PROFILE,1,"Avatar","profile local photo image GIF animated avatar video MP4 WebM"},
  {SG_PROFILE,2,"Lock greeting","profile welcome lockscreen"},
  {SG_THEMES,0,"Color source","theme wallpaper palette adaptive"},
  {SG_THEMES,-1,"Themes","color dark light theme"},

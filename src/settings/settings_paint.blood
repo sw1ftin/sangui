@@ -14,7 +14,7 @@ priv fn paint_toggle(h:u64,x:i32,y:i32,on:bool) needs {ShmHost} {
     ShmHost.paint_round(h,x+(if on {19} else {3}),y+3,16,16,16,ShmHost.color(if on {9} else {5}))
 }
 priv fn setting_placeholder(code:i32)->str {
-    if code==151 {"en, ru, system or a locale"} else if code==154 {"%d.%m.%Y"} else if code==85 {"Theme color (#RRGGBB)"} else if code==70 {"Optional display name"} else if code==71 {"Absolute local PNG or JPEG"} else if code==52 {"Absolute local video path"} else if code==53 {"Use static wallpaper"} else {"Pictures/Screenshots"}
+    if code==151 {"en, ru, system or a locale"} else if code==154 {"%d.%m.%Y"} else if code==85 {"Theme color (#RRGGBB)"} else if code==70 {"Optional display name"} else if code==71 {"Local image or video"} else if code==52 {"Absolute local video path"} else if code==53 {"Use static wallpaper"} else {"Pictures/Screenshots"}
 }
 priv fn paint_setting(h:u64,s:SettingSlot) needs {ShmHost} {
     let x=s.rect.x;let y=s.rect.y;let ht=s.rect.h

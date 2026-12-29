@@ -400,9 +400,10 @@ priv fn hp_profile(h:u64) needs {HostPagePaint} {
     hp_fit(h,if name=="" {"Local profile"} else {name},122,133,440,34,21,1,4)
     hp_fit(h,"Optional appearance only · no account linking",122,165,440,24,12,0,5)
     hp_row(h,"Display name","Nickname shown only where you opt in",224,48,0)
-    hp_row(h,"Avatar image","Local PNG/JPEG · 8 MiB · 2048 px max",280,48,1)
+    hp_row(h,"Avatar media","PNG/JPEG/GIF/MP4/WebM · ≤8 MiB",280,48,1)
     hp_row(h,"Lock screen greeting","Show your nickname and avatar on lock screen",336,48,2)
-    hp_fit(h,"Clear a field and press Enter to remove it. Your actual login remains unchanged.",20,402,560,34,12,0,5)
+    hp_fit(h,"Animation uses optional FFmpeg. Static images ≤2048 px.",20,398,560,26,12,0,5)
+    hp_fit(h,"Clear a field and press Enter to remove it. Your actual login remains unchanged.",20,424,560,26,12,0,5)
 }
 priv fn hp_place_action(h:u64,id:i32,index:i32,x:i32,y:i32,enabled:bool,pressed:i32) needs {HostPagePaint} {
     if enabled&&HostPagePaint.hover(h,x,y,32,32)!=0 {hp_fill(h,x,y,32,32,6,if pressed==id {8} else {7})}
