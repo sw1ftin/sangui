@@ -85,8 +85,8 @@ priv fn controls(h:u64,t:EditorToolbar,tool:i32,color:i32,width:i32,zoom:i32,hov
         if i>=12&&i<=16 {ShmHost.editor_button(h,ix+6,iy+6,20,20,EDITOR_COLORS[(i-12).to_u64()])}
         else {ShmHost.editor_icon(h,i,ix,iy,col)}
         let label=std.bytes.of_str(labels[(i-1).to_u64()])
-        let size=if t.stacked {10}else{11}
-        let maxw=if t.stacked {r.w-4}else{r.w-36}
+        let size:i32=if t.stacked {10}else{11}
+        let maxw:i32=if t.stacked {r.w-4}else{r.w-36}
         while size>8&&ShmHost.text_width(h,label,size,0)>maxw {size=size-1}
         let lw=ShmHost.text_width(h,label,size,0)
         let lx=if t.stacked {r.x+(r.w-lw)/2}else{r.x+34}

@@ -126,7 +126,9 @@ class Editor(Server):
     def tool(self,id):
         slot = 9 if id==22 else id if id>=10 else id-1
         old=len(self.frames)
-        self.click((WIDTH-12*78)//2+(slot%12)*78+48,8+(slot//12)*34+16)
+        stride, row = (48,46) if WIDTH<720 else (78,34)
+        columns=max(1,min(12,(WIDTH-16)//stride))
+        self.click((WIDTH-columns*stride)//2+(slot%columns)*stride+(stride//2),8+(slot//columns)*row+(row//2))
         self.until_frames(old+1); self.settle()
     def canvas(self):
         from PIL import Image
@@ -229,7 +231,33 @@ def exercise(binary,scale):
             if proc.poll() is None: proc.kill();proc.wait()
             server.close();b.close()
 
+def exercise_narrow(binary,scale):
+    from PIL import Image
+    global WIDTH, HEIGHT, CANVAS_Y
+    WIDTH,HEIGHT,CANVAS_Y=520,420,178
+    with tempfile.TemporaryDirectory() as d:
+        path=Path(d); (path/"sangui").mkdir()
+        (path/"sangui/config.ini").write_text("[appearance]\nmotion=false\n")
+        source=path/"source.png"; Image.new("RGB",(900,600),(34,80,120)).save(source)
+        a,b=socket.socketpair()
+        env=dict(os.environ,XDG_CONFIG_HOME=d,WAYLAND_SOCKET=str(a.fileno()))
+        env.pop("WAYLAND_DISPLAY",None); env.pop("DBUS_SESSION_BUS_ADDRESS",None)
+        proc=subprocess.Popen([binary,"edit",source],env=env,pass_fds=(a.fileno(),),stderr=subprocess.PIPE)
+        a.close(); server=Editor(b,scale)
+        try:
+            server.until_frames(1); server.focus(); server.tool(2)
+            before=server.canvas(); server.move(100,220); server.button(True);server.move(250,320);server.button(False);server.settle()
+            server.await_canvas(before,False,"wrapped rectangle control must annotate")
+            server.tool(7); server.await_canvas(before,True,"wrapped undo control must restore canvas")
+            server.tool(8);server.await_canvas(before,False,"wrapped redo control must restore annotation")
+            server.tool(20);server.tool(11)
+            assert proc.wait(timeout=3)==0,"wrapped Cancel must close editor"
+        finally:
+            if proc.poll() is None:proc.kill();proc.wait()
+            server.close();b.close()
+
 if __name__=="__main__":
     binary=Path(sys.argv[1]).resolve()
     for scale in (1,2): exercise(binary,scale)
+    for scale in (1,2): exercise_narrow(binary,scale)
     print("PASS: actual 1×/2× editor pointer and keyboard; live text/pen/rectangle/arrow/redaction, exact commit, cancel/undo/redo, grab/grabbing pan, wheel/fit and source-coordinate export")
