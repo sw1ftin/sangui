@@ -75,7 +75,7 @@ priv fn cc_draw(h:u64,s:[i32;12],kind:i32,failed:bool)->i32 needs {ShmHost} {
     let observed=s[kind.to_u64()];let n=observed
     let drag:[i32;4]=[0;4]
     if (kind==CC_AUDIO||kind==CC_BRIGHTNESS)&&ShmHost.cc_drag_state(h,mut drag)!=0 {let hit=cc_pointer_action(s,kind,drag[0],drag[1],drag[2],drag[3]);if hit.field==kind {n=hit.value}}
-    if kind!=CC_BATTERY||s[CC_CHARGING.to_u64()]!=1||ShmHost.semantic_icon(h,std.bytes.of_str("battery-charging"),16,15,20,accent)==0 {cc_icon(h,kind,16,15,n>0)}
+    if !quick_detail_back(h) {if kind!=CC_BATTERY||s[CC_CHARGING.to_u64()]!=1||ShmHost.semantic_icon(h,std.bytes.of_str("battery-charging"),16,15,20,accent)==0 {cc_icon(h,kind,16,15,n>0)}}
     cc_label(h,cc_title(kind),44,8,36,19,1,fg)
     ShmHost.rect(h,16,48,268,1,edge)
     if failed {cc_label(h,"Denied",242,12,26,10,0,muted)}

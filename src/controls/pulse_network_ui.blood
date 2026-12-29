@@ -112,7 +112,7 @@ priv fn pulse_network_draw(h:u64,l:NetworkLayout,kind:i32,ui:ConnUi,rows:[ConnRo
     ShmHost.fill(h,ShmHost.color(1))
     let fg=ShmHost.color(4);let muted=ShmHost.color(5);let accent=ShmHost.color(3)
     if l.w<=0||l.h<=0 {if ShmHost.present(h)<0 {return -1};return 1}
-    if kind==0&&net.primary==1 {pulse_wired_icon(h,16,16,20,accent)} else {pulse_icon(h,if kind==0 {"wifi"} else {"bluetooth"},16,17,20,accent)}
+    if !quick_detail_back(h) {if kind==0&&net.primary==1 {pulse_wired_icon(h,16,16,20,accent)} else {pulse_icon(h,if kind==0 {"wifi"} else {"bluetooth"},16,17,20,accent)}}
     pulse_text(h,if kind==0 {"Network"} else {"Bluetooth"},46,9,l.w-(if kind==1 {166} else {96}),35,19,1,fg)
     if l.list_y>l.h {if ShmHost.present(h)<0 {return -1};return 1}
     let refresh=network_refresh_rect(kind,l)
@@ -136,16 +136,18 @@ priv fn pulse_network_draw(h:u64,l:NetworkLayout,kind:i32,ui:ConnUi,rows:[ConnRo
     let scan_r=network_scan_rect(kind,l)
     pulse_button(h,scan_r,if discovering {"Stop"} else {"Scan"},can_scan,discovering)
     if ui.focus==-2 {ShmHost.paint_outline(h,scan_r.x+1,scan_r.y+1,scan_r.w-2,scan_r.h-2,12,10,ShmHost.color(6))}
-    let count=rows.len().to_i32();let page=network_page(l,count,ui.page);let active=interactive&&(status==2||status==3)&&radio==1
-    let shown=std.num.max(0,std.num.min(l.capacity,count-l.first-page*l.capacity))
+    let count=rows.len().to_i32();let offset=network_offset(l,count,ui.scroll.pixel);let active=interactive&&(status==2||status==3)&&radio==1
+    let first=if l.row_h>0 {offset/l.row_h} else {0};let shown=std.num.max(0,std.num.min(l.capacity,count-l.first-first));let viewport=network_viewport(l)
     if shown==0 {
         let message=if radio<0||status==4 {if kind==0 {"Wi-Fi unavailable"} else {"Bluetooth unavailable"}} else if radio==0 {"Radio off"} else if status==1 {"Loading…"} else if kind==0 {"No cached networks"} else {"No known devices"}
         panel_center(h,message,Rect{x:14,y:l.list_y,w:l.w-28,h:28},11,0,muted)
     } else {
-        pulse_round(h,Rect{x:14,y:l.list_y,w:l.w-28,h:shown*l.row_h-2},10,ShmHost.color(2))
+        pulse_round(h,Rect{x:14,y:l.list_y,w:l.w-28,h:viewport},10,ShmHost.color(2))
     }
+    ShmHost.cc_cursor_clip(h,l.list_y,l.list_y+viewport);ShmHost.editor_clip(h,14,l.list_y,l.w-28,viewport)
     for i in 0..shown {
-        let index=l.first+page*l.capacity+i;let row=rows[index.to_u64()];let r=network_row_rect(l,i)
+        let index=l.first+first+i;let row=rows[index.to_u64()];let r=network_scroll_rect(l,first+i,offset)
+        if r.y>=l.list_y+viewport {continue}
         if active&&row.actionable==1 {
             pulse_clickable(h,r,ShmHost.color(2),true,if row.connected==1 {"Disconnect"} else {"Connect"})
         }
@@ -163,19 +165,13 @@ priv fn pulse_network_draw(h:u64,l:NetworkLayout,kind:i32,ui:ConnUi,rows:[ConnRo
         if ui.focus==index {ShmHost.paint_outline(h,r.x+1,r.y+1,r.w-2,r.h-2,12,10,ShmHost.color(6))}
         if i<shown-1 {ShmHost.rect(h,r.x+43,r.y+l.row_h-1,r.w-55,1,ShmHost.color(6))}
     }
-    if l.overflow {
-        pulse_text(h,"${page+1} / ${std.num.max(1,(count-l.first+l.capacity-1)/l.capacity)}",16,l.h-28,100,24,11,0,muted)
-        for i in 0..2i32 {
-            let enabled=interactive&&(if i==0 {page>0} else {l.first+(page+1)*l.capacity<count})
-            let r=Rect{x:l.w-88+i*44,y:l.h-28,w:40,h:24}
-            if enabled {pulse_clickable(h,r,ShmHost.color(2),true,"")}
-            pulse_icon(h,if i==0 {"chevron-left"} else {"chevron-right"},r.x+12,r.y+4,16,if enabled {fg} else {muted})
-        }
-    }
+    ShmHost.editor_restore(h);ShmHost.cc_cursor_clip(h,0,0)
+    let content=network_content(l,count)
+    if l.overflow&&content>viewport&&viewport>0 {let th=std.num.max(12,viewport*viewport/content);let ty=l.list_y+(viewport-th)*offset/(content-viewport);pulse_round(h,Rect{x:l.w-11,y:ty,w:2,h:th},1,muted)}
     if failed||status==3 {pulse_text(h,"Action failed",l.w-140,29,100,14,9,0,muted)}
     if ShmHost.present(h)<0 {return -1};1
 }
-priv fn pulse_network_preview(path:str,scenario:i32,scale:i32,work_w:i32,work_h:i32)->u8 needs {ShmHost} {
+priv fn pulse_network_preview_at(path:str,scenario:i32,scale:i32,work_w:i32,work_h:i32,offset:i32)->u8 needs {ShmHost} {
     if scenario<0||scenario>8||scale<1||scale>2 {return 2u8}
     let kind=if scenario==4||scenario==7 {1} else {0}
     let net=ConnNet{wired:if scenario==1||scenario==2||scenario==3 {1} else if scenario==8 {0} else {-1},
@@ -200,7 +196,29 @@ priv fn pulse_network_preview(path:str,scenario:i32,scale:i32,work_w:i32,work_h:
     let l=network_layout(kind,rows.len().to_i32(),connected,net.wired,net.primary,net.wifi_primary,work_w,work_h)
     if l.w<=0||l.h<=0 {return 2u8}
     let h=ShmHost.preview_scaled(l.w,l.h,scale);if h==0 {return 2u8};defer ShmHost.close(h)
-    ShmHost.mode(h,CC_POPUP);let ui=conn_new();ui.focus=-1
+    ShmHost.mode(h,CC_POPUP);let ui=conn_new();ui.focus=-1;ui.scroll=list_position_at(network_offset(l,rows.len().to_i32(),offset))
     if pulse_network_draw(h,l,kind,ui,rows.view_of(),net,if kind==1 {1} else {net.radio},2,false,false,true)!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
     0u8
+}
+
+priv fn pulse_network_preview(path:str,scenario:i32,scale:i32,work_w:i32,work_h:i32)->u8 needs {ShmHost} {pulse_network_preview_at(path,scenario,scale,work_w,work_h,0)}
+
+priv fn pulse_network_scroll_fixture()->u8 needs {ShmHost} {
+    let rows:Vec<ConnRow>=[]
+    for i in 0..20i32 {rows.push(ConnRow{label:"Network ${i+1}",strength:76,connected:0,secured:0,actionable:1,battery:-1,paired:-1,device_icon:0})}
+    let net=ConnNet{wired:-1,primary:-1,speed:-1,wifi_primary:0,radio:1,iface:""}
+    let l=network_layout(0,20,false,-1,-1,0,1920,1080);let h=ShmHost.preview(l.w,l.h);if h==0 {return 2u8};defer ShmHost.close(h)
+    ShmHost.mode(h,CC_POPUP);let u=conn_new();u.scroll=list_position_at(19)
+    if pulse_network_draw(h,l,0,u,rows.view_of(),net,1,2,false,false,true)!=1 {return 3u8};ShmHost.cc_render_token(h,1)
+    let r=network_scroll_rect(l,1,u.scroll.pixel);let xy:[i32;4]=[0;4]
+    ShmHost.cc_gesture_fixture(h,1,r.x+10,r.y+10);ShmHost.cc_gesture_fixture(h,2,r.x+10,r.y+10)
+    if ShmHost.cc_pointer(h,mut xy)==0||network_gesture(0,l,u.scroll.pixel,20,xy)!=(ConnHit{op:0,row:1}) {return 4u8}
+    ShmHost.cc_gesture_fixture(h,1,24,l.list_y-1);ShmHost.cc_gesture_fixture(h,2,24,l.list_y-1)
+    if ShmHost.cc_pointer(h,mut xy)!=0 {return 5u8}
+    ShmHost.cc_gesture_fixture(h,1,r.x+10,r.y+10);u.scroll=list_position_at(network_offset(l,20,9999))
+    if pulse_network_draw(h,l,0,u,rows.view_of(),net,1,2,false,false,true)!=1 {return 6u8};ShmHost.cc_render_token(h,2)
+    ShmHost.cc_gesture_fixture(h,2,r.x+10,r.y+10);if ShmHost.cc_pointer(h,mut xy)!=0 {return 7u8}
+    let tail=network_scroll_rect(l,19,u.scroll.pixel)
+    ShmHost.cc_gesture_fixture(h,1,tail.x+10,tail.y+10);ShmHost.cc_gesture_fixture(h,2,tail.x+10,tail.y+10)
+    if ShmHost.cc_pointer(h,mut xy)==0||network_gesture(0,l,u.scroll.pixel,20,xy)!=(ConnHit{op:0,row:19}) {return 8u8};0u8
 }

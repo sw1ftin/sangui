@@ -1,8 +1,8 @@
 /* Compile from repo root:
  * sh tests/build_blood_test_abi.sh /tmp/sangui-chooser-policy.a "$PWD/src/chooser/chooser_policy.blood" "$PWD/src/chooser/chooser_paint.blood"
  * cc -O2 -ffunction-sections -Wl,--gc-sections tests/screenshot_save_as_test.c \
- *    native/screenshot.c native/file_chooser.c native/file_picker.c native/ui.c /tmp/sangui-chooser-policy.a \
- *    $(pkg-config --cflags --libs cairo gio-2.0) -lm -pthread -ldl -o /tmp/save-as-test
+ *    native/screenshot.c native/file_chooser.c native/file_picker.c native/ui.c native/typeface.c /tmp/sangui-chooser-policy.a \
+ *    $(pkg-config --cflags --libs cairo gio-2.0 freetype2 fontconfig) -lm -pthread -ldl -o /tmp/save-as-test
  * /tmp/save-as-test
  * Uses only a temporary synthetic PNG and native picker.
  */

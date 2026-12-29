@@ -123,11 +123,11 @@ sangui_install() {
     distro=$(sangui_os_id)
     case "$distro" in
         arch|cachyos)
-            deps=(pacman -S --needed base-devel clang lld git pkgconf wayland cairo libxkbcommon glib2 json-c gdk-pixbuf2 librsvg ttf-dejavu hicolor-icon-theme) ;;
+            deps=(pacman -S --needed base-devel clang lld git pkgconf wayland cairo freetype2 fontconfig libxkbcommon glib2 json-c gdk-pixbuf2 librsvg ttf-dejavu hicolor-icon-theme) ;;
         debian|ubuntu)
-            deps=(apt-get install build-essential clang lld git pkg-config libwayland-dev libcairo2-dev libxkbcommon-dev libglib2.0-dev libjson-c-dev libgdk-pixbuf-2.0-dev librsvg2-common fonts-dejavu-core fonts-dejavu-mono hicolor-icon-theme) ;;
+            deps=(apt-get install build-essential clang lld git pkg-config libwayland-dev libcairo2-dev libfreetype-dev libfontconfig1-dev libxkbcommon-dev libglib2.0-dev libjson-c-dev libgdk-pixbuf-2.0-dev librsvg2-common fonts-dejavu-core fonts-dejavu-mono hicolor-icon-theme) ;;
         fedora)
-            deps=(dnf install gcc clang lld git pkgconf-pkg-config wayland-devel cairo-devel libxkbcommon-devel glib2-devel json-c-devel gdk-pixbuf2-devel librsvg2 dejavu-sans-fonts dejavu-sans-mono-fonts hicolor-icon-theme) ;;
+            deps=(dnf install gcc clang lld git pkgconf-pkg-config wayland-devel cairo-devel freetype-devel fontconfig-devel libxkbcommon-devel glib2-devel json-c-devel gdk-pixbuf2-devel librsvg2 dejavu-sans-fonts dejavu-sans-mono-fonts hicolor-icon-theme) ;;
         *)
             echo "Unsupported distribution: $distro. See docs/guide.md for manual dependencies." >&2; return 2 ;;
     esac
@@ -158,7 +158,7 @@ sangui_install() {
     for cmd in clang pkg-config install; do
         command -v "$cmd" >/dev/null || { echo "Missing tool: $cmd" >&2; return 1; }
     done
-    pkg-config --exists wayland-client wayland-cursor cairo xkbcommon gio-unix-2.0 json-c gdk-pixbuf-2.0 ||
+    pkg-config --exists wayland-client wayland-cursor cairo freetype2 fontconfig xkbcommon gio-unix-2.0 json-c gdk-pixbuf-2.0 ||
         { echo 'Missing development headers/libraries. Install the dependencies above.' >&2; return 1; }
 
     cd -- "$root" || return $?
@@ -172,7 +172,7 @@ sangui_install() {
         cat >"$work/clang" <<'WRAPPER'
 #!/usr/bin/env bash
 set -euo pipefail
-flags=$(pkg-config --cflags gio-unix-2.0 gdk-pixbuf-2.0)
+flags=$(pkg-config --cflags gio-unix-2.0 gdk-pixbuf-2.0 freetype2 fontconfig)
 read -r -a includes <<< "$flags"
 exec "$SANGUI_CLANG" "${includes[@]}" "$@"
 WRAPPER

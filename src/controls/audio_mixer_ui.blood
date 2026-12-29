@@ -56,7 +56,7 @@ priv fn mixer_draw(h:u64,s:[i32;12],ui:MixerUi,l:MixerLayout,rows:[MixerRow],sta
         if ShmHost.present(h)<0 {return -1};return 1
     }
     let n=s[CC_AUDIO.to_u64()];let m=s[CC_MUTE.to_u64()]
-    cc_icon(h,CC_AUDIO,17,if l.header<176 {10} else {17},n>=0&&m!=1);paint_fit(h,"Sound",Rect{x:46,y:if l.header<176 {3} else {9},w:140,h:35},19,1,fg)
+    if !quick_detail_back(h) {cc_icon(h,CC_AUDIO,17,if l.header<176 {10} else {17},n>=0&&m!=1)};paint_fit(h,"Sound",Rect{x:46,y:if l.header<176 {3} else {9},w:140,h:35},19,1,fg)
     let refresh=Rect{x:l.w-44,y:if l.header<176 {4} else {10},w:32,h:32}
     if interactive {notice_hover_surface(h,refresh,ShmHost.color(1));mixer_hint(h,refresh,true);ShmHost.control_tip(h,refresh.x,refresh.y,refresh.w,refresh.h,std.bytes.of_str("Refresh"))}
     mixer_icon(h,"redo",refresh.x+7,refresh.y+7,18,muted)
@@ -68,20 +68,23 @@ priv fn mixer_draw(h:u64,s:[i32;12],ui:MixerUi,l:MixerLayout,rows:[MixerRow],sta
     mixer_icon(h,if m==1 {"volume-muted"} else {"volume"},mute.x+6,mute.y+6,18,if m==1 {muted} else {fg})
     mixer_slider(h,mixer_master_rect(l),master_visual,false,m==1,interactive&&n>=0,if press_index==-2 {press} else {1.0})
     if l.header>=176 {paint_fit(h,if ui.tab==0 {"Applications"} else if ui.tab==1 {"Output devices"} else {"Input devices"},Rect{x:16,y:146,w:l.w-32,h:25},13,1,fg)}
-    let count=rows.len().to_i32();let page=mixer_capacity_page(count,ui.page,l.capacity);let active=interactive&&(status==2||status==3)
+    let count=rows.len().to_i32();let offset=mixer_offset(l,count,ui.scroll.pixel);let active=interactive&&(status==2||status==3)
     if count==0 {
         let detail=if status==1 {"Loading audio devices…"} else if status==4||status==0 {"Audio mixer unavailable"} else if ui.tab==0 {"No playing applications"} else {"No audio devices"}
         panel_center(h,detail,Rect{x:14,y:l.header,w:l.w-28,h:28},11,0,muted)
     }
+    let first=if l.overflow {offset/mixer_scroll_unit(l)} else {0};let list_h=std.num.max(0,l.h-l.header-(if l.desk {12+if l.overflow {10} else {0}} else {8}))
+    let body=Rect{x:14,y:l.header,w:l.w-28,h:list_h}
     if l.desk&&l.capacity>0&&count>0 {
-        let a=mixer_app_rect(l,0);let b=mixer_app_rect(l,l.capacity-1)
-        mixer_round(h,Rect{x:a.x,y:a.y,w:b.x+b.w-a.x,h:a.h},10,ShmHost.color(2))
+        if l.overflow {mixer_round(h,body,10,ShmHost.color(2))} else {let a=mixer_app_rect(l,0);let b=mixer_app_rect(l,l.capacity-1);mixer_round(h,Rect{x:a.x,y:a.y,w:b.x+b.w-a.x,h:a.h},10,ShmHost.color(2))}
     }
+    ShmHost.cc_cursor_clip_rect(h,body.x,body.y,body.w,body.h);ShmHost.editor_clip(h,body.x,body.y,body.w,body.h)
     for i in 0..l.capacity {
-        let index=page*l.capacity+i;if index>=count {break}
-        let row=rows[index.to_u64()];let r=mixer_app_rect(l,i)
+        let index=first+i;if index>=count {break}
+        let row=rows[index.to_u64()];let r=mixer_scroll_app(l,index,offset)
+        if r.x>=body.x+body.w||r.y>=body.y+body.h {continue}
         if ui.tab==0 {
-            let v=mixer_volume_rect(l,i);let mu=mixer_mute_rect(l,i);let value=if fader_index==index {fader_visual} else {row.volume}
+            let v=mixer_shift(l,mixer_volume_rect(l,index),offset);let mu=mixer_shift(l,mixer_mute_rect(l,index),offset);let value=if fader_index==index {fader_visual} else {row.volume}
             let icon_size=if l.desk&&r.h<120 {18} else {26}
             let ix=if l.desk {r.x+(r.w-icon_size)/2} else {r.x+4}
             let iy=if l.desk {r.y+if r.h<120 {3} else {10}} else {r.y+6}
@@ -107,14 +110,11 @@ priv fn mixer_draw(h:u64,s:[i32;12],ui:MixerUi,l:MixerLayout,rows:[MixerRow],sta
         }
         if ui.focus==index {ShmHost.paint_outline(h,r.x+1,r.y+1,r.w-2,r.h-2,12,10,ShmHost.color(6))}
     }
-    if l.overflow {
-        paint_fit(h,"${page+1} / ${std.num.max(1,(count+l.capacity-1)/l.capacity)}",Rect{x:16,y:l.h-28,w:120,h:24},11,0,muted)
-        for i in 0..2i32 {
-            let enabled=interactive&&(if i==0 {page>0} else {(page+1)*l.capacity<count})
-            let r=Rect{x:l.w-88+i*44,y:l.h-28,w:40,h:24}
-            if enabled {notice_hover_surface(h,r,ShmHost.color(2));mixer_hint(h,r,true)}
-            mixer_icon(h,if i==0 {"chevron-left"} else {"chevron-right"},r.x+12,r.y+4,16,if enabled {fg} else {muted})
-        }
+    ShmHost.editor_restore(h);ShmHost.cc_cursor_clip(h,0,0)
+    let viewport=mixer_viewport(l);let content=mixer_content(l,count)
+    if l.overflow&&content>viewport&&viewport>0 {
+        let thumb=std.num.max(12,viewport*viewport/content);let pos=(viewport-thumb)*offset/(content-viewport)
+        if l.desk {mixer_round(h,Rect{x:14+pos,y:l.h-8,w:thumb,h:2},1,muted)} else {mixer_round(h,Rect{x:l.w-11,y:l.header+pos,w:2,h:thumb},1,muted)}
     }
     if failed||status==3 {paint_fit(h,"Action failed",Rect{x:l.w-128,y:7,w:78,h:18},10,0,muted)}
     if ShmHost.present(h)<0 {return -1};1
@@ -124,7 +124,7 @@ priv fn mixer_live_draw(h:u64,parent:u64,s:[i32;12],mut ui:MixerUi,a:MixerMotion
     let w=ShmHost.width(h);let height=ShmHost.height(h)
     let ready=mixer_geometry_ready(ui.layout,w,height)&&!pulse_resize_active(a.resize)
     let l=if ready {ui.layout} else {mixer_layout(ui.tab,ShmHost.cc_mixer_layout(),count,w+24,height+24)}
-    if ready {ui.page=mixer_capacity_page(count,ui.page,l.capacity);ui.focus=mixer_focus(count,ui.focus)}
+    if ready {ui.scroll.pixel=mixer_offset(l,count,ui.scroll.pixel);ui.focus=mixer_focus(count,ui.focus)}
     let rev=CcHost.mixer_revision()
     let n=s[CC_AUDIO.to_u64()]
     let result=mixer_draw(h,s,ui,l,rows.view_of(),CcHost.mixer_status(),failed,mixer_selected_device(1),mixer_selected_device(2),if a.drag_index== -2 {a.drag_value} else {n},a.drag_index,a.drag_value,a.press_index,a.press.value,ready)
@@ -132,13 +132,13 @@ priv fn mixer_live_draw(h:u64,parent:u64,s:[i32;12],mut ui:MixerUi,a:MixerMotion
     pulse_resize_request(h,parent,a.size,result)
     result
 }
-priv fn mixer_preview_layout(path:str,tab:i32,style:i32,count:i32,work_w:i32,work_h:i32,scale:i32)->u8 needs {ShmHost} {
+priv fn mixer_preview_layout_at(path:str,tab:i32,style:i32,count:i32,work_w:i32,work_h:i32,scale:i32,offset:i32)->u8 needs {ShmHost} {
     if tab<0||tab>2||style<0||style>1||count<0||count>48||scale<1||scale>2 {return 2u8}
     let l=mixer_layout(tab,style,count,work_w,work_h)
     if l.w<=0||l.h<=0 {return 2u8}
     let h=ShmHost.preview_scaled(l.w,l.h,scale);if h==0 {return 2u8};defer ShmHost.close(h)
     ShmHost.mode(h,CC_POPUP)
-    let ui=mixer_new();ui.tab=tab;ui.layout=l;ui.ready=true
+    let ui=mixer_new();ui.tab=tab;ui.layout=l;ui.ready=true;ui.scroll=list_position_at(mixer_offset(l,count,offset))
     let rows:Vec<MixerRow>=[]
     let icons:[str;4]=["chromium","org.videolan.VLC","org.telegram.desktop","kate"]
     let names:[str;4]=["Chromium","VLC","Telegram","Kate"]
@@ -152,6 +152,7 @@ priv fn mixer_preview_layout(path:str,tab:i32,style:i32,count:i32,work_w:i32,wor
     if mixer_draw(h,cc_fixture(),ui,l,rows.view_of(),2,false,"Speakers","USB mic",58,-1,0,-1,1.0,true)!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
     0u8
 }
+priv fn mixer_preview_layout(path:str,tab:i32,style:i32,count:i32,work_w:i32,work_h:i32,scale:i32)->u8 needs {ShmHost} {mixer_preview_layout_at(path,tab,style,count,work_w,work_h,scale,0)}
 priv fn mixer_preview(path:str,tab:i32)->u8 needs {ShmHost} {mixer_preview_layout(path,tab,0,if tab==0 {4} else {3},1920,1080,1)}
 
 priv fn mixer_geometry_fixture(path:str)->u8 needs {ShmHost} {
@@ -228,4 +229,23 @@ priv fn mixer_motion_preview(prefix:str,fps:i32,scale:i32,save:bool)->u8 needs {
     let report="headless frames=${frames} sample_hz=${fps} scale=${scale} active=${active} elapsed_ms=${ShmHost.now_ms()-started} settled=${!spring_active(master)&&!spring_active(press)}\n"
     try {std.sys.Stdio.write_out(std.bytes.of_str(report))?} catch {std.sys.IoError {..}=>return 2u8}
     0u8
+}
+
+priv fn mixer_continuous_fixture(style:i32)->u8 needs {ShmHost} {
+    if style<0||style>1 {return 2u8};let l=mixer_layout(0,style,20,1920,1080);let h=ShmHost.preview(l.w,l.h);if h==0 {return 2u8};defer ShmHost.close(h)
+    let rows:Vec<MixerRow>=[];for i in 0..20i32 {rows.push(MixerRow{label:"Application ${i+1}",icon:"",id:i,volume:58,mute:0,selected:-1})}
+    ShmHost.mode(h,CC_POPUP);let u=mixer_new();u.layout=l;u.ready=true;u.scroll=list_position_at(mixer_scroll_unit(l))
+    if mixer_draw(h,cc_fixture(),u,l,rows.view_of(),2,false,"Speakers","USB mic",58,-1,0,-1,1.0,true)!=1 {return 3u8};ShmHost.cc_render_token(h,1)
+    let r=mixer_shift(l,mixer_volume_rect(l,1),u.scroll.pixel);let x=r.x+r.w/2;let y=r.y+r.h/2;let xy:[i32;4]=[0;4]
+    ShmHost.cc_gesture_fixture(h,1,x,y);ShmHost.cc_gesture_fixture(h,2,x,y)
+    if ShmHost.cc_pointer(h,mut xy)==0||mixer_gesture_layout(0,l,u.scroll.pixel,20,xy).row!=1 {return 4u8}
+    let sx=if l.desk {13} else {x};let sy=if l.desk {y} else {l.header-1}
+    ShmHost.cc_gesture_fixture(h,1,sx,sy);ShmHost.cc_gesture_fixture(h,2,sx,sy);if ShmHost.cc_pointer(h,mut xy)!=0 {return 5u8}
+    ShmHost.cc_gesture_fixture(h,1,x,y);u.scroll=list_position_at(mixer_offset(l,20,9999))
+    if mixer_draw(h,cc_fixture(),u,l,rows.view_of(),2,false,"Speakers","USB mic",58,-1,0,-1,1.0,true)!=1 {return 6u8};ShmHost.cc_render_token(h,2)
+    ShmHost.cc_gesture_fixture(h,2,x,y);if ShmHost.cc_pointer(h,mut xy)!=0 {return 7u8}
+    let tail=mixer_shift(l,mixer_volume_rect(l,19),u.scroll.pixel);let tx=if l.desk {tail.x+tail.w/2} else {tail.x+tail.w-16};let ty=if l.desk {tail.y+6} else {tail.y+tail.h/2}
+    ShmHost.cc_gesture_fixture(h,1,tx,ty);ShmHost.cc_gesture_fixture(h,2,tx,ty)
+    if ShmHost.cc_pointer(h,mut xy)==0 {return 8u8};let hit=mixer_gesture_layout(0,l,u.scroll.pixel,20,xy)
+    if hit.row!=19||hit.value!=100 {return 9u8};0u8
 }
