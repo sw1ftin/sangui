@@ -48,7 +48,7 @@ priv fn host_notice_label(enabled:bool,status:i32)->str {
     else if status == 1 {"Active · history stays in RAM"}
     else {"Unavailable · toggle off/on to retry"}
 }
-priv fn host_page_painted(page:i32)->bool {page==2||page==3||page==4||page==6||page==8||page==9||page==11||page==12||page==13||page==14||page==15||page==17||page==20||page==21||page==22||page==23}
+priv fn host_page_painted(page:i32)->bool {page==2||page==3||page==4||page==6||page==8||page==9||page==11||page==12||page==13||page==14||page==15||page==17||page==20||page==21||page==22||page==23||page==24}
 @derive(Copy)
 priv struct HostPageState {
     selected:i32,advanced:bool,height:i32,notifications:bool,notice_status:i32,language:i32,
@@ -106,6 +106,15 @@ priv fn hp_body(h:u64,page:i32,s:HostPageState) needs {HostPagePaint} {
             hp_row(h,names[i.to_u64()],"",418+i*42,38,4+i)
         }
         hp_fit(h,"0 s disables an action. Display off and suspend require confirmed Pulse Lock.",20,552,560,36,11,0,5)
+    } else if page==24 {
+        let installed=(s.idle_status&1)!=0;let network=(s.idle_status&2)!=0;let confirmed=(s.idle_status&4)!=0;let available=(s.idle_status&8)!=0
+        hp_row(h,"Weather widget","Add or remove from the panel",128,48,0)
+        hp_row(h,"Open-Meteo network",if !installed&&network {"Saved permission · inactive while removed"} else {"Allow forecast and requested city search"},184,48,1)
+        hp_row(h,"City",if !installed {"Add Weather first"} else if !network {"Enable network to choose a city"} else if !available {"Install curl to use Open-Meteo"} else if confirmed {"Only the explicitly selected city is used"} else {"Choose a city; no automatic location"},240,48,2)
+        hp_row(h,"Temperature","Choose Celsius or Fahrenheit",296,48,3)
+        hp_row(h,"Forecast days","Three or five daily forecasts",352,48,4)
+        hp_row(h,"Clear city","Remove the saved location",408,48,5)
+        hp_fit(h,"Weather data: Open-Meteo · No requests when removed or network off.",20,470,560,26,11,0,5)
     } else if page==23 {
         hp_row(h,"Clock","Choose a widget or defaults for new clocks",128,48,0)
         hp_row(h,"Date display","Time only, numeric or localized date",184,48,1)

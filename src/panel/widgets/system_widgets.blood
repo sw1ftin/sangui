@@ -94,4 +94,4 @@ priv fn widget_metric_bit(id:i32)->i32 {
 priv fn widget_demand_mask(visible:i32,mode:i32)->i32 {if mode==WIDGET_RESOURCE_MODE {visible|31} else {visible}}
 priv fn widget_media_demand(visible:bool,mode:i32)->bool {visible||mode==WIDGET_MEDIA_MODE}
 @derive(Copy)
-priv struct WidgetDemand {metrics:i32,media:bool,seconds:bool}
+priv struct WidgetDemand {metrics:i32,media:bool,seconds:bool,weather:bool}

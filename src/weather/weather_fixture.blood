@@ -1,0 +1,63 @@
+namespace sangui
+
+priv fn weather_preview_data(days:i32)->WeatherForecast {
+    let rows:Vec<WeatherDay>=[WeatherDay{date:"2026-12-28",low:-40,high:130,code:2},WeatherDay{date:"2026-12-29",low:-25,high:100,code:61},WeatherDay{date:"2026-12-30",low:-60,high:30,code:71},WeatherDay{date:"2026-12-31",low:-30,high:90,code:0},WeatherDay{date:"2027-01-01",low:0,high:120,code:95}]
+    let selected:Vec<WeatherDay>=[];for i in 0..days.to_u64() {selected.push(rows[i].clone())}
+    WeatherForecast{current:123,code:2,days:selected}
+}
+priv fn weather_preview_config()->WeatherConfig {WeatherConfig{enabled:true,network:true,location:WeatherLocation{label:"Berlin, Germany",lat_e6:52520000,lon_e6:13405000,confirmed:true},fahrenheit:false,days:5}}
+priv fn weather_test_search_json()->str {"{\"results\":[{\"name\":\"Berlin\",\"admin1\":\"Berlin\",\"country\":\"Germany\",\"latitude\":52.52,\"longitude\":13.405},{\"name\":\"Berlin\",\"admin1\":\"New Hampshire\",\"country\":\"United States\",\"latitude\":44.4687,\"longitude\":-71.1851}]}"}
+priv fn weather_test_forecast_json(days:i32)->str {if days==5 {"{\"current_units\":{\"temperature_2m\":\"°C\"},\"current\":{\"temperature_2m\":12.3,\"weather_code\":2},\"daily_units\":{\"temperature_2m_min\":\"°C\",\"temperature_2m_max\":\"°C\"},\"daily\":{\"time\":[\"2026-12-28\",\"2026-12-29\",\"2026-12-30\",\"2026-12-31\",\"2027-01-01\"],\"weather_code\":[2,61,71,0,95],\"temperature_2m_min\":[-4,-2.5,-6,-3,0],\"temperature_2m_max\":[13,10,3,9,12]}}"} else {"{\"current_units\":{\"temperature_2m\":\"°C\"},\"current\":{\"temperature_2m\":12.3,\"weather_code\":2},\"daily_units\":{\"temperature_2m_min\":\"°C\",\"temperature_2m_max\":\"°C\"},\"daily\":{\"time\":[\"2026-12-28\",\"2026-12-29\",\"2026-12-30\"],\"weather_code\":[2,61,71],\"temperature_2m_min\":[-4,-2.5,-6],\"temperature_2m_max\":[13,10,3]}}"}}
+priv fn weather_preview(path:str,w:i32,height:i32,scale:i32,scenario:i32)->u8 needs {ShmHost} {
+    if w<240||w>480||height<150||height>420||(scale!=1&&scale!=2)||scenario<0||scenario>8 {return 2u8}
+    let c=weather_preview_config();if scenario==0 {c.network=false;c.location.confirmed=false;c.location.label=""}
+    if scenario==7 {c.days=3;c.fahrenheit=true}
+    let r=weather_runtime(c,scenario!=4);let now=1000u64
+    if scenario==1||scenario==2||scenario==7 {let token=weather_begin(mut r.jobs.weather,now,true);let _=weather_accept(mut r.jobs.weather,token,now,weather_preview_data(c.days))}
+    if scenario==2 {c.network=false;weather_reconfigure(mut r.jobs.weather,c)}
+    if scenario==3||scenario==8 {r.picker=true;r.jobs.search_status=WEATHER_SEARCH_READY;r.jobs.choices=weather_decode_locations(if scenario==3 {weather_test_search_json()} else {"{}"})}
+    if scenario==5||scenario==6 {let token=weather_begin(mut r.jobs.weather,now,true);if scenario==6 {let _=weather_fail(mut r.jobs.weather,token,now)}}
+    let h=ShmHost.preview_scaled(w,height,scale);if h==0 {return 2u8};defer ShmHost.close(h)
+    ShmHost.mode(h,WEATHER_MODE)
+    if r.picker {ShmHost.weather_entry_active(h,1);ShmHost.edit_write(h,0,std.bytes.of_str("Berlin"),6,6)}
+    if weather_draw_popup(h,r,now,"en")!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
+    0u8
+}
+// Actual native Wayland input + config transport, deterministic provider replies
+// only. This fixture never calls WeatherHost.start or the network.
+priv fn weather_protocol_fixture()->u8 needs {ShmHost,WeatherHost} {
+    let h=ShmHost.menu(320,WEATHER_MODE);if h==0 {return 2u8};defer ShmHost.close(h)
+    let r=weather_runtime(weather_live_config(),true)
+    if !r.jobs.weather.config.enabled||!r.jobs.weather.config.network|| (r.jobs.weather.config.days!=3&&r.jobs.weather.config.days!=5)||r.jobs.weather.config.location.confirmed {return 2u8}
+    let dirty=true
+    loop {
+        if dirty {let result=weather_draw_popup(h,r,1000,"en");if result<0 {return 2u8};dirty=false}
+        let me=ShmHost.poll(h,1000);if (me&1)!=0 {return 0u8}
+        if weather_popup_event(h,mut r,me,"en") {dirty=true}
+        r.available=true
+        let req=weather_jobs_plan(mut r.jobs,1000,!r.picker,false,true)
+        if req.kind==WEATHER_JOB_SEARCH {
+            let good=req.url.contains("name=berlin&")
+            let _=weather_jobs_complete(mut r.jobs,req.token,1000,good,weather_test_search_json());dirty=true
+        }else if req.kind==WEATHER_JOB_FORECAST {
+            let _=weather_jobs_complete(mut r.jobs,req.token,1000,true,weather_test_forecast_json(r.jobs.weather.config.days));dirty=true
+        }
+        if (me&14)!=0 {dirty=true}
+    }
+    0u8
+}
+
+// The actual panel layout and paint path must demand the provider only when
+// the optional widget has a usable visible slot. No request is started here.
+priv fn weather_panel_preview(path:str,w:i32,scale:i32,scenario:i32,expected:i32)->u8 needs {ShmHost} {
+    if w<16||w>1920||(scale!=1&&scale!=2)||scenario<0||scenario>2||(expected!=0&&expected!=1) {return 2u8}
+    let h=ShmHost.preview_scaled(w,BAR_HEIGHT,scale);if h==0 {return 2u8};defer ShmHost.close(h)
+    let c=weather_preview_config();if scenario==0 {c.network=false;c.location.confirmed=false;c.location.label=""};if scenario==2 {c.fahrenheit=true}
+    let s=weather_state(c);if scenario!=0 {let token=weather_begin(mut s,1000,true);let _=weather_accept(mut s,token,1000,weather_preview_data(c.days))}
+    let demand=WidgetDemand{metrics:0,media:false,seconds:false,weather:false}
+    let drag=task_drag_new()
+    let date=std.time.at_offset(std.time.Timestamp{ns:1798372800000000000},0)
+    if draw_panel_widgets(h,.Unknown,"12:00",date,widget_resources_new(),0,"","",mut demand,mut drag,1000,cc_empty(),-1,s)!=1 {return 2u8}
+    if demand.weather!=(expected!=0)||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 3u8}
+    0u8
+}

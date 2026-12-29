@@ -212,3 +212,13 @@ test "idle manager requires explicit opt-in and bounded profile values" {
     assert config_idle_write(1,86400)==86400
     assert config_idle_write(1,86401)==-1
 }
+
+test "weather is an optional live singleton widget with separate demand bit" {
+    let p=widget_panel();assert widget_demand(p.items.view_of())==0
+    assert widget_live_change(mut p,0,2,0,4,"weather",0)==1
+    assert p.items[0].kind=="weather"&&widget_demand(p.items.view_of())==512
+    let before=widget_encode(p)
+    assert widget_live_change(mut p,0,0,0,4,"weather",0)== -1&&widget_encode(p)==before
+    if widget_decode_live(before) is .Some(q) {assert widget_encode(q)==before} else {assert false}
+    assert widget_live_change(mut p,2,p.items[0].id,0,0,"",0)==1&&widget_demand(p.items.view_of())==0
+}

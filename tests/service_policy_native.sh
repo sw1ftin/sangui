@@ -53,6 +53,9 @@ for name in bus mutes privacy; do run "notice-$name" "tests/notifications_${name
 run notice-peer tests/notifications_peer_test.c $gio
 run tray tests/tray_test.c native/config.c native/icons.c $img
 run desktop-config tests/desktop_widgets_config_test.c native/config.c $img
+run weather-config tests/weather_config_test.c native/config.c $img
+"$CC" $flags -DSANGUI_WEATHER_TEST tests/weather_fetch_test.c native/weather_fetch.c $gio -o "$work/weather-fetch"
+"$work/weather-fetch"
 run mixer-settings tests/mixer_settings_test.c native/config.c native/settings_controls.c native/icons.c $img
 run idle-settings tests/idle_settings_test.c native/config.c native/settings_controls.c native/icons.c $img
 run app-icons tests/app_icon_theme_test.c native/config.c native/icons.c native/settings_controls.c $img
@@ -74,6 +77,7 @@ run agent-profile tests/agent_profiles_test.c native/agent_hub.c $(pkg-config --
 lib="$work/clock-host.a"
 sh tests/build_blood_test_abi.sh "$lib" --host
 run clock-settings -Wno-unused-function tests/clock_settings_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
+run weather-settings -Wno-unused-function tests/weather_settings_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
 lib="$work/policy.a"
 if [ "${1:-}" = --session ]; then
     # These three tests require a disposable private named bus, never the
@@ -100,6 +104,8 @@ if [ "${WORKSPACE:-}" = "$root" ]; then
         SANGUI_TEST_SOCKET=1 python3 tests/local_runner.py "$daemon"
         python3 tests/mock_palette_wallpaper.py "$daemon"
         python3 tests/mock_desktop_widgets.py "$daemon"
+        python3 tests/mock_weather_input.py "$daemon"
+        python3 tests/weather_panel.py "$daemon"
         python3 tests/clock_format_native.py "$daemon"
         python3 tests/mock_clock_seconds.py "$daemon"
         sh tests/motion_native.sh

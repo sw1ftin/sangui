@@ -5,6 +5,10 @@
 static const char*runner_setting(int code){switch(code){case SET_RUNNER_CALC:return "calculator";case SET_RUNNER_UNITS:return "units";case SET_RUNNER_EMOJI:return "emoji";case SET_RUNNER_WINDOWS:return "windows";case SET_RUNNER_FILES:return "files";default:return NULL;}}
 int setting_value(int code,int widget){
  if(code==SET_AGENDA_ENABLED)return cfg_agenda_enabled();
+ if(code==SET_WEATHER_WIDGET)return cfg_weather_installed();
+ if(code==SET_WEATHER_NETWORK)return cfg_weather_flag(0);
+ if(code==SET_WEATHER_UNITS)return cfg_weather_flag(1);
+ if(code==SET_WEATHER_DAYS)return cfg_weather_flag(2)==5;
  if(code>=SET_DESKTOP_ENABLED&&code<=SET_DESKTOP_ALL)return cfg_desktop_flag(code-SET_DESKTOP_ENABLED);
  if(code==SET_DESKTOP_EDIT)return cfg_desktop_edit();
  const char*provider=runner_setting(code);if(provider)return cfg_runner_provider_enabled(provider);
@@ -37,6 +41,7 @@ int setting_value(int code,int widget){
  }return 0;
 }
 int setting_options(int code){
+ if(code==SET_WEATHER_UNITS||code==SET_WEATHER_DAYS)return 2;
  if(code>=SET_MOTION_STYLE_BASE&&code<SET_MOTION_STYLE_BASE+MOTION_COUNT)return cfg_animation_options(code-SET_MOTION_STYLE_BASE);
  switch(code){
  case SET_CLOCK_TARGET:return cfg_clock_target_count();
@@ -49,6 +54,8 @@ int setting_options(int code){
 }
 char *setting_option_label(int code,int option){
  if(option<0||option>=setting_options(code))return g_strdup("");
+ if(code==SET_WEATHER_UNITS)return g_strdup(option?"Fahrenheit (°F)":"Celsius (°C)");
+ if(code==SET_WEATHER_DAYS)return g_strdup(option?"5 days":"3 days");
  if(code>=SET_MOTION_STYLE_BASE&&code<SET_MOTION_STYLE_BASE+MOTION_COUNT)return g_strdup(cfg_animation_style_label(code-SET_MOTION_STYLE_BASE,option));
  switch(code){
  case SET_CLOCK_TARGET:{int id=cfg_clock_target_id(option);return id>0?g_strdup_printf("Clock #%d",id-10000):g_strdup("Defaults / new clocks");}
@@ -62,6 +69,11 @@ char *setting_option_label(int code,int option){
 }
 int setting_write(int code,int widget,int value,int persist){
  if(code==SET_AGENDA_ENABLED)return cfg_set_agenda_enabled(value);
+ if(code==SET_WEATHER_WIDGET)return cfg_set_weather_widget(value);
+ if(code==SET_WEATHER_NETWORK)return cfg_set_weather_flag(0,value);
+ if(code==SET_WEATHER_UNITS)return cfg_set_weather_flag(1,value);
+ if(code==SET_WEATHER_DAYS)return value<0||value>1?-1:cfg_set_weather_flag(2,value?5:3);
+ if(code==SET_WEATHER_CLEAR)return value==1?cfg_clear_weather_location():-1;
  if(code>=SET_DESKTOP_ENABLED&&code<=SET_DESKTOP_ALL)return cfg_desktop_set_flag(code-SET_DESKTOP_ENABLED,value);
  if(code==SET_DESKTOP_EDIT)return cfg_desktop_set_edit(value);
  const char*provider=runner_setting(code);if(provider)return value<0||value>1?-1:cfg_set_runner_provider_enabled(provider,value);

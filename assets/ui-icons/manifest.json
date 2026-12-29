@@ -54,7 +54,16 @@
     "volume",
     "volume-muted",
     "wifi",
-    "window"
+    "window",
+    "weather-clear",
+    "weather-cloudy",
+    "weather-fog",
+    "weather-partly-cloudy",
+    "weather-rain",
+    "weather-sleet",
+    "weather-snow",
+    "weather-storm",
+    "weather-unknown"
   ],
   "commonDefaults": {
     "add": "common:add",
@@ -107,7 +116,16 @@
     "volume": "common:volume",
     "volume-muted": "common:volume-muted",
     "wifi": "common:wifi",
-    "window": "common:window"
+    "window": "common:window",
+    "weather-clear": "common:weather-clear",
+    "weather-cloudy": "common:weather-cloudy",
+    "weather-fog": "common:weather-fog",
+    "weather-partly-cloudy": "common:weather-partly-cloudy",
+    "weather-rain": "common:weather-rain",
+    "weather-sleet": "common:weather-sleet",
+    "weather-snow": "common:weather-snow",
+    "weather-storm": "common:weather-storm",
+    "weather-unknown": "common:weather-unknown"
   },
   "packs": [
     {
@@ -418,6 +436,42 @@
     "tile:settings": {
       "role": "settings",
       "path": "variants/tile/settings.svg"
+    },
+    "common:weather-clear": {
+      "role": "weather-clear",
+      "path": "common/weather-clear.svg"
+    },
+    "common:weather-cloudy": {
+      "role": "weather-cloudy",
+      "path": "common/weather-cloudy.svg"
+    },
+    "common:weather-fog": {
+      "role": "weather-fog",
+      "path": "common/weather-fog.svg"
+    },
+    "common:weather-partly-cloudy": {
+      "role": "weather-partly-cloudy",
+      "path": "common/weather-partly-cloudy.svg"
+    },
+    "common:weather-rain": {
+      "role": "weather-rain",
+      "path": "common/weather-rain.svg"
+    },
+    "common:weather-sleet": {
+      "role": "weather-sleet",
+      "path": "common/weather-sleet.svg"
+    },
+    "common:weather-snow": {
+      "role": "weather-snow",
+      "path": "common/weather-snow.svg"
+    },
+    "common:weather-storm": {
+      "role": "weather-storm",
+      "path": "common/weather-storm.svg"
+    },
+    "common:weather-unknown": {
+      "role": "weather-unknown",
+      "path": "common/weather-unknown.svg"
     }
   }
 }

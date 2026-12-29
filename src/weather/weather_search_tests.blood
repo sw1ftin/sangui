@@ -1,0 +1,33 @@
+namespace sangui
+
+test "weather city search requires explicit submit, opt-in and URL-safe bounded query" {
+    assert weather_search_url(true,true,true,"München &x=1","ru")=="https://geocoding-api.open-meteo.com/v1/search?name=M%C3%BCnchen%20%26x%3D1&count=5&language=ru&format=json"
+    assert weather_search_url(true,true,false,"Berlin","en")==""
+    assert weather_search_url(false,true,true,"Berlin","en")==""
+    assert weather_search_url(true,false,true,"Berlin","en")==""
+    assert weather_search_url(true,true,true,"A","en")==""
+    assert weather_search_url(true,true,true,"  ","en")==""
+    assert weather_search_url(true,true,true,"Berlin\nRome","en")==""
+    assert weather_search_url(true,true,true,"Berlin","ru&count=10").contains("language=en&")
+    assert weather_search_url(true,true,true,"Berlin","de_DE.UTF-8").contains("language=de&")
+    assert weather_language("system")=="en"&&weather_language("ru_RU.UTF-8")=="ru"
+}
+
+test "weather geocoding presents unconfirmed city choices and only explicit selection confirms" {
+    let r=weather_decode_locations("{\"results\":[{\"name\":\"Berlin\",\"admin1\":\"Berlin\",\"country\":\"Germany\",\"latitude\":52.52,\"longitude\":13.405},{\"name\":\"Berlin\",\"admin1\":\"New Hampshire\",\"country\":\"United States\",\"latitude\":44.4687,\"longitude\":-71.1851}]}")
+    assert r.valid&&r.choices.len()==2
+    assert r.choices[0].label=="Berlin, Germany"&&r.choices[0].lat_e6==52520000
+    assert r.choices[1].label=="Berlin, New Hampshire, United States"
+    assert !r.choices[0].confirmed&&!weather_location_valid(r.choices[0])
+    assert weather_choose_location(r,2) is .None
+    if weather_choose_location(r,1) is .Some(c) {assert c.confirmed&&weather_location_valid(c)&&c.lon_e6==-71185100} else {assert false}
+}
+
+test "weather geocoding does not infer a location from no results and rejects malformed coordinates" {
+    assert weather_decode_locations("{}").valid&&weather_decode_locations("{}").choices.len()==0
+    assert weather_decode_locations("{\"results\":[]}").valid
+    assert !weather_decode_locations("{\"error\":true}").valid
+    assert !weather_decode_locations("{\"results\":[{\"name\":\"Invalid\",\"latitude\":90.1,\"longitude\":0}]}").valid
+    assert !weather_decode_locations("{\"results\":[{\"name\":\"Invalid\",\"latitude\":52,\"longitude\":null}]}").valid
+    assert weather_choose_location(weather_decode_locations("{}"),0) is .None
+}

@@ -15,8 +15,8 @@ ASSETS = ROOT / 'assets/ui-icons'
 M = json.loads((ASSETS / 'manifest.json').read_text())
 ROLES = M['roles']
 SIZES = (16, 24, 32, 48, 64, 96)
-assert len(ROLES)==len(set(ROLES))==52
-assert len(M['assets'])==68
+assert len(ROLES)==len(set(ROLES))==61
+assert len(M['assets'])==77
 assert all(re.fullmatch(r'[a-z-]+', role) for role in ROLES)
 assert M['defaultPack']=='rail'
 
@@ -69,7 +69,8 @@ def mask_rle(svg,size):
     if count:out.extend((count,last))
     return out
 
-ids=sorted(M['assets']); defaults=M['commonDefaults'].copy();defaults.update(M['packs'][0]['defaults'])
+# Preserve existing built-in asset indices; append Weather's optional masks.
+ids=sorted(M['assets'], key=lambda aid: (M['assets'][aid]['role'].startswith('weather-'), aid)); defaults=M['commonDefaults'].copy();defaults.update(M['packs'][0]['defaults'])
 blob=[];rows=[]
 for aid in ids:
     asset=M['assets'][aid];role=asset['role'];path=asset['path']

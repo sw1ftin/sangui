@@ -12,15 +12,15 @@ priv fn draw(h:u64,compositor:Compositor,clock:str)->i32 needs {ShmHost} {
     draw_panel(h,compositor,clock,mut drag,ShmHost.now_ms())
 }
 priv fn draw_panel(h:u64,compositor:Compositor,clock:str,mut drag:TaskDragMotion,now:u64)->i32 needs {ShmHost} {
-    let demand=WidgetDemand{metrics:0,media:false,seconds:false}
+    let demand=WidgetDemand{metrics:0,media:false,seconds:false,weather:false}
     let date=std.time.at_offset(std.time.Timestamp{ns:1798372800000000000},0)
-    draw_panel_widgets(h,compositor,clock,date,widget_resources_new(),0,"","",mut demand,mut drag,now,cc_empty(),-1)
+    draw_panel_widgets(h,compositor,clock,date,widget_resources_new(),0,"","",mut demand,mut drag,now,cc_empty(),-1,weather_state(weather_off_config()))
 }
-priv fn draw_panel_widgets(h:u64,_compositor:Compositor,clock:str,date:std.time.DateTime,resources:WidgetResources,media:i32,media_title:str,media_artist:str,mut demand:WidgetDemand,mut drag:TaskDragMotion,now:u64,controls:[i32;12],network_type:i32)->i32 needs {ShmHost} {
+priv fn draw_panel_widgets(h:u64,_compositor:Compositor,clock:str,date:std.time.DateTime,resources:WidgetResources,media:i32,media_title:str,media_artist:str,mut demand:WidgetDemand,mut drag:TaskDragMotion,now:u64,controls:[i32;12],network_type:i32,weather:WeatherState)->i32 needs {ShmHost} {
     let ready = ShmHost.begin(h)
     if ready <= 0 { return ready }
     let w = ShmHost.width(h)
-    demand=WidgetDemand{metrics:0,media:false,seconds:false}
+    demand=WidgetDemand{metrics:0,media:false,seconds:false,weather:false}
     ShmHost.fill(h, ShmHost.color(1))
     ShmHost.rect(h, 0, 0, w, 1, ShmHost.color(6))
     ShmHost.module_reset(h)
@@ -85,6 +85,7 @@ priv fn draw_panel_widgets(h:u64,_compositor:Compositor,clock:str,date:std.time.
                         }
                         ShmHost.widget_unclip(h)
                     }
+                    if kind==WEATHER_MODULE&&width>=24 {demand.weather=true;ShmHost.widget_clip(h,draw_x,width);weather_panel_draw(h,weather,draw_x,width,now);ShmHost.widget_unclip(h)}
                     if kind==CC_MODULE {cc_draw_strip(h,controls,draw_x,width,ShmHost.height(h),network_type)}
                     x = x + slot_width + slot.gap
                 }
