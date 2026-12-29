@@ -806,14 +806,14 @@ static bool setting_enabled(int code){
  if(code==SET_LOCK_IDLE_DELAY&&(!cfg_lock_setting(10)||!cfg_lock_setting(0)))return false;
  return true;
 }
-static int host_setting_value(struct host*s,int code){return code>=390&&code<=395?google_settings_ui_value(s->google_settings,code):setting_value(code,setting_widget(s,code));}
+static int host_setting_value(struct host*s,int code){return code>=390&&code<=398?google_settings_ui_value(s->google_settings,code):setting_value(code,setting_widget(s,code));}
 static bool setting_enabled_at(struct host*s,int code){
- if(code>=390&&code<=395)return google_settings_ui_enabled(s->google_settings,code);
+ if(code>=390&&code<=398)return google_settings_ui_enabled(s->google_settings,code);
  if(code==SET_CLOCK_SECONDS)return (sangui_shm_settings_clock_seconds(setting_value(SET_CLOCK_MODE,clock_settings_target(s)),0)&2)!=0;
  if(code==SET_CLOCK_TIME&&setting_value(SET_CLOCK_MODE,clock_settings_target(s))==3)return false;
  return setting_enabled(code)&&(code!=SET_CLOCK_RESET||clock_settings_target(s)>0);
 }
-static int setting_popup_count(struct host*s){return s->setting_dropdown==SET_APP_ICON_THEME?s->icon_theme_hit_count:setting_options(s->setting_dropdown);}
+static int setting_popup_count(struct host*s){return s->setting_dropdown==SET_APP_ICON_THEME?s->icon_theme_hit_count:s->setting_dropdown>=396&&s->setting_dropdown<=397?google_settings_ui_options(s->setting_dropdown):setting_options(s->setting_dropdown);}
 static int setting_popup_option(struct host*s,int i){return s->setting_dropdown==SET_APP_ICON_THEME?(i>=0&&i<s->icon_theme_hit_count?s->icon_theme_hits[i]:-1):i;}
 static void icon_theme_filter(struct host*s){s->icon_theme_hit_count=0;for(int i=0;i<cfg_icon_theme_count()&&s->icon_theme_hit_count<256;i++)if(cfg_icon_theme_matches(i,s->icon_theme_query))s->icon_theme_hits[s->icon_theme_hit_count++]=i;s->setting_dropdown_scroll=s->setting_dropdown_selected=0;}
 static void setting_open_dropdown(struct host*s,int code){
@@ -3352,7 +3352,10 @@ int32_t sangui_shm_setting_origin(uint64_t h){return settings_origin(host(h));}
 int32_t sangui_shm_setting_delta(uint64_t h){return wallpaper_preview_height(host(h))-224;}
 int32_t sangui_shm_setting_widget(uint64_t h){int id=host(h)->widget_selected;return id>=10000?cfg_instance_kind(id):0;}
 int32_t sangui_shm_setting_open(uint64_t h){return host(h)->setting_dropdown;}
-int32_t sangui_shm_setting_count(int32_t code){return setting_options(code);}
+int32_t sangui_shm_setting_count(int32_t code){return code>=396&&code<=397?google_settings_ui_options(code):setting_options(code);}
+uint64_t sangui_shm_google_settings_demand(uint64_t h){return h?google_settings_ui_demand(host(h)->google_settings):0;}
+int32_t sangui_shm_google_settings_catalog_commit(uint64_t h,uint64_t generation,int32_t provider,const uint8_t*data,uint64_t n){if(!h||n>513000)return -1;struct host*s=host(h);int rc=google_settings_ui_catalog_commit(s->google_settings,generation,provider,data,(size_t)n);s->pending|=REDRAW;return rc;}
+void sangui_shm_google_settings_catalog_finish(uint64_t h,uint64_t generation,int32_t status){if(!h)return;struct host*s=host(h);google_settings_ui_catalog_finish(s->google_settings,generation,status);s->pending|=REDRAW;}
 void sangui_shm_setting_begin(uint64_t h){host(h)->setting_hit_count=0;}
 static void setting_chevron(struct host*s,int x,int y){
  if(semantic_live_draw(s->cr,"chevron-down",x-6,y-6,12,cfg_color(C_MUTED)))return;
@@ -3378,7 +3381,7 @@ int32_t sangui_shm_setting_state(uint64_t h,int32_t code,int32_t row,int32_t x,i
  out[0]=host_setting_value(s,code);out[1]=(enabled?1:0)|(hot?2:0)|(hot&&s->settings_press_active&&s->settings_pressed==22000+code?4:0)|(s->setting_dropdown==code?8:0)|(s->setting_edit==code?16:0)|(s->selected==row?32:0);return 1;
 }
 int32_t sangui_shm_setting_string(int32_t code,int32_t value,int32_t kind,uint8_t*out,uint64_t cap){
- char*t=kind==0?(code==SET_VIDEO_OUTPUT&&!cfg_video_output_count()?g_strdup("No named output"):setting_option_label(code,value)):kind==1?g_strdup(setting_unit(code)):code==SET_PROFILE_NAME?cfg_profile_name():code==SET_PROFILE_AVATAR?cfg_profile_avatar():code==SET_VIDEO_FILE||code==SET_VIDEO_POSTER?cfg_video_path(cfg_video_selected(),code==SET_VIDEO_POSTER):code==SET_THEME_BORDER?cfg_theme_border_text():code==SET_RUNNER_FILE_ROOT?cfg_runner_file_root():code==SET_CLOCK_LOCALE||code==SET_CLOCK_CUSTOM?cfg_clock_text(value,code==SET_CLOCK_CUSTOM):cfg_screenshot_directory();
+ char*t=kind==0?(code>=396&&code<=397?g_strdup(google_settings_ui_label(code,value)):code==SET_VIDEO_OUTPUT&&!cfg_video_output_count()?g_strdup("No named output"):setting_option_label(code,value)):kind==1?g_strdup(setting_unit(code)):code==SET_PROFILE_NAME?cfg_profile_name():code==SET_PROFILE_AVATAR?cfg_profile_avatar():code==SET_VIDEO_FILE||code==SET_VIDEO_POSTER?cfg_video_path(cfg_video_selected(),code==SET_VIDEO_POSTER):code==SET_THEME_BORDER?cfg_theme_border_text():code==SET_RUNNER_FILE_ROOT?cfg_runner_file_root():code==SET_CLOCK_LOCALE||code==SET_CLOCK_CUSTOM?cfg_clock_text(value,code==SET_CLOCK_CUSTOM):cfg_screenshot_directory();
  size_t n=t?strlen(t):0;if(n>cap||!g_utf8_validate(t?t:"",n,NULL))n=0;if(n)memcpy(out,t,n);g_free(t);return (int32_t)n;
 }
 void sangui_shm_paint_fit(uint64_t h,const uint8_t*t,uint64_t n,int32_t x,int32_t y,int32_t w,int32_t height,int32_t size,int32_t bold,uint32_t fg){
@@ -3606,7 +3609,7 @@ int32_t sangui_shm_lock_cli(int32_t check){return sangui_lock_cli(check!=0);}
 void sangui_shm_preview_lock_settings(uint64_t h){host(h)->settings_tab=8;}
 void sangui_shm_preview_settings_tab(uint64_t h,int32_t tab,int32_t dropdown){struct host*s=host(h);s->settings_tab=settings_group_for_page(tab)>=0?tab:SG_PANEL;if(prefs_page(s)){app_pref_view_reset(&s->prefs,tab==SG_DEFAULT_APPS);s->setting_edit=0;if(!s->display&&((tab==SG_AUTOSTART&&dropdown==1)||(tab==SG_DEFAULT_APPS&&dropdown>=100&&dropdown<109))){app_pref_view_prepare(&s->prefs,"");prefs_activate(s,dropdown);}return;}if(tab==SG_UPDATES&&!s->display)updates_fixture(dropdown);if(tab==SG_ICONS){semantic_settings_reset(&s->settings_icons);if(dropdown>=9000&&dropdown<9000+semantic_icons_count()){int role=dropdown-9000;s->settings_icons.row=role+2;s->settings_icons.scroll=MAX(0,role-2);s->settings_icons.drop_open=true;s->settings_icons.drop_role=role;}}if(tab==SG_VIDEO){s->settings_tab=SG_WALLPAPER;s->video_settings=true;}if(tab==SG_DISPLAYS&&!s->display){const char*names[]={"eDP-1","DP-2"};cfg_video_outputs(names,2);}if(dropdown==999){s->settings_advanced=true;return;}if(dropdown>0&&setting_options(dropdown))setting_open_dropdown(s,dropdown);}
 static int setting_apply(struct host*s,int code,int value,int persist){
- if(code>=390&&code<=395){if(!s->display||!google_settings_ui_enabled(s->google_settings,code))return 0;if(code==392)return settings_picker_begin(s,code);int good=google_settings_ui_action(s->google_settings,code,value)==0;if(!good)snprintf(s->notice,sizeof s->notice,"Google setting could not be applied.");else s->notice[0]=0;s->pending|=REDRAW;return good;}
+ if(code>=390&&code<=398){if(!s->display||!google_settings_ui_enabled(s->google_settings,code))return 0;if(code==392)return settings_picker_begin(s,code);int good=google_settings_ui_action(s->google_settings,code,value)==0;if(!good)snprintf(s->notice,sizeof s->notice,"Google setting could not be applied.");else s->notice[0]=0;s->pending|=REDRAW;return good;}
  if(code==SET_INPUT_INSPECT||code==SET_DISPLAY_INSPECT){if(!s->display)return 0;char*args[]={"/proc/self/exe",code==SET_INPUT_INSPECT?"input":"display",NULL};bool ok=g_spawn_async(NULL,args,NULL,0,NULL,NULL,NULL,NULL);if(!ok)snprintf(s->notice,sizeof s->notice,"Could not open %s.",code==SET_INPUT_INSPECT?"Input devices":"Displays");return 1;}
  if(code==SET_LOCK_ACTION){if(cfg_lock_setting(8)!=!!value)lock_setting_change(s,8);return 1;}
  if(code==SET_CLIPBOARD_ENABLED){

@@ -174,6 +174,8 @@ static const struct sg_item sg_items[]={
  {SG_NIGHT,2,"Night Light start","schedule local time evening"},
  {SG_NIGHT,3,"Night Light end","schedule local time morning"},
  {SG_GOOGLE_CALENDAR,0,"Google Calendar & Tasks","google calendar tasks sync account OAuth"},
+ {SG_GOOGLE_CALENDAR,7,"Google calendar source","select remote calendar"},
+ {SG_GOOGLE_CALENDAR,8,"Google task list source","select remote tasks"},
 };
 static inline int settings_search_page(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].page:-1;}
 static inline int settings_search_row(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].row:-1;}

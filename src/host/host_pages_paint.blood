@@ -58,16 +58,19 @@ priv struct HostPageState {
 }
 priv fn hp_body(h:u64,page:i32,s:HostPageState) needs {HostPagePaint} {
     if page==35 {
-        hp_row(h,"Google sync","Optional, off by default",128,48,0)
-        hp_row(h,"Read access","Choose which Google data you allow",184,48,1)
-        hp_row(h,"Desktop OAuth client",if s.google_file {"File selected for this connection"} else {"Choose a Google Cloud desktop client JSON"},240,48,2)
-        hp_row(h,"Account","Opens your browser for consent",296,48,3)
-        hp_row(h,"Remove connection","Remove locally stored authorization",352,48,4)
-        hp_row(h,"Pending consent","Cancel without sharing more data",408,48,5)
-        let state=if !s.google_ready {"Invalid local configuration"} else if s.google_kind==1 {"Waiting for browser consent…"} else if s.google_kind==2 {"Removing local authorization…"} else if s.google_status!=0 {"Connection did not complete"} else if !s.google_capable {"Optional curl / Secret Service support unavailable"} else if s.google_connected {"Connected · read access only"} else if s.google_enabled {"Not connected"} else {"Off"}
-        hp_fit(h,state,20,470,560,28,13,1,5)
-        hp_fit(h,"Authorization is stored in Secret Service, never in the config.",20,504,560,26,12,0,5)
-        hp_fit(h,"Calendar and Tasks display integration is still in development.",20,532,560,26,12,0,5)
+        hp_row(h,"Google sync","Optional, off by default",128,40,0)
+        hp_row(h,"Read access","Choose which Google data you allow",172,40,1)
+        hp_row(h,"Desktop OAuth client",if s.google_file {"File selected"} else {"Desktop client JSON"},216,40,2)
+        hp_row(h,"Account","Opens your browser for consent",260,40,3)
+        hp_row(h,"Remove connection","Remove locally stored authorization",304,40,4)
+        hp_row(h,"Pending consent","Cancel authentication",348,40,5)
+        hp_row(h,"Available sources","Explicit refresh may unlock the keyring",392,40,6)
+        hp_row(h,"Calendar","Source for remote events",436,40,7)
+        hp_row(h,"Task list","Source for remote tasks",480,40,8)
+        let state=if !s.google_ready {"Invalid local configuration"} else if s.google_kind==1 {"Waiting for browser consent…"} else if s.google_kind==2 {"Removing local authorization…"} else if s.google_kind==3 {"Loading sources…"} else if s.google_status!=0 {"Google operation did not complete"} else if !s.google_capable {"Optional curl / Secret Service support unavailable"} else if !s.google_enabled {if s.google_connected {"Off · connection retained locally"} else {"Off"}} else if s.google_connected {"Connected · read access only"} else {"Not connected"}
+        hp_fit(h,state,20,529,560,26,13,1,5)
+        hp_fit(h,"Authorization stays in Secret Service, never in the config.",20,558,560,24,12,0,5)
+        hp_fit(h,"Read-only events and tasks appear in your calendar popup.",20,582,560,24,12,0,5)
     } else if page==12 {
         hp_row(h,"Menu background","Start and launcher appearance",128,48,0)
         hp_row(h,"Motion scheme","Off overrides component preferences",184,48,1)

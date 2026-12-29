@@ -67,7 +67,8 @@ test "Physical Displays is a dedicated fixed action" {
 
  test "Google Calendar consent page exposes only explicit read controls" {
     let rows=setting_slots(35,0,0,0)
-    assert rows.len()==6&&rows[0].code==390&&rows[0].kind==KIND_TOGGLE
+    assert rows.len()==9&&rows[0].code==390&&rows[0].kind==KIND_TOGGLE
     assert rows[1].code==391&&setting_fixed_options(391)==3&&setting_fixed_label(391,2)=="Calendar and Tasks"
     for i in 2..6 {assert rows[i].kind==KIND_ACTION&&rows[i].code==390+i.to_i32()}
+    assert rows[6].code==398&&rows[6].kind==KIND_ACTION&&rows[7].code==396&&rows[8].code==397
 }

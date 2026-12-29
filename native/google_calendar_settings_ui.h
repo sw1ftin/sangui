@@ -2,6 +2,7 @@
 #define SANGUI_GOOGLE_CALENDAR_SETTINGS_UI_H
 #include <stdbool.h>
 #include <stdint.h>
+#include <stddef.h>
 typedef struct GoogleSettingsUi GoogleSettingsUi;
 GoogleSettingsUi *google_settings_ui_new(void);
 void google_settings_ui_free(GoogleSettingsUi *);
@@ -12,4 +13,9 @@ int google_settings_ui_action(GoogleSettingsUi *,int code,int value);
 int google_settings_ui_choose(GoogleSettingsUi *,const char *path);
 int google_settings_ui_tick(GoogleSettingsUi *);
 bool google_settings_ui_busy(GoogleSettingsUi *);
+uint64_t google_settings_ui_demand(GoogleSettingsUi *);
+int google_settings_ui_catalog_commit(GoogleSettingsUi *,uint64_t,int,const uint8_t *,size_t);
+void google_settings_ui_catalog_finish(GoogleSettingsUi *,uint64_t,int);
+int google_settings_ui_options(int code);
+const char *google_settings_ui_label(int code,int index);
 #endif

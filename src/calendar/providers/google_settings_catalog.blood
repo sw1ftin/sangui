@@ -1,0 +1,54 @@
+namespace sangui
+
+priv extern service GoogleSettingsCatalogHost {
+    fn demand(h:u64)->u64 = "sangui_shm_google_settings_demand"
+    fn commit(h:u64,generation:u64,provider:i32,data:[u8])->i32 = "sangui_shm_google_settings_catalog_commit"
+    fn finish(h:u64,generation:u64,status:i32) = "sangui_shm_google_settings_catalog_finish"
+}
+priv struct GoogleSettingsCatalogRuntime {handle:u64,generation:u64,jobs:u64,config:GooglePopupConfig,provider:i32,catalog:GoogleCatalog,flow:GoogleReadFlow}
+priv fn google_settings_catalog_runtime()->GoogleSettingsCatalogRuntime {
+    let c=google_catalog("",1)
+    GoogleSettingsCatalogRuntime{handle:0,generation:0,jobs:0,config:google_popup_empty_config(),provider:0,catalog:c.clone(),flow:google_read_flow_catalog(c,0,0,false)}
+}
+priv fn google_settings_catalog_close(mut s:GoogleSettingsCatalogRuntime) needs {GoogleJobsHost} {
+    if s.jobs!=0 {GoogleJobsHost.close(s.jobs)}
+    s=google_settings_catalog_runtime()
+}
+priv fn google_settings_catalog_begin(mut s:GoogleSettingsCatalogRuntime,provider:i32) {
+    s.provider=provider;s.catalog=google_catalog(s.config.connection,provider);s.flow=google_read_flow_catalog(s.catalog,s.generation,s.config.scopes,true)
+    // Unlock is allowed only for the specific, explicitly requested catalog refresh.
+    s.flow.request.explicit_action=true;s.flow.request.unlock=true
+}
+priv fn google_settings_catalog_payload(c:GoogleCatalog)->Vec<u8> {
+    let data:Vec<u8>=[]
+    if !c.complete {return data}
+    for row in c.rows {
+        if !row.readable {continue}
+        for b in std.bytes.of_str(row.id) {data.push(b)};data.push(0u8)
+        for b in std.bytes.of_str(row.label) {data.push(b)};data.push(0u8)
+    }
+    data
+}
+priv fn google_settings_catalog_tick(mut s:GoogleSettingsCatalogRuntime,h:u64,observed:i64)->bool needs {GoogleJobsHost,GooglePopupHost,GoogleSettingsCatalogHost} {
+    let demand=if h!=0 {GoogleSettingsCatalogHost.demand(h)} else {0u64}
+    if demand==0 {if s.jobs!=0 {google_settings_catalog_close(mut s)};return false}
+    let config=google_popup_config()
+    if !google_popup_demand(config,true,1)&&!google_popup_demand(config,true,2) {GoogleSettingsCatalogHost.finish(h,demand,1);google_settings_catalog_close(mut s);return true}
+    if s.handle!=h||s.generation!=demand||!google_popup_same_config(s.config,config) {
+        google_settings_catalog_close(mut s);s.handle=h;s.generation=demand;s.config=move config;s.jobs=GoogleJobsHost.new_jobs()
+        if s.jobs==0 {GoogleSettingsCatalogHost.finish(h,demand,7);return true}
+        google_settings_catalog_begin(mut s,if google_popup_demand(s.config,true,1) {1} else {2});return true
+    }
+    let result=google_read_tick(s.jobs,mut s.flow,s.generation,true,true,observed)
+    if result.phase==GOOGLE_READ_RUNNING {return false}
+    if result.phase!=GOOGLE_READ_COMPLETE||!google_read_commit_catalog(mut s.catalog,s.flow,s.generation) {
+        GoogleSettingsCatalogHost.finish(h,demand,if result.status==0 {7} else {result.status});google_settings_catalog_close(mut s);return true
+    }
+    let data=google_settings_catalog_payload(s.catalog)
+    if GoogleSettingsCatalogHost.commit(h,demand,s.provider,data.view_of())!=0 {
+        GoogleSettingsCatalogHost.finish(h,demand,7);google_settings_catalog_close(mut s);return true
+    }
+    if s.provider==1&&google_popup_demand(s.config,true,2) {google_settings_catalog_begin(mut s,2)}
+    else {GoogleSettingsCatalogHost.finish(h,demand,0);google_settings_catalog_close(mut s)}
+    true
+}
