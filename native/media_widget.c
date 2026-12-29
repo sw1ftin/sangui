@@ -1,4 +1,5 @@
 #include "media_widget.h"
+#include "media_art.h"
 #include "service_policy.h"
 #include <stdbool.h>
 #include <string.h>
@@ -27,6 +28,7 @@ void media_snapshot(GVariant *props,struct MediaSnapshot *out) {
     GVariant *m=g_variant_lookup_value(props,"Metadata",G_VARIANT_TYPE("a{sv}"));
     if(m){
         if(g_variant_lookup(m,"xesam:title","&s",&title))copy_text(out->title,title);
+        const char*uri=NULL;if(g_variant_lookup(m,"mpris:artUrl","&s",&uri)&&g_str_has_prefix(uri,"file://")&&strlen(uri)<sizeof out->art_uri)g_strlcpy(out->art_uri,uri,sizeof out->art_uri);
         GVariant *artists=g_variant_lookup_value(m,"xesam:artist",G_VARIANT_TYPE("as"));
         if(artists&&g_variant_n_children(artists)){
             GVariant *first=g_variant_get_child_value(artists,0);
@@ -143,14 +145,15 @@ void sangui_shm_media_enable(int32_t on){
     if(bus&&owner_signal)g_dbus_connection_signal_unsubscribe(bus,owner_signal);
     owner_signal=0;
     for(int i=0;i<MAX_PLAYERS;i++)if(players[i].name)release(i);
-    g_clear_object(&bus);
+    g_clear_object(&bus);media_art_select("",0);
 }
-int32_t sangui_shm_media_active(void){return enabled;}
-uint32_t sangui_shm_media_revision(void){return revision;}
+int32_t sangui_shm_media_active(void){return enabled||media_art_pending();}
+uint32_t sangui_shm_media_revision(void){return revision+media_art_revision();}
 int32_t sangui_shm_media_status(void){
-    int n=chosen();if(n<0)return 0;
+    int n=chosen();if(n<0){media_art_select("",0);return 0;}
     struct MediaSnapshot *s=&players[n].info;
-    return sangui_shm_service_media_bits(s->status,s->can_previous,s->can_toggle,s->can_next);
+    if(s->status>0&&s->title[0])media_art_select(s->art_uri,players[n].token^g_str_hash(s->title)^g_str_hash(s->artist));else media_art_select("",0);
+    return sangui_shm_service_media_bits(s->status,s->can_previous,s->can_toggle,s->can_next)|(s->status==1?32:0);
 }
 int32_t sangui_shm_media_info(int32_t field,uint8_t *out,uint64_t len){
     int n=chosen();if(n<0||!out||field<0||field>1)return 0;
