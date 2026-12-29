@@ -50,12 +50,14 @@ packages only when selected and available:
 Optional packages do not enable or configure services. Respect existing audio,
 network and power stacks rather than replacing them automatically. Features
 may be unavailable on particular compositors or hardware. Re-audit the
-manifest on the final release: typography may add direct `fontconfig` and
-`freetype2` dependencies; animated avatar import adds optional `ffmpeg`;
-online weather/wallpaper features need HTTPS transport and CA certificates;
-Google sync may require `libsecret` or an existing Secret Service provider,
-depending on the final implementation. Do not list features that have not
-landed as already supported.
+manifest on the final release. The pending typography branch links
+`fontconfig` and `freetype2` directly and embeds Geist (add `OFL-1.1` to
+the license expression). Animated avatar import uses optional `ffmpeg`;
+online weather/wallpaper features need `curl` and CA certificates. The
+pending Google transport loads curl and libsecret at runtime: include
+`curl` and `libsecret` in build dependencies for their headers; make the
+runtime backends optional with an existing Secret Service provider. Do not
+list features that have not landed as already supported.
 
 See the official [Arch package database](https://archlinux.org/packages/) and
 [AUR package database](https://aur.archlinux.org/packages) before preparing

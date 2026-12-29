@@ -80,9 +80,9 @@ check() (
   XDG_CACHE_HOME=$(mktemp -d /tmp/sangui-aur-cache.XXXXXX) || return 1
   export XDG_CACHE_HOME
   trap 'rm -rf -- "$XDG_CACHE_HOME"' EXIT
-  # Pure VM tests and real headless renderers require no compositor or PAM authentication.
+  # Root discovery includes Pulse Lock tests; the nested plugin host is independent.
+  export BLOOD_TOOLCHAIN=0.0.25 BLOOD_CPU=generic
   blood test --engine vm
-  (cd lockscreen && blood test --engine vm)
   (cd plugin-sdk/runtime && blood test --engine vm)
   env -u WAYLAND_DISPLAY python tests/preview.py ./sangui
   env -u WAYLAND_DISPLAY python lockscreen/tests/preview.py ./sangui-lock --bundled-assets
