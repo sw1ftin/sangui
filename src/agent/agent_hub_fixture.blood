@@ -30,6 +30,8 @@ priv fn agent_fixture(python:str,path:str,cwd:str,mode:str)->u8 needs {AcpPipe,S
         if s.model_current!="local/model-699" {return 42u8}
         s=agent_list(h,move s,cwd,ShmHost.now_ms());s=agent_fixture_wait(h,move s,ACP_READY,false)
         if s.sessions.len()!=100||s.session_titles[0]!="Fixture title"||s.session_cwds[0]!=cwd||s.next_cursor!="opaque-cursor" {return 43u8}
+        s=agent_list_more(h,move s,cwd,ShmHost.now_ms());s=agent_fixture_wait(h,move s,ACP_READY,false)
+        if s.sessions.len()!=180||s.session_titles[0]!="Fixture title"||s.session_cwds[0]!=cwd||s.sessions[179]!="ses_178"||s.next_cursor!="" {return 45u8}
         s=agent_open_session(h,move s,cwd,"fixture-id",ShmHost.now_ms());s=agent_fixture_wait(h,move s,ACP_READY,false)
         return if s.session=="fixture-id"&&s.model_values.len()==700 {0u8} else {44u8}
     }

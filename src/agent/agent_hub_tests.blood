@@ -33,3 +33,26 @@ test "model filter matches advertised IDs and names without invented values" {
     let matches=ah_model_matches(s,"FAST");assert matches.len()==1&&matches[0]==1
     let empty=ah_model_matches(s,"missing");assert empty.len()==0
 }
+
+test "agent lists scroll logical pixels and select only the painted row" {
+    assert ah_list_top(2)==200&&ah_list_top(3)==270
+    assert ah_list_viewport(432,3)==142
+    assert ah_list_viewport(720,4)==414
+    assert ah_list_index(3,720,47,270,700)==1
+    assert ah_list_index(3,720,47,266,700)==-1
+    assert ah_list_index(4,720,47,620,100)==-1
+    assert ah_list_index(2,720,0,234,12)==-1
+    let pos=list_position_at(0)
+    assert list_position_move(mut pos,700*39,ah_list_viewport(720,3),37,100,100)&&pos.active
+    assert list_position_tick(mut pos,700*39,ah_list_viewport(720,3),150,100)&&pos.pixel>0&&pos.pixel<37
+    assert list_position_move(mut pos,700*39,ah_list_viewport(720,3),18,150,0)&&!pos.active
+}
+
+test "agent session continuation preserves unique previous records and is bounded" {
+    let s=agent_state();s.sessions=["one"];s.session_titles=["Original"];s.session_cwds=["/fixture"]
+    agent_session_append(mut s,"one","Unexpected changed title","/other")
+    agent_session_append(mut s,"two","Second","/fixture")
+    assert s.sessions.len()==2&&s.session_titles[0]=="Original"&&s.session_cwds[0]=="/fixture"
+    for i in 0..500i32 {agent_session_append(mut s,"item-${i}","Fixture","/fixture")}
+    assert s.sessions.len()==400&&s.session_titles.len()==400&&s.session_cwds.len()==400
+}

@@ -41,6 +41,7 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
         clipboard_draw(c,CLIP_WIDTH)
         return if ClipboardHost.save(c,std.bytes.of_str(args[1]))==0 {0u8} else {2u8}
     }
+    if args.len()==7&&args[0]=="--preview-agent-scroll" {return preview_agent_drawer_at(args[6],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])),ShmHost.parse_int(std.bytes.of_str(args[5])))}
     if args.len()==6&&args[0]=="--preview-agent-drawer" {return preview_agent_drawer(args[5],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])))}
     if args.len()==2&&args[0]=="--preview-agent-hub" {return preview_agent_hub(args[1],false)}
     if args.len()==2&&args[0]=="--preview-agent-permission" {return preview_agent_hub(args[1],true)}

@@ -141,6 +141,8 @@ priv extern service ShmHost {
     fn agent_choose_cancel(h:u64) = "sangui_shm_agent_choose_cancel"
     fn agent_motion()->i32 = "sangui_shm_agent_motion"
     fn agent_fill(h:u64,shift:i32,color:u32,revision:u64) = "sangui_shm_agent_fill"
+    fn agent_scroll_frames(h:u64,active:i32) = "sangui_shm_agent_scroll_frames"
+    fn agent_scroll_area(h:u64,top:i32,bottom:i32) = "sangui_shm_agent_scroll_area"
     fn agent_poll(h:u64,proc:u64,timeout:i32)->i32 = "sangui_shm_agent_poll"
     fn agent_entry(h:u64,text:[u8],x:i32,y:i32,w:i32,height:i32) = "sangui_shm_agent_entry"
     fn shot_group() -> u64 = "sangui_shm_shot_group"
