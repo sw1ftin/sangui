@@ -14,6 +14,7 @@ int32_t sangui_shm_update_kind(void);
 int32_t sangui_shm_update_count(void);
 int32_t sangui_shm_update_apply_ready(void);
 int32_t sangui_shm_update_request(int32_t action,const uint8_t*tag,uint64_t n);
+int32_t sangui_shm_update_request_presented(int32_t action,const uint8_t*tag,uint64_t n,uint64_t expected);
 int32_t sangui_shm_update_restart_ready(void);
 int32_t sangui_shm_update_restart_pending(void);
 int32_t sangui_shm_update_restart_exec(void);

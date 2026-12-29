@@ -257,10 +257,10 @@ static int updates_restart_request(void){
 }
 int32_t sangui_shm_update_restart_pending(void){g_mutex_lock(&lock);int pending=restart_fd>=0;g_mutex_unlock(&lock);return pending;}
 int32_t sangui_shm_update_restart_exec(void){
- g_mutex_lock(&lock);int fd=restart_fd,old=restart_fallback;restart_fd=restart_fallback=-1;g_mutex_unlock(&lock);
+ g_mutex_lock(&lock);int fd=restart_fd,old=restart_fallback;char sha[65];g_strlcpy(sha,restart_sha,sizeof sha);restart_fd=restart_fallback=-1;g_mutex_unlock(&lock);
  if(fd<0){if(old>=0)close(old);return 0;}
  char*path=g_build_filename(g_get_home_dir(),".local","bin","sangui",NULL);char*argv[]={path,NULL};
- fexecve(fd,argv,environ);close(fd);fprintf(stderr,"sangui: could not restart the update; trying the previous executable\n");
+ if(update_executable_verify_fd(fd,sha)==0)fexecve(fd,argv,environ);close(fd);fprintf(stderr,"sangui: could not restart the update; trying the previous executable\n");
  if(old>=0){fexecve(old,argv,environ);close(old);}g_free(path);return -1;
 }
 
@@ -270,6 +270,10 @@ int32_t sangui_shm_update_request(int32_t action,const uint8_t*tag,uint64_t n){
  if(action==4)return updates_restart_request();
  if(action!=2||n>=32||!tag||memchr(tag,0,n))return 0;
  char value[32];memcpy(value,tag,n);value[n]=0;return updates_stage(value);
+}
+
+int32_t sangui_shm_update_request_presented(int32_t action,const uint8_t*tag,uint64_t n,uint64_t expected){
+ if(!expected||updates_revision()!=expected)return 0;return sangui_shm_update_request(action,tag,n);
 }
 
 void updates_fixture(int state){

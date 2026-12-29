@@ -4,4 +4,5 @@
 int update_helper_fd(const char *path,const char *expected);
 /* Open and verify the installed executable as a regular, user-owned ELF FD. */
 int update_executable_fd(const char *path,const char *expected);
+int update_executable_verify_fd(int fd,const char *expected);
 #endif

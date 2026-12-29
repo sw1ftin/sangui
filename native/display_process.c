@@ -116,6 +116,7 @@ int display_process_child(int fd){
 static void reap(DisplayProcess*p){
  if(p->pid>0){int status;pid_t n=waitpid(p->pid,&status,WNOHANG);if(n==p->pid||(n<0&&errno==ECHILD))p->pid=0;}
 }
+bool display_process_pending(DisplayProcess*p){if(!p)return false;reap(p);return p->fd>=0||p->pid>0;}
 void display_process_init(DisplayProcess*p){if(p)*p=(DisplayProcess){.fd=-1};}
 void display_process_close(DisplayProcess*p){
  if(!p)return;if(p->fd>=0)close(p->fd);p->fd=-1;p->token=p->deadline=0;p->submitted=p->ready=false;reap(p);

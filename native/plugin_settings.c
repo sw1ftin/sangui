@@ -26,7 +26,12 @@ enum Review {REVIEW_NONE,REVIEW_IMPORT,REVIEW_ENABLE,REVIEW_DELETE,REVIEW_ACTION
 static const char *roles[]={"panel.widget","menu.items","commands","quick-run"};
 static const char *role_names[]={"Panel widget · render and click","Menu items · bounded plain labels","Commands · local plugin interaction","Quick Run · explicit query only"};
 struct Row {char id[33],name[129],mh[65],ah[65];unsigned caps,grants;bool enabled;};
-struct PluginSettings {struct Row rows[MAX_ROWS],candidate;int count,selected,painted_offset,painted_height;double scroll,scroll_from,scroll_target;uint64_t scroll_started;bool scroll_active,painted_list;bool available,fixture,changed;enum Review review;unsigned chosen;char path[4096],notice[256],preview[257],priorhash[65];struct {char id[33],label[129];} items[8];int item_count;bool command_items;int px,py,pressed;double hover_progress;bool inside;GPid pid;int fd;enum Op op;gint64 deadline;GByteArray *wire;};
+struct PluginSettings {struct Row rows[MAX_ROWS],candidate;int count,selected,painted_offset,painted_height;double scroll,scroll_from,scroll_target;uint64_t scroll_started,revision,drawn_revision,presented_revision;int drawn_height,drawn_offset;bool scroll_active,painted_list,presented;bool available,fixture,changed;enum Review review;unsigned chosen;char path[4096],notice[256],preview[257],priorhash[65];struct {char id[33],label[129];} items[8];int item_count;bool command_items;int px,py,pressed;double hover_progress;bool inside;GPid pid;int fd;enum Op op;gint64 deadline;GByteArray *wire;};
+static void plugin_dirty(PluginSettings*s){if(s){s->revision++;s->presented=s->painted_list=false;}}
+uint64_t plugin_settings_revision(PluginSettings*s){return s?s->revision:0;}
+void plugin_settings_invalidate(PluginSettings*s){if(s)s->presented=s->painted_list=false;}
+void plugin_settings_present(PluginSettings*s,int h){if(!s)return;s->presented=s->drawn_revision==s->revision&&s->drawn_height==h&&!s->pid;s->presented_revision=s->revision;s->painted_list=s->presented&&!s->review;s->painted_height=h;s->painted_offset=s->drawn_offset;}
+static bool plugin_presented(PluginSettings*s){return s&&s->presented&&s->presented_revision==s->revision&&!s->pid;}
 static bool word(const char*s){size_t n=s?strlen(s):0;if(!n||n>32||s[0]<'a'||s[0]>'z')return false;return strspn(s,"abcdefghijklmnopqrstuvwxyz0123456789_-")==n;}
 static bool hash(const char*s){return s&&strlen(s)==64&&strspn(s,"0123456789abcdef")==64;}
 static bool safe(const char*s,size_t n){if(!s||strlen(s)>n||!g_utf8_validate(s,-1,NULL))return false;for(const char*p=s;*p;p=g_utf8_next_char(p)){gunichar c=g_utf8_get_char(p);if(g_unichar_iscntrl(c)||g_unichar_type(c)==G_UNICODE_FORMAT)return false;}return true;}
@@ -44,7 +49,7 @@ static char *managed_root(bool create){char*r=g_build_filename(g_get_user_data_d
 static char *helper(void){char self[4096];ssize_t n=readlink("/proc/self/exe",self,sizeof self-1);if(n<=0||n>=(ssize_t)sizeof self-1)return NULL;self[n]=0;char*d=g_path_get_dirname(self),*h=g_build_filename(d,"sangui-plugin-host",NULL);g_free(d);struct stat s;if(lstat(h,&s)||!S_ISREG(s.st_mode)||(s.st_uid!=0&&s.st_uid!=geteuid())||(s.st_mode&(S_IWGRP|S_IWOTH|S_ISUID|S_ISGID))||access(h,X_OK)){g_free(h);return NULL;}return h;}
 static void stop(PluginSettings*s,bool kill_child){if(s->fd>=0)close(s->fd);s->fd=-1;if(s->pid){if(kill_child){kill(s->pid,SIGKILL);while(waitpid(s->pid,NULL,0)<0&&errno==EINTR){}}g_spawn_close_pid(s->pid);s->pid=0;}s->op=OP_NONE;g_byte_array_set_size(s->wire,0);}
 static bool launch(PluginSettings*s,enum Op op,const char*const args[]){
- if(s->pid||s->fixture)return false;
+ if(s->pid||s->fixture)return false;plugin_dirty(s);
  char*h=helper();if(!h){g_strlcpy(s->notice,"Plugin host missing. Build the pinned SDK companion.",sizeof s->notice);return false;}
  char*argv[18]={h,"manager"};int n=2;for(int i=0;args[i]&&n<17;i++)argv[n++]=(char*)args[i];argv[n]=NULL;
  char*env[]={"LANG=C",NULL};GError*err=NULL;int fd=-1;GPid pid=0;
@@ -54,14 +59,15 @@ static bool launch(PluginSettings*s,enum Op op,const char*const args[]){
  if(fcntl(fd,F_SETFL,O_NONBLOCK)<0){stop(s,true);return false;}
  g_byte_array_set_size(s->wire,0);g_strlcpy(s->notice,"Working…",sizeof s->notice);return true;
 }
-static void refresh(PluginSettings*s){if(s->fixture)return;char*r=managed_root(false);if(!r)return;
+static void refresh(PluginSettings*s){if(s->fixture)return;plugin_dirty(s);char*r=managed_root(false);if(!r)return;
  if(!g_file_test(r,G_FILE_TEST_IS_DIR)){s->count=0;s->painted_list=false;s->scroll=s->scroll_from=s->scroll_target=0;s->scroll_active=false;s->available=false;g_strlcpy(s->notice,"Import a trusted local Blood build to begin.",sizeof s->notice);g_free(r);return;}
  const char*a[]={"list-json",r,NULL};launch(s,OP_LIST,a);g_free(r);}
-PluginSettings *plugin_settings_new(bool fixture){PluginSettings*s=g_new0(PluginSettings,1);s->fd=-1;s->selected=-1;s->fixture=fixture;s->wire=g_byte_array_new();if(fixture){s->count=1;g_strlcpy(s->rows[0].id,"hello",33);g_strlcpy(s->rows[0].name,"Hello panel",129);memset(s->rows[0].mh,'a',64);memset(s->rows[0].ah,'b',64);s->rows[0].caps=1;s->selected=0;g_strlcpy(s->notice,"Preview fixture · sandbox unavailable",256);}else refresh(s);return s;}
+PluginSettings *plugin_settings_new(bool fixture){PluginSettings*s=g_new0(PluginSettings,1);s->fd=-1;s->selected=-1;s->revision=1;s->fixture=fixture;s->wire=g_byte_array_new();if(fixture){s->count=1;g_strlcpy(s->rows[0].id,"hello",33);g_strlcpy(s->rows[0].name,"Hello panel",129);memset(s->rows[0].mh,'a',64);memset(s->rows[0].ah,'b',64);s->rows[0].caps=1;s->selected=0;g_strlcpy(s->notice,"Preview fixture · sandbox unavailable",256);}else refresh(s);return s;}
 void plugin_settings_free(PluginSettings*s){if(s){stop(s,true);g_byte_array_unref(s->wire);g_free(s);}}
 int plugin_settings_fd(PluginSettings*s){return s?s->fd:-1;}
 bool plugin_settings_pending(PluginSettings*s){return s&&s->pid;}
 static bool finish(PluginSettings*s,enum Op op,bool ok){
+ plugin_dirty(s);
  json_object*j=NULL;const char*error="Denied or unavailable. No plugin was started outside isolation.";
  if(ok&&(op==OP_LIST||op==OP_INSPECT||op==OP_PREVIEW||op==OP_PIN||op==OP_PANEL_CLICK||op==OP_COMMANDS||op==OP_MENU||op==OP_COMMAND)){j=parse(s->wire->data,s->wire->len);ok=j!=NULL;}
  if(ok&&op==OP_LIST){json_object*a=field(j,"rows",json_type_array),*av=field(j,"available",json_type_boolean);struct Row temp[MAX_ROWS]={0};
@@ -111,22 +117,22 @@ bool plugin_settings_scroll_tick(PluginSettings*s,int h,uint64_t now,int duratio
  if(!s)return false;double old=s->scroll;int content=list_content(s),viewport=list_viewport(h);
  s->scroll=sangui_shm_list_scroll_clamp(s->scroll,content,viewport);s->scroll_target=sangui_shm_list_scroll_clamp(s->scroll_target,content,viewport);
  if(s->scroll_active){uint64_t age=now>=s->scroll_started?now-s->scroll_started:0;s->scroll=sangui_shm_list_scroll_sample(s->scroll_from,s->scroll_target,age,duration,content,viewport);if(duration<=0||age>=(uint64_t)duration||s->scroll==s->scroll_target)s->scroll_active=false;}
- if(s->scroll!=old)s->painted_list=false;return s->scroll!=old;
+ if(s->scroll!=old)plugin_dirty(s);return s->scroll!=old;
 }
 bool plugin_settings_scroll_area(PluginSettings*s,int x,int y,int h){return s&&!s->review&&!s->pid&&list_content(s)>list_viewport(h)&&rect(x,y,20,164,560,list_viewport(h));}
 bool plugin_settings_scroll(PluginSettings*s,int h,double delta,uint64_t now,int duration,bool direct){
  if(!s||s->review||s->pid||!delta)return false;plugin_settings_scroll_tick(s,h,now,duration);int content=list_content(s),viewport=list_viewport(h);
  double next=sangui_shm_list_scroll_target(s->scroll,s->scroll_target,delta,content,viewport,direct||duration<=0);
- if(direct||duration<=0){bool moved=next!=s->scroll||s->scroll_active;s->scroll=s->scroll_from=s->scroll_target=next;s->scroll_active=false;if(moved)s->painted_list=false;return moved;}
- if(next==s->scroll_target)return false;s->scroll_from=s->scroll;s->scroll_target=next;s->scroll_started=now;s->scroll_active=next!=s->scroll;s->painted_list=false;return true;
+ if(direct||duration<=0){bool moved=next!=s->scroll||s->scroll_active;s->scroll=s->scroll_from=s->scroll_target=next;s->scroll_active=false;if(moved)plugin_dirty(s);return moved;}
+ if(next==s->scroll_target)return false;s->scroll_from=s->scroll;s->scroll_target=next;s->scroll_started=now;s->scroll_active=next!=s->scroll;plugin_dirty(s);return true;
 }
 bool plugin_settings_move(PluginSettings*s,int h,int delta){
  if(!s||s->review||s->pid||!s->count)return false;int selected=CLAMP(s->selected+delta,0,s->count-1);
  double next=sangui_shm_list_scroll_reveal(s->scroll,selected*42,(selected+1)*42,list_content(s),list_viewport(h));
- if(selected!=s->selected)s->preview[0]=0;s->selected=selected;s->scroll=s->scroll_from=s->scroll_target=next;s->scroll_active=false;s->painted_list=false;return true;
+ if(selected!=s->selected)s->preview[0]=0;s->selected=selected;s->scroll=s->scroll_from=s->scroll_target=next;s->scroll_active=false;plugin_dirty(s);return true;
 }
 int plugin_settings_hit(PluginSettings*s,int x,int y,int h){
- if(!s||s->pid)return -1;
+ if(!plugin_presented(s)||s->painted_height!=h)return -1;
  if(s->review==REVIEW_ACTIONS){if(rect(x,y,20,h-105,170,34))return PS_BACK;if(s->command_items)for(int i=0;i<s->item_count;i++)if(rect(x,y,20,164+i*36,560,32))return PS_ITEM+i;return -1;}
  if(s->review){if(rect(x,y,20,h-105,170,34))return PS_BACK;if((s->review!=REVIEW_ENABLE||(s->chosen&&s->available))&&rect(x,y,392,h-105,188,34))return PS_CONFIRM;
    if(s->review==REVIEW_ENABLE)for(int i=0;i<4;i++)if((s->candidate.caps&(1u<<i))&&rect(x,y,20,280+i*32,560,28))return PS_CAP+i;return -1;}
@@ -139,7 +145,7 @@ int plugin_settings_hit(PluginSettings*s,int x,int y,int h){
  return -1;
 }
 int plugin_settings_click(PluginSettings*s,int target){
- if(!s||s->pid)return 0;
+ if(!plugin_presented(s)||target<0)return 0;plugin_dirty(s);
  if(target>=PS_ROW&&target<PS_ROW+s->count){s->selected=target-PS_ROW;s->preview[0]=0;return 1;}
  if(target==PS_IMPORT)return 2;
  if(target==PS_REFRESH){refresh(s);return 1;}
@@ -165,6 +171,7 @@ static void button(PluginSettings*s,cairo_t*c,const char*t,int x,int y,int w,int
  if(enabled&&s->inside&&rect(s->px,s->py,x,y,w,h)){bool down=s->pressed>=0;bg=button_mix(bg,primary?cfg_color(down?C_BG:C_TEXT):cfg_color(down?C_SELECTED:C_HOVER),primary?(down?.16:.10):s->hover_progress);}
  ui_fill(c,x,y,w,h,7,bg);ui_center(c,t,x,y,w,h,12,1,enabled?(primary?cfg_color(C_ON_ACCENT):cfg_color(C_TEXT)):cfg_color(C_MUTED));}
 void plugin_settings_draw(PluginSettings*s,cairo_t*c,int h){
+ s->drawn_revision=s->revision;s->drawn_height=h;
  uint32_t fg=cfg_color(C_TEXT),muted=cfg_color(C_MUTED),card=cfg_color(C_CARD);
  if(s->review==REVIEW_ACTIONS){ui_text_fit(c,s->command_items?"Plugin commands · click to invoke":"Plugin menu · plain labels",20,116,560,32,18,1,fg);
    for(int i=0;i<s->item_count;i++){int y=164+i*36;ui_fill(c,20,y,560,32,6,card);ui_text_fit(c,s->items[i].label,34,y,532,32,13,0,fg);}
@@ -180,11 +187,11 @@ void plugin_settings_draw(PluginSettings*s,cairo_t*c,int h){
  }else{
    button(s,c,"Import local",20,116,124,32,!s->pid,true);button(s,c,"Refresh",452,116,128,32,!s->pid,false);
    ui_text_fit(c,s->available?"Sandbox verified":"Sandbox unavailable · all plugins OFF",154,116,288,32,12,0,muted);
-   int viewport=list_viewport(h),content=list_content(s);s->painted_offset=(int)lround(sangui_shm_list_scroll_clamp(s->scroll,content,viewport));s->painted_height=h;s->painted_list=true;
+   int viewport=list_viewport(h),content=list_content(s);s->drawn_offset=(int)lround(sangui_shm_list_scroll_clamp(s->scroll,content,viewport));
    cairo_save(c);cairo_rectangle(c,20,164,560,viewport);cairo_clip(c);
-   for(int i=s->painted_offset/42;i<s->count;i++){struct Row*r=&s->rows[i];int y=164+i*42-s->painted_offset;if(y>=164+viewport)break;ui_fill(c,20,y,560,38,7,i==s->selected?cfg_color(C_SELECTED):card);ui_text_fit(c,r->name,34,y,420,38,14,1,fg);ui_text(c,r->enabled?"ON":"OFF",520,y,38,12,0,muted);}
+   for(int i=s->drawn_offset/42;i<s->count;i++){struct Row*r=&s->rows[i];int y=164+i*42-s->drawn_offset;if(y>=164+viewport)break;ui_fill(c,20,y,560,38,7,i==s->selected?cfg_color(C_SELECTED):card);ui_text_fit(c,r->name,34,y,420,38,14,1,fg);ui_text(c,r->enabled?"ON":"OFF",520,y,38,12,0,muted);}
    if(!s->count)ui_text_fit(c,"No local Blood plugins installed.",20,164,560,36,13,0,muted);
-   cairo_restore(c);if(content>viewport&&viewport>0){int thumb=MAX(12,viewport*viewport/content);int y=164+(viewport-thumb)*s->painted_offset/(content-viewport);ui_fill(c,584,y,3,thumb,2,muted);}
+   cairo_restore(c);if(content>viewport&&viewport>0){int thumb=MAX(12,viewport*viewport/content);int y=164+(viewport-thumb)*s->drawn_offset/(content-viewport);ui_fill(c,584,y,3,thumb,2,muted);}
    if(s->selected>=0&&s->selected<s->count){struct Row*r=&s->rows[s->selected];int y=h-190;ui_text_fit(c,r->id,20,y,560,22,12,1,fg);char role[160]="Permissions: ";for(int i=0;i<4;i++)if(r->caps&(1u<<i)){g_strlcat(role,roles[i],sizeof role);g_strlcat(role,(r->grants&(1u<<i))?" (allowed)  ":"  ",sizeof role);}ui_text_fit(c,role,20,y+22,560,22,11,0,muted);
      button(s,c,r->grants?"Disable":"Enable",20,h-146,130,32,!s->pid&&(s->available||r->grants),true);button(s,c,"Preview",154,h-146,106,32,!s->pid&&r->enabled&&(r->grants&1u)&&s->available,false);button(s,c,"Pin widget",266,h-146,94,32,!s->pid&&r->enabled&&(r->grants&1u)&&s->available,false);button(s,c,"Actions",366,h-146,88,32,!s->pid&&r->enabled&&(r->grants&6u)&&s->available,false);button(s,c,"Remove",460,h-146,120,32,!s->pid,false);
      if(*s->preview)ui_text_fit(c,s->preview,20,h-108,560,24,13,0,fg);

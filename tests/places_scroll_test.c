@@ -7,6 +7,8 @@ int main(int argc,char**argv){
  for(int i=0;i<9;i++){char id[32],label[48];g_snprintf(id,sizeof id,"custom-project-%02d",i);g_snprintf(label,sizeof label,"Project %02d",i);assert(!cfg_start_place_set(id,label,"/tmp","folder"));}
  uint64_t h=sangui_shm_preview(900,620);assert(h);struct host*s=host(h);sangui_shm_mode(h,3);settings_navigate(s,SG_PLACES,0);paint(h);
  assert(s->settings_place_count==12&&s->settings_place_painted==0);int ox=settings_origin(s);s->inside=true;
+ s->px=ox+550;s->py=220;s->pending=0;pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_PRESSED);assert(s->settings_press_active);settings_places_delta(s,1.,true);pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_RELEASED);assert(!(s->pending&CLICK)&&s->settings_place_count==12);settings_places_delta(s,-1.,true);paint(h);
+ s->selected=6;paint(h);s->selected=7;s->keycode=1;assert(sangui_shm_settings_event(h,KEY));assert(!s->settings_place_form&&!settings_places_presented(s,true));paint(h);assert(sangui_shm_settings_event(h,KEY)&&s->settings_place_form);assert(settings_place_change(s,24004));s->selected=0;paint(h);
  s->settings_place_axis=17.5;pointer_axis_source(s,NULL,WL_POINTER_AXIS_SOURCE_FINGER);pointer_axis_frame(s,NULL);paint(h);assert(s->settings_place_painted==18&&!s->settings_place_active);
  assert(settings_place_hit(s,ox+550,205)==24103);assert(settings_place_hit(s,ox+550,234)==-1);assert(settings_place_hit(s,ox+550,245)==24107);assert(settings_place_hit(s,ox+550,554)==-1);
  s->py=100;pointer_axis(s,NULL,0,WL_POINTER_AXIS_VERTICAL_SCROLL,wl_fixed_from_int(9));assert(s->settings_place_painted==18);

@@ -3,6 +3,9 @@
 #include <glib/gstdio.h>
 extern int32_t sangui_shm_update_hint(int32_t,int32_t,int32_t,int32_t,uint8_t*,uint64_t);
 static void click(struct host*s,int x,int y){s->click_x=x;s->click_y=y;s->click_button=0x110;sangui_shm_settings_event((uintptr_t)s,CLICK);}
+static void updates_paint(struct host*s){uint64_t h=(uintptr_t)s;assert(sangui_shm_begin(h)==1);sangui_shm_settings(h);assert(sangui_shm_present(h)==0);}
+static void updates_click(struct host*s,int x,int y){s->inside=true;s->px=x;s->py=y;s->pending=0;pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_PRESSED);pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_RELEASED);if(s->pending&CLICK)sangui_shm_settings_event((uintptr_t)s,CLICK);}
+
 int main(int argc,char**argv){
  char*root=g_dir_make_tmp("sangui-settings-ui-XXXXXX",NULL); assert(root);g_setenv("XDG_CONFIG_HOME",root,1);cfg_load();
  uint64_t handle=sangui_shm_preview(900,680);assert(handle);struct host*s=host(handle);sangui_shm_mode(handle,3);s->inside=true;
@@ -117,19 +120,28 @@ int main(int argc,char**argv){
  // Updates navigation and disabled staging target are handled by the real Settings callback.
  settings_navigate(s,SG_UPDATES,0);updates_fixture(1);
  assert(sangui_shm_begin(handle)==1);sangui_shm_settings(handle);assert(sangui_shm_present(handle)==0);
- int update_origin=settings_origin(s);s->inside=true;
+ int update_origin=settings_origin(s);s->inside=true;updates_paint(s);
  assert(zone(s,update_origin+40,300)==26001);
  assert(zone(s,update_origin+260,300)<0);
- click(s,update_origin+260,300);assert(updates_status()==UPDATE_READY);
- updates_fixture(3);assert(zone(s,update_origin+260,300)==26002);
- updates_fixture(2);assert(zone(s,update_origin+40,300)<0&&zone(s,update_origin+260,300)<0);
- updates_fixture(8);assert(zone(s,update_origin+260,300)==26003);
- click(s,update_origin+260,300);assert(updates_status()==UPDATE_STAGED); /* no real staged digest in UI fixture */
- updates_fixture(10);assert(zone(s,update_origin+40,300)==26004&&zone(s,update_origin+260,300)<0);
- updates_fixture(12);assert(sangui_shm_host_update_content()>update_scroll_viewport(s));
+ updates_click(s,update_origin+260,300);assert(updates_status()==UPDATE_READY);
+ updates_fixture(3);assert(zone(s,update_origin+260,300)<0);updates_paint(s);assert(zone(s,update_origin+260,300)==26002);
+ updates_fixture(2);updates_paint(s);assert(zone(s,update_origin+40,300)<0&&zone(s,update_origin+260,300)<0);
+ updates_fixture(8);updates_paint(s);assert(zone(s,update_origin+260,300)==26003);
+ updates_click(s,update_origin+260,300);assert(updates_status()==UPDATE_STAGED); /* no real staged digest in UI fixture */
+ updates_fixture(10);assert(!settings_update_target(s,update_origin+40,300));s->keycode=1;sangui_shm_settings_event(handle,KEY);assert(!sangui_shm_update_restart_pending());updates_paint(s);assert(zone(s,update_origin+40,300)==26004&&zone(s,update_origin+260,300)<0);
+ recording_sessions=1;assert(settings_restart_blocked(s));settings_update_request(s,4);assert(strstr(s->notice,"active operation")&&!sangui_shm_update_restart_pending());recording_sessions=0;s->notice[0]=0;
+ updates_fixture(12);updates_paint(s);assert(sangui_shm_host_update_content()>update_scroll_viewport(s));
  s->update_axis_delta=17.5;pointer_axis_source(s,NULL,WL_POINTER_AXIS_SOURCE_FINGER);pointer_axis_frame(s,NULL);assert(!s->update_axis_delta);assert(s->update_scroll==17.5&&!s->update_scroll_active);
  if(cfg_animation_scheme()<2&&cfg_animation_enabled(MOTION_HOVER)){s->update_axis_delta=12.;pointer_axis_source(s,NULL,WL_POINTER_AXIS_SOURCE_WHEEL);pointer_axis_frame(s,NULL);assert(s->update_scroll_active);s->update_scroll_at-=cfg_animation_effective_ms(MOTION_HOVER)+1;update_scroll_tick(s);assert(!s->update_scroll_active&&s->update_scroll==53.5);}
  assert(sangui_shm_update_request(4,NULL,0)==0&&!sangui_shm_update_restart_pending());
+ // A queued pointer action cannot enter a Plugin review or confirm a different generation.
+ settings_navigate(s,SG_PLUGINS,0);updates_paint(s);int plugin_origin=settings_origin(s);s->inside=true;
+ s->px=plugin_origin+500;s->py=s->height-130;s->pending=0;pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_PRESSED);assert(s->settings_press_active);
+ uint64_t plugin_before=plugin_settings_revision(s->plugin_settings);assert(plugin_settings_move(s->plugin_settings,s->height,1));assert(plugin_settings_revision(s->plugin_settings)!=plugin_before);updates_paint(s);pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_RELEASED);assert(!(s->pending&CLICK));
+ updates_click(s,plugin_origin+500,s->height-130);assert(plugin_settings_hit(s->plugin_settings,500,s->height-88,s->height)<0);
+ updates_click(s,plugin_origin+500,s->height-88);assert(!plugin_settings_pending(s->plugin_settings));updates_paint(s);assert(plugin_settings_hit(s->plugin_settings,500,s->height-88,s->height)>=0);
+ updates_click(s,plugin_origin+40,s->height-88);updates_paint(s);assert(plugin_settings_hit(s->plugin_settings,500,s->height-130,s->height)>=0);
+
  // The actual theme and motion callbacks preserve the displayed frame until Blood advances it.
  uint32_t old_palette[11],target_palette[11];sangui_shm_palette_target(old_palette,11);sangui_shm_palette_present(old_palette,11);
  settings_navigate(s,SG_THEMES,0);assert(sangui_shm_begin(handle)==1);sangui_shm_settings(handle);assert(sangui_shm_present(handle)==0);

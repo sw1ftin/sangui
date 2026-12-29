@@ -549,7 +549,7 @@ priv extern service UpdateHost {
     fn ready()->i32 = "sangui_shm_update_apply_ready"
     fn restart_ready()->i32 = "sangui_shm_update_restart_ready"
     fn text(kind:i32,index:i32,mut out:[u8])->i32 = "sangui_shm_update_text"
-    fn request(action:i32,tag:[u8])->i32 = "sangui_shm_update_request"
+    fn request(action:i32,tag:[u8],revision:u64)->i32 = "sangui_shm_update_request_presented"
 }
 priv fn update_text(kind:i32,index:i32)->str needs {UpdateHost} {
     let b:[u8;4096]=[0;4096];let n=UpdateHost.text(kind,index,mut b)
@@ -570,12 +570,8 @@ priv fn host_update_target(x:i32,y:i32)->i32 needs {UpdateHost} {
     if restart!=0 {restart} else if apply!=0 {apply} else {update_action(UpdateHost.status(),UpdateHost.kind(),update_text(0,0),update_latest(),x,y)}
 }
 @c_fn("sangui_shm_host_update_action")
-priv fn host_update_action(x:i32,y:i32)->i32 needs {UpdateHost} {
-    let status=UpdateHost.status();let latest=update_latest()
-    let apply=update_apply_action(status,UpdateHost.kind(),UpdateHost.ready()!=0,x,y)
-    let restart=update_restart_action(status,UpdateHost.kind(),UpdateHost.restart_ready()!=0,x,y)
-    let action=if restart!=0 {restart} else if apply!=0 {apply} else {update_action(status,UpdateHost.kind(),update_text(0,0),latest,x,y)}
-    if action==0 {return 0};UpdateHost.request(action,std.bytes.of_str(latest))
+priv fn host_update_action(action:i32,revision:u64)->i32 needs {UpdateHost} {
+    if action<1||action>4 {return 0};UpdateHost.request(action,std.bytes.of_str(update_latest()),revision)
 }
 priv fn update_note_lines(body:str)->Vec<str> {
     let rows:Vec<str>=[]

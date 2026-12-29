@@ -27,7 +27,7 @@ int main(void){
  strcpy(s->edit_value,"Fixture Browser");paint(h);click(h,ox+300,198);assert(access(startup,F_OK)==0&&!s->setting_edit);
  paint(h);click(h,ox+544,198);assert(access(startup,F_OK)!=0);
  for(int i=0;i<30;i++){char*id=g_strdup_printf("fixture-%02d.desktop",i),*file=g_build_filename(cfg,"autostart",id,NULL),*body=g_strdup_printf("[Desktop Entry]\nType=Application\nName=Fixture %02d\nExec=/bin/true\nX-Sangui-Managed=true\nX-Sangui-DesktopId=%s\n",i,id);assert(g_file_set_contents(file,body,-1,NULL)&&!chmod(file,0600));g_free(id);g_free(file);g_free(body);}
- app_pref_view_clear(&s->prefs);paint(h);assert(app_pref_view_count(&s->prefs)==30);prefs_scroll(s,400.5,true);paint(h);assert(s->prefs_scroll_painted==401);s->prefs.selected=10;
+ app_pref_view_clear(&s->prefs);paint(h);assert(app_pref_view_count(&s->prefs)==30);prefs_select(s,0);paint(h);prefs_select(s,1);s->keycode=1;sangui_shm_settings_event(h,KEY);assert(app_pref_view_count(&s->prefs)==30&&!settings_prefs_presented(s,true));paint(h);prefs_scroll(s,400.5,true);paint(h);assert(s->prefs_scroll_painted==401);s->prefs.selected=10;
  char*retained=g_strdup(app_pref_view_text(&s->prefs,10,2));int hit=prefs_hit(s,ox+540,201);assert(hit>=100&&hit-100!=10);click(h,ox+540,201);paint(h);
  assert(app_pref_view_count(&s->prefs)==29&&s->prefs_scroll_painted==401&&!strcmp(retained,app_pref_view_text(&s->prefs,s->prefs.selected,2)));g_free(retained);
  prefs_scroll(s,480.,true);prefs_scroll(s,480.,true);paint(h);int old_end=s->prefs_scroll_painted;hit=prefs_hit(s,ox+540,205);assert(hit>=100);click(h,ox+540,205);paint(h);assert(app_pref_view_count(&s->prefs)==28&&s->prefs_scroll_painted==old_end-46&&s->prefs_scroll_painted==prefs_content(s)-prefs_viewport(s));
