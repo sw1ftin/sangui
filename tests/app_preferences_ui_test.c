@@ -18,7 +18,7 @@ int main(void){
  char*desktop=g_build_filename(apps,"browser.desktop",NULL),*cache=g_build_filename(apps,"mimeinfo.cache",NULL);
  assert(g_file_set_contents(desktop,"[Desktop Entry]\nType=Application\nName=Fixture Browser\nExec=/bin/true\nMimeType=x-scheme-handler/http;x-scheme-handler/https;text/html;\n",-1,NULL));
  assert(g_file_set_contents(cache,"[MIME Cache]\nx-scheme-handler/http=browser.desktop;\nx-scheme-handler/https=browser.desktop;\ntext/html=browser.desktop;\n",-1,NULL));
- cfg_load();uint64_t h=sangui_shm_preview(900,680);assert(h);struct host*s=host(h);sangui_shm_mode(h,3);
+ cfg_load();uint64_t h=sangui_shm_preview(900,600);assert(h);struct host*s=host(h);sangui_shm_mode(h,3);
  sangui_shm_preview_settings_tab(h,25,0);assert(s->settings_tab==25);
  paint(h);int ox=settings_origin(s);click(h,ox+500,146);assert(s->setting_edit==190);paint(h);
  char*startup=g_build_filename(cfg,"autostart","browser.desktop",NULL);
@@ -26,6 +26,7 @@ int main(void){
  strcpy(s->edit_value,"Fixture");paint(h);click(h,ox+300,198);assert(access(startup,F_OK)==0&&!s->setting_edit);
  paint(h);click(h,ox+544,198);assert(access(startup,F_OK)!=0);
  sangui_shm_preview_settings_tab(h,26,0);assert(s->settings_tab==26);paint(h);
+ prefs_scroll(s,17.5,true);paint(h);assert(s->prefs_scroll_painted==18&&!s->prefs_scroll_active);prefs_select(s,0);paint(h);assert(s->prefs_scroll_painted==0);
  click(h,ox+350,198);assert(s->setting_edit==190);strcpy(s->edit_value,"Fixture");paint(h);click(h,ox+300,198);
  char*mime=g_build_filename(cfg,"mimeapps.list",NULL);char*text=NULL;assert(g_file_get_contents(mime,&text,NULL,NULL));
  assert(strstr(text,"x-scheme-handler/http=browser.desktop;")&&strstr(text,"x-scheme-handler/https=browser.desktop;")&&strstr(text,"text/html=browser.desktop;"));g_free(text);

@@ -12,6 +12,8 @@ priv extern service AppPrefPaint {
     fn icon(h:u64,index:i32,x:i32,y:i32,size:i32) = "sangui_shm_app_pref_icon"
     fn row(h:u64,index:i32,field:i32,mut out:[u8])->i32 = "sangui_shm_app_pref_row_text"
     fn flags(h:u64,index:i32)->i32 = "sangui_shm_app_pref_flags"
+    fn clip(h:u64,x:i32,y:i32,w:i32,ht:i32) = "sangui_shm_start_clip"
+    fn unclip(h:u64) = "sangui_shm_start_unclip"
     fn mark(h:u64,kind:i32,x:i32,y:i32,w:i32,height:i32,fg:u32) = "sangui_shm_setting_mark"
 }
 priv fn app_pref_text(h:u64,i:i32,field:i32)->str needs {AppPrefPaint} {
@@ -36,7 +38,7 @@ priv fn app_pref_paint(h:u64,state:[i32])->i32 needs {AppPrefPaint} {
     if state.len()<6 {return 0}
     let mode=state[0];let height=state[1];let scroll=state[2];let selected=state[3];let count=state[4];let pressed=state[5]
     let fg=AppPrefPaint.color(4);let muted=AppPrefPaint.color(5);let accent=AppPrefPaint.color(3)
-    let visible=app_pref_visible(height)
+    let viewport=app_pref_viewport(height);let scroll_px=std.num.max(0,scroll)
     if mode==0 {
         AppPrefPaint.fit(h,std.bytes.of_str("Apps at login"),20,128,386,22,14,1,fg)
         AppPrefPaint.fit(h,std.bytes.of_str("Applies in sessions supporting XDG Autostart"),20,150,386,16,11,0,muted)
@@ -54,11 +56,12 @@ priv fn app_pref_paint(h:u64,state:[i32])->i32 needs {AppPrefPaint} {
         let message=if mode==0 {"No startup entries available"} else {"No compatible applications found"}
         AppPrefPaint.center(h,std.bytes.of_str(message),20,216,560,44,13,0,muted)
     }
-    let i=scroll
-    while i<count&&i<scroll+visible {
-        let y=180+(i-scroll)*46
+    AppPrefPaint.clip(h,20,180,560,viewport)
+    let i=scroll_px/46
+    while i<count&&i*46-scroll_px<viewport {
+        let y=180+i*46-scroll_px
         let flags=AppPrefPaint.flags(h,i);let active=(flags&1)!=0;let enabled=(flags&2)!=0;let remove=(flags&4)!=0
-        let hot=enabled&&AppPrefPaint.hover(h,20,y,560,40)!=0
+        let hot=enabled&&AppPrefPaint.hover(h,20,std.num.max(180,y),554,std.num.max(0,std.num.min(y+40,180+viewport)-std.num.max(180,y)))!=0
         let c=if hot {AppPrefPaint.blend(h,AppPrefPaint.color(2),AppPrefPaint.color(if pressed==100+i {8} else {7}))} else {AppPrefPaint.color(2)}
         AppPrefPaint.fill(h,20,y,560,40,12,c)
         if i==selected&&enabled {AppPrefPaint.outline(h,20,y,560,40,12,10,AppPrefPaint.color(10))}
@@ -83,10 +86,11 @@ priv fn app_pref_paint(h:u64,state:[i32])->i32 needs {AppPrefPaint} {
         }
         i=i+1
     }
-    if count>visible {
-        let hgt=(visible*46*visible/count)
-        let bar=std.num.max(18,hgt)
-        let y=180+(visible*46-bar)*scroll/std.num.max(1,count-visible)
+    AppPrefPaint.unclip(h)
+    let content=std.num.max(0,count*46-6)
+    if viewport>0&&content>viewport {
+        let bar=std.num.max(18,viewport*viewport/content)
+        let y=180+(viewport-bar)*scroll_px/(content-viewport)
         AppPrefPaint.fill(h,577,y,3,bar,3,AppPrefPaint.color(5))
     }
     1
