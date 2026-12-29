@@ -2,6 +2,7 @@
 #include <assert.h>
 
 int main(void){
+ assert(updates_revision()==1&&!sangui_shm_update_request_presented(1,NULL,0,0)); /* no request before first presented revision */
  assert(path_kind("/usr/bin/sangui","/home/test",1)==1);
  assert(path_kind("/home/test/.local/bin/sangui","/home/test",0)==0);
  assert(path_kind("/home/test/.local/bin/sangui","/home/test",1)==2);

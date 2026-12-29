@@ -22,7 +22,7 @@
 
 static GMutex lock;
 static int status,count,apply_ready;
-static uint64_t revision;
+static uint64_t revision=1;
 static char dates[UPDATE_TAGS][11],notes[UPDATE_TAGS][UPDATE_NOTE_LIMIT+1];
 static gsize cache_loaded;
 static char tags[UPDATE_TAGS][32],staged[4096],staged_tag[32],staged_sha[65],staged_commit[41],fixture_build[32];

@@ -118,7 +118,7 @@ int main(int argc,char**argv){
  assert(sangui_shm_update_hint(6,2,0,0,hint,sizeof hint)>0&&strstr((char*)hint,"Install manually"));
  assert(sangui_shm_update_hint(8,2,0,1,hint,sizeof hint)>0&&strstr((char*)hint,"Restart safely"));
  // Updates navigation and disabled staging target are handled by the real Settings callback.
- settings_navigate(s,SG_UPDATES,0);updates_fixture(1);
+ settings_navigate(s,SG_UPDATES,0);updates_paint(s);assert(updates_revision()>0&&settings_update_target(s,settings_origin(s)+40,300)==1);updates_fixture(1);
  assert(sangui_shm_begin(handle)==1);sangui_shm_settings(handle);assert(sangui_shm_present(handle)==0);
  int update_origin=settings_origin(s);s->inside=true;updates_paint(s);
  assert(zone(s,update_origin+40,300)==26001);
