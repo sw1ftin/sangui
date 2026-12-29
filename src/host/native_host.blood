@@ -99,6 +99,7 @@ priv extern service ShmHost {
     fn control_tip(h:u64,x:i32,y:i32,w:i32,height:i32,label:[u8]) = "sangui_shm_control_tip"
     fn start_scroll_fixture(h:u64,offset:i32)->i32 = "sangui_shm_start_scroll_fixture"
     fn home_fixture_click(h:u64,x:i32,y:i32)->i32 = "sangui_shm_home_fixture_click"
+    fn home_fixture_key(h:u64,key:i32)->i32 = "sangui_shm_home_fixture_key"
     fn home_view(h:u64)->i32 = "sangui_shm_home_view"
     fn home_set_view(h:u64,view:i32) = "sangui_shm_home_set_view"
     fn home_state(h:u64,field:i32)->i32 = "sangui_shm_home_state"

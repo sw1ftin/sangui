@@ -214,3 +214,16 @@ test "start lists scroll by pixels and clip hit areas without page controls" {
     assert l.more&&l.row==56
     for cell in cells {assert cell.action.kind!=HOME_SCROLL;let r=home_hit_rect(cell);assert r.y>=l.panel.y&&r.y+r.h<=l.panel.y+l.panel.h}
 }
+
+test "start logical keyboard scene includes all compact home and folder cells" {
+    let c=home_config("sections=apps,places\nhistory=off\n")
+    let apps:Vec<HomeApp>=[]
+    for i in 0..24i32 {apps.push(HomeApp{id:"app-${i}.desktop",title:"App ${i}",category:"",visible:true,folder:""})}
+    let narrow=home_cells(c,apps,[],320,200,-1)
+    let count=0i32;for cell in narrow {if cell.action.kind==HOME_LAUNCH {count=count+1}}
+    assert count==9
+    for i in 0..24u64 {apps[i].folder="Work"}
+    let folder=home_folder_cells(apps,1000,320,220,-1)
+    let count=0i32;for cell in folder {if cell.action.kind==HOME_LAUNCH {assert cell.action.index==count;count=count+1}}
+    assert count==24
+}

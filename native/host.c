@@ -179,7 +179,7 @@ struct host {
     unsigned home_drag_revision;uint64_t home_drag_time;int home_drag_width,home_drag_height;
     char **home_place_ids;unsigned home_places_revision;char *home_profile_name;
     unsigned home_painted_revision;uint64_t home_painted_generation,home_pressed_generation,home_activation_generation;
-    int home_painted_view,home_painted_scroll,home_painted_pending,home_painted_w,home_painted_h;
+    int home_painted_view,home_painted_scroll,home_painted_pending,home_painted_focus,home_painted_w,home_painted_h;
     uint64_t home_tip_at;bool home_tip_ready;
     unsigned home_revision; bool home_ready;
     GAppInfo *home_apps[1024]; int home_count;
@@ -2773,8 +2773,8 @@ void sangui_shm_home_vector(uint64_t h,int32_t k,int32_t x,int32_t y,int32_t rol
  else if(k==1){cairo_move_to(c,1,5);cairo_line_to(c,7,5);cairo_line_to(c,9,7);cairo_line_to(c,17,7);cairo_line_to(c,17,16);cairo_line_to(c,1,16);cairo_close_path(c);cairo_stroke(c);}
  else {for(int i=0;i<4;i++){cairo_rectangle(c,2+(i%2)*8,2+(i/2)*8,6,6);cairo_stroke(c);}}
  cairo_new_path(c);cairo_restore(c);}
-static bool home_scene_current(struct host*s){return s->home_painted_generation&&s->home_painted_revision==config_revision&&s->home_painted_view==s->home_view&&s->home_painted_scroll==s->home_scroll&&s->home_painted_pending==s->home_pending&&s->home_painted_w==s->width&&s->home_painted_h==s->height;}
-void sangui_shm_home_presented(uint64_t h){struct host*s=host(h);if(!home_scene_current(s)){if(!++s->home_painted_generation)s->home_painted_generation=1;s->home_painted_revision=config_revision;s->home_painted_view=s->home_view;s->home_painted_scroll=s->home_scroll;s->home_painted_pending=s->home_pending;s->home_painted_w=s->width;s->home_painted_h=s->height;}}
+static bool home_scene_current(struct host*s){return s->home_painted_generation&&s->home_painted_revision==config_revision&&s->home_painted_view==s->home_view&&s->home_painted_scroll==s->home_scroll&&s->home_painted_pending==s->home_pending&&s->home_painted_focus==s->home_focus&&s->home_painted_w==s->width&&s->home_painted_h==s->height;}
+void sangui_shm_home_presented(uint64_t h){struct host*s=host(h);if(!home_scene_current(s)){if(!++s->home_painted_generation)s->home_painted_generation=1;s->home_painted_revision=config_revision;s->home_painted_view=s->home_view;s->home_painted_scroll=s->home_scroll;s->home_painted_pending=s->home_pending;s->home_painted_focus=s->home_focus;s->home_painted_w=s->width;s->home_painted_h=s->height;}}
 int32_t sangui_shm_home_activation_current(uint64_t h){struct host*s=host(h);return home_scene_current(s)&&s->home_activation_generation==s->home_painted_generation;}
 static void home_places_refresh(struct host*s){g_strfreev(s->home_place_ids);s->home_place_ids=cfg_start_places_enabled()?cfg_start_places_ids():g_new0(char*,1);s->home_places_revision=config_revision;}
 int32_t sangui_shm_home_places(uint64_t h){struct host*s=host(h);if(!s->home_place_ids||s->home_places_revision!=config_revision)home_places_refresh(s);return (int)g_strv_length(s->home_place_ids);}
@@ -2836,6 +2836,7 @@ int32_t sangui_shm_home_hover(uint64_t h,int32_t x,int32_t y,int32_t w,int32_t h
 int32_t sangui_shm_home_tip(uint64_t h,int32_t x,int32_t y,int32_t w,int32_t height){struct host*s=host(h);return s->home_tip_ready&&hover(s,x,y,w,height);}
 int32_t sangui_shm_home_scroll_fixture(uint64_t h,int32_t axis){struct host*s=host(h);if(s->display||s->mode!=1||s->home_view<0)return -1;pointer_enter(s,NULL,0,s->surface,wl_fixed_from_int(20),wl_fixed_from_int(80));pointer_axis(s,NULL,0,WL_POINTER_AXIS_VERTICAL_SCROLL,wl_fixed_from_int(axis));return s->home_scroll;}
 int32_t sangui_shm_home_fixture_click(uint64_t h,int32_t x,int32_t y){struct host*s=host(h);if(s->display||s->mode!=1)return 0;s->click_x=x;s->click_y=y;s->click_button=0x110;s->home_activation_generation=s->home_painted_generation;return CLICK;}
+int32_t sangui_shm_home_fixture_key(uint64_t h,int32_t key){struct host*s=host(h);if(s->display||s->mode!=1||key<1||key>3)return 0;s->keycode=key;if(key==1)s->home_activation_generation=s->home_painted_generation;return KEY;}
 int32_t sangui_shm_home_view(uint64_t h){return start_home_active(host(h))?host(h)->home_view:-1;}
 void sangui_shm_home_set_view(uint64_t h,int32_t view){home_view_set(host(h),view);}
 int32_t sangui_shm_home_state(uint64_t h,int32_t field){struct host*s=host(h);return field==0?s->home_scroll:field==1?s->home_pending:field==2?s->home_focus:field==3?s->keycode:field==4?s->click_button:0;}
