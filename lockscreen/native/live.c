@@ -1,6 +1,9 @@
 #define _GNU_SOURCE
 #include "auth.h"
 #include "paint.h"
+#include "profile.h"
+extern int cfg_animation_scheme(void);
+#include "../../native/config_policy_abi.h"
 #include "keyboard_group.h"
 #include "ext-session-lock-v1-client-protocol.h"
 #include <wayland-client.h>
@@ -246,25 +249,36 @@ int pulse_lock_live_count(void){return lock_secret_count(&L.secret);}
 int pulse_lock_live_caps(void){return L.active&&L.active->focus&&L.active->focus_synced&&L.active->xkb&&xkb_state_mod_name_is_active(L.active->xkb,XKB_MOD_NAME_CAPS,XKB_STATE_MODS_EFFECTIVE)>0;}
 int pulse_lock_live_layout(void){return L.active&&L.active->focus&&L.active->focus_synced&&lock_group_ready(&L.active->group,L.active->xkb)?lock_group_label(&L.active->group,L.active->xkb):0;}
 int pulse_lock_live_time(uint8_t*out,uint64_t cap,int date){time_t now=time(NULL);struct tm t;if(!localtime_r(&now,&t)||cap<32)return 0;return (int)strftime((char*)out,(size_t)cap,date==2?"%b %d":date==1?"%A, %B %d":"%H:%M",&t);}
+static bool avatar_visible(void){
+ if(!pulse_lock_profile_animated()||!pulse_lock_setting(6)||cfg_animation_scheme()>=2||!L.locked||L.finished||L.idle_progress>=1000)return false;
+ for(struct output*o=L.outputs;o;o=o->next)if(o->role&&o->w>0&&o->h>0&&output_presentation(o)==0)return true;return false;
+}
+static void avatar_tick(int64_t now){
+ if(!avatar_visible())return;
+ if(pulse_lock_profile_frame((unsigned)sangui_shm_cfg_avatar_frame((uint64_t)now,1)))for(struct output*o=L.outputs;o;o=o->next)if(output_presentation(o)==0)o->dirty=true;
+}
+static int avatar_timeout(int timeout,int64_t now){
+ if(!avatar_visible())return timeout;int delay=sangui_shm_cfg_avatar_delay((uint64_t)now);return timeout<0||timeout>delay?delay:timeout;
+}
 int pulse_lock_live_poll(void){
  if(L.finished)return 1;
  while(wl_display_prepare_read(L.d)!=0){
    if(wl_display_dispatch_pending(L.d)<0)return -1;if(L.finished)return 1;
    // A queued frame/release can already permit drawing. Do not sleep again
    // waiting for an event that was just consumed by dispatch_pending.
-   idle_update(monotonic());
+   idle_update(monotonic());avatar_tick(monotonic());
    for(struct output*o=L.outputs;o;o=o->next)if(o->dirty&&o->role&&o->w>0&&o->h>0&&o->released<2)return 0;
  }
  int wr=wl_display_flush(L.d);if(wr<0&&errno!=EAGAIN){wl_display_cancel_read(L.d);return -1;}
  struct pollfd fds[2]={{.fd=wl_display_get_fd(L.d),.events=POLLIN|(wr<0?POLLOUT:0)},{.fd=L.auth_dead?-1:L.auth.rx,.events=POLLIN}};
  int timeout=pulse_lock_setting(0)||pulse_lock_setting(1)||(pulse_lock_setting(12)==1&&pulse_lock_setting(13)==0&&L.outputs&&L.outputs->next)?(60-(int)(time(NULL)%60))*1000:-1;
- timeout=idle_timeout(timeout,monotonic());
+ timeout=avatar_timeout(idle_timeout(timeout,monotonic()),monotonic());
  int n=poll(fds,2,timeout);if(n<0){wl_display_cancel_read(L.d);if(errno==EINTR)return 0;return -1;}
  if(fds[0].revents&(POLLHUP|POLLERR|POLLNVAL)){wl_display_cancel_read(L.d);return -1;}
  if(fds[0].revents&POLLIN){if(wl_display_read_events(L.d)<0)return -1;}else wl_display_cancel_read(L.d);
  if(wl_display_dispatch_pending(L.d)<0)return -1;
  if(fds[1].revents){int a=lock_auth_result(&L.auth);if(a<0){L.auth_dead=true;L.current=false;L.state=4;clear_secret();dirty();}else if(a==1){L.current=false;L.state=3;L.error_start=monotonic();dirty();}else if(a==2&&L.current&&L.locked&&!L.finished){L.accepted=true;}}
- idle_update(monotonic());time_t minute=time(NULL)/60;if(minute!=L.minute){L.minute=minute;dirty();}
+ idle_update(monotonic());avatar_tick(monotonic());time_t minute=time(NULL)/60;if(minute!=L.minute){L.minute=minute;dirty();}
  return L.finished?1:0;
 }
 int pulse_lock_live_unlock(void){

@@ -1,0 +1,48 @@
+namespace sangui
+
+test "weather jobs never start forecast while disabled or without visible demand" {
+    let c=weather_fixture_config();let j=weather_jobs(c)
+    assert weather_jobs_plan(mut j,0,false,false,true).kind==0
+    assert weather_jobs_plan(mut j,0,true,false,false).kind==0
+    let a=weather_jobs_plan(mut j,0,true,false,true);assert a.kind==WEATHER_JOB_FORECAST&&a.token!=0&&a.url.contains("api.open-meteo.com")
+    assert weather_jobs_plan(mut j,0,true,false,true).kind==0
+    c.enabled=false;assert weather_jobs_reconfigure(mut j,c)
+    assert !weather_jobs_complete(mut j,a.token,1,true,weather_fixture_json())
+    assert weather_jobs_plan(mut j,0,true,false,true).kind==0
+    assert !weather_jobs_submit(mut j,"Berlin","en")
+}
+
+test "weather explicit city search supersedes forecast but never confirms a result itself" {
+    let c=weather_fixture_config();c.days=3;let j=weather_jobs(c)
+    let a=weather_jobs_plan(mut j,0,true,false,true);assert a.kind==WEATHER_JOB_FORECAST
+    assert weather_jobs_submit(mut j,"Berlin","en")
+    assert !weather_jobs_complete(mut j,a.token,1,true,weather_fixture_json())
+    assert weather_jobs_plan(mut j,1,true,true,true).kind==0 // canceled native worker not exited yet
+    let b=weather_jobs_plan(mut j,2,false,false,true)
+    assert b.kind==WEATHER_JOB_SEARCH&&b.token!=a.token&&b.url.contains("geocoding-api.open-meteo.com")
+    assert weather_jobs_complete(mut j,b.token,3,true,"{\"results\":[{\"name\":\"Berlin\",\"country\":\"Germany\",\"latitude\":52.52,\"longitude\":13.405}]}")
+    assert j.search_status==WEATHER_SEARCH_READY&&j.choices.choices.len()==1&&!j.choices.choices[0].confirmed
+    assert j.weather.config.location.label=="Helsinki"
+    assert weather_jobs_plan(mut j,3,false,false,true).kind==0
+}
+
+test "weather transport completion is exact-token and unit changes preserve selected city/cache" {
+    let c=weather_fixture_config();c.days=3;let j=weather_jobs(c)
+    let a=weather_jobs_plan(mut j,0,true,false,true);assert a.kind==WEATHER_JOB_FORECAST
+    assert !weather_jobs_complete(mut j,a.token+1,1,true,weather_fixture_json())
+    assert weather_jobs_complete(mut j,a.token,2,true,weather_fixture_json())
+    assert j.weather.has_forecast&&j.weather.forecast.current==123
+    c.fahrenheit=true;assert !weather_jobs_reconfigure(mut j,c)&&j.weather.has_forecast
+    c.network=false;assert weather_jobs_reconfigure(mut j,c)&&j.weather.has_forecast
+    assert weather_jobs_plan(mut j,2000000,true,false,true).kind==0
+}
+
+test "weather demand deadline is inert while disabled, searching or native cancellation is outstanding" {
+    let c=weather_fixture_config();let r=weather_runtime(c,true)
+    assert weather_runtime_wait(r,0,true)==0
+    assert weather_runtime_wait(r,0,false)== -1
+    r.busy=true;assert weather_runtime_wait(r,0,true)== -1
+    r.busy=false;r.picker=true;assert weather_runtime_wait(r,0,true)== -1
+    r.picker=false;r.jobs.weather.next=1800000;assert weather_runtime_wait(r,100,true)==1799900
+    r.jobs.weather.config.enabled=false;assert weather_runtime_wait(r,0,true)== -1
+}

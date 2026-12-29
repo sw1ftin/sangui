@@ -75,6 +75,7 @@ summary=$(grep -E '^ok listed=0 picked=[0-9]+ executed=[0-9]+ passed=[0-9]+ fail
 # a source checkout during headless tests instead of silently using fallback colors.
 ln -s -- "$repo/assets" "$work/assets"
 env -u WAYLAND_DISPLAY "$python" tests/preview.py "$work/sangui"
+"$python" tests/profile_avatar_wait.py "$work/sangui"
 env -u WAYLAND_DISPLAY "$python" lockscreen/tests/preview.py "$work/sangui-lock" --bundled-assets
 "$python" tests/release_identity.py
 "$python" tests/auto_release.py

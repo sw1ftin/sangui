@@ -1,6 +1,6 @@
 # Settings organization
 
-Settings has six task-oriented sections. Existing configuration keys retain
+Settings has eight task-oriented sections. Existing configuration keys retain
 their meanings and persistence paths; navigation does not change settings.
 Search is local and case-insensitive, accepts several keywords, shows section
 and page context, and opens the corresponding page/row. Search opens technical
@@ -39,11 +39,14 @@ route, not a second visible navigation category.
 | Lock clock, date, alignment, background | Security & Plugins / Lock screen | Common display choices together |
 | Lock wallpaper dim/blur; motion; duration | Security & Plugins / Lock screen / Advanced | Background controls unavailable for solid, duration unavailable with motion off; stored values retained |
 | Local widget plugins | Security & Plugins / Plugins | Existing opt-in module list; plugin manager backend may extend this page |
+| Google Calendar & Tasks | Tools & Services / Google sync | Optional account connection; explicit authorization for each read/write scope |
+| Weather forecast | Tools & Services / Weather | Opt-in widget, network permission, then explicit city selection |
+| Workspace profiles | Profile / Workspaces | Explicit save, clone or apply; layout, wallpaper and Do Not Disturb only |
 | Optional display name, avatar and lock greeting | Profile | Appearance-only preview, editable values, separate explicit lock opt-in |
 | Start Places enable, reorder, edit custom shortcut, remove, restore built-ins, add local directory | Launcher / Places | Enable first, then independently ordered shortcuts; removal never deletes a file |
 
-Profile uses exactly `[profile]` keys `display_name`, `avatar_path`, and
-`lock_greeting`. Defaults are empty/empty/off. Display names have at most
+Profile uses `[profile]` keys `display_name`, `avatar_path`, and
+`lock_greeting`, with optional `avatar_animated` and `avatar_source` for imported media. Defaults are empty/empty/off. Display names have at most
 64 Unicode characters and 128 UTF-8 bytes, without control or format
 characters. Avatar images are explicitly selected local regular PNG/JPEG
 files (maximum 8 MiB and 2048×2048 pixels), checked on a bounded descriptor
@@ -76,7 +79,7 @@ unchanged. No network URI, executable action or implicit profile linking.
 
 | Setting | Chooser type |
 |---|---|
-| Profile avatar | PNG/JPEG |
+| Profile avatar | PNG/JPEG, GIF, MP4/MOV, WebM/MKV |
 | Menu background / static desktop wallpaper | Local image |
 | Video wallpaper | Local video |
 | Video poster | Local image |
@@ -89,3 +92,5 @@ request. Navigation or closing Settings cancels the request and ignores any
 late response. A portal failure is displayed explicitly and leaves the
 existing value unchanged. Other application surfaces use the same common
 chooser contract.
+
+Animated avatars accept local GIF, MP4/MOV and WebM/MKV up to 8 MiB. An explicit asynchronous import needs optional FFmpeg and creates a silent 96-pixel, 12 fps loop of the first two seconds. The shell and lockscreen render only the bounded local PNG atlas; Reduced/Off motion uses the first frame and hidden avatars do not redraw. Choose a PNG/JPEG or clear the avatar to remove the imported loop.

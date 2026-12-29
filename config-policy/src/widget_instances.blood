@@ -14,7 +14,7 @@ pub fn widget_copy_list(list:[WidgetInstance])->Vec<WidgetInstance> {
     out
 }
 priv fn widget_valid_kind(kind:str)->bool {
-    for v in ["workspaces","start","tasks","wm-layout","language","clock","settings","tray","spacer","screenshot","runner","volume","audio","network","wifi","battery","brightness","notifications","clipboard","media","resources","cpu","memory","gpu","disk","agent-hub","control-center","calendar"] {if kind==v {return true}}
+    for v in ["workspaces","start","tasks","wm-layout","language","clock","settings","tray","spacer","screenshot","runner","volume","audio","network","wifi","battery","brightness","notifications","clipboard","media","resources","cpu","memory","gpu","disk","agent-hub","control-center","calendar","weather"] {if kind==v {return true}}
     if !kind.starts_with("plugin:")||kind.len()<8||kind.len()>70 {return false}
     for i in 7..kind.len() {let c=kind.byte(i);if !(c>=97&&c<=122||c>=65&&c<=90||c>=48&&c<=57||c==45||c==95||c==32) {return false}}
     true
@@ -118,7 +118,7 @@ priv fn widget_number(s:str)->i32 {
 }
 priv fn widget_live_kind(k:str)->bool {
     if k.starts_with("plugin:") {return widget_valid_kind(k)}
-    for v in ["workspaces","start","tasks","wm-layout","language","clock","settings","tray","spacer","runner","agent-hub","clipboard","cpu","memory","gpu","disk","network","media","resources","controls","control-center","notifications"] {if k==v {return true}}
+    for v in ["workspaces","start","tasks","wm-layout","language","clock","settings","tray","spacer","runner","agent-hub","clipboard","cpu","memory","gpu","disk","network","media","resources","controls","control-center","notifications","weather"] {if k==v {return true}}
     false
 }
 priv fn widget_live_valid(w:WidgetInstance)->bool {
@@ -166,6 +166,7 @@ pub fn widget_demand(list:[WidgetInstance])->u32 {
         if k=="notifications" {bits=bits|64}
         if k=="clipboard" {bits=bits|128}
         if k=="agent-hub" {bits=bits|256}
+        if k=="weather" {bits=bits|512}
     }
     bits
 }
@@ -219,7 +220,7 @@ priv fn widget_native_valid(fields:[i32],kind:[u8])->i32 {
 priv fn widget_live_change(mut p:WidgetPanel,op:i32,a:i32,b:i32,c:i32,kind:str,option:i32)->i32 {
     if op==0 {
         if p.items.len()>=WIDGET_LIMIT||p.next>=WIDGET_ID_MAX||!widget_target(p.items.view_of(),a,b) {return -1}
-        if kind=="tasks"||kind=="tray" {for item in p.items {if item.kind==kind {return -1}}}
+        if kind=="tasks"||kind=="tray"||kind=="weather" {for item in p.items {if item.kind==kind {return -1}}}
         let w=WidgetInstance{id:p.next,kind:kind.clone(),zone:a,width:0,min_width:0,gap:c,align:0,option:option}
         if !widget_live_valid(w) {return -1}
         widget_record(mut p);widget_insert(mut p,w,b);p.next=p.next+1;return 1

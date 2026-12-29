@@ -1,0 +1,52 @@
+namespace sangui
+
+priv const WEATHER_JOB_FORECAST:i32=1
+priv const WEATHER_JOB_SEARCH:i32=2
+priv const WEATHER_SEARCH_IDLE:i32=0
+priv const WEATHER_SEARCH_LOADING:i32=1
+priv const WEATHER_SEARCH_READY:i32=2
+priv const WEATHER_SEARCH_ERROR:i32=3
+priv struct WeatherRequest {kind:i32,token:u64,url:str}
+priv struct WeatherJobs {weather:WeatherState,serial:u64,active:WeatherRequest,forecast_token:u64,queued:str,search_status:i32,choices:WeatherLocations}
+priv fn weather_no_request()->WeatherRequest {WeatherRequest{kind:0,token:0,url:""}}
+priv fn weather_jobs(c:WeatherConfig)->WeatherJobs {WeatherJobs{weather:weather_state(c),serial:0,active:weather_no_request(),forecast_token:0,queued:"",search_status:0,choices:WeatherLocations{valid:true,choices:[]}}}
+priv fn weather_jobs_plan(mut j:WeatherJobs,now:u64,demand:bool,busy:bool,available:bool)->WeatherRequest {
+    let c=j.weather.config
+    if !c.enabled||!c.network||!available||busy||j.active.kind!=0||j.serial==18446744073709551615u64 {return weather_no_request()}
+    let kind=0i32;let url=""
+    if j.queued.len()>0 {kind=WEATHER_JOB_SEARCH;url=j.queued.clone();j.queued="";j.search_status=WEATHER_SEARCH_LOADING}
+    else if j.search_status==WEATHER_SEARCH_IDLE&&weather_request_due(j.weather,now,demand) {
+        url=weather_url(c)
+        if url.len()>0 {let token=weather_begin(mut j.weather,now,demand);if token!=0 {j.forecast_token=token;kind=WEATHER_JOB_FORECAST}}
+    }
+    if kind==0 {return weather_no_request()}
+    j.serial+=1;j.active=WeatherRequest{kind:kind,token:j.serial,url:url};j.active.clone()
+}
+priv fn weather_jobs_reset_search(mut j:WeatherJobs) {
+    j.queued="";j.search_status=WEATHER_SEARCH_IDLE;j.choices=WeatherLocations{valid:true,choices:[]}
+}
+priv fn weather_jobs_reconfigure(mut j:WeatherJobs,c:WeatherConfig)->bool {
+    let changed=weather_config_restart(j.weather.config,c)
+    weather_reconfigure(mut j.weather,c)
+    if changed {j.active=weather_no_request();j.forecast_token=0;weather_jobs_reset_search(mut j)}
+    changed
+}
+priv fn weather_jobs_submit(mut j:WeatherJobs,query:str,locale:str)->bool {
+    let c=j.weather.config;let url=weather_search_url(c.enabled,c.network,true,query,locale)
+    if url.len()==0 {return false}
+    if j.active.kind==WEATHER_JOB_FORECAST {j.weather.pending=0;j.forecast_token=0}
+    j.active=weather_no_request();j.queued=url;j.search_status=WEATHER_SEARCH_LOADING;j.choices=WeatherLocations{valid:true,choices:[]};true
+}
+priv fn weather_jobs_complete(mut j:WeatherJobs,token:u64,now:u64,ok:bool,text:str)->bool {
+    if token==0||j.active.kind==0||token!=j.active.token {return false}
+    let kind=j.active.kind;j.active=weather_no_request()
+    if kind==WEATHER_JOB_SEARCH {
+        j.choices=if ok {weather_decode_locations(text)} else {weather_locations_bad()}
+        j.search_status=if j.choices.valid {WEATHER_SEARCH_READY} else {WEATHER_SEARCH_ERROR}
+    }else if kind==WEATHER_JOB_FORECAST {
+        let pending=j.forecast_token;j.forecast_token=0
+        let decoded=if ok {weather_decode_forecast(text,j.weather.config.days)} else {weather_decode_bad()}
+        if decoded.valid {let _=weather_accept(mut j.weather,pending,now,decoded.forecast)} else {let _=weather_fail(mut j.weather,pending,now)}
+    }
+    true
+}

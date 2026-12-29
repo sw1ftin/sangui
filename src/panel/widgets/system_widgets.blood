@@ -91,4 +91,4 @@ priv fn widget_media_panel_configured()->bool needs {ShmHost} {
 }
 priv fn widget_media_demand(visible:bool,mode:i32)->bool {visible||mode==WIDGET_MEDIA_MODE}
 @derive(Copy)
-priv struct WidgetDemand {metrics:i32,media:bool,seconds:bool}
+priv struct WidgetDemand {metrics:i32,media:bool,seconds:bool,weather:bool}

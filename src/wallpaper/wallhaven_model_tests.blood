@@ -1,0 +1,22 @@
+namespace sangui
+
+test "Wallhaven only searches after explicit opt-in and submit using bounded SFW URL" {
+    assert wallhaven_search_url(false,true,"space",0,1)==""
+    assert wallhaven_search_url(true,false,"space",0,1)==""
+    assert wallhaven_search_url(true,true,"space & purity=111",0,1)=="https://wallhaven.cc/api/v1/search?purity=100&categories=111&sorting=relevance&order=desc&page=1&q=space%20%26%20purity%3D111"
+    assert wallhaven_search_url(true,true,"line\nbreak",0,1)==""
+    assert wallhaven_search_url(true,true,"",0,0)==""&&wallhaven_search_url(true,true,"",0,6)==""
+    assert wallhaven_search_url(true,true,"",99,1)==""
+}
+
+test "Wallhaven validates fixed host and exact metadata before accepting previews" {
+    let good="{\"data\":[{\"id\":\"94x38z\",\"purity\":\"sfw\",\"dimension_x\":1920,\"dimension_y\":1080,\"file_size\":1000,\"file_type\":\"image/jpeg\",\"path\":\"https://w.wallhaven.cc/full/94/wallhaven-94x38z.jpg\",\"thumbs\":{\"large\":\"https://th.wallhaven.cc/lg/94/94x38z.jpg\"}}],\"meta\":{\"current_page\":1,\"last_page\":9}}"
+    let r=wallhaven_decode(good,1)
+    assert r.valid&&r.items.len()==1&&r.items[0].id=="94x38z"&&r.more
+    let no=wallhaven_decode(good,2);assert !no.valid
+    assert !wallhaven_id_valid("../x/y")&&!wallhaven_id_valid("abcdé")
+    let unsafe=wallhaven_decode(good.replace("sfw","nsfw"),1);assert unsafe.valid&&unsafe.items.len()==0
+    let foreign=wallhaven_decode(good.replace("th.wallhaven.cc","evil.test"),1);assert foreign.valid&&foreign.items.len()==0
+    let huge=wallhaven_decode(good.replace("1000","999999999"),1);assert huge.valid&&huge.items.len()==0
+    let bad=wallhaven_decode("${good}x",1);assert !bad.valid
+}

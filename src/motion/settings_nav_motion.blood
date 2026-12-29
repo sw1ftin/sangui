@@ -5,7 +5,7 @@ priv fn settings_nav_spec(raw:i32,duration:i32)->SpringSpec {
 }
 @c_fn("sangui_shm_settings_nav_motion_frame")
 priv fn settings_nav_motion_frame(raw:i32,duration:i32,now:u64,width:i32,group:i32,page:i32,hidden:i32,search:i32,pages:[i32],mut values:[f64],mut times:[u64],mut out:[i32])->i32 {
-    if values.len()!=16||times.len()!=13||out.len()!=3||pages.len()>6||group<0||group>64||width<0 {return 0}
+    if values.len()!=16||times.len()!=13||out.len()!=3||pages.len()>7||group<0||group>64||width<0 {return 0}
     let side=if width>=780&&search==0 {84+group*48} else {-1}
     let n=pages.len().to_i32();let tw=if n>1 {560/n-5} else {0};let tab:i32= -1
     if n>1&&hidden==0&&search==0 {

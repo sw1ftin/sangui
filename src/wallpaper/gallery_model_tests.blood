@@ -1,0 +1,70 @@
+namespace sangui
+
+test "wallpaper gallery accepts explicit local image and supported live formats only" {
+    assert gallery_kind("/wallpapers/Pulse.PNG")==1
+    assert gallery_kind("/wallpapers/a.JPEG")==1
+    assert gallery_kind("/wallpapers/a.webp")==1
+    assert gallery_kind("/wallpapers/loop.WEBM")==2
+    assert gallery_kind("/wallpapers/loop.mp4")==2
+    assert gallery_kind("relative.jpg")==0&&gallery_kind("https://example.com/image.jpg")==0
+    assert gallery_kind("/wallpapers/file.jpg.sh")==0&&gallery_kind("/wallpapers/playlist.m3u")==0
+    assert gallery_kind("/wallpapers/line\nbreak.png")==0
+}
+test "wide wallpaper gallery lays out only real visible tiles with exact pointer hit geometry" {
+    let l=gallery_layout(900,640)
+    assert l.valid&&l.columns==5&&l.rows>=3
+    let visible=gallery_visible(l,43,0)
+    assert visible.len()==(l.rows*l.columns).to_u64()
+    for i in visible {
+        let r=gallery_card(l,i,0)
+        assert r.x>=16&&r.y>=l.grid_y&&r.x+r.w<=884&&r.y+r.h<=l.footer_y
+        assert gallery_hit(l,43,0,r.x+r.w/2,r.y+r.h/2)==i
+    }
+    let first=gallery_card(l,0,0)
+    assert gallery_hit(l,43,0,first.x+first.w+2,first.y+8)== -1
+    assert gallery_hit(l,43,0,30,40)== -1
+}
+test "compact wallpaper gallery scrolls by bounded rows rather than pages" {
+    let l=gallery_layout(320,300)
+    assert l.valid&&l.columns==1&&l.rows==1
+    assert gallery_scroll(l,9,0,1)==1
+    assert gallery_scroll(l,9,1,100)==8&&gallery_scroll(l,9,8,-100)==0
+    assert gallery_visible(l,9,8).len()==1&&gallery_visible(l,9,8)[0]==8
+    let r=gallery_card(l,8,8)
+    assert r.w>100&&r.h>70&&r.y+r.h<=l.footer_y
+    assert gallery_hit(l,9,8,r.x+r.w/2,r.y+r.h/2)==8
+    assert gallery_visible(l,0,0).len()==0&&gallery_scroll(l,0,4,1)==0
+    assert !gallery_layout(200,150).valid
+}
+test "wallpaper fit distinguishes crop contain and stretch at exact output geometry" {
+    assert gallery_fit(0,1200,1200,1920,1080)==Rect{x:0,y:-420,w:1920,h:1920}
+    assert gallery_fit(1,1200,1200,1920,1080)==Rect{x:420,y:0,w:1080,h:1080}
+    assert gallery_fit(2,1200,1200,1920,1080)==Rect{x:0,y:0,w:1920,h:1080}
+    assert gallery_fit(0,1920,1080,1000,1000)==Rect{x:-389,y:0,w:1778,h:1000}
+    assert gallery_fit(1,1920,1080,1000,1000)==Rect{x:0,y:219,w:1000,h:562}
+    assert gallery_fit(0,0,1080,1000,1000).w==0
+    assert gallery_fit(9,1920,1080,1000,1000).w==0
+}
+
+test "continuous wallpaper viewport exposes and hits partially visible rows" {
+    let l=gallery_layout(320,300)
+    let y=gallery_pixel_scroll(l,9,0,40)
+    assert y==40
+    let ids=gallery_pixel_visible(l,9,y)
+    assert ids.len()==2&&ids[0]==0&&ids[1]==1
+    let first=gallery_pixel_card(l,0,y)
+    assert first.y==l.grid_y-40
+    assert gallery_pixel_hit(l,9,y,first.x+10,l.grid_y-1)== -1
+    assert gallery_pixel_hit(l,9,y,first.x+10,l.grid_y+5)==0
+    assert gallery_pixel_scroll(l,9,100000,100000)==9*(l.tile_h+12)-12-(l.footer_y-l.grid_y)
+    assert gallery_pixel_scroll(l,9,40,-999)==0
+}
+test "gallery scrollbar follows continuous compact viewport without covering cards" {
+    let l=gallery_layout(320,300)
+    let top=gallery_scrollbar(l,2,0)
+    let max=gallery_pixel_scroll(l,2,0,100000)
+    let bottom=gallery_scrollbar(l,2,max)
+    assert top.w==4&&top.x>=l.width-12&&top.y==l.grid_y
+    assert bottom.y+bottom.h==l.footer_y&&bottom.h==top.h&&bottom.y>top.y
+    assert gallery_scrollbar(l,1,0).w==0
+}

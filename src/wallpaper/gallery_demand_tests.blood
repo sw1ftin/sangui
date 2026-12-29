@@ -1,0 +1,43 @@
+namespace sangui
+
+priv fn gallery_test_items()->Vec<GalleryItem> {[
+    GalleryItem{id:11,stamp:101,kind:GALLERY_STATIC,path:"/wallpapers/a.png",label:"A",previewable:true},
+    GalleryItem{id:12,stamp:102,kind:GALLERY_STATIC,path:"/wallpapers/b.jpg",label:"B",previewable:true},
+    GalleryItem{id:13,stamp:103,kind:GALLERY_LIVE,path:"/wallpapers/loop.mp4",label:"Loop",previewable:false},
+    GalleryItem{id:14,stamp:104,kind:GALLERY_STATIC,path:"/wallpapers/c.webp",label:"C",previewable:true}
+]}
+test "gallery thumbnail demand includes only visible previewable items and at most two pending" {
+    let a=gallery_test_items();let l=gallery_layout(900,640)
+    let jobs=gallery_thumb_requests(l,a.view_of(),0,2,7,true,[],[])
+    assert jobs.len()==2&&jobs[0].key.id==11&&jobs[1].key.id==12
+    assert jobs[0].key.width==l.tile_w*2&&jobs[0].key.height==l.image_h*2
+    let more=gallery_thumb_requests(l,a.view_of(),0,2,7,true,[jobs[0].key],[jobs[1]])
+    assert more.len()==1&&more[0].key.id==14
+    assert gallery_thumb_requests(l,a.view_of(),0,2,7,true,[],jobs.view_of()).len()==0
+}
+test "gallery thumbnail demand follows scroll and stops entirely when closed" {
+    let a=gallery_test_items();let l=gallery_layout(320,300)
+    let first=gallery_thumb_requests(l,a.view_of(),0,1,7,true,[],[])
+    assert first.len()==1&&first[0].key.id==11
+    let second=gallery_thumb_requests(l,a.view_of(),1,1,7,true,[],[])
+    assert second.len()==1&&second[0].key.id==12
+    assert gallery_thumb_requests(l,a.view_of(),2,1,7,true,[],[]).len()==0
+    assert gallery_thumb_requests(l,a.view_of(),3,1,7,false,[],[]).len()==0
+}
+test "gallery stale thumbnail results cannot replace a new catalog or changed file" {
+    let a=gallery_test_items();let l=gallery_layout(900,640)
+    let ticket=gallery_thumb_requests(l,a.view_of(),0,1,7,true,[],[])[0]
+    assert gallery_thumb_accept(ticket,a.view_of(),7,true)
+    assert !gallery_thumb_accept(ticket,a.view_of(),8,true)&&!gallery_thumb_accept(ticket,a.view_of(),7,false)
+    a[0].stamp=999
+    assert !gallery_thumb_accept(ticket,a.view_of(),7,true)
+    assert gallery_selected(a.view_of(),11)==0&&gallery_selected(a.view_of(),99)== -1
+}
+test "gallery tab and local casefolded search retain only matching real items" {
+    let a=gallery_test_items()
+    let img=gallery_filter(a.view_of(),GALLERY_STATIC,"")
+    assert img.len()==3&&img[0].id==11&&img[2].id==14
+    let live=gallery_filter(a.view_of(),GALLERY_LIVE,"loop")
+    assert live.len()==1&&live[0].id==13
+    assert gallery_filter(a.view_of(),GALLERY_STATIC,"LOOP").len()==0
+}

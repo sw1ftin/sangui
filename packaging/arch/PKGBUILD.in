@@ -23,7 +23,8 @@ optdepends=('grim: screenshot capture'
             'xdg-desktop-portal: system file chooser with an appropriate portal backend'
             'mpvpaper: optional video wallpapers'
             'curl: optional Google Calendar and Tasks transport'
-            'libsecret: optional Google authorization storage; requires a Secret Service provider')
+            'libsecret: optional Google authorization storage; requires a Secret Service provider'
+            'ffmpeg: optional local animated avatar import')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
 sha256sums=('@SOURCE_SHA256@')
 

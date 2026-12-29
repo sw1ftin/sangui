@@ -6,19 +6,19 @@
 /* Stable internal page IDs shared with the existing controls and CLI routing. */
 enum { SG_PANEL=0, SG_THEMES, SG_LEGACY, SG_LANGUAGE, SG_TRAY, SG_PLUGINS,
  SG_TRANSPARENCY, SG_WALLPAPER, SG_LOCK, SG_SCREENSHOT, SG_PROFILE, SG_DISPLAYS,
- SG_STYLE, SG_PANEL_BEHAVIOR, SG_LAUNCHER, SG_SERVICES, SG_PLACES, SG_VIDEO, SG_ICONS, SG_UPDATES, SG_APP_ICONS, SG_NOTIFICATIONS, SG_IDLE, SG_CLOCK, SG_AUTOSTART=25, SG_DEFAULT_APPS=26, SG_INPUT=27, SG_NIGHT=28, SG_PHYSICAL_DISPLAYS=34, SG_GOOGLE_CALENDAR=35, SG_NETWORK=40, SG_BLUETOOTH=41, SG_SOUND=42, SG_BRIGHTNESS=43, SG_POWER=44 };
+ SG_STYLE, SG_PANEL_BEHAVIOR, SG_LAUNCHER, SG_SERVICES, SG_PLACES, SG_VIDEO, SG_ICONS, SG_UPDATES, SG_APP_ICONS, SG_NOTIFICATIONS, SG_IDLE, SG_CLOCK, SG_WEATHER=24, SG_AUTOSTART=25, SG_DEFAULT_APPS=26, SG_INPUT=27, SG_NIGHT=28, SG_PHYSICAL_DISPLAYS=34, SG_GOOGLE_CALENDAR=35, SG_NETWORK=40, SG_BLUETOOTH=41, SG_SOUND=42, SG_BRIGHTNESS=43, SG_POWER=44, SG_WORKSPACE_PROFILES=46 };
 enum { SG_PROFILE_GROUP, SG_APPEARANCE_GROUP, SG_PANEL_GROUP, SG_LAUNCHER_GROUP,
  SG_TOOLS_GROUP, SG_SECURITY_GROUP, SG_DISPLAY_GROUP, SG_DEVICES_GROUP };
-struct sg_group {const char*name;int pages[6];};
+struct sg_group {const char*name;int pages[7];};
 static const struct sg_group sg_groups[]={
- {"Profile",{SG_PROFILE,-1}},
- {"Appearance",{SG_THEMES,SG_STYLE,SG_TRANSPARENCY,SG_WALLPAPER,SG_ICONS,SG_APP_ICONS}},
- {"Panel",{SG_PANEL,SG_PANEL_BEHAVIOR,SG_LANGUAGE,SG_TRAY,SG_DISPLAYS,SG_CLOCK}},
+ {"Profile",{SG_PROFILE,SG_WORKSPACE_PROFILES,-1}},
+ {"Appearance",{SG_THEMES,SG_STYLE,SG_TRANSPARENCY,SG_WALLPAPER,SG_ICONS,SG_APP_ICONS,-1}},
+ {"Panel",{SG_PANEL,SG_PANEL_BEHAVIOR,SG_LANGUAGE,SG_TRAY,SG_DISPLAYS,SG_CLOCK,-1}},
  {"Launcher",{SG_LAUNCHER,SG_PLACES,SG_AUTOSTART,SG_DEFAULT_APPS,-1}},
- {"Tools & Services",{SG_SERVICES,SG_NOTIFICATIONS,SG_SCREENSHOT,SG_UPDATES,SG_INPUT,SG_GOOGLE_CALENDAR}},
+ {"Tools & Services",{SG_SERVICES,SG_NOTIFICATIONS,SG_SCREENSHOT,SG_UPDATES,SG_INPUT,SG_GOOGLE_CALENDAR,SG_WEATHER}},
  {"Security & Plugins",{SG_LOCK,SG_IDLE,SG_PLUGINS,-1}},
  {"Displays",{SG_PHYSICAL_DISPLAYS,-1}},
- {"Network & Devices",{SG_NETWORK,SG_BLUETOOTH,SG_SOUND,SG_BRIGHTNESS,SG_POWER,SG_NIGHT}},
+ {"Network & Devices",{SG_NETWORK,SG_BLUETOOTH,SG_SOUND,SG_BRIGHTNESS,SG_POWER,SG_NIGHT,-1}},
 };
 struct sg_page {int group;const char*title,*description,*short_title;};
 static const struct sg_page sg_pages[]={
@@ -33,6 +33,7 @@ static const struct sg_page sg_pages[]={
  [SG_LOCK]={SG_SECURITY_GROUP,"Lock screen","Configure the optional native secure locker","Lock screen"},
  [SG_SCREENSHOT]={SG_TOOLS_GROUP,"Screenshots","Capture, annotate and export preferences","Screenshots"},
  [SG_PROFILE]={SG_PROFILE_GROUP,"Your profile","Optional local appearance. Never changes your login or authentication.","Profile"},
+ [SG_WORKSPACE_PROFILES]={SG_PROFILE_GROUP,"Workspace profiles","Manually switch panel layout, wallpaper and Do Not Disturb","Workspaces"},
  [SG_DISPLAYS]={SG_PANEL_GROUP,"Displays","Choose which outputs host the panel","Displays"},
  [SG_STYLE]={SG_APPEARANCE_GROUP,"Visual style","Typeface, scale, background and motion","Style"},
  [SG_PANEL_BEHAVIOR]={SG_PANEL_GROUP,"Panel behavior","Dock layout and interaction","Behavior"},
@@ -46,7 +47,7 @@ static const struct sg_page sg_pages[]={
  [SG_NOTIFICATIONS]={SG_TOOLS_GROUP,"Notification placement","Choose position and spacing for notifications","Notices"},
  [SG_IDLE]={SG_SECURITY_GROUP,"Idle manager","Automatic lock, display power and sleep","Idle manager"},
  [SG_CLOCK]={SG_PANEL_GROUP,"Clock","Date, time and locale for each clock","Clock"},
- [SG_GOOGLE_CALENDAR]={SG_TOOLS_GROUP,"Google Calendar & Tasks","Optional read-only Google account connection","Google sync"},
+ [SG_GOOGLE_CALENDAR]={SG_TOOLS_GROUP,"Google Calendar & Tasks","Optional Google account connection and explicit edit permissions","Google sync"},
  [SG_INPUT]={SG_TOOLS_GROUP,"Input devices","Connected keyboard, mouse and touchpad settings","Input devices"},
  [SG_PHYSICAL_DISPLAYS]={SG_DISPLAY_GROUP,"Displays","Physical monitor arrangement, modes and scale","Monitors"},
  [SG_AUTOSTART]={SG_LAUNCHER_GROUP,"Startup apps","Choose which applications start at desktop login","Startup"},
@@ -57,11 +58,12 @@ static const struct sg_page sg_pages[]={
  [SG_SOUND]={SG_DEVICES_GROUP,"Sound","Volume mixer, output and input devices","Sound"},
  [SG_BRIGHTNESS]={SG_DEVICES_GROUP,"Brightness","Display brightness and keyboard backlight","Brightness"},
  [SG_POWER]={SG_DEVICES_GROUP,"Power","Battery, power profiles and keep awake","Power"},
+ [SG_WEATHER]={SG_TOOLS_GROUP,"Weather","Optional forecast and explicit city selection","Weather"},
 };
 static inline int settings_group_count(void){return (int)G_N_ELEMENTS(sg_groups);}
 static inline int settings_group_for_page(int page){return page>=0&&page<(int)G_N_ELEMENTS(sg_pages)&&sg_pages[page].title?sg_pages[page].group:-1;}
 static inline int settings_group_first_page(int group){return group>=0&&group<settings_group_count()?sg_groups[group].pages[0]:-1;}
-static inline int settings_group_page_count(int group){if(group<0||group>=settings_group_count())return 0;int n=0;while(n<6&&sg_groups[group].pages[n]>=0)n++;return n;}
+static inline int settings_group_page_count(int group){if(group<0||group>=settings_group_count())return 0;int n=0;while(n<7&&sg_groups[group].pages[n]>=0)n++;return n;}
 static inline int settings_group_page(int group,int index){return index>=0&&index<settings_group_page_count(group)?sg_groups[group].pages[index]:-1;}
 struct sg_item{int page,row;const char*label,*keywords;};
 /* Rows map to the real action/slot row, not a second copy of state. */
@@ -185,6 +187,13 @@ static const struct sg_item sg_items[]={
  {SG_POWER,0,"Power and battery","battery charge profile caffeine keep awake saver performance"},
  {SG_STYLE,22,"Font family","typeface typography Geist installed font шрифт"},
  {SG_STYLE,23,"Text size","font scale size размер шрифта"},
+ {SG_WORKSPACE_PROFILES,0,"Workspace profiles","save clone apply work gaming laptop layout wallpaper do not disturb"},
+ {SG_WEATHER,0,"Weather widget","weather forecast panel widget"},
+ {SG_WEATHER,1,"Open-Meteo network","weather provider permission online forecast"},
+ {SG_WEATHER,2,"Choose weather city","weather location city selected search"},
+ {SG_WEATHER,3,"Weather temperature units","Celsius Fahrenheit temperature"},
+ {SG_WEATHER,4,"Weather forecast days","weather three five day forecast"},
+ {SG_WEATHER,5,"Clear weather city","weather remove saved location"},
 };
 static inline int settings_search_page(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].page:-1;}
 static inline int settings_search_row(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].row:-1;}

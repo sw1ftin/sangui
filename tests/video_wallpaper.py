@@ -56,6 +56,12 @@ with tempfile.TemporaryDirectory(prefix="sangui-video-") as tmp:
     playlist.write_text("https://example.org/a.mp4")
     assert launch(file=os.fsencode(playlist)) == 0
     assert launch(options=opts + b" --script=/tmp/evil.lua") == 0
+    assert launch(options=opts + b" panscan=1.0 --script=/tmp/evil.lua") == 0
+    assert launch(options=opts + b" keepaspect=no panscan=1.0") == 0
+    for fit in (b" panscan=1.0",b" keepaspect=no",b" hwdec=auto-safe panscan=1.0",b" hwdec=auto-safe keepaspect=no"):
+        h=launch(options=opts+fit);assert h;close(h)
+    for name in ("argv","argvpid"):
+        (root/name).unlink(missing_ok=True)
     innocent = subprocess.Popen([os.sys.executable, "-c", "import time; time.sleep(20)"])
     def wait_pid():
         pid_file = root / "argvpid"

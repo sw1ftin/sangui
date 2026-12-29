@@ -49,7 +49,7 @@ priv fn host_notice_label(enabled:bool,status:i32)->str {
     else {"Unavailable · toggle off/on to retry"}
 }
 priv fn host_single_page_label(page:i32)->str {if page==10 {"Local profile"}else{""}}
-priv fn host_page_painted(page:i32)->bool {page==2||page==3||page==4||page==6||page==8||page==9||page==11||page==12||page==13||page==14||page==15||page==17||page==20||page==21||page==22||page==23||page==27||page==28||page==34||page==35}
+priv fn host_page_painted(page:i32)->bool {page==2||page==3||page==4||page==6||page==8||page==9||page==11||page==12||page==13||page==14||page==15||page==17||page==20||page==21||page==22||page==23||page==27||page==28||page==34||page==24||page==35}
 @derive(Copy)
 priv struct HostPageState {
     selected:i32,advanced:bool,height:i32,notifications:bool,notice_status:i32,language:i32,
@@ -129,6 +129,15 @@ priv fn hp_body(h:u64,page:i32,s:HostPageState) needs {HostPagePaint} {
             hp_row(h,names[i.to_u64()],"",418+i*42,38,4+i)
         }
         hp_fit(h,"0 s disables an action. Display off and suspend require confirmed Pulse Lock.",20,552,560,36,11,0,5)
+    } else if page==24 {
+        let installed=(s.idle_status&1)!=0;let network=(s.idle_status&2)!=0;let confirmed=(s.idle_status&4)!=0;let available=(s.idle_status&8)!=0
+        hp_row(h,"Weather widget","Add or remove from the panel",128,48,0)
+        hp_row(h,"Open-Meteo network",if !installed&&network {"Saved permission · inactive while removed"} else {"Allow forecast and requested city search"},184,48,1)
+        hp_row(h,"City",if !installed {"Add Weather first"} else if !network {"Enable network to choose a city"} else if !available {"Install curl to use Open-Meteo"} else if confirmed {"Only the explicitly selected city is used"} else {"Choose a city; no automatic location"},240,48,2)
+        hp_row(h,"Temperature","Choose Celsius or Fahrenheit",296,48,3)
+        hp_row(h,"Forecast days","Three or five daily forecasts",352,48,4)
+        hp_row(h,"Clear city","Remove the saved location",408,48,5)
+        hp_fit(h,"Weather data: Open-Meteo · No requests when removed or network off.",20,470,560,26,11,0,5)
     } else if page==23 {
         hp_row(h,"Clock","Choose a widget or defaults for new clocks",128,48,0)
         hp_row(h,"Date display","Time only, numeric or localized date",184,48,1)
@@ -267,7 +276,7 @@ priv fn hp_nav_button(h:u64,s:HostNavState,id:i32,x:i32,y:i32,w:i32,ht:i32,r:i32
 priv fn hp_nav_icon(h:u64,kind:i32,index:i32,x:i32,y:i32,role:i32) needs {HostPagePaint} {HostPagePaint.nav_icon(h,kind,index,x,y,HostPagePaint.color(role))}
 @c_fn("sangui_shm_host_paint_nav")
 priv fn host_paint_nav_abi(h:u64,a:[i32],pages:[i32],hits:[i32]) needs {HostPagePaint} {
-    if a.len()<14||pages.len()>6||hits.len()>256 {return}
+    if a.len()<14||pages.len()>7||hits.len()>256 {return}
     let s=HostNavState{width:a[0],height:a[1],page:a[2],group:a[3],search:a[4]!=0,menu:a[5]!=0,hidden:a[6]!=0,focused:a[7]!=0,query:a[8]!=0,selected:a[9],scroll:a[10],pressed:a[11],press:a[12]!=0,group_count:a[13]}
     let ox=host_settings_origin(s.width);let sr=host_settings_search_rect(s.width)
     let title=if s.search {"Search settings"} else {hp_meta(1,s.page)}
@@ -302,7 +311,7 @@ priv fn host_paint_nav_abi(h:u64,a:[i32],pages:[i32],hits:[i32]) needs {HostPage
             for i in 0..n {let p=pages[i.to_u64()];let x=ox+20+i*step;hp_nav_button(h,s,20200+p,x,70,step-5,34,6,false);if host_nav_page_selected(p,s.page) {sx=x;current=p}}
             let tx=if a.len()>=17 {a[15]} else {sx};let tw=if a.len()>=17 {a[16]} else {step-5}
             if tx>=0&&tw>16 {let role=if tx==sx&&s.press&&s.pressed==20200+current&&HostPagePaint.hover(h,sx,70,tw,34)!=0 {8} else {7};hp_fill(h,tx,70,tw,34,6,role);hp_fill(h,tx+8,100,tw-16,2,1,3)}
-            for i in 0..n {let p=pages[i.to_u64()];let x=ox+20+i*step;hp_center(h,hp_meta(3,p),x,70,step-5,34,12,0,4)}
+            for i in 0..n {let p=pages[i.to_u64()];let x=ox+20+i*step;hp_center(h,hp_meta(3,p),x,70,step-5,34,if n>6 {11} else {12},0,4)}
         }
     } else if s.menu {
         hp_text(h,"Settings sections",ox+20,76,28,15,1,4)
@@ -461,6 +470,7 @@ priv fn hp_themes(h:u64,a:[i32]) needs {HostPagePaint} {
 priv fn hp_wallpaper(h:u64,a:[i32]) needs {HostPagePaint} {
     let ph=host_wallpaper_height(a[1]);let dy=ph-224
     hp_text(h,"Selected image",20,112,30,15,1,4)
+    hp_fill(h,290,112,142,30,7,2);hp_center(h,"Open gallery",290,112,142,30,12,1,4)
     hp_fill(h,440,112,140,30,7,if a[0]==5 {8} else {2});hp_center(h,"Video wallpapers",440,112,140,30,12,1,4)
     hp_fill(h,20,146,560,ph,10,2)
     if HostPagePaint.dynamic_wallpaper(h,24,150,552,ph-8)==0 {hp_center(h,"Wallpaper file unavailable",20,146,560,ph,14,0,5)}

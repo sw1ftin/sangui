@@ -22,6 +22,7 @@ priv fn panel_natural_width(kind:i32,option:i32,d:PanelData,language_width:i32)-
     else if kind==19 {if option==2 {40} else if option==3 {76} else {132}}
     else if kind==20 {if option==3 {40} else if option==1 {72} else {180}}
     else if kind==31 {quick_cluster_width(76,option)}
+    else if kind==WEATHER_MODULE {72}
     else if kind>=100 {96}
     else {0}
 }

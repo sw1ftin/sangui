@@ -31,7 +31,7 @@ priv fn semantic_button(h:u64,x:i32,y:i32,w:i32,ht:i32,label:str,selected:bool,h
 }
 @c_fn("sangui_shm_semantic_paint")
 priv fn semantic_paint(h:u64,v:[i32],c:[u32],count:i32,pack:i32,choices:i32,px:i32,py:i32,bar:[i32]) needs {SemanticSettingsPaint} {
-    if v.len()<12||c.len()<8||bar.len()<2||count<1||count>55 {return}
+    if v.len()<12||c.len()<8||bar.len()<2||count<1||count>SEMANTIC_ROLE_COUNT {return}
     let labels=["Rail","Tile","Gear"]
     semantic_paint_text(h,"Icon pack",0,20,108,0,24,14,true,c[3])
     for i in 0..3i32 {

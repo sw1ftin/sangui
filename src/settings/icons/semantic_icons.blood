@@ -6,7 +6,7 @@ namespace sangui
 pub struct SemanticIconOverride {role:str,asset:str}
 pub struct SemanticIconConfig {pack:str,overrides:Vec<SemanticIconOverride>}
 priv fn semantic_icon_roles()->Vec<str> {
-    ["add","apps","arrow","back","battery","battery-charging","bluetooth","bookmark","brightness","caffeine","calendar","camera","check","chevron-down","chevron-left","chevron-right","chevron-up","clipboard","close","copy","folder","forward","grip","list","lock","logout","more","next","notifications","notifications-muted","pause","pen","pin","play","power","previous","profile","rectangle","redact","redo","remove","save","search","settings","text","trash","undo","unpin","volume","volume-muted","wifi","window","place-home","place-downloads","place-documents"]
+    ["add","apps","arrow","back","battery","battery-charging","bluetooth","bookmark","brightness","caffeine","calendar","camera","check","chevron-down","chevron-left","chevron-right","chevron-up","clipboard","close","copy","folder","forward","grip","list","lock","logout","more","next","notifications","notifications-muted","pause","pen","pin","play","power","previous","profile","rectangle","redact","redo","remove","save","search","settings","text","trash","undo","unpin","volume","volume-muted","wifi","window","place-home","place-downloads","place-documents","weather-clear","weather-cloudy","weather-fog","weather-partly-cloudy","weather-rain","weather-sleet","weather-snow","weather-storm","weather-unknown"]
 }
 priv fn semantic_icon_valid_role(role:str)->bool {
     for r in semantic_icon_roles() {if r==role {return true}}
