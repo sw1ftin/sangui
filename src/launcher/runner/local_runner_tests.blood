@@ -47,3 +47,15 @@ test "Quick Run local action toggles and directory are reachable in Launcher set
     }
     assert host_settings_total(14,false,0,0)==9
 }
+
+test "Quick Run accepts complete unprefixed formulas and conversions" {
+    assert local_rows("2+2",1).len()==1
+    assert local_rows("(2+3)*4",1)[0].value=="20"
+    assert local_rows("1 km to m",2)[0].value=="1000 m"
+    assert local_rows("32 F to C",2)[0].value=="0 C"
+    for input in ["42","-42","+42","(42)","2+","7-Zip","1e100","1/0",">2+2","2;3","g 2+2"] {
+        assert local_rows(input,1).len()==0
+    }
+    assert local_rows("1 km to",2).len()==0
+    assert local_rows("1 km to kg",2).len()==0
+}

@@ -11,7 +11,7 @@ static void draw(SemanticSettingsView*v,const char*path,int scale){
  semantic_settings_draw(v,cr,650,scale,-1,-1,colors);assert(cairo_status(cr)==CAIRO_STATUS_SUCCESS);cairo_destroy(cr);if(path)assert(cairo_surface_write_to_png(im,path)==CAIRO_STATUS_SUCCESS);cairo_surface_destroy(im);
 }
 int main(int argc,char**argv){
- assert(semantic_icons_count()==52);for(int i=0;i<semantic_icons_count();i++){int n=semantic_icons_choice_count(semantic_icons_role(i));assert(n>=1&&n<=3);}
+ assert(semantic_icons_count()==55);for(int i=0;i<semantic_icons_count();i++){int n=semantic_icons_choice_count(semantic_icons_role(i));assert(n>=1&&n<=3);}
  char tmp[]="/tmp/sangui-icon-settings-XXXXXX";assert(mkdtemp(tmp));semantic_live_load(tmp);SemanticSettingsView v;semantic_settings_reset(&v);
  draw(&v,argc>1?argv[1]:NULL,1);assert(semantic_settings_click(&v,320,155)==SEMANTIC_SETTINGS_CHANGED);assert(!strcmp(semantic_live_pack(),"gear"));
  int role=semantic_icons_role_index("settings");assert(role>=0);assert(semantic_settings_scroll(&v,role));draw(&v,NULL,1);int y=222+(role-v.scroll)*44+20;

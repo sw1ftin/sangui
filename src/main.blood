@@ -430,6 +430,12 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                     if mode == 4 { ShmHost.tray_menu_close() }
                     if (me&1)==0&&ShmHost.launcher_dismiss(menu)!=0 {menu_dirty=true} else {ShmHost.close(menu);menu=0u64}
                     dirty=true
+                } else if outcome==7&&mode==2 {
+                    let id=ShmHost.runner_setting_selected(menu)
+                    ShmHost.close(menu);menu=0u64
+                    if settings==0 {settings=open_popup(h,3)}
+                    if settings!=0&&id>=0 {let _=ShmHost.settings_open_record(settings,id);settings_dirty=true}
+                    dirty=true
                 } else if outcome == 6&&mode==1 {
                     ShmHost.close(menu);menu=0u64
                     if settings==0 {settings=open_popup(h,3)}

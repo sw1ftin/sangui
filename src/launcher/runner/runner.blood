@@ -56,14 +56,15 @@ priv fn paint_runner(h:u64) needs {ShmHost} {
     ShmHost.runner_entry(h,field_y)
     let total=ShmHost.runner_count(h)
     let offset=ShmHost.runner_offset(h)
-    let rows=std.num.min(ShmHost.runner_capacity(h),std.num.max(0,total-offset))
-    let i:i32=0
-    while i<rows {
-        let y=if bottom {field_y-(i+1)*RUNNER_ROW} else {RUNNER_FIELD+i*RUNNER_ROW}
-        if (bottom&&y+RUNNER_ROW>height-visual)||(!bottom&&y<visual) {
-            ShmHost.runner_row(h,offset+i,y,RUNNER_ROW)
-        }
-        i=i+1
+    let capacity=ShmHost.runner_capacity(h);let viewport=std.num.min(capacity*RUNNER_ROW,std.num.max(0,visual-RUNNER_FIELD))
+    let first=offset/RUNNER_ROW;let end=std.num.min(total,(offset+viewport+RUNNER_ROW-1)/RUNNER_ROW)
+    let top=if bottom {field_y-viewport}else{RUNNER_FIELD}
+    if viewport>0 {
+        ShmHost.start_clip(h,0,top,ShmHost.width(h),viewport)
+        for i in first..end {let y=if bottom {field_y-(i+1)*RUNNER_ROW+offset} else {RUNNER_FIELD+i*RUNNER_ROW-offset};ShmHost.runner_row(h,i,y,RUNNER_ROW)}
+        ShmHost.start_unclip(h)
+        let max=std.num.max(0,(total-capacity)*RUNNER_ROW)
+        if max>0 {let thumb=std.num.min(viewport,std.num.max(18,viewport*viewport/(max+viewport)));let y=top+(viewport-thumb)*(if bottom {max-offset}else{offset})/max;let x=ShmHost.width(h)-5;ShmHost.home_round(h,x,top,2,viewport,1,6,0);ShmHost.home_round(h,x,y,2,thumb,1,5,0)}
     }
     ShmHost.runner_context(h)
 }
