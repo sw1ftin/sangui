@@ -31,7 +31,7 @@ lib="$work/policy.a"
 "$work/app-theme-writer"
 run clock-locale tests/clock_locale_test.c native/clock_locale.c $gio
 run clock-config tests/clock_config_test.c native/config.c native/icons.c $img
-run workspace-profiles tests/workspace_profiles_native_test.c native/config.c native/icons.c $img
+run workspace-profiles -Wl,--wrap=g_file_set_contents_full tests/workspace_profiles_native_test.c native/config.c native/icons.c $img
 run typography-config tests/typography_config_test.c native/config.c native/icons.c $img
 run typography-native tests/typeface_native_test.c native/typeface.c native/ui.c $img
 run idle-engine tests/idle_engine_test.c native/idle_engine.c
