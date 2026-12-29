@@ -126,7 +126,7 @@ class Editor(Server):
     def tool(self,id):
         slot = 9 if id==22 else id if id>=10 else id-1
         old=len(self.frames)
-        self.click((WIDTH-11*34)//2+(slot%11)*34+16,8+(slot//11)*34+16)
+        self.click((WIDTH-12*78)//2+(slot%12)*78+48,8+(slot//12)*34+16)
         self.until_frames(old+1); self.settle()
     def canvas(self):
         from PIL import Image
