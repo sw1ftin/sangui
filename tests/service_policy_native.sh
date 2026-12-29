@@ -40,6 +40,12 @@ run shortcuts tests/shortcuts_test.c native/shortcuts.c $json $gio
 "$work/display-snapshot"
 "$CC" $flags tests/display_guardian_test.c native/display_guardian.c $(pkg-config --cflags wayland-client) -o "$work/display-guardian"
 "$work/display-guardian"
+"$CC" $flags tests/display_protocol_wire_test.c native/display_guardian.c native/display_protocol_backend.c native/display_snapshot.c native/wlr-output-management-unstable-v1-protocol.c $(pkg-config --cflags --libs wayland-client wayland-server glib-2.0) -o "$work/display-wire"
+"$work/display-wire"
+"$CC" $flags tests/display_process_test.c native/display_process.c native/display_guardian.c native/display_protocol_backend.c native/display_snapshot.c native/wlr-output-management-unstable-v1-protocol.c $(pkg-config --cflags --libs wayland-client glib-2.0) -o "$work/display-process"
+"$work/display-process"
+"$CC" $flags tests/display_bridge_test.c native/display_process.c native/display_guardian.c native/display_protocol_backend.c native/display_snapshot.c native/wlr-output-management-unstable-v1-protocol.c $(pkg-config --cflags --libs wayland-client glib-2.0) -o "$work/display-bridge"
+"$work/display-bridge"
 "$CC" $flags tests/input_snapshot_test.c native/input_snapshot.c $json $gio -lm -o "$work/input-snapshot"
 "$work/input-snapshot"
 run paste-policy tests/paste_transport_test.c native/paste_transport.c $clip

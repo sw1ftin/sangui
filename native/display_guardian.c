@@ -30,7 +30,7 @@ static bool snapshot_valid(const DisplaySnapshot*s){
  }
  return true;
 }
-static bool same_topology(const DisplaySnapshot*a,const DisplaySnapshot*b){
+bool display_guard_topology_same(const DisplaySnapshot*a,const DisplaySnapshot*b){
  if(!snapshot_valid(a)||!snapshot_valid(b)||a->count!=b->count)return false;
  for(int i=0;i<a->count;i++){
     const DisplayHead*h=&a->heads[i];int j=find_head(b,h->name);if(j<0)return false;
@@ -41,7 +41,7 @@ static bool same_topology(const DisplaySnapshot*a,const DisplaySnapshot*b){
  return true;
 }
 bool display_guard_same(const DisplaySnapshot*a,const DisplaySnapshot*b){
- if(!same_topology(a,b))return false;
+ if(!display_guard_topology_same(a,b))return false;
  for(int i=0;i<a->count;i++){
     const DisplayHead*h=&a->heads[i],*k=&b->heads[find_head(b,h->name)];
     if(h->enabled!=k->enabled)return false;
@@ -66,6 +66,11 @@ static bool disjoint(const DisplaySnapshot*s){
     }
  }
  return true;
+}
+bool display_guard_can_edit(const DisplaySnapshot*s){
+ if(!snapshot_valid(s)||!disjoint(s))return false;
+ for(int i=0;i<s->count;i++)if(s->heads[i].enabled)return true;
+ return false;
 }
 int display_guard_plan(const DisplaySnapshot*original,const DisplayEdit*e,DisplaySnapshot*out){
  if(!out)return -1;memset(out,0,sizeof *out);
@@ -97,7 +102,7 @@ static int restore(int fd,uint64_t token,const DisplaySnapshot*original,const Di
  DisplaySnapshot actual,after;
  if(b->read(b->context,&actual,deadline)||!on_time(deadline))return finish(fd,token,DISPLAY_GUARD_UNKNOWN);
  if(display_guard_same(original,&actual))return finish(fd,token,changed?DISPLAY_GUARD_RESTORED:DISPLAY_GUARD_UNCHANGED);
- if(!same_topology(original,&actual)||b->test(b->context,original,deadline)||!on_time(deadline)||b->read(b->context,&after,deadline)||!on_time(deadline)||!display_guard_same(&actual,&after))return finish(fd,token,DISPLAY_GUARD_UNKNOWN);
+ if(!display_guard_topology_same(original,&actual)||b->test(b->context,original,deadline)||!on_time(deadline)||b->read(b->context,&after,deadline)||!on_time(deadline)||!display_guard_same(&actual,&after))return finish(fd,token,DISPLAY_GUARD_UNKNOWN);
  now=now_ms();if(now<0||now>=deadline)return finish(fd,token,DISPLAY_GUARD_UNKNOWN);
  int applied=b->apply(b->context,original,deadline);
  (void)applied; /* Wire acknowledgement alone is not proof of restoration. */
