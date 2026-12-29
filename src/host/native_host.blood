@@ -279,6 +279,8 @@ priv extern service ShmHost {
     fn popup_capture(h:u64,mode:i32)->i32 = "sangui_shm_popup_capture"
     fn task_menu_action(h:u64,pick:i32)->i32 = "sangui_shm_task_menu_action"
     fn ctl_open() -> i32 = "sangui_shm_ctl_open"
+    fn update_restart_pending()->i32 = "sangui_shm_update_restart_pending"
+    fn update_restart_exec()->i32 = "sangui_shm_update_restart_exec"
     fn ctl_close() = "sangui_shm_ctl_close"
     fn ctl_next() -> i32 = "sangui_shm_ctl_next"
     fn ctl_send(c: [u8]) -> i32 = "sangui_shm_ctl_send"

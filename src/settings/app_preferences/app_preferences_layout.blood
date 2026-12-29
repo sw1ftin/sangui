@@ -1,5 +1,14 @@
 namespace sangui
 
+priv fn app_pref_viewport(height:i32)->i32 {std.num.max(0,height-218)}
+priv fn app_pref_pixel_hit(mode:i32,height:i32,scroll:i32,x:i32,y:i32,count:i32)->i32 {
+    if y<180 {return app_pref_hit(mode,height,0,x,y,count)}
+    if x<20||x>=574||y>=180+app_pref_viewport(height) {return 0}
+    let p=y-180+std.num.max(0,scroll);let i=p/46
+    if i>=count||p%46>=40 {0} else {100+i}
+}
+@c_fn("sangui_shm_app_pref_pixel_hit")
+priv fn app_pref_pixel_hit_abi(mode:i32,height:i32,scroll:i32,x:i32,y:i32,count:i32)->i32 {app_pref_pixel_hit(mode,height,scroll,x,y,count)}
 priv fn app_pref_visible(height:i32)->i32 {std.num.max(1,std.num.min(16,(height-236)/46))}
 priv fn app_pref_hit(mode:i32,height:i32,scroll:i32,x:i32,y:i32,count:i32)->i32 {
     if x<20||x>=580 {return 0}
