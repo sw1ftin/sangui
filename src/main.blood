@@ -202,7 +202,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             if demand.metrics!=0 {dirty=true}
             if widget_mode==WIDGET_RESOURCE_MODE {menu_dirty=true}
         }
-        let media_needed=widget_media_demand(demand.media||desktop_demand.media,widget_mode)
+        let media_needed=widget_media_demand(widget_media_panel_configured()||desktop_demand.media,widget_mode)
         if media_needed!=media_enabled {
             media_enabled=media_needed
             WidgetHost.media_enable(if media_needed {1} else {0})
@@ -213,7 +213,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             media_status=WidgetHost.media_status()
             media_title=widget_media_text(0)
             media_artist=widget_media_text(1)
-            if demand.media {dirty=true}
+            if widget_media_panel_configured() {dirty=true}
             if desktop_demand.media {desktop_mark(mut desktop,2)}
             if widget_mode==WIDGET_MEDIA_MODE {menu_dirty=true}
         }

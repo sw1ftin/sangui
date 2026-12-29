@@ -110,6 +110,8 @@ priv extern service ShmHost {
     fn home_place_icon(h:u64,i:i32,x:i32,y:i32,size:i32) = "sangui_shm_home_place_icon"
     fn home_hover(h:u64,x:i32,y:i32,w:i32,height:i32)->i32 = "sangui_shm_home_hover"
     fn control_color(h:u64,x:i32,y:i32,w:i32,height:i32,base:u32,hot:u32,down:u32)->u32 = "sangui_shm_control_color"
+    fn media_cover(h:u64,x:i32,y:i32,size:i32)->i32 = "sangui_shm_media_cover"
+    fn preview_media_cover(h:u64,uri:[u8])->i32 = "sangui_shm_preview_media_cover"
     fn control_tip(h:u64,x:i32,y:i32,w:i32,height:i32,label:[u8]) = "sangui_shm_control_tip"
     fn start_scroll_fixture(h:u64,offset:i32)->i32 = "sangui_shm_start_scroll_fixture"
     fn home_fixture_click(h:u64,x:i32,y:i32)->i32 = "sangui_shm_home_fixture_click"

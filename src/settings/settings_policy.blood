@@ -6,7 +6,7 @@ namespace sangui
 priv enum SettingOptionSet {
     NoOptions, Zones, Positions, Presets, Align, LockBackground, ColorSources,
     CaptureBehavior, Keyboard, ClockFormat, ClockTime, WidgetClock, WidgetLanguage,
-    WidgetMetric, WidgetMedia, FileChooser, StartRows, NoticeBell, MotionScheme, MixerLayout, LockOutput, LockSecondary, NightMode, ControlLayout
+    WidgetMetric, WidgetMedia, WidgetResources, FileChooser, StartRows, NoticeBell, MotionScheme, MixerLayout, LockOutput, LockSecondary, NightMode, ControlLayout
 }
 @derive(Copy, Eq)
 priv enum SettingUnit { None, Milliseconds, Percent, Pixels, Seconds }
@@ -27,6 +27,7 @@ priv fn setting_option_set(code:i32)->SettingOptionSet {
         47 => .WidgetLanguage,
         48 => .WidgetMetric,
         49 => .WidgetMedia,
+        381 => .WidgetResources,
         74 => .StartRows,
         78 => .FileChooser,
         81 => .NoticeBell,
@@ -44,7 +45,7 @@ priv fn setting_option_set_count(set:SettingOptionSet)->i32 {
         .NoOptions => 0,
         .WidgetClock => 12,
         .Presets => 5,
-        .WidgetMedia|.MotionScheme => 4,
+        .WidgetMedia|.WidgetResources|.MotionScheme => 4,
         .Zones|.Positions|.Align|.ClockFormat|.WidgetLanguage|.NightMode|.ControlLayout => 3,
         _ => 2
     }
@@ -69,6 +70,7 @@ priv fn setting_fixed_label(code:i32,option:i32)->str {
         .WidgetLanguage => ["Full name","EN / RU","Flag"][i].clone(),
         .WidgetMetric => ["Label and value","Value only"][i].clone(),
         .WidgetMedia => ["Title","Artist and title","Controls only","Status only"][i].clone(),
+        .WidgetResources => ["All readings","CPU and RAM","Usage meters","Icon only"][i].clone(),
         .FileChooser => ["System file dialog","Sangui file picker"][i].clone(),
         .StartRows => ["3 rows","4 rows"][i].clone(),
         .NoticeBell => ["Left of clock","Right of clock"][i].clone(),

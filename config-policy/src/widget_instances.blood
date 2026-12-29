@@ -118,7 +118,7 @@ priv fn widget_number(s:str)->i32 {
 }
 priv fn widget_live_kind(k:str)->bool {
     if k.starts_with("plugin:") {return widget_valid_kind(k)}
-    for v in ["workspaces","start","tasks","wm-layout","language","clock","settings","tray","spacer","runner","agent-hub","clipboard","cpu","memory","gpu","disk","network","media","controls","control-center","notifications"] {if k==v {return true}}
+    for v in ["workspaces","start","tasks","wm-layout","language","clock","settings","tray","spacer","runner","agent-hub","clipboard","cpu","memory","gpu","disk","network","media","resources","controls","control-center","notifications"] {if k==v {return true}}
     false
 }
 priv fn widget_live_valid(w:WidgetInstance)->bool {
@@ -161,7 +161,7 @@ pub fn widget_demand(list:[WidgetInstance])->u32 {
         if k=="workspaces"||k=="tasks"||k=="wm-layout"||k=="language" {bits=bits|2}
         if k=="tray" {bits=bits|4}
         if k=="media" {bits=bits|8}
-        if k=="resources"||k=="cpu"||k=="memory"||k=="disk" {bits=bits|16}
+        if k=="resources"&&w.option!=3||k=="cpu"||k=="memory"||k=="gpu"||k=="disk" {bits=bits|16}
         if k=="audio"||k=="volume"||k=="wifi"||k=="network"||k=="battery"||k=="brightness"||k=="control-center" {bits=bits|32}
         if k=="notifications" {bits=bits|64}
         if k=="clipboard" {bits=bits|128}
