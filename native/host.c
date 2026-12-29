@@ -220,7 +220,8 @@ struct host {
     int app_context,context_x,context_y,context_w,context_h,context_anchor_x,context_anchor_y,context_selection,edit_field;
     struct {int x,y,w,h,index;} alias_hits[8];int alias_hit_count;
     int input_context,input_context_x,input_context_y,input_context_w,input_context_h;
-    bool focused,caret_on,editor_entry_active,entry_focus,preview_caret_explicit,agenda_repeat_open;
+    bool focused,caret_on,editor_entry_active,entry_focus,preview_caret_explicit,agenda_repeat_open,agenda_scroll_frames;
+    int64_t agenda_axis_value;uint32_t agenda_axis_source;
     uint64_t caret_deadline;
     unsigned cursor[2],anchor[2];
     struct paste_transport *paste;
@@ -476,7 +477,7 @@ static void frame_done(void*d,struct wl_callback*cb,uint32_t time){
  (void)time;struct host*s=d;wl_callback_destroy(cb);s->frame_callback=NULL;
  if(s->mode==171)recording_frame_observed_at(s,millis());
  if(s->mode==7&&s->shot_frame_waiting){s->shot_frame_waiting=false;s->pending|=REDRAW;}
- if(s->animating){if(motion_progress(s)>=1){s->animating=false;s->home_folder_anim_view=0;}s->pending|=REDRAW;}if(s->start_scroll_active||s->home_drag_time||s->feedback_animating||s->drag_visual_frames)s->pending|=REDRAW;if(s->open_animating||s->notice_frames||s->runner_frames||s->task_frames||s->agent_shift||s->cc_frames||s->mode==72)s->pending|=REDRAW;
+ if(s->animating){if(motion_progress(s)>=1){s->animating=false;s->home_folder_anim_view=0;}s->pending|=REDRAW;}if(s->start_scroll_active||s->home_drag_time||s->feedback_animating||s->drag_visual_frames||s->agenda_scroll_frames)s->pending|=REDRAW;if(s->open_animating||s->notice_frames||s->runner_frames||s->task_frames||s->agent_shift||s->cc_frames||s->mode==72)s->pending|=REDRAW;
 }
 static const struct wl_callback_listener frame_listener={.done=frame_done};
 static void recompute_scale(struct host *s) {
@@ -1258,6 +1259,9 @@ static void pointer_button(void *d, struct wl_pointer *p, uint32_t serial, uint3
     }
 }
 int32_t sangui_shm_designer_library_count(void);
+static void agenda_axis_emit(struct host*s,int64_t raw,bool direct){
+ if(!raw)return;int32_t v=(int32_t)CLAMP(raw,-1048576LL,1048576LL);uint32_t kind=(v<0?5u:6u)|(((uint32_t)v&0x7FFFFFu)<<8)|(direct?0x80000000u:0u);editor_event(s,kind);
+}
 static void pointer_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t axis, wl_fixed_t value) {
  (void)p;(void)t;struct host*s=d;if(s->launcher_closing)return;
  if(settings_picker_native(s)){if(axis==WL_POINTER_AXIS_VERTICAL_SCROLL&&value)settings_native_input(s,value<0?FILE_PICK_SCROLL_UP:FILE_PICK_SCROLL_DOWN,NULL);return;}
@@ -1268,7 +1272,8 @@ static void pointer_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t axi
    return;
  }
  if(s->mode==83&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value){s->cc_pressed=false;s->cc_click_valid=false;s->cc_scroll=CLAMP(s->cc_scroll+(value>0?1:-1),-12,12);s->pending|=REDRAW;}return;}
- if((s->mode==74||s->mode==85||s->mode==150||s->mode==170||s->mode==210||s->mode==220)&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value)editor_event(s,value<0?5:6);return;}
+ if(s->mode==74&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(p&&wl_pointer_get_version(p)>=5)s->agenda_axis_value=CLAMP(s->agenda_axis_value+(int64_t)value,-1048576LL,1048576LL);else agenda_axis_emit(s,value,false);return;}
+ if((s->mode==85||s->mode==150||s->mode==170||s->mode==210||s->mode==220)&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value)editor_event(s,value<0?5:6);return;}
  if(s->mode==7&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value&&!s->settings_chooser)editor_event(s,value<0?8:9);return;}
  if(s->app_context)return;
  if(s->mode==1&&!start_home_active(s)&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value){s->start_press_active=false;double base=s->start_scroll_active?s->start_scroll_target:s->start_scroll;start_scroll_set(s,base+wl_fixed_to_double(value)*3.,false);}return;}
@@ -1291,7 +1296,11 @@ static void pointer_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t axi
  if(s->mode==4&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){s->tray_menu_offset=CLAMP(s->tray_menu_offset+(value>0?1:-1),0,MAX(0,tray_menu_count()-12));s->pending|=REDRAW;}
  if(s->mode==6&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL&&!s->pressed_tray){int cols=overflow_cols(s),rows=(s->height-2*TRAY_PAD)/TRAY_CELL,max=((tray_group_count(1)+cols-1)/cols-rows)*cols;if(max<0)max=0;s->tray_scroll[1]+=(value>0?cols:-cols);if(s->tray_scroll[1]<0)s->tray_scroll[1]=0;if(s->tray_scroll[1]>max)s->tray_scroll[1]=max;s->pending|=REDRAW;}
 }
-static const struct wl_pointer_listener pointer_listener = { .enter = pointer_enter, .leave = pointer_leave, .motion = pointer_motion, .button = pointer_button, .axis = pointer_axis };
+static void pointer_frame(void*d,struct wl_pointer*p){(void)p;struct host*s=d;if(s->mode==74){bool direct=s->agenda_axis_source==WL_POINTER_AXIS_SOURCE_FINGER||s->agenda_axis_source==WL_POINTER_AXIS_SOURCE_CONTINUOUS;agenda_axis_emit(s,s->agenda_axis_value,direct);s->agenda_axis_value=0;s->agenda_axis_source=UINT32_MAX;}}
+static void pointer_axis_source(void*d,struct wl_pointer*p,uint32_t source){(void)p;((struct host*)d)->agenda_axis_source=source;}
+static void pointer_axis_stop(void*d,struct wl_pointer*p,uint32_t t,uint32_t axis){(void)d;(void)p;(void)t;(void)axis;}
+static void pointer_axis_discrete(void*d,struct wl_pointer*p,uint32_t axis,int32_t discrete){(void)d;(void)p;(void)axis;(void)discrete;}
+static const struct wl_pointer_listener pointer_listener = { .enter = pointer_enter, .leave = pointer_leave, .motion = pointer_motion, .button = pointer_button, .axis = pointer_axis,.frame=pointer_frame,.axis_source=pointer_axis_source,.axis_stop=pointer_axis_stop,.axis_discrete=pointer_axis_discrete };
 static void keymap(void *d, struct wl_keyboard *k, uint32_t format, int fd, uint32_t size) {
     (void)k; struct host *s=d;
     if (format!=WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1 || !size || size>16*1024*1024) { close(fd); return; }
@@ -1409,6 +1418,14 @@ static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,
    else text_key(s,s->edit_field,sym,key,ctrl,shift);
    return;
  }
+ if(s->mode==74){
+   if(!s->focused)return;
+   if(sym==XKB_KEY_Up)editor_event(s,10);else if(sym==XKB_KEY_Down)editor_event(s,11);
+   else if(sym==XKB_KEY_Page_Up)editor_event(s,12);else if(sym==XKB_KEY_Page_Down)editor_event(s,13);
+   else if(sym==XKB_KEY_Home)editor_event(s,14);else if(sym==XKB_KEY_End)editor_event(s,15);
+   else if(sym==XKB_KEY_Return||sym==XKB_KEY_KP_Enter)editor_event(s,16);else if(sym==XKB_KEY_space)editor_event(s,17);else if(sym==XKB_KEY_Delete)editor_event(s,18);
+   else if(sym==XKB_KEY_Escape)s->pending|=CLOSED;return;
+ }
  if(s->mode==150){
    if(sym==XKB_KEY_Escape)s->pending|=CLOSED;
    else if(sym==XKB_KEY_Page_Up||sym==XKB_KEY_Up)editor_event(s,5);
@@ -1524,7 +1541,8 @@ static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,
  s->pending|=KEY|REDRAW;
 }
 static void mods(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t dep,uint32_t lat,uint32_t lock,uint32_t group){(void)k;(void)serial;struct host*s=d;if(s->keys)xkb_state_update_mask(s->keys,dep,lat,lock,0,0,group);}
-static const struct wl_keyboard_listener keyboard_listener={.keymap=keymap,.enter=key_enter,.leave=key_leave,.key=key_event,.modifiers=mods};
+static void keyboard_repeat_info(void*d,struct wl_keyboard*k,int32_t rate,int32_t delay){(void)d;(void)k;(void)rate;(void)delay;}
+static const struct wl_keyboard_listener keyboard_listener={.keymap=keymap,.enter=key_enter,.leave=key_leave,.key=key_event,.modifiers=mods,.repeat_info=keyboard_repeat_info};
 static void seat_caps(void *d, struct wl_seat *seat, uint32_t caps) {
     struct host *s = d;
     if(s==panel_probe_host||s->mode==9||s->mode==10||s->mode==84)return;
@@ -1537,7 +1555,8 @@ static void seat_caps(void *d, struct wl_seat *seat, uint32_t caps) {
         if(s->mode==DESKTOP_EDITOR_MODE&&s->pointer_pressed){s->pointer_pressed=false;editor_event(s,6);}slider_cancel(s);pointer_cursor_detach(&s->pointer_cursor);wl_pointer_destroy(s->pointer); s->pointer = NULL; s->inside = false;
     }
 }
-static const struct wl_seat_listener seat_listener = { .capabilities = seat_caps };
+static void seat_name_event(void*d,struct wl_seat*s,const char*n){(void)d;(void)s;(void)n;}
+static const struct wl_seat_listener seat_listener = { .capabilities = seat_caps,.name=seat_name_event };
 static void shm_format(void *d, struct wl_shm *shm, uint32_t format) { (void)d; (void)shm; (void)format; }
 static const struct wl_shm_listener shm_listener = { .format = shm_format };
 static void global(void *d, struct wl_registry *reg, uint32_t name, const char *iface, uint32_t version) {
@@ -1560,7 +1579,7 @@ static void global(void *d, struct wl_registry *reg, uint32_t name, const char *
     } else if(!strcmp(iface,wl_data_device_manager_interface.name)&&s->menu&&paste_mode(s->mode)){
         s->paste_global=name;s->paste_version=version;
     } else if (!strcmp(iface, wl_seat_interface.name) && !s->seat) {
-        s->seat = wl_registry_bind(reg, name, &wl_seat_interface, 1);
+        s->seat = wl_registry_bind(reg, name, &wl_seat_interface, s->mode==74?MIN(version,5):1);s->agenda_axis_source=UINT32_MAX;
         s->seat_name = name;
         if (s->seat) wl_seat_add_listener(s->seat, &seat_listener, s);
     } else if (!strcmp(iface,sangui_xdg_output_manager.name)&&(s==panel_probe_host||s->mode==0||s->mode==7||s->mode==9||s->mode==85||s->mode==150||s->mode==170||s->mode==171||s->mode==210||s->mode==220||notice_mode(s))) {
@@ -2134,6 +2153,7 @@ int32_t sangui_shm_begin(uint64_t h) {
     struct host *s = host(h);select_output_view(s);
     if (!s->configured) return 0;
     if(s->mode==7&&s->display&&s->frame_callback){s->shot_frame_waiting=true;return 0;}
+    if(s->mode==74&&s->agenda_scroll_frames&&s->display&&s->frame_callback)return 0;
     if(s->mode==81&&s->notice_frames&&s->display&&s->frame_callback)return 0;
     if((s->mode==83||s->mode==DESKTOP_EDITOR_MODE)&&s->cc_frames&&s->display&&s->frame_callback)return 0;
     if (s->cr) return -1;
@@ -2262,7 +2282,7 @@ int32_t sangui_shm_present(uint64_t h) {
     cursor_update(s);
     struct damage d=(s->mode==9||(s->mode==7&&!s->editor_entry_active))?(struct damage){0,0,b->w,b->h}:frame_damage(s->shown_scale==s->scale?s->shown:NULL,b);
     bool recording_frame=recording_frame_due(s,millis());
-    bool animate=recording_frame||(((s->animating&&cfg_animation_enabled(transition_component(s)))||s->start_scroll_active||s->home_drag_time||s->drag_visual_frames||feedback_frames(s)||s->open_animating||s->notice_frames||s->runner_frames||s->task_frames||s->agent_shift||s->cc_frames||clipboard_frames(s))&&!s->frame_callback);
+    bool animate=recording_frame||(((s->animating&&cfg_animation_enabled(transition_component(s)))||s->start_scroll_active||s->home_drag_time||s->drag_visual_frames||s->agenda_scroll_frames||feedback_frames(s)||s->open_animating||s->notice_frames||s->runner_frames||s->task_frames||s->agent_shift||s->cc_frames||clipboard_frames(s))&&!s->frame_callback);
     if(s->input_context!=s->app_context||s->input_context_x!=s->context_x||s->input_context_y!=s->context_y||s->input_context_w!=s->context_w||s->input_context_h!=s->context_h)s->input_dirty=true;
     if(s->mode==71&&s->agent_input_shift!=s->agent_shift)s->input_dirty=true;
     if(!d.w&&!animate&&!s->input_dirty){local_window_capture_painted(s);return 0;}
@@ -2295,7 +2315,7 @@ int32_t sangui_shm_present(uint64_t h) {
              (d.x+d.w+s->scale-1)/s->scale-d.x/s->scale,(d.y+d.h+s->scale-1)/s->scale-d.y/s->scale);
         s->shown=b;s->shown_scale=s->scale;b->busy=true;
     }
-    if((s->mode==7||recording_frame||(s->animating&&cfg_animation_enabled(transition_component(s)))||s->start_scroll_active||s->home_drag_time||s->drag_visual_frames||feedback_frames(s)||s->open_animating||s->notice_frames||s->runner_frames||s->task_frames||s->agent_shift||s->cc_frames||clipboard_frames(s))&&!s->frame_callback){
+    if((s->mode==7||recording_frame||(s->animating&&cfg_animation_enabled(transition_component(s)))||s->start_scroll_active||s->home_drag_time||s->drag_visual_frames||s->agenda_scroll_frames||feedback_frames(s)||s->open_animating||s->notice_frames||s->runner_frames||s->task_frames||s->agent_shift||s->cc_frames||clipboard_frames(s))&&!s->frame_callback){
       if(s->mode==171){s->recording_request_epoch=s->recording_arm_epoch;s->recording_frame_requested_at=millis();}
       s->frame_callback=wl_surface_frame(s->surface);if(s->frame_callback)wl_callback_add_listener(s->frame_callback,&frame_listener,s);
     }

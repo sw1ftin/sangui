@@ -1,0 +1,43 @@
+namespace sangui
+
+// Logical pixels, independent of the output scale and frame cadence. The host
+// owns timestamps and requests compositor frames only while movement is active.
+priv fn list_scroll_max(content:i32,viewport:i32)->f64 {
+    if viewport<=0||content<=viewport {0.0} else {(content-viewport).to_f64()}
+}
+priv fn list_scroll_clamp(offset:f64,content:i32,viewport:i32)->f64 {
+    if !std.f64.is_finite(offset)||offset<=0.0 {return 0.0}
+    std.f64.min(offset,list_scroll_max(content,viewport))
+}
+priv fn list_scroll_target(current:f64,target:f64,delta:f64,content:i32,viewport:i32,direct:bool)->f64 {
+    let base=list_scroll_clamp(if direct {current} else {target},content,viewport)
+    if !std.f64.is_finite(delta) {return base}
+    let limit=list_scroll_max(content,viewport)
+    if delta>=limit-base {return limit}
+    if delta<=-base {return 0.0}
+    list_scroll_clamp(base+delta,content,viewport)
+}
+priv fn list_scroll_sample(from:f64,target:f64,age:u64,duration:i32,content:i32,viewport:i32)->f64 {
+    let first=list_scroll_clamp(from,content,viewport)
+    let last=list_scroll_clamp(target,content,viewport)
+    if duration<=0||age>=duration.to_u64()||first==last {return last}
+    let rest=1.0-age.to_f64()/duration.to_f64()
+    list_scroll_clamp(first+(last-first)*(1.0-rest*rest*rest),content,viewport)
+}
+priv fn list_scroll_reveal(current:f64,item_start:i32,item_end:i32,content:i32,viewport:i32)->f64 {
+    let offset=list_scroll_clamp(current,content,viewport)
+    if viewport<=0||item_start<0||item_end<=item_start||item_end>content {return offset}
+    let start=item_start.to_f64()
+    let end=item_end.to_f64()
+    if start<offset||item_end-item_start>viewport {return list_scroll_clamp(start,content,viewport)}
+    if end>offset+viewport.to_f64() {return list_scroll_clamp(end-viewport.to_f64(),content,viewport)}
+    offset
+}
+@c_fn("sangui_shm_list_scroll_clamp")
+priv fn list_scroll_clamp_abi(offset:f64,content:i32,viewport:i32)->f64 {list_scroll_clamp(offset,content,viewport)}
+@c_fn("sangui_shm_list_scroll_target")
+priv fn list_scroll_target_abi(current:f64,target:f64,delta:f64,content:i32,viewport:i32,direct:i32)->f64 {list_scroll_target(current,target,delta,content,viewport,direct!=0)}
+@c_fn("sangui_shm_list_scroll_sample")
+priv fn list_scroll_sample_abi(from:f64,target:f64,age:u64,duration:i32,content:i32,viewport:i32)->f64 {list_scroll_sample(from,target,age,duration,content,viewport)}
+@c_fn("sangui_shm_list_scroll_reveal")
+priv fn list_scroll_reveal_abi(current:f64,item_start:i32,item_end:i32,content:i32,viewport:i32)->f64 {list_scroll_reveal(current,item_start,item_end,content,viewport)}

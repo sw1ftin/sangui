@@ -52,16 +52,14 @@ priv fn agenda_view_step(mut v:AgendaView,a:AgendaHit,m:WidgetMonth,count:i32,vi
     if a.kind==AGENDA_HIT_DAY {
         let d=AgendaDate{year:m.year,month:m.month,day:a.day}
         if !agenda_date_valid(d) {return false}
-        v.selected=d;v.offset=0;return true
+        v.selected=d;v.scroll=agenda_scroll();return true
     }
-    if a.kind==AGENDA_HIT_SWITCH {v.compact_list=!v.compact_list;return true}
+    if a.kind==AGENDA_HIT_SWITCH {v.compact_list=!v.compact_list;v.scroll=agenda_scroll();return true}
     if a.kind==AGENDA_HIT_ADD_EVENT||a.kind==AGENDA_HIT_ADD_TASK {agenda_reset_edit(mut v);v.edit_kind=if a.kind==AGENDA_HIT_ADD_EVENT {AGENDA_EVENT} else {AGENDA_TASK};return true}
     if a.kind==AGENDA_HIT_DELETE&&a.id!=0 {v.confirm_id=a.id;return true}
     if a.kind==AGENDA_HIT_PREV||a.kind==AGENDA_HIT_NEXT||a.kind==AGENDA_HIT_SCROLL_UP||a.kind==AGENDA_HIT_SCROLL_DOWN {
-        let delta=if a.kind==AGENDA_HIT_NEXT {visible} else if a.kind==AGENDA_HIT_PREV {-visible} else if a.kind==AGENDA_HIT_SCROLL_DOWN {1} else {-1}
-        let offset=agenda_offset(v.offset+delta,count,visible)
-        if offset==v.offset {return false}
-        v.offset=offset;return true
+        let delta=if a.kind==AGENDA_HIT_NEXT||a.kind==AGENDA_HIT_SCROLL_DOWN {36.0} else {-36.0}
+        return agenda_scroll_step(mut v.scroll,delta,agenda_scroll_clip(count),visible*36,0,0,true)
     }
     false
 }

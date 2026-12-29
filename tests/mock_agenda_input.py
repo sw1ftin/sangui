@@ -6,13 +6,21 @@ from mock_editor_draft import Editor,words
 from mock_wayland import Server,read_string
 
 class Agenda(Editor):
-    def __init__(self,conn,scale,width,height):
-        super().__init__(conn,scale);self.width=width;self.height=height
+    def __init__(self,conn,scale,width,height,seat_v5=False):
+        super().__init__(conn,scale);self.width=width;self.height=height;self.seat_v5=seat_v5;self.callbacks=0
+        if seat_v5:self.globals=[(i,n,5 if n=="wl_seat" else v) for i,n,v in self.globals]
+    def wheel(self,direction,source=0):
+        if self.seat_v5:self.send(self.pointer,6,words(source))
+        self.send(self.pointer,4,struct.pack("=IIi",0,0,int(direction*256)))
+        if self.seat_v5:self.send(self.pointer,5)
     def request(self,oid,op,p):
         kind=self.objects[oid];vals=struct.unpack('='+'I'*(len(p)//4),p)
         if kind=='zwlr_layer_shell_v1' and op==0:
             self.layer,surface,output,layer=vals[:4];assert surface==self.surface and layer==2
             self.objects[self.layer]='layer';return
+        if kind=='wl_surface' and op==3:
+            self.callbacks+=1
+            if self.seat_v5:time.sleep(1/180)
         if kind=='wl_surface' and op==6 and not self.frames and not self.pending_buffer:
             assert self.layer_props[0][1]==304 and self.layer_props[2]==(0,)
             self.send(self.surface,0,words(self.output));self.serial+=1;self.send(self.layer,0,words(self.serial,self.width,self.height));return
@@ -102,11 +110,18 @@ def exercise_scroll_date(binary,scale):
         state.write_text('agenda-v1\t9\n'+''.join(rows));state.chmod(0o600)
         a,b=socket.socketpair();env=dict(os.environ,HOME=d,XDG_CONFIG_HOME=d,XDG_STATE_HOME=d,XDG_DATA_HOME=d,XDG_RUNTIME_DIR=d,WAYLAND_SOCKET=str(a.fileno()))
         for key in ('WAYLAND_DISPLAY','DBUS_SESSION_BUS_ADDRESS','NIRI_SOCKET','HYPRLAND_INSTANCE_SIGNATURE'):env.pop(key,None)
-        p=subprocess.Popen([binary,'--agenda-protocol'],env=env,pass_fds=(a.fileno(),),stderr=subprocess.PIPE,stdout=subprocess.PIPE);a.close();server=Agenda(b,scale,300,220)
+        p=subprocess.Popen([binary,'--agenda-protocol'],env=env,pass_fds=(a.fileno(),),stderr=subprocess.PIPE,stdout=subprocess.PIPE);a.close();server=Agenda(b,scale,300,220,seat_v5=True)
         try:
             server.until_frames(1);server.focus();server.click_settle(245,192)
-            server.move(130,100);n=len(server.frames);server.wheel(1);server.until_frames(n+1);server.settle(.05)
-            n=len(server.frames);server.wheel(1);server.until_frames(n+1);server.settle(.05)
+            server.key(107);server.key(28);server.settle(.05);server.key(45);server.key(28) # End reveals and edits Task 8
+            rows[7]=rows[7].replace("Task 8","Task 8x");server.wait_file(state,"agenda-v1\t9\n"+"".join(rows))
+            server.key(102);server.settle(.05) # Home reveals first row immediately
+            server.move(285,100);server.settle(.30);n=len(server.frames);callbacks=server.callbacks;server.wheel(36,source=1);server.until_frames(n+1);server.settle(.05)
+            assert server.callbacks==callbacks, "direct finger scroll must not schedule interpolation frames"
+            n=len(server.frames);server.wheel(12,source=0);server.until_frames(n+1);server.settle(.23)
+            assert server.callbacks>callbacks, "smooth wheel scroll needs compositor callbacks"
+            idle=server.callbacks;server.settle(.15);assert server.callbacks==idle, "scroll must stop requesting frames when settled"
+            print(f"PASS: {scale}x direct finger 0 callbacks, smooth wheel {idle-callbacks} callbacks, settled idle 0, keyboard End/Home exact focus")
             server.click_settle(130,70);server.key(45) # first visible row must be Task 3
             server.click_settle(50,147)
             for _ in range(10):server.key(14)
