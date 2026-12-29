@@ -69,7 +69,7 @@ priv fn hp_body(h:u64,page:i32,s:HostPageState) needs {HostPagePaint} {
             hp_row(h,"Text size","90–115% of the default size",296,48,23)
             hp_fill(h,20,360,560,100,7,2)
             hp_fit(h,"Aa Бб 0123",34,375,532,42,24,1,4)
-            hp_fit(h,"The selected font is used throughout Sangui.",34,419,532,28,12,0,5)
+            hp_fit(h,"Font preview for the shell interface.",34,419,532,28,12,0,5)
         }
     } else if page==13 {
         hp_row(h,"Panel labels","Display names next to icons",128,48,0)

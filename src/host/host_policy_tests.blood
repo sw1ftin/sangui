@@ -127,7 +127,7 @@ test "Places keyboard routing chooses only existing rows and explicit save or re
 
 test "settings click policy preserves disabled advanced actions and row geometry" {
     assert host_settings_click(12,680,false,25,240,0,3).kind==1
-    assert host_settings_click(12,680,false,25,271,0,3).kind==0
+    assert host_settings_click(12,680,false,25,289,0,3).kind==0
     assert host_settings_click(7,680,false,25,545,0,3).kind==0
     assert host_settings_click(7,680,true,25,545,0,3).kind==7
     assert host_settings_click(17,680,false,450,125,0,3).kind==5
