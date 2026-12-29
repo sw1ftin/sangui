@@ -299,11 +299,13 @@ def install(source, dest, blood, trusted, clang=None, cache=None):
         env.update(HOME=str(base), XDG_CACHE_HOME=str(cache), TMPDIR=str(base))
         # Toolchain store is part of the trusted installed distribution.
         version_out = subprocess.check_output([blood, "--version"], env=env, cwd=work, timeout=5)
-        need(version_out.startswith(b"blood 0.0.25 ("), "Blood 0.0.25 required")
+        need(version_out.startswith(b"blood 0.0.26 ("), "Blood 0.0.26 required")
         (work / "src").mkdir()
         (work / "src" / "plugin.blood").write_bytes(code)
-        (work / "package.blood").write_text('Package { name: "plugin", version: "0.1.0", entry: "plugin.main", toolchain: "0.0.25", caps: [.Stdio] }\n')
-        subprocess.run([blood, "--db", str(cache), "build", "--dev", "--frozen", "-o", str(work / "plugin")],
+        (work / "package.blood").write_text('Package { name: "plugin", version: "0.1.0", entry: "plugin.main", toolchain: "0.0.26", caps: [.Stdio] }\n')
+        # Blood 0.0.26 binds an explicit database to one workspace root.
+        # The source root is temporary; the optional reusable XDG cache is not its database.
+        subprocess.run([blood, "--db", str(base / "db"), "build", "--dev", "--frozen", "-o", str(work / "plugin")],
                        env=env, cwd=work, check=True, timeout=300)
         binary = read_cap(work / "plugin", 16 * 1024**2)
         need(binary[:4] == b"\x7fELF", "invalid compiler output")

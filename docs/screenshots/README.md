@@ -18,7 +18,7 @@ fixture and captures the real committed rectangle around the center widget
 zone of the native Settings surface, composited onto Pulse. The Quick Run
 image crops only the unused transparent backing area.
 
-To regenerate locally (Blood 0.0.25, native development dependencies from the
+To regenerate locally (Blood 0.0.26, native development dependencies from the
 main README, Python Pillow, installed Breeze icon theme, and SVG loader), run from the repository root:
 
 ```sh

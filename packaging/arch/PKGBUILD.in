@@ -10,7 +10,7 @@ license=('WTFPL AND MIT AND BSD-3-Clause AND HPND-sell-variant AND Unicode-3.0 A
 depends=('glibc' 'cairo' 'freetype2' 'fontconfig' 'wayland' 'libxkbcommon' 'glib2' 'json-c' 'gdk-pixbuf2'
          'librsvg' 'ttf-dejavu' 'hicolor-icon-theme')
 # The project pins this compiler ABI. Upgrade the pin with Sangui, not independently.
-makedepends=('blood-lang=0.0.25' 'clang' 'lld')
+makedepends=('blood-lang=0.0.26' 'clang' 'lld')
 checkdepends=('python' 'desktop-file-utils')
 optdepends=('grim: screenshot capture'
             'slurp: select screenshot regions'
@@ -35,11 +35,11 @@ build() {
   # Never invoke the toolchain installer or download anything during compilation.
   local _version
   _version=$(blood --version)
-  [[ $_version == 'blood 0.0.25' || $_version == 'blood 0.0.25 '* ]] || {
-    echo 'Sangui requires Blood 0.0.25' >&2
+  [[ $_version == 'blood 0.0.26' || $_version == 'blood 0.0.26 '* ]] || {
+    echo 'Sangui requires Blood 0.0.26' >&2
     return 1
   }
-  export BLOOD_TOOLCHAIN=0.0.25 BLOOD_CPU=generic
+  export BLOOD_TOOLCHAIN=0.0.26 BLOOD_CPU=generic
   export XDG_CACHE_HOME="$srcdir/.cache"
   # The source checksum and pkgver identify this package's release version.
   # A package-managed installation is never an official user-local archive.

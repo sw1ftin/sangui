@@ -66,6 +66,29 @@ class Security(unittest.TestCase):
         with self.assertRaisesRegex(host.Denied, "confirmation"):
             host.install(Path("/never-read"), Path("/never-create"), Path("/never-start"), False)
 
+    def test_install_reused_cache_has_distinct_workspace_databases(self):
+        source = Path(__file__).parents[1] / "examples/panel"
+        roots = {}
+        def build(argv, *, env, cwd, **kwargs):
+            db = Path(argv[2])
+            previous = roots.setdefault(db, cwd)
+            self.assertEqual(previous, cwd, "compiler database reused for a different source root")
+            self.assertEqual(Path(env["XDG_CACHE_HOME"]), cache)
+            self.assertEqual(db.parent, cwd.parent)
+            Path(argv[-1]).write_bytes(b"\x7fELF synthetic")
+        with tempfile.TemporaryDirectory() as td:
+            directory = Path(td)
+            cache = directory / "cache"
+            compiler = directory / "blood"
+            compiler.touch()
+            with patch.object(host.os, "geteuid", return_value=1000), \
+                 patch.object(host.subprocess, "check_output", return_value=b"blood 0.0.26 (fixture)"), \
+                 patch.object(host.subprocess, "run", side_effect=build):
+                for name in ("one", "two"):
+                    host.install(source, directory/name, compiler, True, cache=cache)
+            self.assertEqual(len(roots), 2)
+            self.assertTrue(all(not db.exists() for db in roots))
+
     def test_read_refuses_symlink_and_fifo(self):
         with tempfile.TemporaryDirectory() as td:
             p=Path(td)/"file"
