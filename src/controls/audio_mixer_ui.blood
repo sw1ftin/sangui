@@ -56,7 +56,7 @@ priv fn mixer_draw(h:u64,s:[i32;12],ui:MixerUi,l:MixerLayout,rows:[MixerRow],sta
         if ShmHost.present(h)<0 {return -1};return 1
     }
     let n=s[CC_AUDIO.to_u64()];let m=s[CC_MUTE.to_u64()]
-    cc_icon(h,CC_AUDIO,17,if l.header<176 {10} else {17},n>=0&&m!=1);paint_fit(h,"Sound",Rect{x:46,y:if l.header<176 {3} else {9},w:140,h:35},19,1,fg)
+    if !quick_detail_back(h) {cc_icon(h,CC_AUDIO,17,if l.header<176 {10} else {17},n>=0&&m!=1)};paint_fit(h,"Sound",Rect{x:46,y:if l.header<176 {3} else {9},w:140,h:35},19,1,fg)
     let refresh=Rect{x:l.w-44,y:if l.header<176 {4} else {10},w:32,h:32}
     if interactive {notice_hover_surface(h,refresh,ShmHost.color(1));mixer_hint(h,refresh,true);ShmHost.control_tip(h,refresh.x,refresh.y,refresh.w,refresh.h,std.bytes.of_str("Refresh"))}
     mixer_icon(h,"redo",refresh.x+7,refresh.y+7,18,muted)

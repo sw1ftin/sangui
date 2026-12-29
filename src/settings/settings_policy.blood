@@ -6,7 +6,7 @@ namespace sangui
 priv enum SettingOptionSet {
     NoOptions, Zones, Positions, Presets, Align, LockBackground, ColorSources,
     CaptureBehavior, Keyboard, ClockFormat, ClockTime, WidgetClock, WidgetLanguage,
-    WidgetMetric, WidgetMedia, FileChooser, StartRows, NoticeBell, MotionScheme, MixerLayout, LockOutput, LockSecondary, NightMode
+    WidgetMetric, WidgetMedia, FileChooser, StartRows, NoticeBell, MotionScheme, MixerLayout, LockOutput, LockSecondary, NightMode, ControlLayout
 }
 @derive(Copy, Eq)
 priv enum SettingUnit { None, Milliseconds, Percent, Pixels, Seconds }
@@ -35,6 +35,7 @@ priv fn setting_option_set(code:i32)->SettingOptionSet {
         88 => .LockOutput,
         89 => .LockSecondary,
         330 => .NightMode,
+        380 => .ControlLayout,
         _ => .NoOptions
     }
 }
@@ -43,7 +44,7 @@ priv fn setting_option_set_count(set:SettingOptionSet)->i32 {
         .NoOptions => 0,
         .WidgetClock => 12,
         .WidgetMedia|.MotionScheme => 4,
-        .Zones|.Positions|.Align|.ClockFormat|.WidgetLanguage|.NightMode => 3,
+        .Zones|.Positions|.Align|.ClockFormat|.WidgetLanguage|.NightMode|.ControlLayout => 3,
         _ => 2
     }
 }
@@ -75,6 +76,7 @@ priv fn setting_fixed_label(code:i32,option:i32)->str {
         .LockOutput => ["Mirror on all","Primary only"][i].clone(),
         .LockSecondary => ["Clock & wallpaper","Wallpaper only"][i].clone(),
         .NightMode => ["Off","Manual","Schedule"][i].clone(),
+        .ControlLayout => ["Unified","Separate","Unified + battery %"][i].clone(),
         .NoOptions => ""
     }
 }

@@ -112,7 +112,7 @@ priv fn pulse_network_draw(h:u64,l:NetworkLayout,kind:i32,ui:ConnUi,rows:[ConnRo
     ShmHost.fill(h,ShmHost.color(1))
     let fg=ShmHost.color(4);let muted=ShmHost.color(5);let accent=ShmHost.color(3)
     if l.w<=0||l.h<=0 {if ShmHost.present(h)<0 {return -1};return 1}
-    if kind==0&&net.primary==1 {pulse_wired_icon(h,16,16,20,accent)} else {pulse_icon(h,if kind==0 {"wifi"} else {"bluetooth"},16,17,20,accent)}
+    if !quick_detail_back(h) {if kind==0&&net.primary==1 {pulse_wired_icon(h,16,16,20,accent)} else {pulse_icon(h,if kind==0 {"wifi"} else {"bluetooth"},16,17,20,accent)}}
     pulse_text(h,if kind==0 {"Network"} else {"Bluetooth"},46,9,l.w-(if kind==1 {166} else {96}),35,19,1,fg)
     if l.list_y>l.h {if ShmHost.present(h)<0 {return -1};return 1}
     let refresh=network_refresh_rect(kind,l)

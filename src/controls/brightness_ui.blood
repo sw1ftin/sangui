@@ -50,7 +50,7 @@ priv fn brightness_draw(h:u64,l:BrightnessLayout,ui:BrightnessUi,rows:[Brightnes
     let ready=ShmHost.begin(h);if ready<=0 {return ready}
     ShmHost.fill(h,ShmHost.color(1));let fg=ShmHost.color(4);let muted=ShmHost.color(5);let accent=ShmHost.color(3)
     if l.w<=0||l.h<=0 {if ShmHost.present(h)<0 {return -1};return 1}
-    pulse_icon(h,"brightness",16,17,20,accent);pulse_text(h,"Display",46,9,l.w-96,35,19,1,fg)
+    if !quick_detail_back(h) {pulse_icon(h,"brightness",16,17,20,accent)};pulse_text(h,"Display",46,9,l.w-96,35,19,1,fg)
     if l.row_h<=0 {if ShmHost.present(h)<0 {return -1};return 1}
     let refresh=brightness_refresh_rect(l);pulse_clickable(h,refresh,ShmHost.color(1),interactive&&status!=1,"Refresh devices")
     pulse_icon(h,"redo",refresh.x+7,refresh.y+7,18,muted)

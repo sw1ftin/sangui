@@ -206,7 +206,7 @@ struct host {
     int hover_task_x,hover_bottom_margin,hover_tray_group;
     bool task_dragged,pointer_pressed,tray_dragged,tray_keyboard,cc_pressed,cc_click_valid;
     uint64_t cc_render_token,cc_press_token;
-    bool cc_frames;int cc_scroll;
+    bool cc_frames,cc_quick_back;int cc_scroll,cc_clip_top,cc_clip_bottom;double cc_scroll_pixels;
     uint64_t pressed_tray;
     struct host *popup_parent;
     struct shell_clipboard clipboard;
@@ -427,6 +427,7 @@ uint32_t sangui_shm_control_color(uint64_t h,int32_t x,int32_t y,int32_t w,int32
 }
 void sangui_shm_control_tip(uint64_t h,int32_t x,int32_t y,int32_t w,int32_t height,const uint8_t*label,uint64_t n){
  struct host*s=host(h);struct control_rect r={x,y,w,height,POINTER_HAND};
+ if(s->mode==83&&s->cc_clip_bottom>s->cc_clip_top&&(s->py<s->cc_clip_top||s->py>=s->cc_clip_bottom))return;
  if(!feedback_mode(s)||s->control_down||s->settings_chooser||!s->inside||s->px<x||s->px-x>=w||s->py<y||s->py-y>=height||!label||!n||n>=sizeof s->control_tip||memchr(label,0,n)||!g_utf8_validate((const char*)label,n,NULL))return;
  if(!control_equal(s->control_tip_rect,r)||strlen(s->control_tip)!=n||memcmp(s->control_tip,label,n)){memcpy(s->control_tip,label,n);s->control_tip[n]=0;s->control_tip_rect=r;s->control_tip_at=millis()+450;s->control_tip_ready=false;}
  s->control_tip_seen=true;
@@ -990,7 +991,7 @@ static void start_code_event(struct host*s,unsigned code,bool eligible){
 }
 static bool input_click(struct host*s,int x,int y);
 void sangui_shm_cursor_region(uint64_t h,int32_t x,int32_t y,int32_t w,int32_t height,int32_t role){
- struct host*s=host(h);if(w<=0||height<=0||s->cursor_hit_count>=(int)(sizeof s->cursor_hits/sizeof s->cursor_hits[0]))return;
+ struct host*s=host(h);if(s->mode==83&&s->cc_clip_bottom>s->cc_clip_top){int bottom=MIN(y+height,s->cc_clip_bottom);y=MAX(y,s->cc_clip_top);height=bottom-y;}if(w<=0||height<=0||s->cursor_hit_count>=(int)(sizeof s->cursor_hits/sizeof s->cursor_hits[0]))return;
  if(role!=POINTER_DEFAULT&&role!=POINTER_HAND&&role!=POINTER_CROSSHAIR&&role!=POINTER_TEXT&&role!=POINTER_GRAB&&role!=POINTER_GRABBING)return;
  int i=s->cursor_hit_count++;s->cursor_hits[i].x=x;s->cursor_hits[i].y=y;s->cursor_hits[i].w=w;s->cursor_hits[i].h=height;s->cursor_hits[i].role=role;
 }
@@ -1252,7 +1253,7 @@ static void pointer_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t axi
    if(n){s->clip_pressed=false;s->clip_click_valid=false;clip_panel_select(s->clip_panel,CLAMP(i+(value>0?1:-1),0,n-1));s->pending|=REDRAW;}
    return;
  }
- if(s->mode==83&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value){s->cc_pressed=false;s->cc_click_valid=false;s->cc_scroll=CLAMP(s->cc_scroll+(value>0?1:-1),-12,12);s->pending|=REDRAW;}return;}
+ if(s->mode==83&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value){s->cc_pressed=false;s->cc_click_valid=false;s->cc_scroll=CLAMP(s->cc_scroll+(value>0?1:-1),-12,12);s->cc_scroll_pixels=CLAMP(s->cc_scroll_pixels+wl_fixed_to_double(value)*3.,-2048.,2048.);s->pending|=REDRAW;}return;}
  if((s->mode==74||s->mode==85||s->mode==150||s->mode==170||s->mode==210||s->mode==220)&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value)editor_event(s,value<0?5:6);return;}
  if(s->mode==7&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value&&!s->settings_chooser)editor_event(s,value<0?8:9);return;}
  if(s->app_context)return;
@@ -2959,7 +2960,7 @@ void sangui_shm_edit_write(uint64_t h,int32_t field,const uint8_t*t,uint64_t n,i
 }
 void sangui_shm_preview_caret_queue(uint64_t h){struct host*s=host(h);queue_edit(s,0,6,false,0,NULL,0);queue_edit(s,0,5,false,0,NULL,0);queue_edit(s,0,5,false,0,NULL,0);}
 void sangui_shm_preview_caret_phase(uint64_t h,int32_t on){struct host*s=host(h);s->focused=true;s->preview_caret_explicit=true;s->caret_on=on!=0;}
-static int night_sync(struct host*probe,struct host*settings,int timeout){
+static int night_sync(struct host*probe,struct host*settings,struct host*menu,int timeout){
  if(!probe||!probe->night)return timeout;
  int mode=cfg_night_value(0),temp=mode>0?cfg_night_value(1):0,start=-1,end=-1,minute=-1;
  struct tm local={0};
@@ -2967,7 +2968,7 @@ static int night_sync(struct host*probe,struct host*settings,int timeout){
  int target=sangui_shm_night_target(mode,start,end,minute,temp);
  night_gamma_configure(probe->night,target);
  uint32_t rev=night_gamma_revision(probe->night);
- if(probe->night_revision!=rev){probe->night_revision=rev;if(settings&&settings_page(settings)==SG_NIGHT)settings->pending|=REDRAW;}
+ if(probe->night_revision!=rev){probe->night_revision=rev;if(settings&&settings_page(settings)==SG_NIGHT)settings->pending|=REDRAW;if(menu&&menu->mode==83)menu->pending|=REDRAW;}
  if(mode==2&&temp>=3000&&temp<6500&&start>=0&&end>=0&&start!=end&&minute>=0){int next=(60-CLAMP(local.tm_sec,0,59))*1000;if(timeout<0||timeout>next)timeout=next;}
  return timeout;
 }
@@ -2977,7 +2978,7 @@ void sangui_shm_wait(uint64_t main_handle,uint64_t menu_handle,uint64_t settings
     for(int i=0;i<OUTPUT_COUNT;i++){hosts[8+i]=video_backgrounds[i];hosts[8+OUTPUT_COUNT+i]=panel_surfaces[i];}
     for(int i=0;i<DESKTOP_SURFACES;i++)hosts[8+2*OUTPUT_COUNT+i]=desktop_surfaces[i];
     hosts[8+2*OUTPUT_COUNT+DESKTOP_SURFACES]=desktop_editor_surface;
-    timeout=night_sync(a,host(settings_handle),timeout);
+    timeout=night_sync(a,host(settings_handle),b,timeout);
     int idle_status_before=idle_manager_status();
     if(ctl_fd()>=0)idle_manager_sync();
     if(idle_manager_status()!=idle_status_before&&settings_handle)host(settings_handle)->pending|=REDRAW;
@@ -2987,7 +2988,7 @@ void sangui_shm_wait(uint64_t main_handle,uint64_t menu_handle,uint64_t settings
       struct host*s=hosts[i];if(!s)continue;
       select_output_view(s);
       if(wl_display_dispatch_pending(s->display)<0){s->pending|=CLOSED;return;}
-      if(s==a)timeout=night_sync(a,host(settings_handle),timeout);
+      if(s==a)timeout=night_sync(a,host(settings_handle),b,timeout);
       paste_attach(s);paste_step(s);clipboard_thumbnail_step(s);
       if(plugin_settings_step(s->plugin_settings))s->pending|=REDRAW;
       if((plugin_settings_pending(s->plugin_settings)||plugin_panel_pending())&&(timeout<0||timeout>50))timeout=50;
@@ -3143,7 +3144,7 @@ void sangui_shm_panel_tray_icon(uint64_t h,int32_t i,int32_t x,int32_t y,int32_t
 void sangui_shm_module_reset(uint64_t h){struct host*s=host(h);select_output_view(s);s->module_count=0;s->task_hit_count=0;s->task_visual_count=0;s->task_visual_source=-1;s->task_visual_target=-1;s->task_frames=false;memset(s->module_w,0,sizeof s->module_w);}
 uint64_t sangui_shm_cc_panel_hit(uint64_t h){
  struct host*s=host(h);for(int i=0;i<s->module_count;i++)if(s->module_id[i]==M_CONTROLS&&in_rect(s->click_x,s->click_y,s->module_x[i],0,s->module_w[i],s->height)&&in_rect(s->press_x,s->press_y,s->module_x[i],0,s->module_w[i],s->height)){
-   if(s->click_button==0x110&&abs(s->press_x-s->click_x)<=6&&abs(s->press_y-s->click_y)<=6)return ((uint64_t)(uint32_t)s->module_w[i]<<32)|(uint32_t)(s->click_x-s->module_x[i]);}
+   if(s->click_button==0x110&&abs(s->press_x-s->click_x)<=6&&abs(s->press_y-s->click_y)<=6)return ((uint64_t)(uint32_t)(s->module_w[i]|(cfg_instance_option(s->module_instance[i])<<16))<<32)|(uint32_t)(s->click_x-s->module_x[i]);}
  return 0;
 }
 int32_t sangui_shm_cc_press_state(uint64_t h,int32_t*out,uint64_t len){
@@ -3155,7 +3156,12 @@ int32_t sangui_shm_cc_drag_state(uint64_t h,int32_t*out,uint64_t len){
  out[0]=s->press_x;out[1]=s->press_y;out[2]=s->px;out[3]=s->py;return 1;
 }
 void sangui_shm_cc_motion_frames(uint64_t h,int32_t active){struct host*s=host(h);if(s)s->cc_frames=active!=0;}
-int32_t sangui_shm_cc_scroll(uint64_t h){struct host*s=host(h);if(!s||s->mode!=83)return 0;int n=s->cc_scroll;s->cc_scroll=0;return n;}
+int32_t sangui_shm_cc_scroll_pixels(uint64_t h){struct host*s=host(h);if(!s||s->mode!=83)return 0;int n=(int)lround(s->cc_scroll_pixels);s->cc_scroll_pixels-=n;s->cc_scroll=0;return n;}
+int32_t sangui_shm_cc_night_state(void){
+ int status=panel_probe_host?night_gamma_status(panel_probe_host->night):-1,mode=cfg_night_value(0);
+ if(status<0||mode<0)return -1;if(!mode)return 0;if(status==1)return mode==2?2:1;if(mode==2&&status==0)return 3;return -1;
+}
+int32_t sangui_shm_cc_scroll(uint64_t h){struct host*s=host(h);if(!s||s->mode!=83)return 0;int n=s->cc_scroll;s->cc_scroll=0;s->cc_scroll_pixels=0;return n;}
 int32_t sangui_shm_cc_app_icon(uint64_t h,const uint8_t*name,uint64_t len,int32_t x,int32_t y,int32_t size){
  struct host*s=host(h);if(!s||!s->cr||!name||len>=128||size<1||size>64)return 0;
  char token[128];memcpy(token,name,len);token[len]=0;
@@ -3166,6 +3172,10 @@ int32_t sangui_shm_cc_app_icon(uint64_t h,const uint8_t*name,uint64_t len,int32_
 }
 void sangui_shm_cc_render_token(uint64_t h,uint64_t token){struct host*s=host(h);if(s&&s->cc_render_token!=token){s->cc_render_token=token;s->cc_click_valid=false;s->cc_pressed=false;}}
 int32_t sangui_shm_cc_mixer_enabled(void){return cfg_cc_mixer();}
+void sangui_shm_cc_cursor_clip(uint64_t h,int32_t top,int32_t bottom){struct host*s=host(h);if(s&&s->mode==83){s->cc_clip_top=top;s->cc_clip_bottom=bottom;}}
+void sangui_shm_cc_back_set(uint64_t h,int32_t enabled){struct host*s=host(h);if(s&&s->mode==83)s->cc_quick_back=enabled!=0;}
+int32_t sangui_shm_cc_back_enabled(uint64_t h){struct host*s=host(h);return s&&s->mode==83&&s->cc_quick_back;}
+int32_t sangui_shm_cc_back_hit(uint64_t h){struct host*s=host(h);if(!s||s->mode!=83||!s->cc_quick_back||!s->cc_click_valid||!in_rect(s->press_x,s->press_y,10,5,32,38)||!in_rect(s->click_x,s->click_y,10,5,32,38))return 0;s->cc_click_valid=false;return 1;}
 int32_t sangui_shm_cc_pointer(uint64_t h,int32_t*out,uint64_t len){
  struct host*s=host(h);if(!s||s->mode!=83||!s->cc_click_valid||len<4)return 0;
  s->cc_click_valid=false;out[0]=s->press_x;out[1]=s->press_y;out[2]=s->click_x;out[3]=s->click_y;return 1;
@@ -3403,6 +3413,7 @@ static void settings_navigate(struct host*s,int page,int row){
  s->setting_dropdown=s->setting_edit=0;app_pref_view_reset(&s->prefs,page==SG_DEFAULT_APPS);s->setting_hit_count=0;s->widget_hits_count=0;s->notice[0]=0;
  paste_cancel(s);transition(s);s->pending|=REDRAW;
 }
+void sangui_shm_cc_open_settings(uint64_t h,int32_t page){struct host*s=host(h);if(s&&s->mode==3)settings_navigate(s,page==1?SG_NIGHT:SG_SERVICES,0);}
 void sangui_shm_settings_profile(uint64_t h){struct host*s=host(h);if(s)settings_navigate(s,SG_PROFILE,0);}
 void sangui_shm_preview_settings_search(uint64_t h,const uint8_t*t,uint64_t n){struct host*s=host(h);if(n<sizeof s->query&&g_utf8_validate((const char*)t,n,NULL)){memcpy(s->query,t,n);s->query[n]=0;s->cursor[0]=s->anchor[0]=n;s->settings_search_focus=true;}}
 static void sg_chevron(cairo_t*cr,int x,int y,bool down,uint32_t fg){
