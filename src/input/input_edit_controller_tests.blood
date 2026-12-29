@@ -67,16 +67,16 @@ test "input controller packed ABI retains epoch and exact staged units" {
 test "input edit form hit targets require valid staged values" {
     let a=[1i32,0,-1,0,0,0,0,0,INPUT_CTL_STAGED,0,-25,-25]
     assert ei_edit_open(a)&&!ei_edit_apply(a)
-    assert ei_edit_target(a,500,330)==0
+    assert ei_edit_target(a,680,500,330)==0
     a[11]=0
-    assert ei_edit_target(a,500,330)==300
-    assert ei_edit_target(a,48,264)==303
-    assert ei_edit_target(a,537,264)==304
-    assert ei_edit_target(a,294,264)==3000
+    assert ei_edit_target(a,680,500,330)==300
+    assert ei_edit_target(a,680,48,264)==303
+    assert ei_edit_target(a,680,537,264)==304
+    assert ei_edit_target(a,680,294,264)==3000
     a[8]=INPUT_CTL_APPLYING
-    assert ei_edit_target(a,500,330)==0&&ei_edit_target(a,42,330)==0
+    assert ei_edit_target(a,680,500,330)==0&&ei_edit_target(a,680,42,330)==0
     a[8]=INPUT_CTL_APPLIED
-    assert ei_edit_target(a,500,260)==302
+    assert ei_edit_target(a,680,500,260)==302
     a[8]=INPUT_CTL_UNKNOWN
-    assert ei_edit_target(a,500,260)==0&&ei_edit_target(a,42,260)==301
+    assert ei_edit_target(a,680,500,260)==0&&ei_edit_target(a,680,42,260)==301
 }

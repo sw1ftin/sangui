@@ -1,0 +1,28 @@
+namespace sangui
+
+test "input export chooses only the presented observed value" {
+    assert input_export_value(INPUT_CTL_STAGED,0,-25,-25)==-25
+    assert input_export_value(INPUT_CTL_STAGED,0,-25,20)==INPUT_EXPORT_NONE
+    assert input_export_value(INPUT_CTL_APPLIED,0,-25,20)==20
+    assert input_export_value(INPUT_CTL_RESTORED,0,-25,20)==-25
+    assert input_export_value(INPUT_CTL_UNKNOWN,0,-25,20)==INPUT_EXPORT_NONE
+    assert input_export_value(INPUT_CTL_APPLYING,0,-25,20)==INPUT_EXPORT_NONE
+    assert input_export_value(INPUT_CTL_APPLIED,8,0,1)==INPUT_EXPORT_NONE
+    assert input_export_value(INPUT_CTL_APPLIED,10,100,2001)==INPUT_EXPORT_NONE
+}
+
+
+test "input export control is visible only for explicitly observed values and blocks when busy" {
+    let a=[1i32,0,0,0,0,0,0,31,INPUT_CTL_STAGED,0,-25,-25,0]
+    assert ei_edit_target(a,680,285,330)==305
+    assert ei_edit_target(a,300,285,330)==0
+    assert ei_export_enabled(a,680)
+    a[11]=20
+    assert !ei_export_enabled(a,680)&&ei_edit_target(a,680,285,330)==0
+    a[8]=INPUT_CTL_APPLIED
+    assert ei_edit_target(a,680,285,260)==305
+    a[12]=1
+    assert ei_edit_target(a,680,285,260)==0&&ei_edit_target(a,680,500,260)==0
+    a[12]=3
+    assert !ei_export_enabled(a,680)
+}

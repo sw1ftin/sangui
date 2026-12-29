@@ -2,12 +2,15 @@
 #include <assert.h>
 /* Mock task boundary: never imports the native endpoint task implementation. */
 struct InputEditTask {uint64_t epoch;int result;InputEditSeen seen;};
-static InputEditTask job;static int observations,applies,releases;static bool ready;static int target;
+static InputEditTask job;static int observations,applies,releases,exports;static bool ready;static int target;
 InputEditTask*input_edit_observe_start(int id,uint64_t epoch){
  observations++;ready=false;job=(InputEditTask){.epoch=epoch,.result=EDIT_READY,.seen={.peer={.pid=7,.uid=1000,.started=27},.id=id,.units=-25}};return &job;
 }
 InputEditTask*input_edit_apply_start(const InputEditSeen *seen,int value,uint64_t epoch){
  applies++;ready=false;job=(InputEditTask){.epoch=epoch,.result=EDIT_OBSERVED,.seen=*seen};target=value;return &job;
+}
+InputEditTask*input_edit_export_start(const InputEditSeen *seen,const char*root,uint64_t epoch){
+ assert(seen->units==-25&&seen->id==0&&root&&strstr(root,"sangui"));exports++;ready=false;job=(InputEditTask){.epoch=epoch,.result=EDIT_OBSERVED,.seen=*seen};return &job;
 }
 bool input_edit_task_poll(InputEditTask*t,uint64_t*epoch,int*result,InputEditSeen*seen){assert(t==&job);if(!ready)return false;*epoch=t->epoch;*result=t->result;*seen=t->seen;return true;}
 void input_edit_task_release(InputEditTask*t){assert(t==&job);releases++;}
@@ -22,8 +25,14 @@ int main(void){
  embedded_input_mark_painted(s);assert(embedded_input_result(s,200)&&observations==2&&s->input_edit_tokens[0]>old);
  assert(!input_step(s,2,0,-25,EDIT_READY,old,old,false)); /* canceled result rejected */
  ready=true;embedded_input_edit_tick(s);assert(s->embedded_input[8]==2&&s->embedded_input[10]==-25);
+ assert(!embedded_input_result(s,305)&&exports==0);
+ embedded_input_mark_painted(s);assert(embedded_input_result(s,305)&&exports==1&&s->embedded_input[12]==1);
+ assert(!embedded_input_result(s,305)&&!embedded_input_result(s,300)&&exports==1);
+ ready=true;embedded_input_edit_tick(s);assert(s->embedded_input[12]==2&&s->embedded_input[8]==2);
  assert(!embedded_input_result(s,3020)&&applies==0);
  embedded_input_mark_painted(s);assert(embedded_input_result(s,3020)&&s->embedded_input[11]==20);
+ embedded_input_mark_painted(s);assert(!embedded_input_result(s,305)&&exports==1);
+ s->input_painted_valid=false;
  assert(!embedded_input_result(s,300)&&applies==0); /* new staged value not painted yet */
  s->input_slider_drag=true;embedded_input_drag_cancel(s);assert(!s->input_slider_drag&&s->settings_press_cancelled&&s->embedded_input[11]==20&&applies==0);
  embedded_input_mark_painted(s);assert(embedded_input_result(s,300)&&applies==1&&target==20&&job.seen.units==-25);

@@ -45,10 +45,43 @@ configuration are excluded. Existing keyboard cycling stays independent.
    must require a refresh before further
    edits and must not expose automatic undo.
 
-No configuration files are written; runtime values can reset with compositor
-reload or restart and per-device overrides may still differ. Optional durable
-settings would require a separately reviewed generated include that the user
-manually sources, never rewriting an existing compositor config.
+Apply and Undo write only session values; compositor reload/restart can reset
+those values and per-device overrides may differ. The optional **Export value**
+button is separate from Apply/Undo. Export is enabled only for the exact
+currently observed value (or a verified Apply/Undo result). It checks the same
+compositor identity, positive Lua capability and matching typed observation
+again before writing. Observation and file export are separate steps, not an
+atomic guarantee of the compositor value. It never writes a merely staged target. The generated
+file preserves earlier explicitly exported options; an export of the same
+option replaces only that option. Undo is session-only and does not change the
+exported file; explicitly export the restored value if you want to update it.
+
+### Optional persistent input config
+
+The file is `${XDG_CONFIG_HOME:-$HOME/.config}/sangui/generated/input.lua`.
+After your first export, review it and add a single `require` to your own
+Hyprland Lua config, at the end of your input settings. For example, if your
+home directory is `/home/jake` and your config root is the default:
+
+```lua
+require("/home/jake/.config/sangui/generated/input")
+```
+
+Substitute your actual absolute path (omit `.lua`). See the official
+[Hyprland Lua module documentation](https://wiki.hypr.land/configuring/core/#using-multiple-configuration-files).
+Sangui never edits your Hyprland config or requests a reload. Hyprland can
+itself observe sourced-file changes; the displayed export status confirms
+only the generated-file operation, not a loaded compositor setting. Reopen
+the option after reload to observe its actual value. To opt out, remove the
+manual require; if you manually edit this generated file, Sangui refuses to
+overwrite it. Only canonical Sangui-created records are accepted. The writer
+rejects symlinks, extra hardlinks, invalid values and unsafe ownership/modes,
+uses a private temp file with atomic replacement, and synchronizes file and
+directory. If a failure happens after publishing the file (for example during
+directory synchronization), the file may already have changed; the UI reports
+that the export was not confirmed, and you should inspect the generated file
+before reopening the option. A concurrent same-UID modification cannot be ruled out absolutely.
+No automatic shell commands, extra writes or retry.
 
 ## Development gate
 
@@ -72,6 +105,6 @@ after the window closes. No real device mutation in tests.
 
 ## Verified endpoint boundary
 
-The endpoint adapter opens only the active environment's exact Hyprland runtime socket, not an inherited descriptor or a scanned socket. It requires an absolute clean runtime path, every runtime path component opened without following symlinks, owned private runtime directory and owned non-symlink subdirectories/socket, same UID, stable socket identity before/after bounded nonblocking connection, and the wire adapter's peer PID/start-time identity. A private per-user runtime lock serializes each observation or edit transaction. No configuration files are opened. Niri and inherited Wayland descriptors remain unavailable.
+The endpoint adapter opens only the active environment's exact Hyprland runtime socket, not an inherited descriptor or a scanned socket. It requires an absolute clean runtime path, every runtime path component opened without following symlinks, owned private runtime directory and owned non-symlink subdirectories/socket, same UID, stable socket identity before/after bounded nonblocking connection, and the wire adapter's peer PID/start-time identity. A private per-user runtime lock serializes each observation or edit transaction. The endpoint itself does not open configuration files. Niri and inherited Wayland descriptors remain unavailable.
 
 The endpoint fixture uses a temporary named socket and a synthetic typed responder. A local environment that denies named Unix sockets skips that positive fixture explicitly; CI explicitly sets `SANGUI_REQUIRE_INPUT_ENDPOINT=1` and fails on denial even when the runner clears its environment. Path validation and the existing private socketpair wire tests still run locally. The endpoint fixture also checks contention, deadline, and replacement of a socket at the same path before a second request. The fixed typed endpoint and staged controller are independently reviewed.

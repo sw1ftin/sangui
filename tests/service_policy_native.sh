@@ -52,6 +52,8 @@ run shortcuts tests/shortcuts_test.c native/shortcuts.c $json $gio
 "$CC" $flags tests/input_async_test.c native/input_snapshot.c $json $gio -lm -o "$work/input-async"
 "$work/input-async"
 "$CC" $flags tests/input_edit_wire_test.c native/input_edit_wire.c native/input_snapshot.c $json $gio -lm -pthread -o "$work/input-edit-wire"
+"$CC" $flags tests/input_export_test.c native/input_export.c native/input_edit_wire.c native/input_snapshot.c $json $gio -lm -o "$work/input-export"
+"$work/input-export"
 "$work/input-edit-wire"
 "$CC" $flags tests/input_edit_task_test.c native/input_edit_task.c $gio -o "$work/input-edit-task"
 "$work/input-edit-task"
