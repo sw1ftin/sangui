@@ -1057,3 +1057,5 @@ int cfg_start_place_remove(const char*id){
  if(!start_place_id(id))return -1;char**ids=cfg_start_places_ids();char**next=list_plan(CFG_LIST_REMOVE,(const char*const*)ids,list_len(ids),NULL,NULL,0,NULL,id,0);g_strfreev(ids);if(!next)return -1;
  if(!start_place_builtin(id)){char*g=start_place_group(id);g_key_file_remove_group(key,g,NULL);g_free(g);}g_key_file_set_string_list(key,"start","places",(const char*const*)next,list_len(next));g_strfreev(next);return cfg_save();
 }
+
+#include "workspace_profiles_config.inc"

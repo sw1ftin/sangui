@@ -25,6 +25,8 @@ int cfg_set_font_scale(int scale);
 void cfg_load(void);
 void cfg_close(void);
 int cfg_save(void);
+char *cfg_workspace_state(void);
+int cfg_workspace_action(int action,int id,int dnd,int out[2]);
 int cfg_nmodules(void);
 int cfg_instance(int index);
 int cfg_instance_kind(int id);
