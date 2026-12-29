@@ -406,7 +406,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                                 if radio>=0 {cc_failed=CcHost.action(cc_kind,1-radio)!=0;menu_dirty=true;dirty=true}
                             } else if conn_apply(mut conn,hit) {menu_dirty=true}
                             let scroll=ShmHost.cc_scroll_pixels(menu)
-                            if ready&&scroll!=0&&layout.overflow {network_scroll_move(mut conn,layout,count,scroll,ShmHost.now_ms(),network_scroll_duration());conn.focus=-1;menu_dirty=true}
+                            if ready&&scroll!=0&&layout.overflow {network_scroll_move(mut conn,layout,count,scroll,ShmHost.now_ms(),control_list_scroll_duration());conn.focus=-1;menu_dirty=true}
                         } else if cc_advanced==3 {
                             let request=CcAction{field:-1,value:-1}
                             let ready=pulse_ui.ready&&pulse_ui.painted==CcHost.revision()

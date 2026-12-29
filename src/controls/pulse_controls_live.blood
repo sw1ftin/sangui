@@ -39,7 +39,7 @@ priv fn power_transition_layout(s:[i32;12],target:PowerLayout,w:i32,h:i32)->Powe
     if l.w>0&&l.h>0&&l.w<=w&&l.h<=h {return l}
     let compact=power_layout(cc_empty(),0,0);compact.w=w;compact.h=h;compact.profile_title=h+2;compact.profile_y=h+2;compact.caffeine_y=h+2;compact
 }
-priv fn network_scroll_duration()->i32 needs {ShmHost} {if ShmHost.animation_scheme()<2&&ShmHost.animation_enabled(4)!=0 {ShmHost.animation_ms(4)} else {0}}
+priv fn control_list_scroll_duration()->i32 needs {ShmHost} {if ShmHost.animation_scheme()<2&&ShmHost.animation_enabled(4)!=0 {ShmHost.animation_ms(4)} else {0}}
 priv fn network_scroll_tick(mut conn:ConnUi,l:NetworkLayout,count:i32,now:u64,duration:i32) {
     conn.scroll_target=network_offset(l,count,conn.scroll_target);conn.scroll=network_offset(l,count,conn.scroll)
     if conn.scroll_active {conn.scroll=(list_scroll_sample(conn.scroll_from.to_f64(),conn.scroll_target.to_f64(),now-conn.scroll_at,duration,network_content(l,count),network_viewport(l))+0.5).to_i32();if conn.scroll==conn.scroll_target {conn.scroll_active=false}}
@@ -59,7 +59,7 @@ priv fn pulse_control_draw(h:u64,parent:u64,kind:i32,variant:i32,s:[i32;12],mut 
         let k=if kind==CC_WIFI {0} else {1};let rows=conn_rows();let net=conn_net()
         let l=pulse_network_current(k,rows.view_of(),net,w,ht)
         if l!=u.network||rev!=u.painted||cr!=u.conn_painted {u.ready=false;u.epoch=u.epoch+1;ShmHost.cc_render_token(h,0)}
-        u.network=l;let count=rows.len().to_i32();network_scroll_tick(mut conn,l,count,ShmHost.now_ms(),network_scroll_duration());conn.focus=conn_focus(count,conn.focus)
+        u.network=l;let count=rows.len().to_i32();network_scroll_tick(mut conn,l,count,ShmHost.now_ms(),control_list_scroll_duration());conn.focus=conn_focus(count,conn.focus)
         let size=pulse_control_size(h,parent,l.w,l.h,mut u);if size<0 {return size};ShmHost.cc_motion_frames(h,if pulse_resize_active(u.resize)||conn.scroll_active {1} else {0})
         let visual=if size==1 {l} else {network_transition_layout(k,rows.view_of(),net,l,ShmHost.width(h),ShmHost.height(h))}
         let radio=if k==0 {net.radio} else {s[kind.to_u64()]}

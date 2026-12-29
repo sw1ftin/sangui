@@ -2,11 +2,11 @@ namespace sangui
 
 priv struct BrightnessRow {backend:i32,target:BrightnessTarget,raw:i32,label:str,reason:i32}
 priv struct BrightnessUi {
-    resize:PulseResize,layout:BrightnessLayout,page:i32,focus:i32,ready:bool,painted:u32,epoch:u64,
+    resize:PulseResize,layout:BrightnessLayout,scroll:i32,scroll_from:i32,scroll_target:i32,scroll_at:u64,scroll_active:bool,focus:i32,ready:bool,painted:u32,epoch:u64,
     value:SpringState,value_index:i32,value_label:str,value_kind:i32,press:SpringState,press_index:i32,drag_index:i32,drag_value:i32
 }
 priv fn brightness_ui_new()->BrightnessUi {
-    BrightnessUi{resize:pulse_resize_new(),layout:brightness_layout(0,0,0),page:0,focus:-2,ready:false,painted:0,epoch:1,
+    BrightnessUi{resize:pulse_resize_new(),layout:brightness_layout(0,0,0),scroll:0,scroll_from:0,scroll_target:0,scroll_at:0,scroll_active:false,focus:-2,ready:false,painted:0,epoch:1,
         value:spring_state(0.0,0),value_index:-1,value_label:"",value_kind:0,press:spring_state(1.0,0),press_index:-1,drag_index:-1,drag_value:-1}
 }
 priv fn brightness_rows()->Vec<BrightnessRow> needs {CcHost} {
@@ -56,35 +56,30 @@ priv fn brightness_draw(h:u64,l:BrightnessLayout,ui:BrightnessUi,rows:[Brightnes
     pulse_icon(h,"redo",refresh.x+7,refresh.y+7,18,muted)
     if ui.focus==-1 {ShmHost.paint_outline(h,refresh.x+1,refresh.y+1,refresh.w-2,refresh.h-2,12,10,ShmHost.color(6))}
     if status==3 {pulse_text(h,brightness_error_label(error),l.w-168,29,128,14,10,1,muted)}
-    let count=rows.len().to_i32();let page=brightness_page(l,count,ui.page);let active=interactive&&(status==2||status==3)
+    let count=rows.len().to_i32();let offset=brightness_offset(l,count,ui.scroll);let active=interactive&&(status==2||status==3)
     let keyboards=0i32;for row in rows {if row.target.kind==3 {keyboards=keyboards+1}}
-    let shown=std.num.max(0,std.num.min(l.capacity,count-page*l.capacity))
+    let first=if l.row_h>0 {offset/l.row_h} else {0};let shown=std.num.max(0,std.num.min(l.capacity,count-first));let viewport=brightness_viewport(l)
     if shown==0 {panel_center(h,if status==0||status==1 {"Reading devices…"} else if status==4 {"Brightness unavailable"} else {"No brightness devices"},Rect{x:14,y:50,w:l.w-28,h:34},11,0,muted)}
-    else {pulse_round(h,Rect{x:14,y:50,w:l.w-28,h:shown*l.row_h-2},10,ShmHost.color(2))}
+    else {pulse_round(h,Rect{x:14,y:50,w:l.w-28,h:viewport},10,ShmHost.color(2))}
+    ShmHost.cc_cursor_clip(h,50,50+viewport);ShmHost.editor_clip(h,14,50,l.w-28,viewport)
     for i in 0..shown {
-        let index=page*l.capacity+i;let row=rows[index.to_u64()];let r=brightness_row_rect(l,i);let value=brightness_percent(row.raw,row.target.max)
+        let index=first+i;let row=rows[index.to_u64()];let r=brightness_scroll_row(l,index,offset);if r.y>=50+viewport {continue};let value=brightness_percent(row.raw,row.target.max)
         brightness_device_symbol(h,row.target.kind,r.x+10,r.y+10,20,if value>=0 {fg} else {muted})
         let name=if row.target.kind==3&&keyboards==1 {"Keyboard backlight"} else {row.label.clone()}
         pulse_text(h,name,r.x+42,r.y+2,r.w-96,22,12,1,fg)
         let shown_value=if index==ui.drag_index {ui.drag_value} else {value}
         pulse_text(h,if shown_value<0 {"N/A"} else {"${shown_value}%"},r.x+r.w-48,r.y+2,40,22,11,1,if value>=0 {fg} else {muted})
         let v=if index==ui.drag_index {ui.drag_value} else {value}
-        let slider=brightness_slider_rect(l,i)
+        let slider=brightness_scroll_slider(l,index,offset)
         if row.reason>0 {pulse_text(h,brightness_error_label(row.reason),slider.x,slider.y,slider.w,slider.h,11,0,muted)}
         else {mixer_slider(h,slider,v,false,!row.target.readable,active&&row.target.readable,if index==ui.press_index {ui.press.value} else {1.0})}
         if active {let tip=if row.target.readable {row.label.clone()} else if value>=0 {"${row.label} · Read-only"} else {"${row.label} · Unavailable"};ShmHost.control_tip(h,slider.x,slider.y,slider.w,slider.h,std.bytes.of_str(tip))}
         if ui.focus==index {ShmHost.paint_outline(h,r.x+1,r.y+1,r.w-2,r.h-2,12,10,ShmHost.color(6))}
         if i<shown-1 {ShmHost.rect(h,r.x+42,r.y+l.row_h-1,r.w-54,1,ShmHost.color(6))}
     }
-    if l.overflow {
-        pulse_text(h,"${page+1} / ${std.num.max(1,(count+l.capacity-1)/l.capacity)}",16,l.h-28,100,24,11,0,muted)
-        for i in 0..2i32 {
-            let enabled=interactive&&(if i==0 {page>0} else {(page+1)*l.capacity<count})
-            let r=Rect{x:l.w-88+i*44,y:l.h-28,w:40,h:24}
-            if enabled {pulse_clickable(h,r,ShmHost.color(2),true,"")}
-            pulse_icon(h,if i==0 {"chevron-left"} else {"chevron-right"},r.x+12,r.y+4,16,if enabled {fg} else {muted})
-        }
-    }
+    ShmHost.editor_restore(h);ShmHost.cc_cursor_clip(h,0,0)
+    let content=brightness_content(l,count)
+    if l.overflow&&content>viewport&&viewport>0 {let th=std.num.max(12,viewport*viewport/content);let ty=50+(viewport-th)*offset/(content-viewport);pulse_round(h,Rect{x:l.w-11,y:ty,w:2,h:th},1,muted)}
     if ShmHost.present(h)<0 {return -1};1
 }
 priv fn brightness_visual_layout(count:i32,target:BrightnessLayout,w:i32,h:i32)->BrightnessLayout {
@@ -92,26 +87,35 @@ priv fn brightness_visual_layout(count:i32,target:BrightnessLayout,w:i32,h:i32)-
     let l=brightness_layout(count,w+24,h+24)
     if l.w>0&&l.h>0&&l.w<=w&&l.h<=h {l} else {BrightnessLayout{w:w,h:h,row_h:0,capacity:0,overflow:false}}
 }
+priv fn brightness_scroll_tick(mut ui:BrightnessUi,l:BrightnessLayout,n:i32,now:u64,duration:i32) {
+    ui.scroll_target=brightness_offset(l,n,ui.scroll_target);ui.scroll=brightness_offset(l,n,ui.scroll)
+    if ui.scroll_active {ui.scroll=(list_scroll_sample(ui.scroll_from.to_f64(),ui.scroll_target.to_f64(),now-ui.scroll_at,duration,brightness_content(l,n),brightness_viewport(l))+0.5).to_i32();if ui.scroll==ui.scroll_target {ui.scroll_active=false}}
+}
+priv fn brightness_scroll_move(mut ui:BrightnessUi,l:BrightnessLayout,n:i32,delta:i32,now:u64,duration:i32) {
+    let target=list_scroll_target(ui.scroll.to_f64(),ui.scroll_target.to_f64(),delta.to_f64(),brightness_content(l,n),brightness_viewport(l),duration<=0).to_i32()
+    if duration<=0 {ui.scroll=target;ui.scroll_target=target;ui.scroll_active=false}
+    else if target!=ui.scroll_target {ui.scroll_from=ui.scroll;ui.scroll_target=target;ui.scroll_at=now;ui.scroll_active=target!=ui.scroll}
+}
 priv fn brightness_live_draw(h:u64,parent:u64,mut ui:BrightnessUi)->i32 needs {ShmHost,CcHost} {
     let rows=brightness_rows();let count=rows.len().to_i32();let rev=CcHost.brightness_revision()
     let w=ShmHost.width(parent);let ht=ShmHost.group_output_height(parent)-BAR_HEIGHT;let l=brightness_layout(count,w,ht)
     if l.w<=0||l.h<=0 {ui.ready=false;ShmHost.cc_render_token(h,0);return -1}
     if l!=ui.layout||rev!=ui.painted {ui.ready=false;ui.epoch=ui.epoch+1;ShmHost.cc_render_token(h,0)}
-    ui.layout=l;ui.page=brightness_page(l,count,ui.page);if ui.focus>=count {ui.focus=-2}
+    ui.layout=l;brightness_scroll_tick(mut ui,l,count,ShmHost.now_ms(),control_list_scroll_duration());if ui.focus>=count {ui.focus=-2}
     let actual_w=ShmHost.width(h);let actual_h=ShmHost.height(h);let now=ShmHost.now_ms()*1000;let spec=pulse_shape_spec()
     let size=pulse_resize_step(mut ui.resize,actual_w,actual_h,l.w,l.h,std.num.min(324,w-24),std.num.min(560,ht-24),90,spec,now)
     if !size.ready {ui.ready=false;ShmHost.cc_render_token(h,0)}
     ui.value_index=-1;ui.value=spring_state(0.0,now);ui.drag_index=-1;ui.drag_value=-1
     let xy:[i32;4]=[0;4]
     if ui.ready&&ui.painted==rev&&CcHost.brightness_status()!=1&&ShmHost.cc_drag_state(h,mut xy)!=0 {
-        let hit=brightness_gesture(l,ui.page,count,xy)
+        let hit=brightness_gesture(l,ui.scroll,count,xy)
         if hit.op==0&&hit.row>=0&&rows[hit.row.to_u64()].target.readable {
             let t=rows[hit.row.to_u64()].target
             ui.drag_index=hit.row;ui.drag_value=if t.kind==3 {hit.percent} else {std.num.max(1,hit.percent)}
         }
     }
     let coords:[i32;2]=[0;2];let pressed=-1i32
-    if ui.ready&&ShmHost.cc_press_state(h,mut coords)!=0 {let hit=brightness_hit(l,ui.page,count,coords[0],coords[1]);if hit.op==0&&rows[hit.row.to_u64()].target.readable {pressed=hit.row}}
+    if ui.ready&&ShmHost.cc_press_state(h,mut coords)!=0 {let hit=brightness_hit(l,ui.scroll,count,coords[0],coords[1]);if hit.op==0&&rows[hit.row.to_u64()].target.readable {pressed=hit.row}}
     if !ui.ready {ui.press=spring_state(1.0,now);ui.press_index=-1}
     else {
         if pressed>=0&&pressed!=ui.press_index {ui.press=spring_state(1.0,now);ui.press_index=pressed}
@@ -119,16 +123,15 @@ priv fn brightness_live_draw(h:u64,parent:u64,mut ui:BrightnessUi)->i32 needs {S
         let _=spring_retarget(mut ui.press,if pressed<0 {1.0} else {0.96},now,p);let _=spring_step(mut ui.press,now)
         if pressed<0&&!spring_active(ui.press) {ui.press_index=-1}
     }
-    ShmHost.cc_motion_frames(h,if pulse_resize_active(ui.resize)||spring_active(ui.value)||spring_active(ui.press) {1} else {0})
+    ShmHost.cc_motion_frames(h,if pulse_resize_active(ui.resize)||spring_active(ui.value)||spring_active(ui.press)||ui.scroll_active {1} else {0})
     let visual=if size.ready {l} else {brightness_visual_layout(count,l,actual_w,actual_h)}
     let result=brightness_draw(h,visual,ui,rows.view_of(),CcHost.brightness_status(),CcHost.brightness_error(),size.ready)
-    if result==1&&size.ready {ui.ready=true;ui.painted=rev;ShmHost.cc_render_token(h,(ui.epoch<<8)|ui.page.to_u64()|128u64)}
+    if result==1&&size.ready {ui.ready=true;ui.painted=rev;ShmHost.cc_render_token(h,(ui.epoch<<16)|ui.scroll.to_u64()+1u64)}
     pulse_resize_request(h,parent,size,result);result
 }
 priv fn brightness_apply(mut ui:BrightnessUi,rows:[BrightnessRow],hit:BrightnessHit)->bool needs {CcHost} {
     if !ui.ready||ui.painted!=CcHost.brightness_revision() {return false}
     if hit.op==1 {CcHost.brightness_refresh();return true}
-    if hit.op==2||hit.op==3 {ui.page=brightness_page(ui.layout,rows.len().to_i32(),ui.page+if hit.op==2 {-1} else {1});ui.focus=-2;return true}
     if hit.op==0&&hit.row>=0&&hit.row<rows.len().to_i32() {
         let row=rows[hit.row.to_u64()];let t=row.target;let n=if t.kind==3 {hit.percent} else {std.num.max(1,hit.percent)}
         let raw=brightness_request(t,t.kind,t.id,ui.painted,n)
@@ -140,7 +143,7 @@ priv fn brightness_keyboard(mut ui:BrightnessUi,rows:[BrightnessRow],key:i32)->b
     let count=rows.len().to_i32();if key==2||key==3||key==6 {
         let next=if ui.focus<0&&key!=2 {0} else {ui.focus+if key==2 {-1} else {1}}
         ui.focus=if key==6&&next>=count {-1} else {std.num.max(-1,std.num.min(std.num.max(-1,count-1),next))}
-        if ui.focus>=0&&ui.layout.capacity>0 {ui.page=brightness_page(ui.layout,count,ui.focus/ui.layout.capacity)}
+        if ui.focus>=0&&ui.layout.row_h>0 {let row=ui.focus*ui.layout.row_h;let next=list_scroll_reveal(ui.scroll.to_f64(),row,row+ui.layout.row_h,brightness_content(ui.layout,count),brightness_viewport(ui.layout)).to_i32();ui.scroll=next;ui.scroll_target=next;ui.scroll_active=false}
         return true
     }
     if key==1&&ui.focus==-1 {CcHost.brightness_refresh();return true}
@@ -152,9 +155,9 @@ priv fn brightness_keyboard(mut ui:BrightnessUi,rows:[BrightnessRow],key:i32)->b
 }
 priv fn brightness_event(h:u64,me:i32,mut ui:BrightnessUi)->bool needs {ShmHost,CcHost} {
     let rows=brightness_rows();let count=rows.len().to_i32();let valid=ui.ready&&ui.painted==CcHost.brightness_revision();let changed=false
-    if valid&&(me&4)!=0 {let xy:[i32;4]=[0;4];if ShmHost.cc_pointer(h,mut xy)!=0 {changed=brightness_apply(mut ui,rows.view_of(),brightness_gesture(ui.layout,ui.page,count,xy))}}
+    if valid&&(me&4)!=0 {let xy:[i32;4]=[0;4];if ShmHost.cc_pointer(h,mut xy)!=0 {changed=brightness_apply(mut ui,rows.view_of(),brightness_gesture(ui.layout,ui.scroll,count,xy))}}
     if valid&&(me&8)!=0 {let a:[i32;6]=[0;6];ShmHost.popup_input(h,mut a);changed=brightness_keyboard(mut ui,rows.view_of(),a[0])||changed}
-    let scroll=ShmHost.cc_scroll(h);if valid&&scroll!=0&&ui.layout.overflow {let p=brightness_page(ui.layout,count,ui.page+scroll);if p!=ui.page {ui.page=p;ui.focus=-2;changed=true}}
+    let scroll=ShmHost.cc_scroll_pixels(h);if valid&&scroll!=0&&ui.layout.overflow {brightness_scroll_move(mut ui,ui.layout,count,scroll,ShmHost.now_ms(),control_list_scroll_duration());ui.focus=-2;changed=true}
     changed
 }
 
@@ -171,11 +174,11 @@ priv fn brightness_fixture_rows(scenario:i32)->Vec<BrightnessRow> {
     }
     rows
 }
-priv fn brightness_preview(path:str,scenario:i32,scale:i32,work_w:i32,work_h:i32)->u8 needs {ShmHost} {
+priv fn brightness_preview_at(path:str,scenario:i32,scale:i32,work_w:i32,work_h:i32,offset:i32)->u8 needs {ShmHost} {
     if scenario<0||scenario>6||scale<1||scale>2 {return 2u8}
     let rows=brightness_fixture_rows(scenario);let l=brightness_layout(rows.len().to_i32(),work_w,work_h)
     if l.w<=0||l.h<=0 {return 2u8};let h=ShmHost.preview_scaled(l.w,l.h,scale);if h==0 {return 2u8};defer ShmHost.close(h)
-    ShmHost.mode(h,CC_POPUP);let u=brightness_ui_new();u.layout=l;u.ready=true
+    ShmHost.mode(h,CC_POPUP);let u=brightness_ui_new();u.layout=l;u.ready=true;u.scroll=brightness_offset(l,rows.len().to_i32(),offset)
     if brightness_draw(h,l,u,rows.view_of(),2,0,true)!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8};0u8
 }
 priv fn brightness_gesture_fixture()->u8 needs {ShmHost} {
@@ -198,4 +201,22 @@ priv fn brightness_gesture_fixture()->u8 needs {ShmHost} {
     if ShmHost.cc_pointer(h,mut xy)!=1 {return 2u8}
     let key=brightness_gesture(l,0,3,xy);if key.op!=0||key.row!=2||brightness_raw(key.percent,rows[2].target.max,3)!=0 {return 2u8}
     0u8
+}
+
+priv fn brightness_preview(path:str,scenario:i32,scale:i32,work_w:i32,work_h:i32)->u8 needs {ShmHost} {brightness_preview_at(path,scenario,scale,work_w,work_h,0)}
+priv fn brightness_scroll_fixture()->u8 needs {ShmHost} {
+    let rows=brightness_fixture_rows(3);let l=brightness_layout(20,320,280);let h=ShmHost.preview(l.w,l.h);if h==0 {return 2u8};defer ShmHost.close(h)
+    ShmHost.mode(h,CC_POPUP);let u=brightness_ui_new();u.layout=l;u.ready=true;u.scroll=32
+    if brightness_draw(h,l,u,rows.view_of(),2,0,true)!=1 {return 3u8};ShmHost.cc_render_token(h,1)
+    let r=brightness_scroll_slider(l,0,u.scroll);let xy:[i32;4]=[0;4];let y=if r.y<50 {50} else {r.y+4}
+    ShmHost.cc_gesture_fixture(h,1,r.x+20,y);ShmHost.cc_gesture_fixture(h,2,r.x+20,y)
+    if ShmHost.cc_pointer(h,mut xy)==0||brightness_gesture(l,u.scroll,20,xy).row!=0 {return 4u8}
+    ShmHost.cc_gesture_fixture(h,1,r.x+20,49);ShmHost.cc_gesture_fixture(h,2,r.x+20,49);if ShmHost.cc_pointer(h,mut xy)!=0 {return 5u8}
+    ShmHost.cc_gesture_fixture(h,1,r.x+20,y);u.scroll=brightness_offset(l,20,9999)
+    if brightness_draw(h,l,u,rows.view_of(),2,0,true)!=1 {return 6u8};ShmHost.cc_render_token(h,2)
+    ShmHost.cc_gesture_fixture(h,2,r.x+20,y);if ShmHost.cc_pointer(h,mut xy)!=0 {return 7u8}
+    let tail=brightness_scroll_slider(l,19,u.scroll)
+    ShmHost.cc_gesture_fixture(h,1,tail.x+16,tail.y+4);ShmHost.cc_gesture_fixture(h,2,tail.x+16,tail.y+4)
+    if ShmHost.cc_pointer(h,mut xy)==0 {return 8u8};let hit=brightness_gesture(l,u.scroll,20,xy)
+    if hit.row!=19||hit.percent!=0||brightness_raw(hit.percent,rows[19].target.max,3)!=0 {return 9u8};0u8
 }
