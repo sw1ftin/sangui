@@ -1,7 +1,7 @@
 namespace sangui
 pub const CLIP_ROWS:i32 = 5
-pub const CLIP_WIDTH:i32 = 360
-pub const CLIP_HEIGHT:i32 = 404
+pub const CLIP_WIDTH:i32 = 320
+pub const CLIP_HEIGHT:i32 = 300
 pub fn clip_move(selected:i32,delta:i32,count:i32)->i32 {
  std.num.max(0,std.num.min(std.num.max(0,count-1),selected+delta))
 }

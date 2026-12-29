@@ -24,6 +24,7 @@ int clip_panel_count(struct clip_panel *);
 int clip_panel_selected(struct clip_panel *);
 uint64_t clip_panel_selected_id(const struct clip_panel *);
 void clip_panel_select(struct clip_panel *,int index);
+bool clip_panel_scroll(struct clip_panel *,double axis);
 int clip_panel_action(struct clip_panel *,int action,uint64_t now);
 int clip_panel_action_target(struct clip_panel *,struct clip_target,uint64_t now);
 void clip_panel_clear_query(struct clip_panel *);

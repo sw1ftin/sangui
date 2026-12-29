@@ -31,25 +31,25 @@ int main(void){
  assert(clip_add(&h,CLIP_TEXT,"third",5,3));uint64_t c=h.items[0].id;
  uint32_t roles[]={0x17181c,0x22242a,0xe9ebef,0xa2a5af,0xe87979,0x373a43,0x30333a};
  struct clip_panel *p=clip_panel_open(&h,NULL,roles);assert(p);
- cairo_surface_t *surf=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,360,404);cairo_t *cr=cairo_create(surf);
+ cairo_surface_t *surf=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,360,300);cairo_t *cr=cairo_create(surf);
  draw(p,cr,360,1000,false);
  assert(!clip_panel_hit(p,18,30,1000).action);
- assert(clip_panel_hit(p,300,30,1000).action==1);assert(clip_panel_hit(p,330,30,1000).action==2);
- assert(clip_panel_hit(p,20,65,1000).action==3);assert(!clip_panel_hit(p,20,150,1000).action);
- assert(!clip_panel_hit(p,302,175,1000).action); /* hidden action before hover */
- assert(clip_panel_pointer(p,302,175,true,false,1000,false));
- struct clip_target press=clip_panel_hit(p,302,175,1000);assert(press.action==201&&press.id==b);
- assert(clip_panel_pointer(p,302,175,true,true,1000,false));
- struct clip_target release=clip_panel_hit(p,305,175,1000);assert(clip_target_equal(press,release));
- assert(!clip_target_equal(press,clip_panel_hit(p,335,175,1000)));
- assert(clip_panel_pointer(p,302,175,true,false,1000,false));
+ assert(clip_panel_hit(p,300,18,1000).action==1);assert(clip_panel_hit(p,330,18,1000).action==2);
+ assert(clip_panel_hit(p,20,53,1000).action==3);assert(!clip_panel_hit(p,20,111,1000).action);
+ assert(!clip_panel_hit(p,302,134,1000).action); /* hidden action before hover */
+ assert(clip_panel_pointer(p,302,134,true,false,1000,false));
+ struct clip_target press=clip_panel_hit(p,302,134,1000);assert(press.action==201&&press.id==b);
+ assert(clip_panel_pointer(p,302,134,true,true,1000,false));
+ struct clip_target release=clip_panel_hit(p,305,134,1000);assert(clip_target_equal(press,release));
+ assert(!clip_target_equal(press,clip_panel_hit(p,335,134,1000)));
+ assert(clip_panel_pointer(p,302,134,true,false,1000,false));
  assert(clip_panel_action_target(p,release,1000)==1&&h.items[0].id==b&&clip_panel_selected_id(p)==b);
  draw(p,cr,360,1000,true);
- assert(clip_panel_animating(p,1001));assert(!clip_panel_hit(p,100,120,1001).action);
- draw(p,cr,360,1140,true);assert(!p->reordering);assert(clip_panel_hit(p,100,120,1140).id==b);
+ assert(clip_panel_animating(p,1001));assert(!clip_panel_hit(p,100,90,1001).action);
+ draw(p,cr,360,1140,true);assert(!p->reordering);assert(clip_panel_hit(p,100,90,1140).id==b);
  // Interior of the pinned head is solid accent, not hollow outline.
  cairo_surface_flush(surf);uint32_t *pixels=(uint32_t*)cairo_image_surface_get_data(surf);
- int stride=cairo_image_surface_get_stride(surf)/4;assert((pixels[122*stride+303]&0xffffff)==roles[4]);
+ int stride=cairo_image_surface_get_stride(surf)/4;assert((pixels[90*stride+308]&0xffffff)==roles[4]);
  clip_panel_pointer(p,-1,-1,false,false,1140,false);draw(p,cr,360,1140,false);
  assert(!clip_panel_animating(p,1140));
  assert(clip_panel_action_target(p,(struct clip_target){202,a},1200)==1);
@@ -59,7 +59,7 @@ int main(void){
  assert(clip_panel_action_target(p,(struct clip_target){300,c},1202)==1&&!clip_get(&h,c));
  /* Explicit confirmation still protects pins when search hides all items. */
  clip_panel_query(p,"no match",8);draw(p,cr,260,1203,false);
- assert(clip_panel_visible(p)==0);assert(clip_panel_hit(p,230,30,1203).action==2);
+ assert(clip_panel_visible(p)==0);assert(clip_panel_hit(p,230,18,1203).action==2);
  assert(clip_panel_action_target(p,(struct clip_target){2,0},1203)==4&&h.count==2);
  assert(clip_panel_action_target(p,(struct clip_target){2,0},1204)==1&&!h.count&&!h.bytes);
  /* Automatic visible image + one-row overscan per side. */
@@ -75,6 +75,12 @@ int main(void){
  wait_cache(p,7);assert(!thumb_find(p,h.items[0].id)&&thumb_find(p,h.items[3].id)->surface==retained);
  for(int i=1;i<=7;i++)assert(thumb_find(p,h.items[i].id)&&thumb_find(p,h.items[i].id)->surface);
  assert(!thumb_find(p,h.items[8].id)&&!thumb_find(p,h.items[9].id));
+ // High-resolution wheel events accumulate; interactive scrolling changes the
+ // viewport directly and preserves selected identity while it remains visible.
+ uint64_t selected=clip_panel_selected_id(p);assert(!clip_panel_scroll(p,4));assert(clip_panel_scroll(p,6));
+ assert(p->offset==3&&clip_panel_selected_id(p)==selected);draw(p,cr,260,1310,true);assert(p->reordering);
+ draw(p,cr,260,1450,true);assert(!p->reordering);
+ assert(clip_panel_scroll(p,-10));assert(p->offset==2&&clip_panel_selected_id(p)==selected);
  // Filtering wipes caches outside the desired set and cancels in-flight jobs.
  clip_panel_query(p,"no match",8);assert(!cache_count(p)&&!p->desired_count);
  clip_panel_query(p,"",0);draw(p,cr,260,1303,false);assert(clip_thumb_fd()>=0);
@@ -91,9 +97,9 @@ int main(void){
  // Closing while decoding never waits on the worker; final shutdown reaps it.
  clip_panel_query(p,"",0);draw(p,cr,260,1304,false);assert(clip_thumb_fd()>=0);
  clip_enable(&h,false);draw(p,cr,260,1312,false);
- assert(!clip_panel_hit(p,196,30,1312).action);
- assert(clip_panel_hit(p,230,30,1312).action==1);
- assert(!clip_panel_hit(p,20,65,1312).action);
+ assert(!clip_panel_hit(p,196,18,1312).action);
+ assert(clip_panel_hit(p,230,18,1312).action==1);
+ assert(!clip_panel_hit(p,20,53,1312).action);
  assert(clip_panel_action_target(p,(struct clip_target){3,0},1312)==0);
  clip_panel_query(p,"hidden",6);assert(!*p->query);
  clip_panel_close(p);clip_thumb_shutdown();cairo_destroy(cr);cairo_surface_destroy(surf);clip_clear(&h);

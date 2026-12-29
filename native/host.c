@@ -1263,8 +1263,7 @@ static void pointer_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t axi
  if(settings_picker_native(s)){if(axis==WL_POINTER_AXIS_VERTICAL_SCROLL&&value)settings_native_input(s,value<0?FILE_PICK_SCROLL_UP:FILE_PICK_SCROLL_DOWN,NULL);return;}
  if(s->settings_chooser)return;
  if(s->mode==72&&s->clip_panel&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){
-   int n=clip_panel_count(s->clip_panel),i=clip_panel_selected(s->clip_panel);
-   if(n){s->clip_pressed=false;s->clip_click_valid=false;clip_panel_select(s->clip_panel,CLAMP(i+(value>0?1:-1),0,n-1));s->pending|=REDRAW;}
+   if(value){s->clip_pressed=false;s->clip_click_valid=false;if(clip_panel_scroll(s->clip_panel,wl_fixed_to_double(value)))s->pending|=REDRAW;}
    return;
  }
  if(s->mode==83&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value){s->cc_pressed=false;s->cc_click_valid=false;s->cc_scroll=CLAMP(s->cc_scroll+(value>0?1:-1),-12,12);s->pending|=REDRAW;}return;}
@@ -1822,7 +1821,7 @@ static uint64_t open_layer_for(int32_t height,int mode,struct host*parent,int le
       s->runner_prepared=true;
       return (uint64_t)(uintptr_t)s; /* No initial commit until Blood supplies geometry. */
     }else{
-      zwlr_layer_surface_v1_set_size(s->layer,menu?(parent?(uint32_t)width:(mode==1?620:mode==4||mode==5||mode==72?360:440)):0,(uint32_t)height);
+      zwlr_layer_surface_v1_set_size(s->layer,menu?(parent?(uint32_t)width:(mode==1?620:mode==72?320:mode==4||mode==5?360:440)):0,(uint32_t)height);
       zwlr_layer_surface_v1_set_anchor(s->layer,ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM|(menu?(parent?ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT:0):(ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT|ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT)));
       zwlr_layer_surface_v1_set_exclusive_zone(s->layer,menu?0:height);
       if(menu)zwlr_layer_surface_v1_set_margin(s->layer,0,0,mode==10&&parent?MAX(6,parent->hover_bottom_margin):6,parent?left:0);
@@ -3035,7 +3034,7 @@ void sangui_shm_wait(uint64_t main_handle,uint64_t menu_handle,uint64_t settings
 uint64_t sangui_shm_clip_fixture_sized(int32_t populated,int32_t width,int32_t scale){
  uint64_t h=sangui_clip_preview_sized(populated,width,scale);if(h){uint32_t roles[7];shell_clip_roles(roles);clip_panel_rebind((struct clip_panel*)(uintptr_t)h,NULL,roles,false);}return h;
 }
-uint64_t sangui_shm_clip_fixture(int32_t populated){return sangui_shm_clip_fixture_sized(populated,360,1);}
+uint64_t sangui_shm_clip_fixture(int32_t populated){return sangui_shm_clip_fixture_sized(populated,320,1);}
 uint64_t sangui_shm_clip_frame(uint64_t h){
  struct host*s=host(h),*parent=clipboard_owner(s->popup_parent);
  if(!parent||!s->display||s->mode!=72)return 0;
@@ -3046,7 +3045,7 @@ uint64_t sangui_shm_clip_frame(uint64_t h){
  s->clip_render_revision=parent->clipboard.revision;
  return (uintptr_t)s->clip_panel;
 }
-void sangui_shm_clip_entry(uint64_t h){struct host*s=host(h);if(!cfg_clipboard_enabled())return;draw_input(s,0,0,47,52,MAX(1,s->width-66),36,13,false,"Search history",true);}
+void sangui_shm_clip_entry(uint64_t h){struct host*s=host(h);if(!cfg_clipboard_enabled())return;draw_input(s,0,0,40,38,MAX(1,s->width-54),30,13,false,"Search history",true);}
 int32_t sangui_shm_clip_visible(uint64_t h){struct host*s=host(h);return s->clip_panel?clip_panel_visible(s->clip_panel):0;}
 int32_t sangui_shm_clip_key(uint64_t h){return host(h)->keycode;}
 int32_t sangui_shm_clip_click_action(uint64_t h){return host(h)->clip_click_target.action;}

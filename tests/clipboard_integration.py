@@ -206,7 +206,7 @@ def main():
                 command("clipboard")
                 disabled = accept()
                 until(lambda: disabled.frames, servers)
-                assert disabled.logical == (360, 404) and disabled.binds == 0
+                assert disabled.logical == (320, 300) and disabled.binds == 0
                 command("clipboard")
                 until(lambda: disabled.closed, servers)
                 config = Path(tmp) / "sangui" / "config.ini"
@@ -218,9 +218,9 @@ def main():
                 command("clipboard")
                 enabled = accept()
                 until(lambda: enabled.frames and enabled.pointer, servers)
-                assert enabled.logical == (360, 404) and enabled.binds == 0
+                assert enabled.logical == (320, 300) and enabled.binds == 0
                 assert enabled.frames[-1][4] != disabled.frames[-1][4]
-                enabled.click(90, 120)
+                enabled.click(90, 90)
                 until(lambda: bytes(root.restored) == PAYLOAD, servers)
                 until(lambda: enabled.closed, servers)
                 assert root.binds == 1 and root.receives == 1 and panel.binds == 0
