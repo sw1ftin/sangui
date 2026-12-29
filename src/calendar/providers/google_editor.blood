@@ -77,7 +77,7 @@ priv fn google_editor_write()->GoogleEditorWrite {
     GoogleEditorWrite{jobs:0,pending:GoogleWritePending{job:0,operation:0,provider:0,source:RemoteSource{provider:0,connection:"",source:""},generation:0,identity:"",status:0},scopes:0,selection:"",notice:"",finished:false,review:false,draft:google_editor_empty(),proposed_title:"",proposed_schedule:"",changed_fields:0}
 }
 priv fn google_editor_submit(mut w:GoogleEditorWrite,mut e:GoogleEditor,r:GooglePopupRuntime,title:str,schedule:str)->bool needs {GoogleEditorHost,GoogleJobsHost} {
-    if w.jobs!=0||e.phase!=2&&e.phase!=3 {return false}
+    if w.jobs!=0||w.review||e.phase!=2&&e.phase!=3 {return false}
     let snapshot=google_popup_snapshot(r,e.provider);let catalog=google_popup_catalog(r,e.provider)
     if !remote_source_equal(e.source,snapshot.source)||e.generation!=snapshot.generation {e.notice="Source changed. Close and reopen the editor.";return false}
     let d=GoogleWriteDraft{operation:e.operation,kind:0,fields:0,id:e.row.id.clone(),revision:e.row.revision.clone(),title:"",start:"",end:"",completed:false,creation_id:""}

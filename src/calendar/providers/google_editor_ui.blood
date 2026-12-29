@@ -26,7 +26,7 @@ priv fn agenda_paint_google_editor(h:u64,s:AgendaSession,g:AgendaGeometry) needs
         widget_label(h,e.title,x,y+71,width,20,13,1,ShmHost.color(4))
         widget_label(h,e.schedule,x,y+91,width,15,10,0,ShmHost.color(5))
         if r.h>=280 {widget_label(h,e.notice,x,y+110,width,20,10,0,ShmHost.color(5))}
-        agenda_action_button(h,g.add_event,"Dismiss",true,false);agenda_action_button(h,g.add_task,if e.operation==3 {"Review delete"} else {"Use draft"},e.review_apply,e.review_apply);return
+        agenda_action_button(h,g.add_event,"Dismiss",true,false);agenda_action_button(h,g.add_task,if e.operation==3 {"Review delete"} else {"Edit draft"},e.review_apply,e.review_apply);return
     }
     if e.phase==3 {
         widget_label(h,e.title,x,70,width,28,15,1,ShmHost.color(4))
@@ -39,7 +39,13 @@ priv fn agenda_paint_google_editor(h:u64,s:AgendaSession,g:AgendaGeometry) needs
     widget_label(h,if e.provider==2 {"Due date · optional"} else {"Date / range · local time"},x,b.y-18,width,18,11,0,ShmHost.color(5))
     ShmHost.cursor_region(h,a.x,a.y,a.w,a.h,CURSOR_HAND);ShmHost.cursor_region(h,b.x,b.y,b.w,b.h,CURSOR_HAND);ShmHost.control_tip(h,b.x,b.y,b.w,b.h,std.bytes.of_str(if e.provider==2 {"YYYY-MM-DD; blank for no due date"} else {"YYYY-MM-DD, date / date, or YYYY-MM-DD HH:MM / YYYY-MM-DD HH:MM"}))
     if ShmHost.agenda_edit_current(h)==0 {ShmHost.agenda_edit_entry(h,1,b.x,b.y,b.w,b.h,if e.provider==2 {2} else {3});ShmHost.agenda_edit_entry(h,0,a.x,a.y,a.w,a.h,0)} else {ShmHost.agenda_edit_entry(h,0,a.x,a.y,a.w,a.h,0);ShmHost.agenda_edit_entry(h,1,b.x,b.y,b.w,b.h,if e.provider==2 {2} else {3})}
-    if e.provider==2 {agenda_action_button(h,agenda_google_done_rect(g),if e.completed {"Completed"} else {"Incomplete"},true,e.completed)}
+    if e.provider==2 {
+        let check=agenda_google_done_rect(g);let base=ShmHost.color(2);let bg=ShmHost.control_color(h,check.x,check.y,check.w,check.h,base,ShmHost.color(7),ShmHost.color(8))
+        ShmHost.paint_round(h,check.x,check.y,check.w,check.h,6,bg);ShmHost.cursor_region(h,check.x,check.y,check.w,check.h,CURSOR_HAND)
+        let cx=check.x+8;let cy=check.y+(check.h-14)/2
+        if e.completed {ShmHost.paint_round(h,cx,cy,14,14,4,ShmHost.color(3));let _=ShmHost.semantic_icon(h,std.bytes.of_str("check"),cx+1,cy+1,12,ShmHost.color(9))} else {ShmHost.paint_outline(h,cx,cy,14,14,4,10,ShmHost.color(5))}
+        widget_label(h,if e.completed {"Completed"} else {"Incomplete"},cx+21,check.y,check.w-32,check.h,12,0,ShmHost.color(4))
+    }
     else if r.h>=280 {widget_label(h,"YYYY-MM-DD or date time / date time",x,b.y+b.h+3,width,18,10,0,ShmHost.color(5))}
     let notice_y=if e.provider==2 {agenda_google_done_rect(g).y+25} else {b.y+b.h+22}
     if e.notice!=""&&r.h>=280 {widget_label(h,e.notice,x,std.num.min(notice_y,r.h-65),width,18,10,0,ShmHost.color(5))}
@@ -85,6 +91,7 @@ priv fn agenda_remote_input(h:u64,mut s:AgendaSession,mut w:GoogleEditorWrite,r:
     if w.jobs!=0||s.view.edit_kind!=0||s.view.confirm_id!=0||g.list.w==0||(me&4)==0||ShmHost.widget_left_click(h)==0 {return false}
     let x=ShmHost.click_x(h);let y=ShmHost.click_y(h)
     if w.review&&hit(agenda_google_add_rect(g),x,y) {let e=google_editor_review(w,r);if e.phase!=0 {agenda_remote_open(h,mut s,e)};return true}
+    if w.review {return false}
     if (s.remote_can_calendar||s.remote_can_tasks)&&hit(agenda_google_add_rect(g),x,y) {let e=google_editor_empty();e.phase=1;w.notice="";agenda_remote_open(h,mut s,e);return true}
     let local_count=agenda_day(s.loaded.state,s.view.selected).len().to_i32();let count=local_count+s.remote_rows.len().to_i32();let offset=agenda_offset(s.view.offset,count,g.rows)
     for i in 0..g.rows {

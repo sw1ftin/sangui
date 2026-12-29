@@ -66,8 +66,8 @@ priv fn agenda_paint_arrow(h:u64,r:Rect,next:bool,enabled:bool) needs {ShmHost} 
 }
 priv fn agenda_paint_remote(h:u64,r:Rect,item:GooglePopupRow) needs {ShmHost} {
     ShmHost.home_round(h,r.x,r.y,r.w,r.h,6,2,0)
-    if ShmHost.semantic_icon(h,std.bytes.of_str(if item.task {"check"} else {"calendar"}),r.x+8,r.y+8,18,ShmHost.color(5))==0 {widget_center(h,"•",r.x+8,r.y+7,18,20,13,1,ShmHost.color(5))}
     if item.editable {agenda_row_button(h,Rect{x:r.x,y:r.y,w:r.w-if item.deletable {34} else {0},h:r.h});ShmHost.control_tip(h,r.x,r.y,r.w-if item.deletable {34} else {0},r.h,std.bytes.of_str("Edit Google item"))}
+    if ShmHost.semantic_icon(h,std.bytes.of_str(if item.task {"check"} else {"calendar"}),r.x+8,r.y+8,18,ShmHost.color(5))==0 {widget_center(h,"•",r.x+8,r.y+7,18,20,13,1,ShmHost.color(5))}
     let reduced=if item.deletable {34} else {0}
     widget_label(h,item.title,r.x+38,r.y+1,r.w-46-reduced,20,13,1,ShmHost.color(if item.done {5} else {4}))
     widget_label(h,item.detail,r.x+38,r.y+19,r.w-46-reduced,14,10,0,ShmHost.color(5))

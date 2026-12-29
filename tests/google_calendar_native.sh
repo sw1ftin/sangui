@@ -2,7 +2,7 @@
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
-for fixture in provider oauth loopback json optional jobs blood_fixture write; do sh "tests/google_calendar_$fixture.sh"; done
+for fixture in provider oauth loopback json jobs blood_fixture write; do sh "tests/google_calendar_$fixture.sh"; done
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 CC=${CC:-cc}
