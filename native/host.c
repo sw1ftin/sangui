@@ -720,6 +720,7 @@ static int embedded_input_result(struct host*s,int result){
  else embedded_input_scroll_reset(s);
  s->input_painted_valid=false;s->pending|=REDRAW;return 1;
 }
+static void embedded_input_drag_cancel(struct host*s){if(s->input_slider_drag){s->input_slider_drag=false;s->settings_press_cancelled=true;s->pending|=REDRAW;}}
 static void embedded_input_drag(struct host*s){if(!s->input_slider_drag||s->embedded_input[8]!=2)return;int v=sangui_shm_input_edit_drag_value(s->embedded_input[9],s->px-settings_origin(s));if(input_step(s,3,0,v,0,s->input_edit_tokens[0],0,false)){s->input_painted_valid=false;s->pending|=REDRAW;}}
 static int embedded_input_action(struct host*s,int target){return embedded_input_result(s,sangui_shm_embedded_input_action(target,s->height,s->embedded_input,G_N_ELEMENTS(s->embedded_input)));}
 
@@ -919,6 +920,7 @@ static void slider_update(struct host*s,int x){
  if(setting_value(r->code,s->widget_selected)!=v){setting_write(r->code,s->widget_selected,v,0);s->setting_visual=true;s->pending|=REDRAW;}
 }
 static void slider_cancel(struct host*s){
+ embedded_input_drag_cancel(s);
  if(s->opacity_drag){setting_write(s->opacity_drag,s->widget_selected,s->opacity_original,0);s->setting_visual=true;s->opacity_drag=0;s->pending|=REDRAW;}
 }
 static int clock_settings_target(struct host*s){
@@ -1233,7 +1235,7 @@ static void pointer_enter(void *d, struct wl_pointer *p, uint32_t serial, struct
     s->px = wl_fixed_to_int(x); s->py = wl_fixed_to_int(y)-s->open_offset;
     if(s->mode==83&&s->cc_pressed&&(old_x!=s->px||old_y!=s->py))s->pending|=REDRAW;if(s->mode==DESKTOP_SURFACE_MODE||s->mode==DESKTOP_EDITOR_MODE){cursor_update(s);return;}if(s->mode==72){clip_pointer_update(s);cursor_update(s);return;}if(notice_mode(s)){notice_event(s,1);cursor_update(s);return;}if(s->mode==7&&!s->settings_chooser)editor_event(s,5);hover_update(s);cursor_update(s);
 }
-static void pointer_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *surface) { (void)p; (void)serial; (void)surface; struct host*s=d;s->inside=false;s->control_down=false;s->language_press_instance=s->language_click_instance=0;if(s->mode==3&&s->embedded_display[11]){sangui_shm_embedded_display_drag_end(0,s->embedded_display,G_N_ELEMENTS(s->embedded_display));s->pending|=REDRAW;}if(s->mode==DESKTOP_SURFACE_MODE||s->mode==DESKTOP_EDITOR_MODE){if(s->pointer_pressed){s->pointer_pressed=false;editor_event(s,6);}pointer_cursor_leave(&s->pointer_cursor);return;}feedback_update(s);if(s->home_drag_armed){s->home_drag_suppress=true;home_drag_cancel(s);}if(s->mode==1){s->start_scroll_drag=false;s->start_press_active=false;}if(settings_picker_native(s))s->settings_native_down=false;if(s->mode==7&&!s->editor_down&&!s->settings_chooser)editor_event(s,6);if(s->mode==150)s->pointer_pressed=false;if(s->mode==170||s->mode==171||s->mode==210||s->mode==220){s->pointer_pressed=false;editor_event(s,4);}if(s->mode==85){s->pointer_pressed=false;editor_event(s,4);}if(s->mode==71)s->agent_pressed=false;if(s->mode==83){s->cc_pressed=false;s->pending|=REDRAW;}pointer_cursor_leave(&s->pointer_cursor);if(s->mode==72){s->clip_pressed=false;s->clip_click_valid=false;clip_pointer_update(s);return;}if(notice_mode(s)){s->hover_zone=-1;notice_event(s,4);return;}if(!s->pointer_pressed&&s->mode==3){if(s->widget_dragged)s->pending|=REDRAW;s->pressed_widget=0;s->widget_dragged=false;s->widget_zone=-1;}hover_update(s); }
+static void pointer_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *surface) { (void)p; (void)serial; (void)surface; struct host*s=d;embedded_input_drag_cancel(s);s->inside=false;s->control_down=false;s->language_press_instance=s->language_click_instance=0;if(s->mode==3&&s->embedded_display[11]){sangui_shm_embedded_display_drag_end(0,s->embedded_display,G_N_ELEMENTS(s->embedded_display));s->pending|=REDRAW;}if(s->mode==DESKTOP_SURFACE_MODE||s->mode==DESKTOP_EDITOR_MODE){if(s->pointer_pressed){s->pointer_pressed=false;editor_event(s,6);}pointer_cursor_leave(&s->pointer_cursor);return;}feedback_update(s);if(s->home_drag_armed){s->home_drag_suppress=true;home_drag_cancel(s);}if(s->mode==1){s->start_scroll_drag=false;s->start_press_active=false;}if(settings_picker_native(s))s->settings_native_down=false;if(s->mode==7&&!s->editor_down&&!s->settings_chooser)editor_event(s,6);if(s->mode==150)s->pointer_pressed=false;if(s->mode==170||s->mode==171||s->mode==210||s->mode==220){s->pointer_pressed=false;editor_event(s,4);}if(s->mode==85){s->pointer_pressed=false;editor_event(s,4);}if(s->mode==71)s->agent_pressed=false;if(s->mode==83){s->cc_pressed=false;s->pending|=REDRAW;}pointer_cursor_leave(&s->pointer_cursor);if(s->mode==72){s->clip_pressed=false;s->clip_click_valid=false;clip_pointer_update(s);return;}if(notice_mode(s)){s->hover_zone=-1;notice_event(s,4);return;}if(!s->pointer_pressed&&s->mode==3){if(s->widget_dragged)s->pending|=REDRAW;s->pressed_widget=0;s->widget_dragged=false;s->widget_zone=-1;}hover_update(s); }
 static void pointer_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t x, wl_fixed_t y) {
     (void)p; (void)t;
     struct host *s = d;
@@ -1492,7 +1494,7 @@ static bool text_key(struct host*s,int field,xkb_keysym_t sym,uint32_t key,bool 
  return false;
 }
 static void key_enter(void*d,struct wl_keyboard*k,uint32_t serial,struct wl_surface*surf,struct wl_array*keys){(void)k;(void)serial;(void)surf;(void)keys;struct host*s=d;if(s->launcher_closing)return;s->focused=true;if(s->mode==1||s->mode==70)memset(s->code_down,0,sizeof s->code_down);if(s->mode==1)start_code_event(s,0,false);caret_reset(s);}
-static void key_leave(void*d,struct wl_keyboard*k,uint32_t serial,struct wl_surface*surf){(void)k;(void)serial;(void)surf;struct host*s=d;s->focused=false;paste_transport_focus_lost(s->paste);s->paste_field=-1;s->pending|=REDRAW;if(s->mode==3){s->setting_dropdown=s->setting_edit=0;slider_cancel(s);}if(s->mode==70)editor_event(s,25);else if(s->menu&&s->mode!=3&&s->mode!=7&&s->mode!=71&&s->mode!=80&&s->mode!=82&&s->mode!=170&&s->mode!=171&&!s->settings_chooser)request_menu_close(s);}
+static void key_leave(void*d,struct wl_keyboard*k,uint32_t serial,struct wl_surface*surf){(void)k;(void)serial;(void)surf;struct host*s=d;embedded_input_drag_cancel(s);s->focused=false;paste_transport_focus_lost(s->paste);s->paste_field=-1;s->pending|=REDRAW;if(s->mode==3){s->setting_dropdown=s->setting_edit=0;slider_cancel(s);}if(s->mode==70)editor_event(s,25);else if(s->menu&&s->mode!=3&&s->mode!=7&&s->mode!=71&&s->mode!=80&&s->mode!=82&&s->mode!=170&&s->mode!=171&&!s->settings_chooser)request_menu_close(s);}
 static unsigned recording_selector_key(xkb_keysym_t sym,bool shift){
  if(sym==XKB_KEY_Escape)return 7;
  if(sym==XKB_KEY_Up||sym==XKB_KEY_Page_Up)return 5;
@@ -1682,7 +1684,7 @@ static void seat_caps(void *d, struct wl_seat *seat, uint32_t caps) {
     struct host *s = d;
     if(s==panel_probe_host||s->mode==9||s->mode==10||s->mode==84)return;
     if(s->menu && s->mode!=81 && (caps&WL_SEAT_CAPABILITY_KEYBOARD) && !s->keyboard){s->keyboard=wl_seat_get_keyboard(seat);if(s->keyboard)wl_keyboard_add_listener(s->keyboard,&keyboard_listener,s);}
-    if(!(caps&WL_SEAT_CAPABILITY_KEYBOARD) && s->keyboard){s->focused=false;paste_transport_focus_lost(s->paste);s->paste_field=-1;wl_keyboard_destroy(s->keyboard);s->keyboard=NULL;}
+    if(!(caps&WL_SEAT_CAPABILITY_KEYBOARD) && s->keyboard){embedded_input_drag_cancel(s);s->focused=false;paste_transport_focus_lost(s->paste);s->paste_field=-1;wl_keyboard_destroy(s->keyboard);s->keyboard=NULL;}
     if ((caps & WL_SEAT_CAPABILITY_POINTER) && !s->pointer) {
         s->pointer = wl_seat_get_pointer(seat);
         if (s->pointer) wl_pointer_add_listener(s->pointer, &pointer_listener, s);
@@ -1748,7 +1750,7 @@ static void global_remove(void *d, struct wl_registry *reg, uint32_t name) {
     if(s->paste_global==name){s->paste_global=0;s->paste_version=0;paste_close(s);}
     if(session_owner(s)&&s->clipboard.global==name){s->clipboard.global=0;shell_clip_detach(&s->clipboard);s->pending|=REDRAW;}
     if (s->seat && s->seat_name == name) {
-        paste_close(s);s->focused=false;
+        paste_close(s);embedded_input_drag_cancel(s);s->focused=false;
         if(session_owner(s)){shell_clip_detach(&s->clipboard);s->pending|=REDRAW;}
         if(s->keyboard) {wl_keyboard_destroy(s->keyboard);s->keyboard=NULL;}
         if (s->pointer){if(s->mode==DESKTOP_EDITOR_MODE&&s->pointer_pressed){s->pointer_pressed=false;editor_event(s,6);}pointer_cursor_detach(&s->pointer_cursor);wl_pointer_destroy(s->pointer);}

@@ -25,6 +25,7 @@ int main(void){
  assert(!embedded_input_result(s,3020)&&applies==0);
  embedded_input_mark_painted(s);assert(embedded_input_result(s,3020)&&s->embedded_input[11]==20);
  assert(!embedded_input_result(s,300)&&applies==0); /* new staged value not painted yet */
+ s->input_slider_drag=true;embedded_input_drag_cancel(s);assert(!s->input_slider_drag&&s->settings_press_cancelled&&s->embedded_input[11]==20&&applies==0);
  embedded_input_mark_painted(s);assert(embedded_input_result(s,300)&&applies==1&&target==20&&job.seen.units==-25);
  assert(!embedded_input_result(s,300)&&!embedded_input_result(s,302)&&applies==1);
  embedded_input_leave(s);assert(s->embedded_input[8]==3&&s->input_edit_task); /* explicit write may finish */
