@@ -32,7 +32,25 @@ static int pulse_protocol_fixture(void){
  }
  assert(!s->cc_frames);sangui_shm_close(h);cfg_close();return 0;
 }
+static void group_motion_paint(uint64_t h){
+ int offset=sangui_shm_group_scroll_sample(h,240);assert(sangui_shm_begin(h)==1);sangui_shm_fill(h,cfg_color(C_BG));sangui_shm_rect(h,10+offset,20,10,10,0xff00ff);assert(sangui_shm_present(h)==0);
+}
+static void group_motion_until(uint64_t h,double wanted){
+ struct host*s=host(h);uint64_t deadline=millis()+1000;
+ while(fabs(s->group_scroll-wanted)>.0001||s->group_scroll_active){assert(millis()<deadline);int events=sangui_shm_poll(h,250);assert(!(events&CLOSED));if(events&REDRAW)group_motion_paint(h);}
+ if(s->pending&REDRAW){s->pending&=~REDRAW;group_motion_paint(h);}
+ assert(!s->frame_callback);
+}
+static int group_scroll_protocol_fixture(void){
+ cfg_load();assert(cfg_set_animation_scheme(0)==0&&cfg_set_animation_ms(MOTION_HOVER,140)==0);
+ struct host parent={.width=1920,.height=40};parent.outputs[0]=(struct output){.wl=(struct wl_output*)1,.name=5,.entered=true,.scale=1,.logical_h=1080};
+ uint64_t h=open_layer(132,82,&parent,720,332);assert(h);struct host*s=host(h);assert(wl_display_roundtrip(s->display)>=0&&s->configured&&s->pointer&&wl_proxy_get_version((struct wl_proxy*)s->pointer)>=5);
+ s->pending=0;group_motion_paint(h);group_motion_until(h,30.);assert(wl_display_roundtrip(s->display)>=0);group_motion_until(h,31.25);assert(wl_display_roundtrip(s->display)>=0);group_motion_until(h,31.625);
+ uint64_t idle=millis();while(millis()-idle<180){int events=sangui_shm_poll(h,30);assert(!(events&(CLOSED|REDRAW)));assert(!s->frame_callback);}
+ assert(!s->group_scroll_active);puts("PASS: live task preview wheel easing, direct finger and fractional terminal, no idle callbacks");sangui_shm_close(h);cfg_close();return 0;
+}
 int main(int argc,char**argv){
+ if(argc==2&&!strcmp(argv[1],"group-scroll-protocol"))return group_scroll_protocol_fixture();
  if(argc==2&&!strcmp(argv[1],"pulse-protocol"))return pulse_protocol_fixture();
  if(argc==2&&!strcmp(argv[1],"protocol"))return protocol_fixture();
  if(argc==2&&!strcmp(argv[1],"protocol-live"))return live_fixture();

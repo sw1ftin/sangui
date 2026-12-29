@@ -1,6 +1,6 @@
 namespace sangui
 
-priv struct GroupPreviewCard {title:str, image:u64, flags:i32}
+priv struct GroupPreviewCard {title:str, image:u64, flags:i32, status:i32}
 priv fn group_preview_fit_text(h:u64,t:str,width:i32)->str needs {ShmHost} {
     let n=0u64
     while n<t.len()&&n<240 {
@@ -28,6 +28,7 @@ priv fn group_preview_draw(h:u64,l:GroupPreviewLayout,windows:[GroupPreviewCard]
     let ready=ShmHost.begin(h)
     if ready<=0 {return ready}
     ShmHost.fill(h,ShmHost.color(1))
+    ShmHost.start_clip(h,6,6,l.w-12,l.h-12)
     let i=0i32
     while i<l.count {
         let index=l.first+i
@@ -43,26 +44,23 @@ priv fn group_preview_draw(h:u64,l:GroupPreviewLayout,windows:[GroupPreviewCard]
         let title=group_preview_fit_text(h,if c.title.len()==0 {"Untitled"} else {c.title},r.w-65)
         ShmHost.text(h,std.bytes.of_str(title),r.x+32,r.y+1,32,12,1,ShmHost.color(4))
         ShmHost.group_close_mark(h,close.x,close.y,close.w,close.h,if close_hot&&down {2} else if close_hot {1} else {0})
-        ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)
+        let cx=std.num.max(6,r.x);let cy=std.num.max(6,r.y);let cr=std.num.min(l.w-6,r.x+r.w);let cb=std.num.min(l.h-6,r.y+r.h);ShmHost.cursor_region(h,cx,cy,cr-cx,cb-cy,CURSOR_HAND)
         if l.cards {
             let frame=group_preview_image_rect(r)
             ShmHost.group_thumbnail(h,c.image,frame.x,frame.y,frame.w,frame.h)
+            if c.image==0&&c.status==2 {
+                let label="Unavailable"
+                let tw=ShmHost.text_width(h,std.bytes.of_str(label),11,0)
+                ShmHost.text(h,std.bytes.of_str(label),frame.x+(frame.w-tw)/2,frame.y+frame.h/2+13,18,11,0,ShmHost.color(5))
+            }
         }
         i=i+1
     }
-    if l.pages>1 {
-        let y=l.h-30
-        let half=l.w/2
-        let prev=l.page>0
-        let next=l.page+1<l.pages
-        ShmHost.rect(h,6,y+2,l.w-12,1,ShmHost.color(6))
-        ShmHost.text(h,std.bytes.of_str("‹"),14,y,28,18,1,ShmHost.color(if prev {4} else {5}))
-        ShmHost.text(h,std.bytes.of_str("›"),l.w-23,y,28,18,1,ShmHost.color(if next {4} else {5}))
-        let label="${l.page+1}/${l.pages}"
-        let tw=ShmHost.text_width(h,std.bytes.of_str(label),11,0)
-        ShmHost.text(h,std.bytes.of_str(label),half-tw/2,y,28,11,0,ShmHost.color(5))
-        if prev {ShmHost.cursor_region(h,0,y,half,30,CURSOR_HAND)}
-        if next {ShmHost.cursor_region(h,half,y,l.w-half,30,CURSOR_HAND)}
+    ShmHost.start_unclip(h)
+    if l.max_scroll>0 {
+        let length=l.span;let thumb=std.num.min(length,std.num.max(18,length*length/(length+l.max_scroll)));let at=6+(length-thumb)*l.offset/l.max_scroll
+        if l.cards {ShmHost.home_round(h,6,l.h-4,length,2,1,6,0);ShmHost.home_round(h,at,l.h-4,thumb,2,1,5,0)}
+        else {ShmHost.home_round(h,l.w-4,6,2,length,1,6,0);ShmHost.home_round(h,l.w-4,at,2,thumb,1,5,0)}
     }
     if hot.kind==1&&pointer!=0 {
         let local=hot.index-l.first
@@ -78,15 +76,15 @@ priv fn group_preview_draw(h:u64,l:GroupPreviewLayout,windows:[GroupPreviewCard]
     if ShmHost.present(h)<0 {return -1}
     1
 }
-priv fn group_preview_fixture(path:str,cards:bool,tip:bool,scale:i32)->u8 needs {ShmHost} {
+priv fn group_preview_fixture(path:str,cards:bool,tip:bool,scale:i32,unavailable:bool)->u8 needs {ShmHost} {
     let a=if cards {ShmHost.group_fixture_image(0)} else {0u64}
-    let b=if cards {ShmHost.group_fixture_image(1)} else {0u64}
+    let b=if cards&&!unavailable {ShmHost.group_fixture_image(1)} else {0u64}
     let c=if cards {ShmHost.group_fixture_image(2)} else {0u64}
     defer {if a!=0 {ShmHost.editor_free(a)};if b!=0 {ShmHost.editor_free(b)};if c!=0 {ShmHost.editor_free(c)}}
     let rows:[GroupPreviewCard;3]=[
-        GroupPreviewCard{title:"Sangui – src/main.blood",image:a,flags:1},
-        GroupPreviewCard{title:"Documentation | Sangui",image:b,flags:0},
-        GroupPreviewCard{title:"Тестовое окно с длинным названием",image:c,flags:0}
+        GroupPreviewCard{title:"Sangui – src/main.blood",image:a,flags:1,status:0},
+        GroupPreviewCard{title:"Documentation | Sangui",image:b,flags:0,status:if unavailable {2}else{0}},
+        GroupPreviewCard{title:"Тестовое окно с длинным названием",image:c,flags:0,status:0}
     ]
     let l=group_preview_layout(if cards {1280} else {320},720,40,640,3,0,cards)
     let h=ShmHost.preview_scaled(l.w,l.h,scale)
@@ -100,6 +98,16 @@ priv fn group_preview_fixture(path:str,cards:bool,tip:bool,scale:i32)->u8 needs 
     0u8
 }
 
+priv fn group_scroll_fixture(path:str,cards:bool,scale:i32)->u8 needs {ShmHost} {
+    let rows:Vec<GroupPreviewCard>=[];let image=if cards {ShmHost.group_fixture_image(0)}else{0u64};defer {if image!=0 {ShmHost.editor_free(image)}}
+    for i in 0..12i32 {rows.push(GroupPreviewCard{title:"Window ${i}",image:image,flags:0,status:0})}
+    let l=group_preview_layout(1280,540,40,640,12,0,cards);let h=ShmHost.preview_scaled(l.w,l.h,scale);if h==0 {return 2u8};defer ShmHost.close(h)
+    ShmHost.mode(h,82);let _=ShmHost.group_scroll_sample(h,l.max_scroll);if group_preview_draw(h,l,rows.view_of(),group_preview_none(),group_preview_none(),0u64)!=1 {return 2u8}
+    if ShmHost.group_scroll_fixture(h,9)!=27||(ShmHost.group_event(h)>>32)!=3 {return 2u8}
+    let offset=ShmHost.group_scroll_sample(h,l.max_scroll);let moved=group_preview_layout(1280,540,40,640,12,offset,cards)
+    if offset!=27||moved.count<=moved.capacity||group_preview_draw(h,moved,rows.view_of(),group_preview_none(),group_preview_none(),0u64)!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
+    0u8
+}
 priv fn group_event_hit(l:GroupPreviewLayout,event:u64)->GroupPreviewHit {
     if event==0 {return group_preview_none()}
     group_preview_hit(l,((event>>16)&65535).to_i32(),(event&65535).to_i32())
@@ -110,7 +118,7 @@ priv fn group_draw_live(h:u64,l:GroupPreviewLayout,n:i32,pressed:GroupPreviewHit
     let i=0i32
     while i<n {
         let size=std.num.max(0,std.num.min(512,ShmHost.group_title(i,mut buf.view_of_mut())))
-        cards.push(GroupPreviewCard{title:std.text.from_utf8_lossy(buf.view_of()[0..size.to_u64()]),image:ShmHost.group_image(i),flags:ShmHost.group_flags(i)})
+        cards.push(GroupPreviewCard{title:std.text.from_utf8_lossy(buf.view_of()[0..size.to_u64()]),image:ShmHost.group_image(i),flags:ShmHost.group_flags(i),status:ShmHost.group_capture_status(i)})
         i=i+1
     }
     let p=ShmHost.group_pointer(h)

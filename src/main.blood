@@ -554,24 +554,23 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             if (te&1)!=0 {group_preview_cancel(mut group);ShmHost.group_block(h)}
             if (te&2)!=0 {tooltip_dirty=true}
             let e=ShmHost.group_event(tooltip)
-            while e!=0&&group.phase!=0 {
-                let t=group_event_hit(group_layout,e)
-                if (e>>32)==1 {group_preview_press(mut group,t)}
+            while e!=0&&group.phase!=0&&group_visible {
+                if (e>>32)==3 {group.pressed=group_preview_none();group_visible=false;tooltip_dirty=true}
                 else {
-                    let result=group_preview_release(mut group,t)
-                    if result.kind==1||result.kind==2 {let _acted=ShmHost.group_action(h,result.kind,result.index);ShmHost.group_block(h)}
-                    else if result.kind==3 {
-                        group_layout=group_preview_layout(ShmHost.width(h),ShmHost.group_output_height(h),BAR_HEIGHT,ShmHost.group_center(h),group_n,result.index,ShmHost.group_cards()!=0)
-                        ShmHost.resize_popup(tooltip,group_layout.w,group_layout.h,group_layout.x);tooltip_dirty=true
-                    }
+                    let t=group_event_hit(group_layout,e)
+                    if (e>>32)==1 {group_preview_press(mut group,t)}
+                    else {let result=group_preview_release(mut group,t);if result.kind==1||result.kind==2 {let _acted=ShmHost.group_action(h,result.kind,result.index);ShmHost.group_block(h)}}
                 }
                 e=ShmHost.group_event(tooltip)
             }
+            while e!=0 {e=ShmHost.group_event(tooltip)}
             if group.phase!=0 {
-                let changed=ShmHost.group_step(h,tooltip,group_preview_capture_count(group_n,group_layout.cards),if group.phase==2&&group_visible {1} else {0})
+                let scroll=ShmHost.group_scroll_sample(tooltip,group_layout.max_scroll)
+                if scroll!=group_layout.offset {group.pressed=group_preview_none();group_visible=false;tooltip_dirty=true;group_layout=group_preview_layout(ShmHost.width(h),ShmHost.group_output_height(h),BAR_HEIGHT,ShmHost.group_center(h),group_n,scroll,group_layout.cards)}
+                let changed=ShmHost.group_step(h,tooltip,group_layout.first,group_preview_capture_count(group_layout.count,group_layout.cards),if group.phase==2&&group_visible {1} else {0})
                 if changed!=0 {
                     if group_layout.cards&&ShmHost.group_cards()==0 {
-                        group.pressed=group_preview_none()
+                        group.pressed=group_preview_none();group_visible=false;ShmHost.group_scroll_reset(tooltip)
                         group_layout=group_preview_layout(ShmHost.width(h),ShmHost.group_output_height(h),BAR_HEIGHT,ShmHost.group_center(h),group_n,0,false)
                         if group_layout.capacity==0 {group_preview_cancel(mut group)}
                         else {ShmHost.resize_popup(tooltip,group_layout.w,group_layout.h,group_layout.x)}
@@ -581,7 +580,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                 if tooltip_dirty&&group.phase!=0 {
                     let drawn=group_draw_live(tooltip,group_layout,group_n,group.pressed)
                     if drawn<0 {group_preview_cancel(mut group)}
-                    else if drawn==1&&!group_visible {group_visible=true;let _capture=ShmHost.group_step(h,tooltip,group_preview_capture_count(group_n,group_layout.cards),if group.phase==2 {1} else {0})}
+                    else if drawn==1&&!group_visible {group_visible=true;ShmHost.group_presented(tooltip,group_layout.first,group_preview_capture_count(group_layout.count,group_layout.cards));let _capture=ShmHost.group_step(h,tooltip,group_layout.first,group_preview_capture_count(group_layout.count,group_layout.cards),if group.phase==2 {1} else {0})}
                     tooltip_dirty=false
                 }
             }
@@ -597,6 +596,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             ShmHost.hover_cancel()
             hover_token=token;hover_deadline=ShmHost.now_ms()+ShmHost.hover_delay().to_u64();hover_started=false
         }
+        if tooltip!=0&&ShmHost.hover_refresh(h,hover_token)!=0 {ShmHost.close(tooltip);tooltip=0u64;hover_deadline=ShmHost.now_ms()}
         if hover_token!=0&&tooltip==0&&ShmHost.now_ms()>=hover_deadline {
             hover_started=true
             if ShmHost.hover_step(h,hover_token)>0 {

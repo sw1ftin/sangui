@@ -17,8 +17,11 @@ sources_without_bridge=$(printf '%s\n' "$sources" | grep -v '^native/display_bri
 "${CC:-cc}" -std=c17 -O0 -Inative -ffunction-sections -fdata-sections -Wl,--gc-sections tests/display_host_transaction_test.c $sources_without_bridge "$work/host.a" $flags -lm -pthread -ldl -o "$work/display_host_transaction"
 "$work/display_host_transaction"
 python3 tests/mock_start_motion.py "$work/motion"
+python3 tests/mock_group_scroll.py "$work/motion"
 
 python3 tests/mock_pulse_resize.py "$work/motion"
 
 "${CC:-cc}" -std=c17 -O0 -Inative -ffunction-sections -fdata-sections -Wl,--gc-sections tests/night_runtime_test.c $sources "$work/host.a" $flags -lm -pthread -ldl -o "$work/night-runtime"
 python3 tests/mock_night_gamma.py "$work/night-runtime" --host
+"${CC:-cc}" -std=c17 -O0 -Inative -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,--wrap=wl_display_connect tests/task_preview_capture_test.c $sources "$work/host.a" $flags -lm -pthread -ldl -o "$work/task-preview"
+python3 -S tests/mock_task_preview_capture.py "$work/task-preview"

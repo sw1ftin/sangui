@@ -1,7 +1,7 @@
 namespace sangui
 
 priv const GROUP_PREVIEW_GRACE:u64=220u64
-priv const GROUP_PREVIEW_CAPTURES:i32=4
+priv const GROUP_PREVIEW_CAPTURES:i32=5
 @derive(Copy, Eq)
 priv struct GroupPreviewHit {kind:i32,index:i32}
 @derive(Copy, Eq)
@@ -63,9 +63,9 @@ priv fn group_preview_release(mut s:GroupPreviewState,target:GroupPreviewHit)->G
 }
 @derive(Copy, Eq)
 priv struct GroupPreviewLayout {
-    x:i32,y:i32,w:i32,h:i32,cols:i32,rows:i32,cell_w:i32,cell_h:i32,capacity:i32,first:i32,count:i32,pages:i32,page:i32,cards:bool
+    x:i32,y:i32,w:i32,h:i32,cols:i32,rows:i32,cell_w:i32,cell_h:i32,capacity:i32,first:i32,count:i32,offset:i32,max_scroll:i32,span:i32,cards:bool
 }
-priv fn group_preview_layout(output_w:i32,output_h:i32,bar_height:i32,center:i32,total:i32,page:i32,capture:bool)->GroupPreviewLayout {
+priv fn group_preview_layout(output_w:i32,output_h:i32,bar_height:i32,center:i32,total:i32,scroll:i32,capture:bool)->GroupPreviewLayout {
     let available_w=std.num.max(0,output_w-12)
     let available_h=std.num.max(0,output_h-bar_height-12)
     let cards=capture&&available_w>=212&&available_h>=204
@@ -74,22 +74,22 @@ priv fn group_preview_layout(output_w:i32,output_h:i32,bar_height:i32,center:i32
     let cols=if cards {std.num.max(1,std.num.min(4,(available_w-4)/(cell_w+8)))} else {1}
     let rows=if cards {1} else {std.num.max(0,std.num.min(8,(available_h-12)/(cell_h+4)))}
     let n=std.num.max(0,total)
-    let capacity=if cell_w<84||rows<1||n==0 {0} else {cols*rows}
-    let paged=capacity>0&&n>capacity
-    let used_rows=if !cards&&paged {std.num.max(0,std.num.min(rows,(available_h-42)/(cell_h+4)))} else {rows}
-    let capacity=if capacity==0 {0} else {cols*used_rows}
-    let pages=if capacity>0 {(n+capacity-1)/capacity} else {0}
-    let page=std.num.max(0,std.num.min(page,pages-1))
-    let first=page*capacity
-    let count=if capacity>0 {std.num.min(capacity,n-first)} else {0}
-    let used_cols=if cards {count} else {1}
-    let height=if capacity==0 {0} else {12+(if cards {1} else {std.num.min(n,used_rows)})*(cell_h+4)+(if pages>1 {30} else {0})}
-    let width=if capacity==0 {0} else {4+used_cols*(cell_w+8)}
+    let capacity=if cell_w<84||rows<1||n==0 {0} else {std.num.min(n,cols*rows)}
+    let step=if cards {cell_w+8}else{cell_h+4}
+    let length=if cards {cell_w}else{cell_h};let gap=step-length
+    let span=std.num.max(0,capacity*step-gap)
+    let maximum=std.num.max(0,(n-capacity)*step)
+    let offset=std.num.max(0,std.num.min(scroll,maximum))
+    let first=if capacity==0 {0}else{offset/step+(if offset%step>=length {1}else{0})}
+    let end=if capacity==0 {0}else{std.num.min(n,(offset+span+step-1)/step)}
+    let count=std.num.max(0,end-first)
+    let height=if capacity==0 {0}else if cards {12+cell_h+4}else{12+capacity*step}
+    let width=if capacity==0 {0}else if cards {4+capacity*step}else{4+cell_w+8}
     let place=fit_popup(output_w,width,center)
-    GroupPreviewLayout{x:if capacity==0 {0} else {place.x},y:std.num.max(0,output_h-bar_height-height-6),w:width,h:height,cols:cols,rows:used_rows,cell_w:cell_w,cell_h:cell_h,capacity:capacity,first:first,count:count,pages:pages,page:page,cards:cards}
+    GroupPreviewLayout{x:if capacity==0 {0} else {place.x},y:std.num.max(0,output_h-bar_height-height-6),w:width,h:height,cols:cols,rows:rows,cell_w:cell_w,cell_h:cell_h,capacity:capacity,first:first,count:count,offset:offset,max_scroll:maximum,span:span,cards:cards}
 }
 priv fn group_preview_cell(l:GroupPreviewLayout,i:i32)->Rect {
-    Rect{x:6+(if l.cards {i%l.cols} else {0})*(l.cell_w+8),y:6+(if l.cards {i/l.cols} else {i})*(l.cell_h+4),w:l.cell_w,h:l.cell_h}
+    Rect{x:6+(if l.cards {(l.first+i)*(l.cell_w+8)-l.offset} else {0}),y:6+(if l.cards {0} else {(l.first+i)*(l.cell_h+4)-l.offset}),w:l.cell_w,h:l.cell_h}
 }
 priv fn group_preview_close_rect(r:Rect)->Rect {
     Rect{x:r.x+r.w-30,y:r.y+3,w:26,h:26}
@@ -98,7 +98,7 @@ priv fn group_preview_image_rect(r:Rect)->Rect {
     Rect{x:r.x+6,y:r.y+36,w:r.w-12,h:r.h-42}
 }
 priv fn group_preview_hit(l:GroupPreviewLayout,x:i32,y:i32)->GroupPreviewHit {
-    if x<0||y<0||x>=l.w||y>=l.h {return group_preview_none()}
+    if x<6||y<6||x>=l.w-6||y>=l.h-6 {return group_preview_none()}
     let i=0i32
     while i<l.count {
         let r=group_preview_cell(l,i)
@@ -106,10 +106,6 @@ priv fn group_preview_hit(l:GroupPreviewLayout,x:i32,y:i32)->GroupPreviewHit {
             return GroupPreviewHit{kind:if hit(group_preview_close_rect(r),x,y) {2} else {1},index:l.first+i}
         }
         i=i+1
-    }
-    if l.pages>1&&y>=l.h-30 {
-        if x<l.w/2&&l.page>0 {return GroupPreviewHit{kind:3,index:l.page-1}}
-        if x>=l.w/2&&l.page+1<l.pages {return GroupPreviewHit{kind:3,index:l.page+1}}
     }
     group_preview_none()
 }
