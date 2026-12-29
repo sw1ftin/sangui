@@ -66,7 +66,8 @@ run recording-sources tests/recording_sources_test.c native/recording_sources.c 
 run recording-indicator -ffunction-sections -fdata-sections -Wl,--gc-sections -Wno-unused-function tests/recording_indicator_test.c $img $json $clip
 CC="$CC" sh tests/recording_backend.sh
 run output-view tests/output_view_test.c native/taskbar.c native/config.c native/icons.c native/input_snapshot.c native/input_layout_cycle.c $img $json
-run media tests/media_widget_test.c native/media_widget.c $gio
+run media tests/media_widget_test.c native/media_widget.c native/media_art.c $img
+run media-art tests/media_art_test.c native/media_art.c $img
 run cc tests/control_center_test.c native/control_center.c native/audio_mixer.c native/connections.c $gio $json
 "$CC" $flags tests/control_center_process_test.c native/control_center.c native/audio_mixer.c native/connections.c $gio $json "$lib" $libs -o "$work/cc-process"
 python3 tests/control_center_process.py "$work/cc-process"
@@ -111,12 +112,13 @@ run app-preferences-ui -Wno-unused-function tests/app_preferences_ui_test.c $(fi
 run quick-settings -Wno-unused-function tests/quick_settings_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
 run typography-settings -Wno-unused-function tests/typography_settings_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
 run clock-settings -Wno-unused-function tests/clock_settings_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
+run resources-ui -Wno-unused-function tests/resource_widget_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
 run desktop-output-lifecycle -Wno-unused-function tests/desktop_output_lifecycle_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
 lib="$work/policy.a"
 if [ "${1:-}" = --session ]; then
     # These three tests require a disposable private named bus, never the
     # person's desktop session. Restricted sandboxes may deny bind().
-    "$CC" $flags tests/media_widget_bus_test.c native/media_widget.c $gio "$lib" $libs -o "$work/media-bus"
+    "$CC" $flags tests/media_widget_bus_test.c native/media_widget.c native/media_art.c $img "$lib" $libs -o "$work/media-bus"
     env -u DBUS_SESSION_BUS_ADDRESS timeout 10 dbus-run-session -- "$work/media-bus"
     "$CC" $flags tests/control_center_bus_test.c native/control_center.c native/audio_mixer.c native/connections.c $gio $json "$lib" $libs -o "$work/cc-bus"
     env -u DBUS_SESSION_BUS_ADDRESS timeout 10 dbus-run-session -- "$work/cc-bus"
@@ -134,6 +136,7 @@ if [ "${WORKSPACE:-}" = "$root" ]; then
     esac
     if [ -n "$daemon" ]; then
         sh tests/blood_cli_fixtures.sh "$daemon"
+        python3 tests/media_widget_integration.py "$daemon"
         python3 tests/app_theme_export.py "$daemon"
         SANGUI_TEST_SOCKET=1 python3 tests/local_runner.py "$daemon"
         python3 tests/mock_palette_wallpaper.py "$daemon"

@@ -18,7 +18,7 @@ int main(void) {
     GVariant *props=g_variant_ref_sink(g_variant_builder_end(&d));
     struct MediaSnapshot s;media_snapshot(props,&s);
     assert(!strcmp(s.title,"Local Track")&&!strcmp(s.artist,"Artist"));
-    assert(s.status==2&&s.can_toggle&&!s.can_next&&!s.can_previous);
+    assert(s.status==2&&s.can_toggle&&!s.can_next&&!s.can_previous&&!s.art_uri[0]);
     g_variant_unref(props);
     media_snapshot(NULL,&s);assert(!s.status&&!s.title[0]&&!s.can_toggle);
     return 0;
