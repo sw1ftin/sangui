@@ -23,7 +23,7 @@ priv struct HomeUse {id:str,count:u32}
 priv struct HomeAction {kind:i32,index:i32}
 @derive(Copy,Eq)
 priv struct HomeSelection {action:HomeAction,pending:i32}
-priv struct HomeCell {rect:Rect,action:HomeAction,label:str,detail:str}
+priv struct HomeCell {rect:Rect,action:HomeAction,label:str,detail:str,clip_top:i32,clip_bottom:i32}
 
 priv fn home_section_key(s:i32)->str {
     if s==HOME_RECENT {"recent"} else if s==HOME_FREQUENT {"frequent"} else if s==HOME_FOLDERS {"folders"} else if s==HOME_GRID {"apps"} else if s==HOME_PLACES {"places"} else {""}
@@ -152,10 +152,16 @@ priv fn home_groups(apps:Vec<HomeApp>)->Vec<i32> {
     result
 }
 priv fn home_add(mut cells:Vec<HomeCell>,r:Rect,kind:i32,index:i32,label:str,detail:str) {
-    cells.push(HomeCell{rect:r,action:HomeAction{kind:kind,index:index},label:label.clone(),detail:detail.clone()})
+    cells.push(HomeCell{rect:r,action:HomeAction{kind:kind,index:index},label:label.clone(),detail:detail.clone(),clip_top:0,clip_bottom:0})
 }
-priv fn home_body(mut cells:Vec<HomeCell>,r:Rect,kind:i32,index:i32,label:str,detail:str,top:i32,bottom:i32) {
-    if r.y>=top&&r.y+r.h<=bottom {home_add(mut cells,r,kind,index,label,detail)}
+// Negative scroll requests the full zero-offset keyboard scene, never the painted list.
+priv fn home_body(mut cells:Vec<HomeCell>,r:Rect,kind:i32,index:i32,label:str,detail:str,top:i32,bottom:i32,complete:bool) {
+    if complete||r.y<bottom&&r.y+r.h>top {cells.push(HomeCell{rect:r,action:HomeAction{kind:kind,index:index},label:label.clone(),detail:detail.clone(),clip_top:top,clip_bottom:bottom})}
+}
+priv fn home_hit_rect(c:HomeCell)->Rect {
+    if c.clip_bottom<=c.clip_top {return c.rect}
+    let y=std.num.max(c.rect.y,c.clip_top);let end=std.num.min(c.rect.y+c.rect.h,c.clip_bottom)
+    Rect{x:c.rect.x,y:y,w:c.rect.w,h:std.num.max(0,end-y)}
 }
 priv fn home_section_ids(c:HomeConfig,apps:Vec<HomeApp>,h:Vec<HomeUse>,section:i32,columns:i32)->Vec<i32> {
     if section==HOME_GRID {return home_visible(apps)}
@@ -212,7 +218,7 @@ priv fn home_cells(c:HomeConfig,apps:Vec<HomeApp>,h:Vec<HomeUse>,w:i32,height:i3
 priv fn home_cells_places(c:HomeConfig,apps:Vec<HomeApp>,h:Vec<HomeUse>,places:Vec<HomePlace>,w:i32,height:i32,scroll:i32,profile_width:i32)->Vec<HomeCell> {
     let cells:Vec<HomeCell>=[]
     if w<180||height<160 {return cells}
-    let pad=12;let inner=w-pad*2;let top=58;let bottom=height-54
+    let pad=12;let inner=w-pad*2;let top=58;let bottom=height-42
     home_add(mut cells,Rect{x:pad,y:12,w:inner-46,h:38},HOME_SEARCH,0,"Search apps","")
     home_add(mut cells,Rect{x:w-pad-40,y:12,w:40,h:38},HOME_BROWSE,HOME_GRID,"All apps","")
     let columns=std.num.max(2,std.num.min(5,inner/88))
@@ -224,23 +230,23 @@ priv fn home_cells_places(c:HomeConfig,apps:Vec<HomeApp>,h:Vec<HomeUse>,places:V
         let ids=if grid {home_inline_grid(apps)} else {home_section_ids(c,apps,h,section,columns)}
         if ids.len()==0 {continue}
         let n=std.num.min(if grid {c.rows*columns} else {2},ids.len().to_i32())
-        home_body(mut cells,Rect{x:pad+4,y:y,w:inner-40,h:22},HOME_SECTION,section,if grid {"Apps"} else {home_section_title(section)},"",top,bottom)
-        if !grid&&ids.len()>n.to_u64() {home_body(mut cells,Rect{x:w-pad-32,y:y,w:32,h:22},HOME_BROWSE,section,"View all", "",top,bottom)}
+        home_body(mut cells,Rect{x:pad+4,y:y,w:inner-40,h:22},HOME_SECTION,section,if grid {"Apps"} else {home_section_title(section)},"",top,bottom,scroll<0)
+        if !grid&&ids.len()>n.to_u64() {home_body(mut cells,Rect{x:w-pad-32,y:y,w:32,h:22},HOME_BROWSE,section,"View all", "",top,bottom,scroll<0)}
         y=y+24
         let cols=if grid {columns} else {2};let cw=inner/cols;let row=if grid {72} else {36}
         for i in 0..n {
             let item=ids[i.to_u64()];let r=Rect{x:pad+(i%cols)*cw,y:y+(i/cols)*row,w:cw-3,h:row}
             if grid&&item>=1000 {
                 let a=apps[(item-1000).to_u64()]
-                home_body(mut cells,r,HOME_BROWSE,item,a.folder,"",top,bottom)
+                home_body(mut cells,r,HOME_BROWSE,item,a.folder,"",top,bottom,scroll<0)
             } else {
                 let a=apps[item.to_u64()]
-                home_body(mut cells,r,HOME_LAUNCH,item,a.title,a.category,top,bottom)
+                home_body(mut cells,r,HOME_LAUNCH,item,a.title,a.category,top,bottom,scroll<0)
             }
         }
         y=y+((n+cols-1)/cols)*row+8
     }
-    if max_scroll>0 {home_add(mut cells,Rect{x:pad,y:height-54,w:inner,h:14},HOME_SCROLL,if offset==max_scroll {-84} else {84},if offset==max_scroll {"Back up"} else {"More sections"},"")}
+
     let footer=std.num.min(34,(inner-3)/5)
     let profile=std.num.min(std.num.max(footer,profile_width),std.num.max(footer,inner-5*footer-9))
     let fy=height-38
@@ -258,7 +264,7 @@ priv fn home_cells_places(c:HomeConfig,apps:Vec<HomeApp>,h:Vec<HomeUse>,places:V
     cells
 }
 priv fn home_click(cells:Vec<HomeCell>,x:i32,y:i32)->HomeAction {
-    for cell in cells {if hit(cell.rect,x,y)&&cell.action.kind!=HOME_NONE&&cell.action.kind!=HOME_SECTION&&cell.action.kind!=HOME_DISABLED {return cell.action}}
+    for cell in cells {if hit(home_hit_rect(cell),x,y)&&cell.action.kind!=HOME_NONE&&cell.action.kind!=HOME_SECTION&&cell.action.kind!=HOME_DISABLED {return cell.action}}
     HomeAction{kind:HOME_NONE,index:0}
 }
 priv fn home_select(a:HomeAction,pending:i32)->HomeSelection {
@@ -331,10 +337,10 @@ priv fn home_folder_layout(apps:Vec<HomeApp>,view:i32,w:i32,height:i32)->HomeFol
     let cols=std.num.min(maxcols,std.num.max(2,n));let width=std.num.min(w-16,cols*90+16)
     let row=if height<200 {38} else if height<260 {56} else {72}
     let base_rows=std.num.max(1,std.num.min(3,(height-114)/row))
-    let maxrows=if n>base_rows*cols {std.num.max(1,std.num.min(3,(height-148)/row))} else {base_rows}
+    let maxrows=base_rows
     let rows=std.num.max(1,std.num.min(maxrows,(n+cols-1)/cols))
     let more=n>rows*cols
-    let ht=std.num.min(height-50,48+rows*row+8+if more {34} else {0})
+    let ht=std.num.min(height-50,48+rows*row+8)
     HomeFolderLayout{panel:Rect{x:(w-width)/2,y:std.num.max(4,(height-48-ht)/2),w:width,h:ht},cols:cols,rows:rows,row:row,more:more}
 }
 priv fn home_folder_cells(apps:Vec<HomeApp>,view:i32,w:i32,height:i32,scroll:i32)->Vec<HomeCell> {
@@ -344,11 +350,10 @@ priv fn home_folder_cells(apps:Vec<HomeApp>,view:i32,w:i32,height:i32,scroll:i32
     home_add(mut cells,Rect{x:p.x+8,y:p.y+6,w:36,h:34},HOME_BROWSE,0,"Back","")
     home_add(mut cells,Rect{x:p.x+50,y:p.y+6,w:p.w-60,h:34},HOME_SECTION,0,home_browse_title(apps,view),"")
     let ids=home_folder_members(apps,view);let cw=(p.w-16)/l.cols
-    let off=std.num.min(std.num.max(0,(ids.len().to_i32()+l.cols-1)/l.cols-l.rows),std.num.max(0,scroll/72))*l.cols
-    let end=std.num.min(ids.len().to_i32(),off+l.rows*l.cols)
-    for j in off..end {let id=ids[j.to_u64()];let a=apps[id.to_u64()];let slot=j-off;let r=Rect{x:p.x+8+(slot%l.cols)*cw,y:p.y+46+(slot/l.cols)*l.row,w:cw-3,h:l.row};if r.y+r.h<=p.y+p.h {home_add(mut cells,r,HOME_LAUNCH,id,a.title,a.category)}}
-    if off>0 {home_add(mut cells,Rect{x:p.x+8,y:p.y+p.h-31,w:(p.w-20)/2,h:26},HOME_SCROLL,-72*l.rows,"Previous","")}
-    if end<ids.len().to_i32() {home_add(mut cells,Rect{x:p.x+p.w/2+2,y:p.y+p.h-31,w:(p.w-20)/2,h:26},HOME_SCROLL,72*l.rows,"Next","")}
+    let top=p.y+46;let bottom=std.num.min(p.y+p.h-8,top+l.rows*l.row)
+    let offset=std.num.max(0,std.num.min(scroll,std.num.max(0,((ids.len().to_i32()+l.cols-1)/l.cols-l.rows)*l.row)))
+    let first=if scroll<0 {0}else{(offset/l.row)*l.cols};let end=if scroll<0 {ids.len().to_i32()}else{std.num.min(ids.len().to_i32(),first+(l.rows+1)*l.cols)}
+    for j in first..end {let id=ids[j.to_u64()];let a=apps[id.to_u64()];let r=Rect{x:p.x+8+(j%l.cols)*cw,y:top+(j/l.cols)*l.row-offset,w:cw-3,h:l.row};home_body(mut cells,r,HOME_LAUNCH,id,a.title,a.category,top,bottom,scroll<0)}
     cells
 }
 priv fn home_browse_cells(apps:Vec<HomeApp>,history:Vec<HomeUse>,view:i32,w:i32,height:i32,scroll:i32)->Vec<HomeCell> {
@@ -365,20 +370,17 @@ priv fn home_browse_cells(apps:Vec<HomeApp>,history:Vec<HomeUse>,view:i32,w:i32,
         }
         eligible.push(i)
     }
-    let n=std.num.max(1,(height-100)/42)
-    let off=std.num.min(std.num.max(0,eligible.len().to_i32()-n),std.num.max(0,scroll/42))
-    let end=std.num.min(eligible.len().to_i32(),off+n)
-    for j in off..end {
-        let i=eligible[j.to_u64()];let r=Rect{x:12,y:54+(j-off)*42,w:w-24,h:38}
+    let top=54;let bottom=height-12;let offset=std.num.max(0,std.num.min(scroll,std.num.max(0,eligible.len().to_i32()*42-(bottom-top))))
+    let first=if scroll<0 {0}else{offset/42};let end=if scroll<0 {eligible.len().to_i32()}else{std.num.min(eligible.len().to_i32(),(offset+bottom-top+41)/42)}
+    for j in first..end {
+        let i=eligible[j.to_u64()];let r=Rect{x:12,y:top+j*42-offset,w:w-24,h:38}
         if view==HOME_PLACES {
             let labels:[str;4]=["Home","Downloads","Documents","Settings"]
-            home_add(mut cells,r,HOME_PLACE,i,labels[i.to_u64()],"")
-        } else if view==HOME_FOLDERS {home_add(mut cells,r,HOME_BROWSE,1000+i,home_group_key(apps[i.to_u64()]),"")}
-        else {home_add(mut cells,r,HOME_LAUNCH,i,apps[i.to_u64()].title,apps[i.to_u64()].category)}
+            home_body(mut cells,r,HOME_PLACE,i,labels[i.to_u64()],"",top,bottom,scroll<0)
+        } else if view==HOME_FOLDERS {home_body(mut cells,r,HOME_BROWSE,1000+i,home_group_key(apps[i.to_u64()]),"",top,bottom,scroll<0)}
+        else {home_body(mut cells,r,HOME_LAUNCH,i,apps[i.to_u64()].title,apps[i.to_u64()].category,top,bottom,scroll<0)}
     }
     if eligible.len()==0 {home_add(mut cells,Rect{x:12,y:54,w:w-24,h:36},HOME_NONE,0,"No applications","")}
-    if off>0 {home_add(mut cells,Rect{x:12,y:height-39,w:(w-28)/2,h:32},HOME_SCROLL,-42*n,"Previous","")}
-    if end<eligible.len().to_i32() {home_add(mut cells,Rect{x:w/2+2,y:height-39,w:(w-28)/2,h:32},HOME_SCROLL,42*n,"Next","")}
     cells
 }
 priv fn home_prefs_cells(c:HomeConfig,w:i32,height:i32,scroll:i32)->Vec<HomeCell> {
@@ -395,28 +397,26 @@ priv fn home_prefs_cells(c:HomeConfig,w:i32,height:i32,scroll:i32)->Vec<HomeCell
         for x in order {if i==x {found=true}}
         if !found {order.push(i)}
     }
-    let n=std.num.max(1,(height-100)/38)
-    let off=std.num.min(std.num.max(0,6-n),std.num.max(0,scroll/38))
-    for i in off..std.num.min(6,off+n) {
-        let y=54+(i-off)*38
+    let top=54;let bottom=height-12;let offset=std.num.max(0,std.num.min(scroll,std.num.max(0,6*38-(bottom-top))))
+    let first=if scroll<0 {0}else{offset/38};let end=if scroll<0 {6}else{std.num.min(6,(offset+bottom-top+37)/38)}
+    for i in first..end {
+        let y=top+i*38-offset
         if i<4 {
             let id=order[i.to_u64()]
             let visible=i<visible_count
-            home_add(mut cells,Rect{x:12,y:y,w:w-104,h:34},HOME_CFG_TOGGLE,id,home_section_title(id),if visible {"On"} else {"Off"})
-            if visible&&i>0 {home_add(mut cells,Rect{x:w-88,y:y,w:34,h:34},HOME_CFG_UP,id,"Up","")}
-            if visible&&i+1<visible_count {home_add(mut cells,Rect{x:w-50,y:y,w:38,h:34},HOME_CFG_DOWN,id,"Down","")}
-        } else if i==4 {home_add(mut cells,Rect{x:12,y:y,w:w-24,h:34},HOME_CFG_HISTORY,0,"Local launch history",if c.history {"On"} else {"Off"})}
-        else {home_add(mut cells,Rect{x:12,y:y,w:w-24,h:34},HOME_CFG_CLEAR,0,"Clear launch history","")}
+            home_body(mut cells,Rect{x:12,y:y,w:w-104,h:34},HOME_CFG_TOGGLE,id,home_section_title(id),if visible {"On"} else {"Off"},top,bottom,scroll<0)
+            if visible&&i>0 {home_body(mut cells,Rect{x:w-88,y:y,w:34,h:34},HOME_CFG_UP,id,"Up","",top,bottom,scroll<0)}
+            if visible&&i+1<visible_count {home_body(mut cells,Rect{x:w-50,y:y,w:38,h:34},HOME_CFG_DOWN,id,"Down","",top,bottom,scroll<0)}
+        } else if i==4 {home_body(mut cells,Rect{x:12,y:y,w:w-24,h:34},HOME_CFG_HISTORY,0,"Local launch history",if c.history {"On"} else {"Off"},top,bottom,scroll<0)}
+        else {home_body(mut cells,Rect{x:12,y:y,w:w-24,h:34},HOME_CFG_CLEAR,0,"Clear launch history","",top,bottom,scroll<0)}
     }
-    if off>0 {home_add(mut cells,Rect{x:12,y:height-39,w:(w-28)/2,h:32},HOME_SCROLL,-38*n,"Previous","")}
-    if off+n<6 {home_add(mut cells,Rect{x:w/2+2,y:height-39,w:(w-28)/2,h:32},HOME_SCROLL,38*n,"Next","")}
     cells
 }
 
 priv fn home_scroll_max(c:HomeConfig,apps:Vec<HomeApp>,history:Vec<HomeUse>,view:i32,w:i32,height:i32)->i32 {
     if w<180||height<160 {return 0}
-    if view==HOME_PREFS {return std.num.max(0,6-std.num.max(1,(height-100)/38))*38}
-    if view>=1000 {let l=home_folder_layout(apps,view,w,height);return std.num.max(0,(home_folder_members(apps,view).len().to_i32()+l.cols-1)/l.cols-l.rows)*72}
+    if view==HOME_PREFS {return std.num.max(0,6*38-(height-66))}
+    if view>=1000 {let l=home_folder_layout(apps,view,w,height);return std.num.max(0,(home_folder_members(apps,view).len().to_i32()+l.cols-1)/l.cols-l.rows)*l.row}
     if view!=0 {
         let n=if view==HOME_PLACES {4} else if view==HOME_FOLDERS {home_groups(apps).len().to_i32()} else if view==HOME_RECENT||view==HOME_FREQUENT {home_rank(apps,history,view==HOME_FREQUENT).len().to_i32()} else {
             let count=0i32
@@ -425,7 +425,7 @@ priv fn home_scroll_max(c:HomeConfig,apps:Vec<HomeApp>,history:Vec<HomeUse>,view
             }
             count
         }
-        return std.num.max(0,n-std.num.max(1,(height-100)/42))*42
+        return std.num.max(0,n*42-(height-66))
     }
     let total=0i32
     let columns=std.num.max(2,std.num.min(5,(w-24)/88))
@@ -437,7 +437,7 @@ priv fn home_scroll_max(c:HomeConfig,apps:Vec<HomeApp>,history:Vec<HomeUse>,view
         let row=if section==HOME_GRID {72} else {36}
         total=total+row*rows+32
     }
-    std.num.max(0,total-(height-112))
+    std.num.max(0,total-(height-100))
 }
 
 priv fn home_power_cells(w:i32,height:i32,mask:i32)->Vec<HomeCell> {
@@ -453,9 +453,8 @@ priv fn home_place_list_cells(places:Vec<HomePlace>,w:i32,height:i32,scroll:i32)
     if w<180||height<160 {return cells}
     home_add(mut cells,Rect{x:12,y:12,w:62,h:32},HOME_BROWSE,0,"Back","")
     home_add(mut cells,Rect{x:82,y:12,w:w-94,h:32},HOME_SECTION,0,"Places","")
-    let n=std.num.max(1,(height-100)/42);let off=std.num.min(std.num.max(0,places.len().to_i32()-n),std.num.max(0,scroll/42));let end=std.num.min(places.len().to_i32(),off+n)
-    for i in off..end {home_add(mut cells,Rect{x:12,y:54+(i-off)*42,w:w-24,h:38},HOME_PLACE,i,places[i.to_u64()].label,"")}
-    if off>0 {home_add(mut cells,Rect{x:12,y:height-39,w:(w-28)/2,h:32},HOME_SCROLL,-42*n,"Previous","")}
-    if end<places.len().to_i32() {home_add(mut cells,Rect{x:w/2+2,y:height-39,w:(w-28)/2,h:32},HOME_SCROLL,42*n,"Next","")}
+    let top=54;let bottom=height-12;let offset=std.num.max(0,std.num.min(scroll,std.num.max(0,places.len().to_i32()*42-(bottom-top))))
+    let first=if scroll<0 {0}else{offset/42};let end=if scroll<0 {places.len().to_i32()}else{std.num.min(places.len().to_i32(),(offset+bottom-top+41)/42)}
+    for i in first..end {home_body(mut cells,Rect{x:12,y:top+i*42-offset,w:w-24,h:38},HOME_PLACE,i,places[i.to_u64()].label,"",top,bottom,scroll<0)}
     cells
 }

@@ -11,7 +11,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#define ROLE_LIMIT 52
+#define ROLE_LIMIT SEMANTIC_ROLE_LIMIT
 #define CACHE_LIMIT 96
 #define MAX_PIXELS 96
 #define PNG_LIMIT (256U * 1024U)

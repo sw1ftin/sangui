@@ -12,7 +12,7 @@ static void draw_motion(SemanticSettingsView*v,const char*path,int scale,int sch
 }
 static void draw(SemanticSettingsView*v,const char*path,int scale){draw_motion(v,path,scale,3,0);}
 int main(int argc,char**argv){
- assert(semantic_icons_count()==52);for(int i=0;i<semantic_icons_count();i++){int n=semantic_icons_choice_count(semantic_icons_role(i));assert(n>=1&&n<=3);}
+ assert(semantic_icons_count()==55);for(int i=0;i<semantic_icons_count();i++){int n=semantic_icons_choice_count(semantic_icons_role(i));assert(n>=1&&n<=3);}
  char tmp[]="/tmp/sangui-icon-settings-XXXXXX";assert(mkdtemp(tmp));semantic_live_load(tmp);SemanticSettingsView v;semantic_settings_reset(&v);
  draw(&v,argc>1?argv[1]:NULL,1);assert(semantic_settings_click(&v,320,155)==SEMANTIC_SETTINGS_CHANGED);assert(!strcmp(semantic_live_pack(),"gear"));
  int role=semantic_icons_role_index("settings");assert(role>=0);assert(semantic_settings_scroll(&v,role));draw(&v,NULL,1);int y=222+(role-v.scroll)*44+20;

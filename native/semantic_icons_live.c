@@ -8,7 +8,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#define ROLE_LIMIT 52
+#define ROLE_LIMIT SEMANTIC_ROLE_LIMIT
 #define CONFIG_LIMIT 8192
 #define BASE_SIZE 24
 static char *root_dir;

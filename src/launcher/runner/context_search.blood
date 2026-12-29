@@ -1,0 +1,107 @@
+namespace sangui
+
+priv struct RunnerContextRow {kind:i32,index:i32,rank:i32,value:str}
+
+priv fn setting_runner_aliases(label:str)->Vec<str> {
+    match label {
+        "display name" => ["имя профиля","ник"],
+        "avatar" => ["аватарка","аватар"],
+        "lock greeting" => ["приветствие"],
+        "color source" => ["палитра","цветовая схема"],
+        "themes" => ["темы","тема","оформление"],
+        "menu background" => ["фон меню"],
+        "animations" => ["анимации","анимация"],
+        "icon packs" => ["иконки","значки","пак иконок"],
+        "transparency preset" => ["прозрачность"],
+        "panel opacity" => ["прозрачность панели"],
+        "start opacity" => ["прозрачность пуска"],
+        "wallpaper" => ["обои","фон рабочего стола"],
+        "video wallpaper file" => ["видеообои","анимированные обои"],
+        "panel designer" => ["панель","конструктор панели","редактор панели"],
+        "widget properties" => ["виджеты","настройки виджетов"],
+        "app dock alignment" => ["выравнивание панели"],
+        "panel padding" => ["отступ панели"],
+        "widget gap" => ["отступ виджетов"],
+        "window preview delay" => ["превью окон","миниатюры окон"],
+        "keyboard layout display" => ["язык","раскладка","клавиатура"],
+        "manage tray icons" => ["трей","системный трей"],
+        "panel displays" => ["мониторы","экраны","дисплеи"],
+        "quick run position" => ["позиция поиска","позиция раннера"],
+        "start grid rows" => ["пуск","ряды приложений"],
+        "start places" => ["папки","места","ярлыки пуска"],
+        "clipboard history" => ["буфер обмена","история буфера"],
+        "notification daemon" => ["уведомления"],
+        "device osd" => ["яркость","громкость","осд"],
+        "file chooser" => ["выбор файла","файлпикер"],
+        "include pointer cursor" => ["скриншоты","курсор на скриншоте"],
+        "save directory" => ["папка скриншотов"],
+        "lock screen clock" => ["экран блокировки","локскрин"],
+        "keyboard on lock" => ["раскладка блокировки","язык блокировки"],
+        "local plugins" => ["плагины","расширения"],
+        "updates" => ["обновления","обновить"],
+        "application icon theme" => ["иконки приложений","значки приложений"],
+        "notification bell position" => ["позиция уведомлений"],
+        "audio mixer" => ["звук","микшер","микшер звука","аудио"],
+        "idle manager" => ["бездействие","энергосбережение","сон"],
+        "calculator" => ["калькулятор"],
+        "unit converter" => ["конвертер","единицы измерения"],
+        "emoji picker" => ["эмодзи","смайлики"],
+        "open windows" => ["открытые окна"],
+        "local files" => ["локальные файлы"],
+        "connection picker" => ["сеть","блютуз","вайфай"],
+        "clock date format" => ["дата","формат даты"],
+        "clock time format" => ["часы","время","формат времени"],
+        "clock locale" => ["локаль часов"],
+        "agenda & tasks" => ["календарь","задачи","события"],
+        "input devices" => ["мышь","тачпад","устройства ввода"],
+        _ => []
+    }
+}
+priv fn setting_runner_rank(q:SearchQuery,r:SettingsSearchRecord)->i32 {
+    if word_units(q.folded).len()<3 {return 100}
+    let aliases=setting_runner_aliases(r.label)
+    let rank=std.num.min(rank_search(q,r.label,""),rank_aliases(q,aliases))
+    if rank<10 {return rank}
+    let words=settings_search_tokens(q.folded)
+    let tokens=search_tokens(r.label,"",aliases)
+    let all_match=true
+    let fuzzy=0i32
+    for word in words {
+        let sub=make_search_query(word)
+        let best=std.num.min(rank_search(sub,r.label,""),rank_aliases(sub,aliases))
+        if best>=100 {best=fuzzy_rank(fuzzy_query(sub),tokens)}
+        if best>=100 {all_match=false;break}
+        fuzzy=std.num.max(fuzzy,best)
+    }
+    if all_match&&words.len()>0 {return std.num.max(8,fuzzy)}
+    let keywords=true
+    let folded=latinize(r.all)
+    for word in words {if !r.all.contains(word)&&!folded.contains(latinize(word)) {keywords=false;break}}
+    if keywords&&words.len()>0 {13} else {100}
+}
+priv fn runner_context_rows(query:str,records:[SettingsSearchRecord],calc:bool,units:bool)->Vec<RunnerContextRow> {
+    let rows:Vec<RunnerContextRow>=[]
+    let text=query.trim()
+    if text==""||text.starts_with(">")||text.len()>128 {return rows}
+    if calc {let hits=local_rows(text,1);if hits.len()>0 {rows.push(RunnerContextRow{kind:1,index:-1,rank:3,value:hits[0].value.clone()})}}
+    if units {let hits=local_rows(text,2);if hits.len()>0 {rows.push(RunnerContextRow{kind:2,index:-1,rank:3,value:hits[0].value.clone()})}}
+    let settings_text=std.text.lower(text)
+    let explicit=settings_text.starts_with("settings ")||settings_text.starts_with("настройки ")
+    let q=make_search_query(if explicit {local_tail(settings_text)} else {settings_text})
+    let matches:Vec<RunnerContextRow>=[]
+    for r in records {
+        let rank=setting_runner_rank(q,r)
+        if rank>=100 {continue}
+        let pos=matches.len()
+        while pos>0&&matches[pos-1].rank>rank {pos=pos-1}
+        if pos<5 {
+            let item=RunnerContextRow{kind:6,index:r.id,rank:rank,value:""}
+            if matches.len()<5 {matches.push(item.clone())}
+            let at=matches.len()-1
+            while at>pos {matches[at]=matches[at-1].clone();at=at-1}
+            matches[pos]=item
+        }
+    }
+    for item in matches {rows.push(item.clone())}
+    rows
+}

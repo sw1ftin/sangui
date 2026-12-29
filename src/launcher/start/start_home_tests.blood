@@ -43,12 +43,12 @@ test "start geometry stays in bounds and exposes overflow from a compact home" {
         assert cells.len()>5
         let more=false
         for cell in cells {
-            assert cell.rect.x>=0&&cell.rect.y>=0&&cell.rect.x+cell.rect.w<=width&&cell.rect.y+cell.rect.h<=380
+            let r=home_hit_rect(cell);assert r.x>=0&&r.y>=0&&r.x+r.w<=width&&r.y+r.h<=380
             if cell.action.kind==HOME_BROWSE {more=true}
         }
         assert more
         let shifted=home_cells(c,apps,h,width,380,1000)
-        for cell in shifted {assert cell.rect.y>=0&&cell.rect.y+cell.rect.h<=380}
+        for cell in shifted {let r=home_hit_rect(cell);assert r.y>=0&&r.y+r.h<=380}
     }
 }
 
@@ -70,7 +70,7 @@ test "start confirmation overlay changes hit targets and has explicit cancel" {
     assert home_click(cells,cells[1].rect.x,cells[1].rect.y).kind==HOME_CONFIRM
 }
 
-test "start browses all places and real folder members within compact pages" {
+test "start browses all places and real folder members in compact lists" {
     let apps=home_fixture_apps()
     let history:Vec<HomeUse>=[]
     let places=home_browse_cells(apps,history,HOME_PLACES,280,380,0)
@@ -197,4 +197,33 @@ test "home row preference changes grid capacity without changing default" {
     let expanded=0i32;for cell in b {if cell.action.kind==HOME_LAUNCH {expanded=expanded+1}}
     assert expanded==20
     assert home_scroll_max(c,apps,[],0,480,280)>0
+}
+
+test "start lists scroll by pixels and clip hit areas without page controls" {
+    let apps:Vec<HomeApp>=[]
+    for i in 0..30i32 {apps.push(HomeApp{id:"app-${i}.desktop",title:"App ${i}",category:"",visible:true,folder:"Work"})}
+    let history:Vec<HomeUse>=[];let c=home_config("")
+    let rows=home_browse_cells(apps,history,HOME_GRID,320,220,17)
+    let first=-1i32
+    for cell in rows {
+        assert cell.action.kind!=HOME_SCROLL
+        if cell.action.kind==HOME_LAUNCH&&first<0 {first=cell.action.index;assert cell.rect.y==37&&home_hit_rect(cell).y==54;assert home_click(rows,20,45).kind==HOME_NONE;assert home_click(rows,20,58)==cell.action}
+    }
+    assert first>=0&&home_scroll_max(c,apps,history,HOME_GRID,320,220)>0
+    let l=home_folder_layout(apps,1000,320,220);let cells=home_folder_cells(apps,1000,320,220,11)
+    assert l.more&&l.row==56
+    for cell in cells {assert cell.action.kind!=HOME_SCROLL;let r=home_hit_rect(cell);assert r.y>=l.panel.y&&r.y+r.h<=l.panel.y+l.panel.h}
+}
+
+test "start logical keyboard scene includes all compact home and folder cells" {
+    let c=home_config("sections=apps,places\nhistory=off\n")
+    let apps:Vec<HomeApp>=[]
+    for i in 0..24i32 {apps.push(HomeApp{id:"app-${i}.desktop",title:"App ${i}",category:"",visible:true,folder:""})}
+    let narrow=home_cells(c,apps,[],320,200,-1)
+    let count=0i32;for cell in narrow {if cell.action.kind==HOME_LAUNCH {count=count+1}}
+    assert count==9
+    for i in 0..24u64 {apps[i].folder="Work"}
+    let folder=home_folder_cells(apps,1000,320,220,-1)
+    let count=0i32;for cell in folder {if cell.action.kind==HOME_LAUNCH {assert cell.action.index==count;count=count+1}}
+    assert count==24
 }

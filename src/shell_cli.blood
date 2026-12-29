@@ -77,6 +77,14 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
     if args.len()==3&&args[0]=="--preview-control-center" {return cc_preview(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))}
     if args.len()==2&&args[0]=="--preview-video-wallpaper" {return preview_video_wallpaper(args[1])}
     if args.len()==5&&args[0]=="--start-drag-fixture" {return home_drag_fixture_live(args[4],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])))}
+    if args.len()==4&&args[0]=="--home-scroll-fixture" {
+        let scale=ShmHost.parse_int(std.bytes.of_str(args[1]));let h=ShmHost.preview_scaled(320,200,scale);if h==0 {return 2u8};defer ShmHost.close(h)
+        ShmHost.mode(h,1);ShmHost.home_set_view(h,HOME_PREFS)
+        if home_render_live(h)!=1||ShmHost.save(h,std.bytes.of_str(args[2]))!=0 {return 2u8}
+        if ShmHost.home_scroll_fixture(h,9)!=27||home_render_live(h)!=1||ShmHost.home_state(h,0)!=27||ShmHost.save(h,std.bytes.of_str(args[3]))!=0 {return 2u8}
+        if ShmHost.home_scroll_fixture(h,1000)<=27||home_render_live(h)!=1 {return 2u8};return 0u8
+    }
+    if args.len()==2&&args[0]=="--home-keyboard-fixture" {return home_keyboard_fixture(ShmHost.parse_int(std.bytes.of_str(args[1])))}
     if args.len()==3&&args[0]=="--start-home-native-fixture" {return home_native_fixture(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))}
     if args.len()==4&&args[0]=="--preview-start-motion" {
         let p=ShmHost.preview_scaled(480,380,ShmHost.parse_int(std.bytes.of_str(args[2])))
@@ -91,6 +99,21 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
         if ShmHost.start_scroll_fixture(p,ShmHost.parse_int(std.bytes.of_str(args[4])))!=0 {return 3u8}
         if draw_menu(p,1)!=1||ShmHost.save(p,std.bytes.of_str(args[5]))!=0 {return 4u8};return 0u8
     }
+    if args.len()==4&&args[0]=="--places-live-fixture" {
+        let h=ShmHost.preview(620,620);if h==0 {return 2u8};defer ShmHost.close(h)
+        ShmHost.mode(h,1)
+        for phase in 0..3i32 {
+            if phase>0 {
+                let c=home_live_config(h);let apps=home_catalog_live(h);let cells=home_live_cells(h,c,apps,home_history_live(h,c,apps));let queued=0i32
+                for cell in cells {if cell.action.kind==HOME_PLACE {queued=ShmHost.home_fixture_click(h,cell.rect.x+cell.rect.w/2,cell.rect.y+cell.rect.h/2);break}}
+                if queued==0||ShmHost.home_activation_current(h)==0||ShmHost.home_places_fixture_change(h,phase-1)==0 {return 2u8}
+                if ShmHost.home_activation_current(h)!=0||home_event_live(h,queued)!=3 {return 2u8}
+                if draw_menu(h,1)!=1||ShmHost.home_activation_current(h)!=0||home_event_live(h,queued)!=3 {return 2u8}
+            }
+            if draw_menu(h,1)!=1||ShmHost.save(h,std.bytes.of_str(args[(phase+1).to_u64()]))!=0 {return 2u8}
+        }
+        return 0u8
+    }
     if args.len()==6&&args[0]=="--preview-start-design" {
         let p=ShmHost.preview_scaled(ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])))
         if p==0 {return 2u8};defer ShmHost.close(p)
@@ -101,8 +124,9 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
         return home_preview(args[5],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])))
     }
     if args.len()==3&&args[0]=="--preview-group-live" {return group_live_fixture(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))}
+    if args.len()==4&&args[0]=="--preview-window-group-scroll" {return group_scroll_fixture(args[3],args[1]!="list",ShmHost.parse_int(std.bytes.of_str(args[2])))}
     if args.len()==4&&args[0]=="--preview-window-group" {
-        return group_preview_fixture(args[3],args[1]!="list",args[1]=="tip",ShmHost.parse_int(std.bytes.of_str(args[2])))
+        return group_preview_fixture(args[3],args[1]!="list",args[1]=="tip",ShmHost.parse_int(std.bytes.of_str(args[2])),args[1]=="unavailable")
     }
     if args.len()==3&&args[0]=="--preview-widget" {
         return widget_preview(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))
@@ -201,6 +225,29 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
         if draw_menu(h,2)!=1 {return 2u8}
         if args.len()==3&&(args[2]=="refresh"||args[2]=="refresh-paint") {ShmHost.local_window_fixture_guard(h,1);refresh_app_catalog(h);if args[2]=="refresh-paint"&&draw_menu(h,2)!=1 {return 2u8}}
         return if ShmHost.local_provider_kind(h)==4&&ShmHost.provider_fixture_click(h)==4&&run_provider_action(h)==1 {0u8} else {2u8}
+    }
+    if (args.len()==2||args.len()==3)&&(args[0]=="--runner-results-fixture"||args[0]=="--runner-setting-fixture"||args[0]=="--runner-copy-fixture") {
+        let h=ShmHost.preview(580,362);if h==0 {return 2u8};defer ShmHost.close(h)
+        ShmHost.mode(h,2);ShmHost.query(h,std.bytes.of_str(args[1]));refresh_app_catalog(h)
+        let out:[u8;512]=[0;512]
+        let action=if args.len()==3&&args[2]=="click" {1} else if args.len()==3&&args[2]=="stale" {2} else if args.len()==3&&args[2]=="identity" {3} else {0}
+        if args[0]=="--runner-copy-fixture" {
+            ShmHost.runner_frame(h,362,0);if draw_menu(h,2)!=1 {return 2u8}
+            return if ShmHost.runner_copy_fixture(h,action)==1 {0u8} else {2u8}
+        }
+        if args[0]=="--runner-setting-fixture" {
+            ShmHost.runner_frame(h,362,0);if draw_menu(h,2)!=1 {return 2u8}
+            let settings=ShmHost.preview(900,680);if settings==0 {return 2u8};defer ShmHost.close(settings)
+            ShmHost.mode(settings,3)
+            let n=ShmHost.runner_setting_fixture(h,settings,action,mut out);if n<=0 {return 2u8}
+            try {std.sys.Stdio.write_out(out[0..n.to_u64()])?} catch {std.sys.IoError{..}=>return 2u8};return 0u8
+        }
+        for i in 0..519i32 {
+            let n=ShmHost.runner_result_fixture(h,i,mut out);if n<0 {break}
+            let line="${std.text.from_utf8_lossy(out[0..n.to_u64()])}\n"
+            try {std.sys.Stdio.write_out(std.bytes.of_str(line))?} catch {std.sys.IoError{..}=>return 2u8}
+        }
+        return 0u8
     }
     if (args.len()==2&&(args[0]=="--local-provider-fixture"||args[0]=="--local-window-fixture"))||(args.len()==3&&args[0]=="--local-provider-pick-fixture") {
         let h=ShmHost.preview(580,362);if h==0 {return 2u8};defer ShmHost.close(h)
@@ -361,6 +408,25 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
         defer ShmHost.close(preview)
         ShmHost.mode(preview, pm)
         if draw_menu(preview, pm) != 1 || ShmHost.save(preview, std.bytes.of_str(args[1])) != 0 { return 2u8 }
+        return 0u8
+    }
+    if args.len()==2&&args[0]=="--runner-key-reveal-fixture" {
+        let p=ShmHost.preview_scaled(RUNNER_WIDTH,runner_envelope(600),ShmHost.parse_int(std.bytes.of_str(args[1])))
+        if p==0 {return 2u8};defer ShmHost.close(p)
+        ShmHost.mode(p,2);ShmHost.query(p,std.bytes.of_str("scrollapp"));refresh_app_catalog(p)
+        ShmHost.runner_set_capacity(p,7);ShmHost.runner_frame(p,runner_envelope(600),0)
+        if draw_menu(p,2)!=1||ShmHost.runner_scroll_fixture(p,3)==0 {return 2u8}
+        if draw_menu(p,2)!=1||ShmHost.runner_scroll_fixture(p,4)==0||ShmHost.runner_scroll_fixture(p,5)==0 {return 2u8}
+        if draw_menu(p,2)!=1||ShmHost.runner_scroll_fixture(p,6)==0 {return 2u8}
+        return 0u8
+    }
+    if args.len()==4&&args[0]=="--runner-scroll-fixture" {
+        let p=ShmHost.preview_scaled(RUNNER_WIDTH,runner_envelope(600),ShmHost.parse_int(std.bytes.of_str(args[1])))
+        if p==0 {return 2u8};defer ShmHost.close(p)
+        ShmHost.mode(p,2);ShmHost.query(p,std.bytes.of_str("scrollapp"));refresh_app_catalog(p)
+        ShmHost.runner_set_capacity(p,7);ShmHost.runner_frame(p,runner_envelope(600),0)
+        if draw_menu(p,2)!=1||ShmHost.save(p,std.bytes.of_str(args[2]))!=0||ShmHost.runner_scroll_fixture(p,0)==0 {return 2u8}
+        if draw_menu(p,2)!=1||ShmHost.runner_scroll_fixture(p,1)==0||ShmHost.save(p,std.bytes.of_str(args[3]))!=0||ShmHost.runner_scroll_fixture(p,2)==0 {return 2u8}
         return 0u8
     }
     if args.len()==4&&(args[0]=="--preview-runner-context"||args[0]=="--preview-runner-aliases") {

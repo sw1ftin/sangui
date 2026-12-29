@@ -117,6 +117,21 @@ priv fn refresh_app_catalog(h:u64) needs {ShmHost} {
             }
             rank=rank+1
         }
+        let raw:[u8;256]=[0;256]
+        let size=ShmHost.provider_raw(h,mut raw)
+        if size>0 {
+            let text=std.text.from_utf8_lossy(raw[0..size.to_u64()])
+            let rows=runner_context_rows(text,settings_search_records(),ShmHost.provider_enabled(std.bytes.of_str("calculator"))!=0,ShmHost.provider_enabled(std.bytes.of_str("units"))!=0)
+            let inserted=0i32
+            for r in 0..14i32 {
+                for item in rows {
+                    if item.rank!=r {continue}
+                    let pos=0i32
+                    for app in result {if ranks[app.to_u64()]<=r {pos=pos+1} else {break}}
+                    if ShmHost.runner_extra_add(h,pos+inserted,item.kind,item.index,std.bytes.of_str(item.value))!=0 {inserted=inserted+1}
+                }
+            }
+        }
     }
     ShmHost.catalog_commit(h,result.view_of())
 }

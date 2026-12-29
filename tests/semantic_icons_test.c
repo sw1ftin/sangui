@@ -38,7 +38,7 @@ int main(void) {
     assert(rail!=render(icons,"settings","gear:settings",16,1,0xeeeeee));
     assert(!semantic_icons_prepare(icons,"unknown","rail:settings",16,1));
     assert(!semantic_icons_prepare(icons,"settings","rail:settings",1000,1));
-    assert(semantic_icons_count()==52);
+    assert(semantic_icons_count()==55);
     char dir[]="/tmp/semantic-icons-XXXXXX";assert(mkdtemp(dir));
     int store=open(dir,O_DIRECTORY|O_RDONLY);assert(store>=0);
     char file[512];snprintf(file,sizeof file,"%s/source.png",dir);make_png(file,32,24);
@@ -67,7 +67,7 @@ int main(void) {
     assert(!unlinkat(store,"settings.png",0));assert(!symlinkat(file,store,"settings.png"));
     assert(!semantic_icons_load_local(icons,"settings",store));assert(!semantic_icons_has_local(icons,"settings"));assert(render(icons,"settings","local:settings",16,1,0xeeeeee)==rail);
     const int sizes[]={16,24,32,48};const uint32_t colors[]={0x202020,0xf0f0f0};
-    const char *variants[]={"close","folder","lock","notifications","pin","power","search","settings"};
+    const char *variants[]={"close","folder","lock","notifications","pin","power","search","settings","place-home","place-downloads","place-documents"};
     int rendered=0;
     for(int r=0;r<semantic_icons_count();r++){
         const char *role=semantic_icons_role(r);bool variant=false;
@@ -79,11 +79,11 @@ int main(void) {
             rendered++;
         }
     }
-    assert(rendered==68);assert(semantic_icons_cached(icons)<=96);
+    assert(rendered==77);assert(semantic_icons_cached(icons)<=96);
     semantic_icons_clear(icons);assert(semantic_icons_cached(icons)==0);
     cairo_surface_t *image=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,16,16);cairo_t *cr=cairo_create(image);
     assert(!semantic_icons_draw(icons,cr,"settings","rail:settings",0,0,16,1,0xffffff));assert(semantic_icons_cached(icons)==0);
     cairo_destroy(cr);cairo_surface_destroy(image);semantic_icons_free(icons);
     unlink(file);unlink(bad);unlinkat(store,"settings.png",0);unlinkat(store,"lock.png",0);close(store);assert(!rmdir(dir));
-    puts("semantic icons: 68 assets, 16/24/32/48 at 1x/2x, light/dark, bounded cache, independent PNG slots and security rejection passed");
+    puts("semantic icons: 77 assets, 16/24/32/48 at 1x/2x, light/dark, bounded cache, independent PNG slots and security rejection passed");
 }
