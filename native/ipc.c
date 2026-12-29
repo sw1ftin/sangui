@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include "ipc.h"
 #include "service_policy.h"
+#include "input_layout_cycle.h"
 #include <json-c/json.h>
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -32,7 +33,7 @@ static int nt;static unsigned task_revision;static bool task_snapshot_valid;stat
 static bool address_ok(const char*a){return a&&sangui_shm_service_address_valid((const uint8_t*)a,strlen(a));}
 static struct {long long id; char title[256];} windows[128];
 static int nw;static long long focused;
-static char layout[128]="—", hyprpath[108], niri[108], eventbuf[262144];
+static char layout[128]="—", layout_cycle_device[192], hyprpath[108], niri[108], eventbuf[262144];
 static size_t used;
 static struct json_object *field(struct json_object *o,const char*k){struct json_object*v=NULL;if(o)json_object_object_get_ex(o,k,&v);return v;}
 static const char*str(struct json_object*o,const char*k){struct json_object*v=field(o,k);const char*s=v?json_object_get_string(v):NULL;return s?s:"";}
@@ -170,6 +171,29 @@ static int refresh_layout(bool hook){
  struct json_object*a=request(hyprpath,"j/activeworkspace",false);if(!a)return 0;
  bool changed=read_wm_layout(a);json_object_put(a);if(hook)layout_event_seen=true;return changed;
 }
+/* Existing activelayout/config events already request devices. Cache the
+ * observed label and action capability without introducing an idle poll. */
+static bool keyboard_layout_label(const char*s,size_t cap){
+ if(!s||!cap)return false;size_t n=strnlen(s,cap);
+ if(!n||n>=cap||n>=sizeof layout)return false;
+ memcpy(layout,s,n+1);return true;
+}
+static void keyboard_snapshot(const InputSnapshot*s){
+ layout_cycle_device[0]=0;
+ if(!s)return;
+ const InputDevice*shown=NULL;
+ for(int i=0;i<s->count&&i<INPUT_LIMIT;i++){
+   const InputDevice*d=&s->devices[i];
+   if(d->kind!=INPUT_KEYBOARD||!*d->active||strnlen(d->active,sizeof d->active)>=sizeof layout)continue;
+   if(!shown||d->main==1)shown=d;
+   if(d->main==1)break;
+ }
+ if(!shown||!keyboard_layout_label(shown->active,sizeof shown->active))strcpy(layout,"—");
+ InputCycleTarget t;
+ if(!input_cycle_target(s,&t)&&keyboard_layout_label(t.active,sizeof t.active)){
+   snprintf(layout_cycle_device,sizeof layout_cycle_device,"%s",t.name);
+ }
+}
 static bool hypr_refresh(unsigned flags){
     bool changed=(flags&7)!=0;
     if(flags&1){
@@ -186,14 +210,9 @@ static bool hypr_refresh(unsigned flags){
     if(a){changed|=read_wm_layout(a);if(flags&8)layout_event_seen=true;}
     if(a)json_object_put(a);if(w)json_object_put(w);}
     else if(flags&8)changed|=refresh_layout(true);
-    if(flags&4){struct json_object*d=request(hyprpath,"j/devices",false);
-    struct json_object*k=field(d,"keyboards");
-    if(k && json_object_is_type(k,json_type_array)){
-        for(size_t i=0;i<json_object_array_length(k);i++){
-          struct json_object*v=json_object_array_get_idx(k,i);
-          if(yes(v,"main")||i==0){const char*l=str(v,"active_keymap");if(l&&*l)snprintf(layout,sizeof layout,"%s",l);if(yes(v,"main"))break;}
-        }
-    }if(d)json_object_put(d);}
+    if(flags&4){InputSnapshot snapshot;
+      if(*hyprpath&&!input_devices_load(&snapshot))keyboard_snapshot(&snapshot);
+      else keyboard_snapshot(NULL);}
     return changed;
 }
 static struct json_object *layouts;
@@ -290,7 +309,7 @@ int ipc_events(void){
     }
     if(refresh)changed|=hypr_refresh(refresh);for(int i=0;i<nu;i++)changed|=mark_urgent(urgent[i]);return changed;
 }
-void ipc_close(void){if(eventfd>=0)close(eventfd);eventfd=-1;retry_at=0;count=0;monitor_count=0;monitor_kind=0;view_name[0]=0;view_revision++;used=0;nw=0;focused=0;nt=0;task_revision++;task_snapshot_valid=false;wm_layout[0]=0;layout_checked=0;layout_event_seen=false;title[0]=0;strcpy(layout,"—");if(layouts)json_object_put(layouts);layouts=NULL;}
+void ipc_close(void){if(eventfd>=0)close(eventfd);eventfd=-1;retry_at=0;count=0;monitor_count=0;monitor_kind=0;view_name[0]=0;view_revision++;used=0;nw=0;focused=0;nt=0;task_revision++;task_snapshot_valid=false;wm_layout[0]=0;layout_checked=0;layout_event_seen=false;title[0]=0;strcpy(layout,"—");layout_cycle_device[0]=0;if(layouts)json_object_put(layouts);layouts=NULL;}
 int ipc_layout_tick(void){
     if(kind!=2||eventfd<0||!layout_poll_due(monotonic_ms(),layout_checked,layout_event_seen))return 0;
     return refresh_layout(false);
@@ -322,6 +341,18 @@ int ipc_task_on_output(int i){
  return sangui_shm_service_ws_visible(selected,selected<0?-1:task_monitor(i));
 }
 const char*ipc_layout(void){return layout;}
+int ipc_keyboard_layout_cycle_can(void){return kind==2&&layout_cycle_device[0]&&ipc_idle_supported();}
+int ipc_keyboard_layout_cycle(void){
+ if(!ipc_keyboard_layout_cycle_can())return 0;
+ char expected[sizeof layout_cycle_device];snprintf(expected,sizeof expected,"%s",layout_cycle_device);
+ InputCycleTarget observed;int result=input_layout_cycle(expected,&observed);
+ layout_cycle_device[0]=0;
+ if(input_layout_device_name(observed.name)&&keyboard_layout_label(observed.active,sizeof observed.active)){
+   snprintf(layout_cycle_device,sizeof layout_cycle_device,"%s",observed.name);
+ }else snprintf(layout,sizeof layout,"—");
+ return result==1;
+}
+
 int ipc_task_active_on_output(int i){
  if(!ipc_task_active(i))return 0;int selected=selected_monitor();
  return sangui_shm_service_task_active(1,selected,selected<0?-1:task_monitor(i),selected>=0&&monitors[selected].focused);

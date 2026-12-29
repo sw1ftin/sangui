@@ -214,6 +214,7 @@ struct host {
     double start_scroll,start_scroll_from,start_scroll_target;uint64_t start_scroll_started;
     bool start_scroll_active,start_scroll_drag,start_press_active;int start_thumb_anchor,start_press_pick,start_press_pixel,start_scroll_painted;
     int module_x[32],module_w[32],module_id[32],module_instance[32],module_count,popup_clock_id;
+    int language_press_instance,language_click_instance;
     struct task_hit {int x,w;char key[TASKBAR_KEY];} task_hits[TASKBAR_LIMIT];
     int task_hit_count,task_press_offset;
     int task_visual[TASKBAR_LIMIT],task_visual_count,task_visual_source,task_visual_target;
@@ -237,7 +238,7 @@ struct host {
     int app_context,context_x,context_y,context_w,context_h,context_anchor_x,context_anchor_y,context_selection,edit_field;
     struct {int x,y,w,h,index;} alias_hits[8];int alias_hit_count;
     int input_context,input_context_x,input_context_y,input_context_w,input_context_h;
-    bool focused,caret_on,editor_entry_active,entry_focus,preview_caret_explicit;
+    bool focused,caret_on,editor_entry_active,entry_focus,preview_caret_explicit,agenda_repeat_open;
     uint64_t caret_deadline;
     unsigned cursor[2],anchor[2];
     struct paste_transport *paste;
@@ -1044,6 +1045,11 @@ void sangui_shm_cursor_region(uint64_t h,int32_t x,int32_t y,int32_t w,int32_t h
  int i=s->cursor_hit_count++;s->cursor_hits[i].x=x;s->cursor_hits[i].y=y;s->cursor_hits[i].w=w;s->cursor_hits[i].h=height;s->cursor_hits[i].role=role;
 }
 static bool in_rect(int x,int y,int left,int top,int width,int height){return x>=left&&x<left+width&&y>=top&&y<top+height;}
+static int language_instance_at(const struct host*s,int x,int y){
+ if(!s||s->mode!=0||y<0||y>=s->height)return 0;
+ for(int i=0;i<s->module_count;i++)if(s->module_id[i]==M_LANGUAGE&&s->module_instance[i]>0&&x>=s->module_x[i]&&x<s->module_x[i]+s->module_w[i])return s->module_instance[i];
+ return 0;
+}
 static int pointer_role(struct host*s){
  if(s->settings_chooser&&s->mode!=3){int role=settings_picker_native(s)&&file_chooser_native_hit?file_chooser_native_hit(s->settings_chooser,s->px,s->py):0;return role==2?POINTER_TEXT:role==1?POINTER_HAND:POINTER_DEFAULT;}
  if(!s->inside)return POINTER_DEFAULT;
@@ -1073,7 +1079,7 @@ static int pointer_role(struct host*s){
    if(s->setting_dropdown)return setting_popup_pick(s,x,y)>=0?POINTER_HAND:POINTER_DEFAULT;
    int nav=settings_nav_hit(s,x,y);if(nav>=0)return nav==20300?POINTER_TEXT:POINTER_HAND;
    if(settings_content_hidden(s))return POINTER_DEFAULT;
-   if(s->settings_tab==SG_PHYSICAL_DISPLAYS)return embedded_display_target(s,x,y)?POINTER_HAND:POINTER_DEFAULT;
+   if(s->settings_tab==SG_PHYSICAL_DISPLAYS){if(s->embedded_display[11])return POINTER_GRABBING;int t=embedded_display_target(s,x,y);return t>=100&&t<116?POINTER_GRAB:t?POINTER_HAND:POINTER_DEFAULT;}
    if(prefs_page(s)){int t=prefs_hit(s,x,y);return t==3?POINTER_TEXT:t?POINTER_HAND:POINTER_DEFAULT;}
    if(s->settings_tab==SG_UPDATES)return zone(s,x,y)>=26000&&!updates_busy()?POINTER_HAND:POINTER_DEFAULT;
    if(s->settings_tab==SG_ICONS)return semantic_settings_hit(&s->settings_icons,x-settings_origin(s),y)?POINTER_HAND:POINTER_DEFAULT;
@@ -1108,7 +1114,7 @@ static int pointer_role(struct host*s){
  if(s->mode==1){if(s->start_scroll_drag)return POINTER_GRABBING;if(z==92)return POINTER_GRAB;if(z==90||z==91||(z>=100&&z<644&&z-100<s->folder_count+s->result_count))return POINTER_HAND;return POINTER_DEFAULT;}
  if(s->mode==2){int fy=runner_bottom(s)?s->height-60:0;return z>=200||in_rect(x,y,s->width-52,fy+18,36,24)?POINTER_HAND:POINTER_DEFAULT;}
  if(s->mode==0&&z>=1000){int i=(z-1000)/128;if(i>=s->module_count)return POINTER_DEFAULT;
-   int id=s->module_id[i];return id==M_START||id==M_RUNNER||id==M_TASKS||id==M_TRAY||id==M_WORKSPACES||id==M_SETTINGS||id==M_AGENT_HUB||id==M_CLIPBOARD||id==M_CLOCK||(id>=M_CPU&&id<=M_MEDIA)||id==M_CONTROLS||id>=M_PLUGIN?POINTER_HAND:POINTER_DEFAULT;}
+   int id=s->module_id[i];return id==M_START||id==M_RUNNER||id==M_TASKS||id==M_TRAY||id==M_WORKSPACES||id==M_SETTINGS||(id==M_LANGUAGE&&s->display&&ipc_keyboard_layout_cycle_can())||id==M_AGENT_HUB||id==M_CLIPBOARD||id==M_CLOCK||(id>=M_CPU&&id<=M_MEDIA)||id==M_CONTROLS||id>=M_PLUGIN?POINTER_HAND:POINTER_DEFAULT;}
  if(s->mode==4||s->mode==5||s->mode==6||s->mode==8)return z>=0?POINTER_HAND:POINTER_DEFAULT;
  return POINTER_DEFAULT;
 }
@@ -1139,12 +1145,13 @@ static void pointer_enter(void *d, struct wl_pointer *p, uint32_t serial, struct
     s->px = wl_fixed_to_int(x); s->py = wl_fixed_to_int(y)-s->open_offset;
     if(s->mode==83&&s->cc_pressed&&(old_x!=s->px||old_y!=s->py))s->pending|=REDRAW;if(s->mode==DESKTOP_SURFACE_MODE||s->mode==DESKTOP_EDITOR_MODE){cursor_update(s);return;}if(s->mode==72){clip_pointer_update(s);cursor_update(s);return;}if(notice_mode(s)){notice_event(s,1);cursor_update(s);return;}if(s->mode==7&&!s->settings_chooser)editor_event(s,5);hover_update(s);cursor_update(s);
 }
-static void pointer_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *surface) { (void)p; (void)serial; (void)surface; struct host*s=d;s->inside=false;s->control_down=false;if(s->mode==3&&s->embedded_display[11]){sangui_shm_embedded_display_drag_end(0,s->embedded_display,G_N_ELEMENTS(s->embedded_display));s->pending|=REDRAW;}if(s->mode==DESKTOP_SURFACE_MODE||s->mode==DESKTOP_EDITOR_MODE){if(s->pointer_pressed){s->pointer_pressed=false;editor_event(s,6);}pointer_cursor_leave(&s->pointer_cursor);return;}feedback_update(s);if(s->home_drag_armed){s->home_drag_suppress=true;home_drag_cancel(s);}if(s->mode==1){s->start_scroll_drag=false;s->start_press_active=false;}if(settings_picker_native(s))s->settings_native_down=false;if(s->mode==7&&!s->editor_down&&!s->settings_chooser)editor_event(s,6);if(s->mode==150)s->pointer_pressed=false;if(s->mode==170||s->mode==171||s->mode==210||s->mode==220){s->pointer_pressed=false;editor_event(s,4);}if(s->mode==85){s->pointer_pressed=false;editor_event(s,4);}if(s->mode==71)s->agent_pressed=false;if(s->mode==83){s->cc_pressed=false;s->pending|=REDRAW;}pointer_cursor_leave(&s->pointer_cursor);if(s->mode==72){s->clip_pressed=false;s->clip_click_valid=false;clip_pointer_update(s);return;}if(notice_mode(s)){s->hover_zone=-1;notice_event(s,4);return;}if(!s->pointer_pressed&&s->mode==3){if(s->widget_dragged)s->pending|=REDRAW;s->pressed_widget=0;s->widget_dragged=false;s->widget_zone=-1;}hover_update(s); }
+static void pointer_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *surface) { (void)p; (void)serial; (void)surface; struct host*s=d;s->inside=false;s->control_down=false;s->language_press_instance=s->language_click_instance=0;if(s->mode==3&&s->embedded_display[11]){sangui_shm_embedded_display_drag_end(0,s->embedded_display,G_N_ELEMENTS(s->embedded_display));s->pending|=REDRAW;}if(s->mode==DESKTOP_SURFACE_MODE||s->mode==DESKTOP_EDITOR_MODE){if(s->pointer_pressed){s->pointer_pressed=false;editor_event(s,6);}pointer_cursor_leave(&s->pointer_cursor);return;}feedback_update(s);if(s->home_drag_armed){s->home_drag_suppress=true;home_drag_cancel(s);}if(s->mode==1){s->start_scroll_drag=false;s->start_press_active=false;}if(settings_picker_native(s))s->settings_native_down=false;if(s->mode==7&&!s->editor_down&&!s->settings_chooser)editor_event(s,6);if(s->mode==150)s->pointer_pressed=false;if(s->mode==170||s->mode==171||s->mode==210||s->mode==220){s->pointer_pressed=false;editor_event(s,4);}if(s->mode==85){s->pointer_pressed=false;editor_event(s,4);}if(s->mode==71)s->agent_pressed=false;if(s->mode==83){s->cc_pressed=false;s->pending|=REDRAW;}pointer_cursor_leave(&s->pointer_cursor);if(s->mode==72){s->clip_pressed=false;s->clip_click_valid=false;clip_pointer_update(s);return;}if(notice_mode(s)){s->hover_zone=-1;notice_event(s,4);return;}if(!s->pointer_pressed&&s->mode==3){if(s->widget_dragged)s->pending|=REDRAW;s->pressed_widget=0;s->widget_dragged=false;s->widget_zone=-1;}hover_update(s); }
 static void pointer_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t x, wl_fixed_t y) {
     (void)p; (void)t;
     struct host *s = d;
     if(s->launcher_closing)return;
     s->px = wl_fixed_to_int(x); s->py = wl_fixed_to_int(y)-s->open_offset;
+    if(s->language_press_instance&&(abs(s->px-s->press_x)>8||abs(s->py-s->press_y)>8||language_instance_at(s,s->px,s->py)!=s->language_press_instance))s->language_press_instance=0;
     if(s->mode==3&&s->embedded_display[11]){int dx=s->px-s->embedded_drag_x,dy=s->py-s->embedded_drag_y;if(s->embedded_drag_moved||abs(dx)>=3||abs(dy)>=3){s->embedded_drag_moved=true;if(sangui_shm_embedded_display_drag_move(dx,dy,s->height,s->embedded_display,G_N_ELEMENTS(s->embedded_display)))s->pending|=REDRAW;}cursor_update(s);return;}
     if(s->mode==DESKTOP_EDITOR_MODE){if(s->pointer_pressed)editor_event(s,2);cursor_update(s);return;}
     if(s->mode==DESKTOP_SURFACE_MODE){cursor_update(s);return;}
@@ -1172,6 +1179,14 @@ static void pointer_button(void *d, struct wl_pointer *p, uint32_t serial, uint3
     (void)p; (void)serial; (void)t;
     struct host *s = d;
     if(s->launcher_closing)return;
+    if(s->mode==0){
+      if(button==0x110&&state==WL_POINTER_BUTTON_STATE_PRESSED){s->language_click_instance=0;s->language_press_instance=s->inside?language_instance_at(s,s->px,s->py):0;}
+      else if(button==0x110&&state==WL_POINTER_BUTTON_STATE_RELEASED){
+        int target=s->inside?language_instance_at(s,s->px,s->py):0;
+        s->language_click_instance=target>0&&target==s->language_press_instance&&abs(s->px-s->press_x)<=8&&abs(s->py-s->press_y)<=8?target:0;
+        s->language_press_instance=0;
+      }else if(state==WL_POINTER_BUTTON_STATE_PRESSED)s->language_press_instance=s->language_click_instance=0;
+    }
     if(s->mode==DESKTOP_SURFACE_MODE||s->mode==DESKTOP_EDITOR_MODE){if(button==0x110){if(state==WL_POINTER_BUTTON_STATE_PRESSED&&s->inside){s->pointer_pressed=true;editor_event(s,1);}else if(state==WL_POINTER_BUTTON_STATE_RELEASED&&s->pointer_pressed){s->pointer_pressed=false;editor_event(s,3);}cursor_update(s);}return;}
     if(state==WL_POINTER_BUTTON_STATE_PRESSED)paste_cancel(s);
     if(start_home_active(s)&&s->home_view==0&&button==0x110){
@@ -1258,8 +1273,8 @@ static void pointer_button(void *d, struct wl_pointer *p, uint32_t serial, uint3
     if(button==0x110){s->pointer_pressed=state==WL_POINTER_BUTTON_STATE_PRESSED;if(start_home_active(s))s->pending|=REDRAW;}
     if(s->mode==3&&button==0x110){
       if(s->settings_tab==SG_PHYSICAL_DISPLAYS&&!settings_content_hidden(s)){
-        if(state==WL_POINTER_BUTTON_STATE_PRESSED&&s->inside&&sangui_shm_embedded_display_drag_begin(embedded_display_target(s,s->px,s->py),s->height,s->embedded_display,G_N_ELEMENTS(s->embedded_display))){s->embedded_drag_x=s->px;s->embedded_drag_y=s->py;s->embedded_drag_moved=false;s->settings_press_active=false;s->settings_press_cancelled=true;s->pending|=REDRAW;return;}
-        if(state==WL_POINTER_BUTTON_STATE_RELEASED&&s->embedded_display[11]){sangui_shm_embedded_display_drag_end(s->inside,s->embedded_display,G_N_ELEMENTS(s->embedded_display));s->settings_press_cancelled=false;s->pending|=REDRAW;return;}
+        if(state==WL_POINTER_BUTTON_STATE_PRESSED&&s->inside&&sangui_shm_embedded_display_drag_begin(embedded_display_target(s,s->px,s->py),s->height,s->embedded_display,G_N_ELEMENTS(s->embedded_display))){s->embedded_drag_x=s->px;s->embedded_drag_y=s->py;s->embedded_drag_moved=false;s->settings_press_active=false;s->settings_press_cancelled=true;s->pending|=REDRAW;cursor_update(s);return;}
+        if(state==WL_POINTER_BUTTON_STATE_RELEASED&&s->embedded_display[11]){sangui_shm_embedded_display_drag_end(s->inside,s->embedded_display,G_N_ELEMENTS(s->embedded_display));s->settings_press_cancelled=false;s->pending|=REDRAW;cursor_update(s);return;}
       }
       if(state==WL_POINTER_BUTTON_STATE_PRESSED&&s->inside){
         s->settings_press_cancelled=false;int target=zone(s,s->px,s->py);s->settings_pressed=target;s->prefs_pressed_revision=s->prefs.revision;s->settings_pressed_place_id[0]=0;if(target>=24100&&target<24148)g_strlcpy(s->settings_pressed_place_id,s->settings_place_ids[(target-24100)/4],sizeof s->settings_pressed_place_id);
@@ -1309,7 +1324,7 @@ static void pointer_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t axi
    return;
  }
  if(s->mode==83&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value){s->cc_pressed=false;s->cc_click_valid=false;s->cc_scroll=CLAMP(s->cc_scroll+(value>0?1:-1),-12,12);s->pending|=REDRAW;}return;}
- if((s->mode==85||s->mode==150||s->mode==170||s->mode==210||s->mode==220)&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value)editor_event(s,value<0?5:6);return;}
+ if((s->mode==74||s->mode==85||s->mode==150||s->mode==170||s->mode==210||s->mode==220)&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value)editor_event(s,value<0?5:6);return;}
  if(s->mode==7&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value&&!s->settings_chooser)editor_event(s,value<0?8:9);return;}
  if(s->app_context)return;
  if(s->mode==1&&!start_home_active(s)&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value){s->start_press_active=false;double base=s->start_scroll_active?s->start_scroll_target:s->start_scroll;start_scroll_set(s,base+wl_fixed_to_double(value)*3.,false);}return;}
@@ -1350,7 +1365,7 @@ static void keymap(void *d, struct wl_keyboard *k, uint32_t format, int fd, uint
 static bool caret_eligible(struct host*s){
  bool text=(!start_home_active(s)&&(s->mode==1||s->mode==2||s->mode==72)&&(s->app_context==2||(s->app_context==0&&s->entry_focus)))||(s->mode==3&&(s->setting_edit||s->settings_search_focus))||s->mode==150;
  int field=s->mode==74?s->edit_field:(s->app_context==2||(s->mode==3&&!s->settings_search_focus));
- return s->focused&&(s->mode!=72||cfg_clipboard_enabled())&&(text||((s->mode==7||s->mode==71||s->mode==74)&&s->editor_entry_active))&&s->cursor[field]==s->anchor[field];
+ return s->focused&&!(s->mode==74&&s->agenda_repeat_open)&&(s->mode!=72||cfg_clipboard_enabled())&&(text||((s->mode==7||s->mode==71||s->mode==74)&&s->editor_entry_active))&&s->cursor[field]==s->anchor[field];
 }
 static void caret_reset(struct host*s){s->caret_on=true;s->caret_deadline=millis()+500;s->pending|=REDRAW;}
 static int caret_timeout(struct host*s,int timeout){
@@ -1438,6 +1453,13 @@ static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,
  paste_cancel(s);
  if(s->mode==74&&s->editor_entry_active){
    if(!s->focused)return;
+   if(s->agenda_repeat_open){
+     if(sym==XKB_KEY_Escape)editor_event(s,7);
+     else if(sym==XKB_KEY_Return||sym==XKB_KEY_KP_Enter)editor_event(s,8);
+     else if(sym==XKB_KEY_Up)editor_event(s,10);
+     else if(sym==XKB_KEY_Down)editor_event(s,11);
+     return;
+   }
    if(sym==XKB_KEY_Escape)editor_event(s,7);
    else if(sym==XKB_KEY_Return||sym==XKB_KEY_KP_Enter)editor_event(s,8);
    else if(sym==XKB_KEY_Tab)editor_event(s,9);
@@ -2545,7 +2567,7 @@ static bool input_click(struct host*s,int x,int y){
  if(!(s->mode==150||((s->mode==1||s->mode==2||s->mode==72)&&s->app_context!=1)||((s->mode==7||s->mode==71||s->mode==74)&&s->editor_entry_active)||(s->mode==3&&(s->setting_edit||s->settings_search_focus))))return false;
  if((s->app_context==2||(s->mode==3&&!s->settings_search_focus))&&s->input_field!=1)return false;
  if(s->mode==3&&s->settings_search_focus&&s->input_field!=0)return false;
- if(s->mode==74&&s->input_field!=s->edit_field)return false;
+ if(s->mode==74&&(s->agenda_repeat_open||s->input_field!=s->edit_field))return false;
  if(s->app_context==0&&s->mode!=3&&s->mode!=74&&s->input_field!=0)return false;
  if(x<s->input_x||x>=s->input_x+s->input_w||y<s->input_y||y>=s->input_y+s->input_h||!s->input_n)return false;
  double p=x-s->input_x+s->input_shift;int i=0;
@@ -3241,7 +3263,7 @@ void sangui_shm_cc_pointer_fixture(uint64_t h,int32_t scenario){
 }
 int32_t sangui_shm_clock_origin(uint64_t h){struct host*s=host(h);return s?s->popup_clock_id:0;}
 int32_t sangui_shm_panel_click(uint64_t h){
- struct host*s=host(h);select_output_view(s);int x=s->click_x;s->popup_x=-1;
+ struct host*s=host(h);select_output_view(s);int x=s->click_x;s->popup_x=-1;int language=s->language_click_instance;s->language_click_instance=0;
  if(s->click_button==0x110&&s->pressed_tray){
    int source=tray_token_index(0,s->pressed_tray),dest=tray_panel_slot(s,x,s->click_y);
    bool drag=s->tray_dragged||abs(s->press_x-x)>6||abs(s->press_y-s->click_y)>6;
@@ -3285,6 +3307,7 @@ int32_t sangui_shm_panel_click(uint64_t h){
    }
    if(s->click_button!=0x110)return 0;
    if(id==M_START)return 1;if(id==M_RUNNER)return 2;if(id==M_SETTINGS)return 3;
+   if(id==M_LANGUAGE){if(s->display&&language>0&&language==s->module_instance[i])ipc_keyboard_layout_cycle();return 0;}
    if(id==M_CLOCK&&w>=72&&(cfg_notification_bell_left()?dx<36:dx>=w-36)){s->popup_x=s->module_x[i]+(cfg_notification_bell_left()?18:w-18);return 80;}
    if(id==M_AGENT_HUB){char output[24]="0";for(int j=0;j<OUTPUT_COUNT;j++)if(s->outputs[j].wl&&s->outputs[j].entered){snprintf(output,sizeof output,"%u",s->outputs[j].name);break;}char*args[]={"/proc/self/exe","agent-hub-drawer",output,NULL};g_spawn_async(NULL,args,NULL,0,NULL,NULL,NULL,NULL);return 0;}
    if(id==M_CLOCK||(id>=M_CPU&&id<=M_MEDIA)){

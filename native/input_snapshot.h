@@ -15,4 +15,10 @@ int input_devices_parse(const char*,size_t,InputSnapshot*);
 int input_option_parse(int,const char*,size_t,InputValue*);
 int input_query_fd(int fd,int option,bool legacy,char*,size_t,int timeout_ms);
 int input_snapshot_load(InputSnapshot*);
+int input_layout_count(const char*);
+bool input_layout_device_name(const char*);
+int input_devices_load(InputSnapshot*);
+/* The only mutating helper: one explicitly named device, literal next. */
+int input_layout_next_fd(int fd,const char*name,int timeout_ms);
+int input_layout_next_device(const char*name);
 #endif

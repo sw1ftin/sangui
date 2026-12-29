@@ -255,6 +255,12 @@ scroll if needed, and press R or Refresh for a fresh read-only snapshot. Esc
 closes. The inspector sends only fixed `devices` and `getoption` queries;
 it does not alter settings, switch keymaps, emulate input, or access raw devices.
 
+Separately, left-click the panel's keyboard-language indicator to cycle an
+exactly identified Hyprland main keyboard through its actual configured layouts.
+The action is available only with a known current index and at least two layouts;
+the new label follows observed compositor state. No global or guessed keyboard
+is selected, no config is written, and unsupported compositors stay read-only.
+
 ### Screen recording (optional)
 
 Run `sangui record`. Choose an exact output, 15/30/60 FPS and MP4 or MKV,
@@ -276,6 +282,6 @@ and compositor support depend on the local installation. No packages are
 installed by Sangui. An abrupt controller kill stops its owned child immediately;
 a private unfinished `.sangui-recording-*` directory can remain after a crash,
 never published as a recording.
-## Local agenda and tasks
+## Calendar and tasks
 
-Enable **Agenda & tasks** in Settings → Clock, then click a panel clock. A wide display shows the agenda beside the calendar; a narrow display has a Calendar/Agenda switch. Pick a date and add an all-day or timed event (`HH:MM`) or a task. Click the checkbox to complete a task; deletion requires confirmation. The agenda is off by default and does not connect to a network, run a service, or request an account. Local edits are stored in `$XDG_STATE_HOME/sangui/agenda.tsv` (or `~/.local/state/sangui/agenda.tsv`); disabling the feature preserves them. Invalid or inaccessible data is reported without overwriting it.
+Click a panel clock to open Calendar. A wide display shows events and tasks beside the month; a narrow display has a Calendar/Events switch. Pick a date and add an all-day event, time (`HH:MM`) or time range, or a task. Click a row to edit it; repeating events support daily, weekly, monthly or yearly recurrence with an optional end date. Editing or deleting a repeating event applies to the whole series. Click the task checkbox to complete it; deletion requires confirmation. Local Calendar and tasks are enabled by default and do not connect to a network, run a service, or request an account. Disable them in Settings → Clock. Local edits are stored in `$XDG_STATE_HOME/sangui/agenda.tsv` (or `~/.local/state/sangui/agenda.tsv`); disabling the feature preserves them. Invalid or inaccessible data is reported without overwriting it.

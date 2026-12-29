@@ -34,7 +34,7 @@ run clock-config tests/clock_config_test.c native/config.c native/icons.c $img
 run idle-engine tests/idle_engine_test.c native/idle_engine.c
 "$CC" $flags tests/idle_notifier_test.c native/idle_engine.c native/ext-idle-notify-v1-protocol.c $(pkg-config --cflags --libs gio-unix-2.0 wayland-client) "$lib" $libs -o "$work/idle-notifier"
 python3 tests/mock_idle_notifier.py "$work/idle-notifier"
-run ipc tests/ipc_test.c $json
+run ipc tests/ipc_test.c native/input_snapshot.c native/input_layout_cycle.c $json $gio
 run shortcuts tests/shortcuts_test.c native/shortcuts.c $json $gio
 "$CC" $flags tests/display_snapshot_test.c native/display_snapshot.c native/wlr-output-management-unstable-v1-protocol.c $(pkg-config --cflags --libs wayland-client wayland-server glib-2.0) -o "$work/display-snapshot"
 "$work/display-snapshot"
@@ -48,13 +48,14 @@ run shortcuts tests/shortcuts_test.c native/shortcuts.c $json $gio
 "$work/display-bridge"
 "$CC" $flags tests/input_snapshot_test.c native/input_snapshot.c $json $gio -lm -o "$work/input-snapshot"
 "$work/input-snapshot"
+run input-layout-cycle tests/input_layout_cycle_test.c native/input_layout_cycle.c native/input_snapshot.c $json $gio
 run paste-policy tests/paste_transport_test.c native/paste_transport.c $clip
 run paste-host -ffunction-sections -fdata-sections -Wl,--gc-sections -Wno-unused-function tests/paste_host_test.c native/config.c native/paste_transport.c $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-server wayland-client)
 
 run recording-sources tests/recording_sources_test.c native/recording_sources.c $json $gio
 run recording-indicator -ffunction-sections -fdata-sections -Wl,--gc-sections -Wno-unused-function tests/recording_indicator_test.c $img $json $clip
 CC="$CC" sh tests/recording_backend.sh
-run output-view tests/output_view_test.c native/taskbar.c native/config.c native/icons.c $img $json
+run output-view tests/output_view_test.c native/taskbar.c native/config.c native/icons.c native/input_snapshot.c native/input_layout_cycle.c $img $json
 run media tests/media_widget_test.c native/media_widget.c $gio
 run cc tests/control_center_test.c native/control_center.c native/audio_mixer.c native/connections.c $gio $json
 "$CC" $flags tests/control_center_process_test.c native/control_center.c native/audio_mixer.c native/connections.c $gio $json "$lib" $libs -o "$work/cc-process"

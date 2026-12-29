@@ -1,0 +1,39 @@
+namespace sangui
+// Flattened validated device metadata: kind, main, enabled, active index,
+// configured layout count, safe exact destination. A single main keyboard is
+// required; no first-device or global configuration fallback.
+priv fn input_cycle_pick(rows:[i32])->i32 {
+    if rows.len()==0||rows.len()%6!=0||rows.len()>576 {return -1}
+    let picked = -1i32
+    let i=0u64
+    while i<rows.len() {
+        if rows[i]==2&&rows[i+1]==1 {
+            if picked>=0 {return -1}
+            picked=(i/6).to_i32()
+        }
+        i=i+6
+    }
+    if picked<0 {return -1}
+    let at=(picked*6).to_u64()
+    let count=rows[at+4];let index=rows[at+3]
+    if (rows[at+2]!=1&&rows[at+2]!= -1)||rows[at+5]!=1||count<2||count>64||index<0||index>=count {return -1}
+    picked
+}
+priv fn input_cycle_next(index:i32,count:i32)->i32 {
+    if count<2||count>64||index<0||index>=count {-1}else{(index+1)%count}
+}
+@c_fn("sangui_shm_input_cycle_pick")
+priv fn input_cycle_pick_abi(rows:[i32])->i32 {input_cycle_pick(rows)}
+@c_fn("sangui_shm_input_cycle_next")
+priv fn input_cycle_next_abi(index:i32,count:i32)->i32 {input_cycle_next(index,count)}
+test "Cycle uses exactly one actual main keyboard and never a guessed layout index" {
+    assert input_cycle_pick([1,0,1,-1,0,0,2,0,1,1,2,1,2,1,-1,1,2,1])==2
+    assert input_cycle_pick([2,0,1,0,2,1])== -1
+    assert input_cycle_pick([2,1,1,0,2,1,2,1,1,0,2,1])== -1
+    assert input_cycle_pick([2,1,1,-1,2,1])== -1
+    assert input_cycle_pick([2,1,0,0,2,1])== -1
+    assert input_cycle_pick([2,1,1,0,1,1])== -1
+    assert input_cycle_pick([2,1,1,0,2,0])== -1
+    assert input_cycle_next(0,2)==1&&input_cycle_next(1,2)==0
+    assert input_cycle_next(-1,2)== -1&&input_cycle_next(2,2)== -1
+}

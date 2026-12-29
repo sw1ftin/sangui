@@ -1,5 +1,3 @@
-/* Deliberately test-only until independent wire/guardian review. No runtime
- * command dispatch or production package source entry calls this adapter. */
 #include "display_protocol_backend.h"
 #include "display_session_internal.h"
 #include <stdlib.h>

@@ -8,13 +8,46 @@ priv fn agenda_change(s:AgendaState,v:AgendaView,a:AgendaHit,title:str,time:str)
     let valid=false
     if a.kind==AGENDA_HIT_TOGGLE&&v.edit_kind==0&&v.confirm_id==0 {valid=agenda_toggle(mut next,a.id)}
     else if a.kind==AGENDA_HIT_CONFIRM_DELETE&&v.edit_kind==0&&v.confirm_id!=0&&v.confirm_id==a.id {valid=agenda_delete(mut next,a.id)}
-    else if a.kind==AGENDA_HIT_SAVE&&v.confirm_id==0&&(v.edit_kind==AGENDA_EVENT||v.edit_kind==AGENDA_TASK) {valid=agenda_add_draft(mut next,v.edit_kind,v.selected,title,time)!=0}
+    else if a.kind==AGENDA_HIT_SAVE&&v.confirm_id==0&&v.edit_aux==0&&!v.repeat_menu&&(v.edit_kind==AGENDA_EVENT||v.edit_kind==AGENDA_TASK) {
+        let r=agenda_parse_range(time)
+        if r.valid&&(v.edit_kind==AGENDA_EVENT||time==""&&v.edit_repeat==0) {
+            if v.edit_id==0 {valid=agenda_add_range(mut next,v.edit_kind,v.edit_date,r.start,r.end,v.edit_repeat,v.edit_until,title)!=0}
+            else {
+                let i=agenda_find(s,v.edit_id)
+                if i>=0&&s.items[i.to_u64()].kind==v.edit_kind&&agenda_occurs(s.items[i.to_u64()],v.selected) {valid=agenda_edit_range(mut next,v.edit_id,v.edit_date,r.start,r.end,v.edit_repeat,v.edit_until,title)}
+            }
+        }
+    }
     AgendaChange{valid:valid,state:move next}
 }
+priv fn agenda_begin_edit(mut v:AgendaView,s:AgendaState,id:u32)->bool {
+    if v.edit_kind!=0||v.confirm_id!=0||!agenda_state_valid(s) {return false}
+    let i=agenda_find(s,id)
+    if i<0||!agenda_occurs(s.items[i.to_u64()],v.selected) {return false}
+    let item=s.items[i.to_u64()]
+    v.edit_kind=item.kind;v.edit_id=item.id;v.edit_date=item.date;v.edit_repeat=item.repeat;v.edit_until=item.until
+    v.edit_aux=0;v.repeat_menu=false;v.repeat_selected=item.repeat
+    true
+}
+priv fn agenda_reset_edit(mut v:AgendaView) {
+    v.edit_kind=0;v.edit_id=0;v.edit_date=v.selected;v.edit_repeat=0;v.edit_until=0;v.edit_aux=0;v.repeat_menu=false;v.repeat_selected=0
+}
 priv fn agenda_view_step(mut v:AgendaView,a:AgendaHit,m:WidgetMonth,count:i32,visible:i32)->bool {
+    if v.repeat_menu {
+        if a.kind==AGENDA_HIT_REPEAT_VALUE&&a.day>=0&&a.day<=4 {v.edit_repeat=a.day;if a.day==0 {v.edit_until=0};v.repeat_menu=false;return true}
+        if a.kind==AGENDA_HIT_CANCEL {v.repeat_menu=false;return true}
+        return false
+    }
+    if v.edit_aux!=0 {
+        if a.kind==AGENDA_HIT_CANCEL {v.edit_aux=0;return true}
+        return false
+    }
     if v.confirm_id!=0||v.edit_kind!=0 {
+        if v.edit_kind!=0&&a.kind==AGENDA_HIT_EDIT_DATE {v.edit_aux=1;return true}
+        if v.edit_kind==AGENDA_EVENT&&a.kind==AGENDA_HIT_UNTIL&&v.edit_repeat!=0 {v.edit_aux=2;return true}
+        if v.edit_kind==AGENDA_EVENT&&a.kind==AGENDA_HIT_REPEAT_OPEN {v.repeat_menu=true;v.repeat_selected=v.edit_repeat;return true}
         if a.kind!=AGENDA_HIT_CANCEL {return false}
-        v.confirm_id=0;v.edit_kind=0;return true
+        v.confirm_id=0;agenda_reset_edit(mut v);return true
     }
     if a.kind==AGENDA_HIT_DAY {
         let d=AgendaDate{year:m.year,month:m.month,day:a.day}
@@ -22,10 +55,11 @@ priv fn agenda_view_step(mut v:AgendaView,a:AgendaHit,m:WidgetMonth,count:i32,vi
         v.selected=d;v.offset=0;return true
     }
     if a.kind==AGENDA_HIT_SWITCH {v.compact_list=!v.compact_list;return true}
-    if a.kind==AGENDA_HIT_ADD_EVENT||a.kind==AGENDA_HIT_ADD_TASK {v.edit_kind=if a.kind==AGENDA_HIT_ADD_EVENT {AGENDA_EVENT} else {AGENDA_TASK};return true}
+    if a.kind==AGENDA_HIT_ADD_EVENT||a.kind==AGENDA_HIT_ADD_TASK {agenda_reset_edit(mut v);v.edit_kind=if a.kind==AGENDA_HIT_ADD_EVENT {AGENDA_EVENT} else {AGENDA_TASK};return true}
     if a.kind==AGENDA_HIT_DELETE&&a.id!=0 {v.confirm_id=a.id;return true}
-    if a.kind==AGENDA_HIT_PREV||a.kind==AGENDA_HIT_NEXT {
-        let offset=agenda_offset(v.offset+if a.kind==AGENDA_HIT_NEXT {visible} else {-visible},count,visible)
+    if a.kind==AGENDA_HIT_PREV||a.kind==AGENDA_HIT_NEXT||a.kind==AGENDA_HIT_SCROLL_UP||a.kind==AGENDA_HIT_SCROLL_DOWN {
+        let delta=if a.kind==AGENDA_HIT_NEXT {visible} else if a.kind==AGENDA_HIT_PREV {-visible} else if a.kind==AGENDA_HIT_SCROLL_DOWN {1} else {-1}
+        let offset=agenda_offset(v.offset+delta,count,visible)
         if offset==v.offset {return false}
         v.offset=offset;return true
     }

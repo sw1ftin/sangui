@@ -99,6 +99,7 @@ priv fn ed_dirty(a:[i32])->bool needs {DisplayHost} {
 }
 priv fn ed_apply(a:[i32])->bool needs {DisplayHost} {a.len()>=22&&a[18]==1&&a[19]==0&&a[2]>=0&&ed_dirty(a)}
 priv fn ed_bottom(height:i32,right:bool)->Rect {Rect{x:if right {462}else{342},y:height-86,w:110,h:36}}
+priv fn ed_tx_button(right:bool)->Rect {Rect{x:if right {446}else{326},y:254,w:110,h:36}}
 priv fn ed_tx_text(phase:i32)->str {
     match phase {1=>"Testing temporary layout",2=>"Keep this layout?",3=>"Verifying layout…",4=>"Restoring original layout…",5=>"Layout kept for this session",6=>"Original layout restored",7=>"No change observed",8=>"Restoration could not be verified",9=>"Layout rejected or no longer current",_=>""}
 }
@@ -107,8 +108,8 @@ priv fn ed_valid(a:[i32],height:i32)->bool needs {DisplayHost} {a.len()>=22&&a[0
 priv fn ed_target_abi(a:[i32],height:i32,x:i32,y:i32)->i32 needs {DisplayHost} {
     if a.len()<22 {return 0}
     if a[19]>0 {
-        if hit(ed_bottom(height,false),x,y)&&(a[19]==1||a[19]==2||a[19]>=5) {return 10}
-        if a[19]==2&&a[20]>0&&a[21]==1&&hit(ed_bottom(height,true),x,y) {return 11}
+        if hit(ed_tx_button(false),x,y)&&(a[19]==1||a[19]==2||a[19]>=5) {return 10}
+        if a[19]==2&&a[20]>0&&a[21]==1&&hit(ed_tx_button(true),x,y) {return 11}
         return 0
     }
     if a[3]>0&&ed_valid(a,height) {
@@ -217,10 +218,12 @@ priv fn ed_key_abi(key:i32,height:i32,mut a:[i32])->i32 needs {DisplayHost} {
 priv fn ed_paint_abi(h:u64,height:i32,a:[i32]) needs {HostPagePaint,DisplayHost,EmbeddedDisplayPaint} {
     if a.len()<22 {return}
     if a[19]>0 {
-        hp_text(h,ed_tx_text(a[19]),28,112,62,20,1,4)
-        hp_fit(h,if a[19]==2 {"Reverts automatically in ${a[20]}s"}else if a[19]==8 {"Check compositor settings before retrying"}else if a[19]<5 {"No permanent configuration changes"}else{"Refresh to observe the current layout"},28,174,544,40,14,0,5)
-        if a[19]==1||a[19]==2||a[19]>=5 {let r=ed_bottom(height,false);hp_fill(h,r.x,r.y,r.w,r.h,8,2);hp_center(h,if a[19]>=5 {"Refresh"}else{"Revert"},r.x,r.y,r.w,r.h,13,0,4);if a[6]==10 {hp_outline(h,r.x,r.y,r.w,r.h,8,10,3)}}
-        if a[19]==2 {let r=ed_bottom(height,true);let enable=a[20]>0&&a[21]==1;hp_fill(h,r.x,r.y,r.w,r.h,8,if enable {3}else{0});hp_center(h,"Keep",r.x,r.y,r.w,r.h,13,0,if enable {1}else{5});if a[6]==11&&enable {hp_outline(h,r.x,r.y,r.w,r.h,8,10,4)}}
+        hp_fill(h,28,112,544,196,10,2);hp_outline(h,28,112,544,196,10,10,6)
+        hp_text(h,ed_tx_text(a[19]),44,126,42,19,1,4)
+        hp_fit(h,if a[19]==2 {"Reverts automatically in ${a[20]}s"}else if a[19]==8 {"Check compositor settings before retrying"}else if a[19]<5 {"No permanent configuration changes"}else{"Refresh to observe the current layout"},44,174,512,32,14,0,5)
+        if a[19]==2 {hp_fill(h,44,218,512,4,2,6);hp_fill(h,44,218,512*std.num.max(0,std.num.min(15,a[20]))/15,4,2,3)}
+        if a[19]==1||a[19]==2||a[19]>=5 {let r=ed_tx_button(false);hp_fill(h,r.x,r.y,r.w,r.h,8,2);hp_center(h,if a[19]>=5 {"Refresh"}else{"Revert"},r.x,r.y,r.w,r.h,13,0,4);if a[6]==10 {hp_outline(h,r.x,r.y,r.w,r.h,8,10,3)}}
+        if a[19]==2 {let r=ed_tx_button(true);let enable=a[20]>0&&a[21]==1;hp_fill(h,r.x,r.y,r.w,r.h,8,if enable {3}else{0});hp_center(h,"Keep",r.x,r.y,r.w,r.h,13,0,if enable {1}else{5});if a[6]==11&&enable {hp_outline(h,r.x,r.y,r.w,r.h,8,10,4)}}
         return
     }
     hp_text(h,"Monitor arrangement",28,110,34,16,1,4)
@@ -246,8 +249,8 @@ priv fn ed_paint_abi(h:u64,height:i32,a:[i32]) needs {HostPagePaint,DisplayHost,
     if y+24<height-86 {hp_fit(h,"Position ${a[7]}, ${a[8]}",28,y,544,24,12,0,5)}
     let dirty=ed_dirty(a)
     hp_fit(h,if a[18]!=1 {"Preview only · applying changes unavailable"}else if dirty {"Staged changes · one display at a time"}else{"Drag a monitor to adjust its placement"},28,height-86,300,36,12,0,5)
-    let reset=ed_bottom(height,false);hp_fill(h,reset.x,reset.y,reset.w,reset.h,8,if dirty {2}else{0});hp_center(h,"Reset",reset.x,reset.y,reset.w,reset.h,13,0,if dirty {4}else{5});if a[6]==6&&dirty {hp_outline(h,reset.x,reset.y,reset.w,reset.h,8,10,3)}
-    let apply=ed_bottom(height,true);let enabled=ed_apply(a);hp_fill(h,apply.x,apply.y,apply.w,apply.h,8,if enabled {3}else{0});hp_center(h,"Apply",apply.x,apply.y,apply.w,apply.h,13,0,if enabled {1}else{5});if a[6]==7&&enabled {hp_outline(h,apply.x,apply.y,apply.w,apply.h,8,10,4)}
+    let reset=ed_bottom(height,false);hp_fill(h,reset.x,reset.y,reset.w,reset.h,8,if dirty {2}else{0});if !dirty {hp_outline(h,reset.x,reset.y,reset.w,reset.h,8,10,6)};hp_center(h,"Reset",reset.x,reset.y,reset.w,reset.h,13,0,if dirty {4}else{5});if a[6]==6&&dirty {hp_outline(h,reset.x,reset.y,reset.w,reset.h,8,10,3)}
+    let apply=ed_bottom(height,true);let enabled=ed_apply(a);hp_fill(h,apply.x,apply.y,apply.w,apply.h,8,if enabled {3}else{0});if !enabled {hp_outline(h,apply.x,apply.y,apply.w,apply.h,8,10,6)};hp_center(h,"Apply",apply.x,apply.y,apply.w,apply.h,13,0,if enabled {1}else{5});if a[6]==7&&enabled {hp_outline(h,apply.x,apply.y,apply.w,apply.h,8,10,4)}
     if a[3]>0 {
         let options=ed_options(a[1],a[2],a[3]);let p=ed_popup(height,a[3],options.len().to_i32());hp_fill(h,p.x,p.y,p.w,p.h,9,1);hp_outline(h,p.x,p.y,p.w,p.h,9,10,6)
         HostPagePaint.clip(h,p.x+2,p.y+2,p.w-4,p.h-4)
