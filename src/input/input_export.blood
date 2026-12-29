@@ -1,0 +1,18 @@
+namespace sangui
+
+// A durable export is independent of Apply; only the currently observed
+// value may be selected, never a merely staged target or an unknown result.
+priv const INPUT_EXPORT_NONE:i32=-2147483647
+priv fn input_export_value(phase:i32,id:i32,old:i32,target:i32)->i32 {
+    let value=match phase {
+        INPUT_CTL_STAGED=>if old==target {old}else{INPUT_EXPORT_NONE},
+        INPUT_CTL_APPLIED=>target,
+        INPUT_CTL_RESTORED=>old,
+        _=>INPUT_EXPORT_NONE,
+    }
+    if input_edit_valid(id,value) {value}else{INPUT_EXPORT_NONE}
+}
+@c_fn("sangui_shm_input_export_value")
+priv fn input_export_value_abi(phase:i32,id:i32,old:i32,target:i32)->i32 {
+    input_export_value(phase,id,old,target)
+}

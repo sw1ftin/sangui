@@ -2,7 +2,9 @@
 #include <assert.h>
 #include <glib.h>
 #include <stdio.h>
-static gint observed,applied;
+#include <string.h>
+static gint observed,applied,exported;
+int input_export_write(const char *root,int id,int units){assert(!strcmp(root,"/synthetic/sangui")&&id==0&&units==-25);g_atomic_int_inc(&exported);return 0;}
 int input_edit_local_observe(int id,InputEditSeen*out,int timeout){
  assert(id==0&&timeout==1800);*out=(InputEditSeen){.peer={.pid=7,.uid=1000,.started=27},.id=0,.units=-25};
  g_atomic_int_inc(&observed);return EDIT_READY;
@@ -19,10 +21,12 @@ static void wait_task(InputEditTask*t,uint64_t epoch,int status,InputEditSeen*se
 int main(void){
  InputEditSeen seen;
  wait_task(input_edit_observe_start(0,12),12,EDIT_READY,&seen);assert(seen.units==-25&&g_atomic_int_get(&observed)==1);
- InputEditTask*t=input_edit_apply_start(&seen,20,12);seen.units=100;wait_task(t,12,EDIT_OBSERVED,&seen);
+ wait_task(input_edit_export_start(&seen,"/synthetic/sangui",14),14,EDIT_OBSERVED,&seen);assert(g_atomic_int_get(&exported)==1);
+ seen.units=20;wait_task(input_edit_export_start(&seen,"/synthetic/sangui",15),15,EDIT_STALE,&seen);assert(g_atomic_int_get(&exported)==1);
+ seen.units=-25;InputEditTask*t=input_edit_apply_start(&seen,20,12);seen.units=100;wait_task(t,12,EDIT_OBSERVED,&seen);
  assert(seen.units==-25&&g_atomic_int_get(&applied)==1);
  t=input_edit_observe_start(0,13);assert(t);input_edit_task_release(t);
- for(int i=0;i<2000&&g_atomic_int_get(&observed)!=2;i++)g_usleep(1000);
- assert(g_atomic_int_get(&observed)==2);
+ for(int i=0;i<2000&&g_atomic_int_get(&observed)!=4;i++)g_usleep(1000);
+ assert(g_atomic_int_get(&observed)==4);
  puts("PASS: detached Input task snapshots exact session and epoch, no use-after-release (mock only)");
 }

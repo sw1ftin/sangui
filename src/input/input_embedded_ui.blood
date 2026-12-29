@@ -1,7 +1,7 @@
 namespace sangui
 
 // State: availability, category, selected device index, dropdown open,
-// body pixels, dropdown pixels, focused option, focused control, edit phase, option id, observed and staged units.
+// body pixels, dropdown pixels, focused option, focused control, edit phase, option id, observed and staged units, export status (optional).
 priv fn ei_tab_rect(i:i32)->Rect {Rect{x:28+i*138,y:112,w:132,h:34}}
 priv fn ei_device_rect()->Rect {Rect{x:296,y:158,w:276,h:34}}
 priv fn ei_refresh_rect()->Rect {Rect{x:462,y:112,w:110,h:34}}
@@ -29,7 +29,7 @@ priv fn ei_extent(height:i32,a:[i32],viewport:i32)->i32 needs {InputHost} {
 @c_fn("sangui_shm_embedded_input_target")
 priv fn ei_target(a:[i32],height:i32,x:i32,y:i32)->i32 needs {InputHost} {
     if a.len()<8 {return 0}
-    if ei_edit_open(a) {return ei_edit_target(a,x,y)}
+    if ei_edit_open(a) {return ei_edit_target(a,height,x,y)}
     if a[3]==1&&a[0]==1 {let n=ei_devices(a).len().to_i32();let r=ei_popup(height,n);if hit(r,x,y) {let i=(y-r.y+std.num.max(0,a[5]))/36;return if i<n {1000+i}else{0}};return 9}
     for i in 0..3i32 {if hit(ei_tab_rect(i),x,y) {return 1+i}}
     if a[0]!=0&&hit(ei_refresh_rect(),x,y) {return 4}
@@ -59,7 +59,7 @@ priv fn ei_action_abi(target:i32,height:i32,mut a:[i32])->i32 needs {InputHost} 
 @c_fn("sangui_shm_embedded_input_key")
 priv fn ei_key(key:i32,height:i32,mut a:[i32])->i32 needs {InputHost} {
     if a.len()<8 {return 0}
-    if ei_edit_open(a) {let target=ei_edit_key(mut a,key);return ei_action(target,height,mut a)}
+    if ei_edit_open(a) {let target=ei_edit_key(mut a,height,key);return ei_action(target,height,mut a)}
     if a[3]==1 {
         if key==6||key==7 {return ei_action(9,height,mut a)}
         if key==1 {return ei_action(1000+a[6],height,mut a)}
@@ -87,7 +87,7 @@ priv fn ei_paint(h:u64,height:i32,a:[i32]) needs {HostPagePaint,InputHost,Embedd
     let tabs=["Pointers","Touchpad","Keyboards"];let editing=ei_edit_open(a)
     for i in 0..3i32 {let r=ei_tab_rect(i);hp_fill(h,r.x,r.y,r.w,r.h,8,if a[1]==i {7}else if editing {0}else{2});if a[7]==i&&!editing {hp_outline(h,r.x,r.y,r.w,r.h,8,10,3)};hp_center(h,tabs[i.to_u64()],r.x,r.y,r.w,r.h,13,0,if editing&&a[1]!=i {5}else{4})}
     let refresh=ei_refresh_rect();hp_fill(h,refresh.x,refresh.y,refresh.w,refresh.h,8,if a[0]==0||editing {0}else{2});hp_center(h,if a[0]==0 {"Reading…"}else{"Refresh"},refresh.x,refresh.y,refresh.w,refresh.h,13,0,if a[0]==0||editing {5}else{4});if a[7]==4&&a[0]!=0&&!editing {hp_outline(h,refresh.x,refresh.y,refresh.w,refresh.h,8,10,3)}
-    if ei_edit_open(a) {ei_edit_paint(h,a);return}
+    if ei_edit_open(a) {ei_edit_paint(h,height,a);return}
     if a[0]!=1 {hp_fit(h,if a[0]==0 {"Reading current input settings"}else{"Input metadata unavailable"},28,174,544,40,16,1,4);hp_fit(h,if a[0]==0 {"Waiting for the compositor"}else{"Requires a complete Hyprland devices reply."},28,214,544,32,13,0,5);return}
     let selector=ei_selector(a);let indices=ei_devices(a)
     if selector {let r=ei_device_rect();hp_text(h,"Device",28,r.y,r.h,14,0,4);hp_fill(h,r.x,r.y,r.w,r.h,8,2);if a[7]==3 {hp_outline(h,r.x,r.y,r.w,r.h,8,10,3)};hp_fit(h,ei_device_label(a[2]),r.x+12,r.y,r.w-42,r.h,13,0,4);EmbeddedDisplayPaint.mark(h,0,r.x+r.w-18,r.y+r.h/2,0,0,HostPagePaint.color(5))}
