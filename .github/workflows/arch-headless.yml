@@ -37,7 +37,7 @@ jobs:
       - name: Install Arch build dependencies
         if: matrix.distro == 'arch'
         run: |
-          pacman -Syu --noconfirm --needed base-devel clang lld git pkgconf curl python \
+          pacman -Syu --noconfirm --needed base-devel clang lld git pkgconf curl python python-pillow \
             wayland cairo libxkbcommon glib2 json-c gdk-pixbuf2 librsvg ttf-dejavu \
             hicolor-icon-theme pam dbus
 
@@ -49,7 +49,7 @@ jobs:
             build-essential clang lld git pkg-config libwayland-dev libcairo2-dev \
             libxkbcommon-dev libglib2.0-dev libjson-c-dev libgdk-pixbuf-2.0-dev \
             librsvg2-common fonts-dejavu-core fonts-dejavu-mono hicolor-icon-theme \
-            libpam0g-dev curl ca-certificates python3 util-linux passwd dbus
+            libpam0g-dev curl ca-certificates python3 python3-pil ffmpeg util-linux passwd dbus
 
       - name: Install Fedora build dependencies
         if: matrix.distro == 'fedora'
@@ -57,7 +57,7 @@ jobs:
           dnf -y install gcc clang lld git pkgconf-pkg-config wayland-devel cairo-devel \
             libxkbcommon-devel glib2-devel json-c-devel gdk-pixbuf2-devel librsvg2 \
             dejavu-sans-fonts dejavu-sans-mono-fonts hicolor-icon-theme pam-devel \
-            tar gzip util-linux shadow-utils diffutils python3 dbus-daemon
+            tar gzip util-linux shadow-utils diffutils python3 python3-pillow dbus-daemon
           command -v curl >/dev/null || dnf -y install curl-minimal
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

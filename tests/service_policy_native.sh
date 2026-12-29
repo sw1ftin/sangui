@@ -133,6 +133,8 @@ if [ "${WORKSPACE:-}" = "$root" ]; then
         sh tests/motion_native.sh
         python3 tests/mock_agenda_input.py "$daemon"
         python3 tests/agenda_preview.py "$daemon"
+        if [ "${DISTRO:-}" = ubuntu ]; then command -v ffmpeg >/dev/null; fi
+        python3 tests/profile_avatar_wait.py "$daemon"
     fi
 fi
 

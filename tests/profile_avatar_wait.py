@@ -59,4 +59,4 @@ with tempfile.TemporaryDirectory() as d:
     if shutil.which('ffmpeg'):
         source=root/'fixture.gif';subprocess.run(['ffmpeg','-hide_banner','-loglevel','error','-f','lavfi','-i','testsrc=size=96x96:rate=12','-t','1','-c:v','gif','-y',source],check=True)
         config.write_text('[animations]\nscheme=expressive\n');scenario(binary,root,2,source)
-print('PASS: actual shell multi-host wait, visible 12fps atlas updates, reduced/hidden idle, async import completion')
+print('PASS: actual shell multi-host wait, visible 12fps atlas updates, reduced/hidden idle'+(', async import completion' if shutil.which('ffmpeg') else ', optional FFmpeg import skipped'))
