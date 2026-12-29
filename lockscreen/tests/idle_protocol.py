@@ -2,13 +2,13 @@
 import os
 import hashlib
 import struct
+import zlib
 import pathlib
 import socket
 import subprocess
 import sys
 import tempfile
 import time
-from PIL import Image
 from mock_protocol import Session, fixture, words
 
 def scenario(exe, root, motion, output=None):
@@ -47,6 +47,7 @@ def scenario(exe, root, motion, output=None):
             server.until(lambda:len(server.frames)>start+8)
         assert not server.unlocks
         if output is not None:
+            from PIL import Image
             images=[]
             for frame in server.frames[start-1:]:
                 if frame[0]==primary:
@@ -146,7 +147,9 @@ class PacedSession(Session):
 def cadence(exe,root,hz,size=(640,480),wallpaper=False):
     conf='[lockscreen]\nbackground=solid\nidle_delay_ms=1000\nmotion=true\n'
     if wallpaper:
-        photo=root/'cadence.png';Image.new('RGB',(800,480),'white').save(photo)
+        photo=root/'cadence.png'
+        def chunk(name,data):return struct.pack('>I',len(data))+name+data+struct.pack('>I',zlib.crc32(name+data))
+        photo.write_bytes(b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',800,480,8,2,0,0,0))+chunk(b'IDAT',zlib.compress((b'\0'+b'\xff'*2400)*480))+chunk(b'IEND',b''))
         conf=f'[wallpaper]\nselected={photo}\nauto_palette=false\n[lockscreen]\nbackground=wallpaper\nblur=5\ndim=58\nidle_delay_ms=1000\nmotion=true\n'
     (root/'sangui/config.ini').write_text(conf)
     a,b=socket.socketpair();env=dict(os.environ,WAYLAND_SOCKET=str(b.fileno()),XDG_CONFIG_HOME=str(root),XDG_RUNTIME_DIR=str(root))
@@ -180,6 +183,7 @@ def cadence(exe,root,hz,size=(640,480),wallpaper=False):
         before=len(server.commits);drain(.12);assert len(server.commits)==before,'reversed screen must not redraw in idle'
         assert len(server.buffer_ids)<=2, 'per-output buffer slots are bounded'
         print(f'lockscreen motion {size[0]}x{size[1]} {hz}Hz wallpaper={wallpaper}: {down} unique hide, {up} unique reveal; idle stable; {len(server.buffer_ids)} buffers')
+        return down,up
     finally:
         if proc.poll() is None:proc.kill();proc.wait()
         server.close();a.close()
@@ -190,5 +194,10 @@ if __name__=='__main__':
         exe=fixture(root,pathlib.Path(sys.argv[1]).resolve())
         scenario(exe,root,False)
         scenario(exe,root,True,pathlib.Path(sys.argv[2]) if len(sys.argv)>2 else None)
-        for hz in (60,120,144,180):cadence(exe,root,hz)
-        cadence(exe,root,180,(1920,1080),True)
+        counts={hz:cadence(exe,root,hz) for hz in (60,120,144,180)}
+        full= cadence(exe,root,180,(1920,1080),True)
+        # Wall-clock performance is host-dependent. The optional proof gate is
+        # for an unloaded benchmark host, not shared CI workers.
+        if os.environ.get('SANGUI_LOCK_PERF_GATE')=='1':
+            assert all(high>low for high,low in zip(counts[180],counts[60])),counts
+            assert min(full)>=24,full # >=100 unique updates/sec across the 240ms motion.

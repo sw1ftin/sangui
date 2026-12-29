@@ -243,7 +243,13 @@ int pulse_lock_live_layout(void){return L.active&&L.active->focus&&L.active->foc
 int pulse_lock_live_time(uint8_t*out,uint64_t cap,int date){time_t now=time(NULL);struct tm t;if(!localtime_r(&now,&t)||cap<32)return 0;return (int)strftime((char*)out,(size_t)cap,date==2?"%b %d":date==1?"%A, %B %d":"%H:%M",&t);}
 int pulse_lock_live_poll(void){
  if(L.finished)return 1;
- while(wl_display_prepare_read(L.d)!=0){if(wl_display_dispatch_pending(L.d)<0)return -1;if(L.finished)return 1;}
+ while(wl_display_prepare_read(L.d)!=0){
+   if(wl_display_dispatch_pending(L.d)<0)return -1;if(L.finished)return 1;
+   // A queued frame/release can already permit drawing. Do not sleep again
+   // waiting for an event that was just consumed by dispatch_pending.
+   idle_update(monotonic());
+   for(struct output*o=L.outputs;o;o=o->next)if(o->dirty&&o->role&&o->w>0&&o->h>0&&o->released<2)return 0;
+ }
  int wr=wl_display_flush(L.d);if(wr<0&&errno!=EAGAIN){wl_display_cancel_read(L.d);return -1;}
  struct pollfd fds[2]={{.fd=wl_display_get_fd(L.d),.events=POLLIN|(wr<0?POLLOUT:0)},{.fd=L.auth_dead?-1:L.auth.rx,.events=POLLIN}};
  int timeout=pulse_lock_setting(0)||pulse_lock_setting(1)||(pulse_lock_setting(12)==1&&pulse_lock_setting(13)==0&&L.outputs&&L.outputs->next)?(60-(int)(time(NULL)%60))*1000:-1;
