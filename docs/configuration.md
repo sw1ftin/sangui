@@ -135,3 +135,7 @@ mixer_layout=desk
 ```
 
 Use `mixer_layout=rack` for horizontal channels. Invalid values use the default without rewriting the file. Both views use the same observed audio backend, and unavailable devices are never synthesized.
+
+### Transparency presets
+
+In Settings → Appearance → Transparency, Subtle preserves the existing 96% default, Medium uses 88%, Strong uses 76%, and Opaque uses 100%. The five per-surface sliders remain editable. Adjusting them independently displays Custom; choosing a named preset explicitly resets those overrides. Selecting Custom preserves the current effective values. Existing `preset=Soft` and legacy `preset=Glass` keep their previous meaning (96% unless overridden); no liquid-glass effect is enabled. Screenshots and other special opaque surfaces stay opaque.

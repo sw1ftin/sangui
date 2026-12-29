@@ -6,7 +6,7 @@ namespace sangui
 priv enum SettingOptionSet {
     NoOptions, Zones, Positions, Presets, Align, LockBackground, ColorSources,
     CaptureBehavior, Keyboard, ClockFormat, ClockTime, WidgetClock, WidgetLanguage,
-    WidgetMetric, WidgetMedia, FileChooser, StartRows, NoticeBell, MotionScheme, MixerLayout, LockOutput, LockSecondary, NightMode
+    WidgetMetric, WidgetMedia, FileChooser, StartRows, NoticeBell, MotionScheme, MixerLayout, LockOutput, LockSecondary, NightMode, ControlLayout
 }
 @derive(Copy, Eq)
 priv enum SettingUnit { None, Milliseconds, Percent, Pixels, Seconds }
@@ -35,6 +35,7 @@ priv fn setting_option_set(code:i32)->SettingOptionSet {
         88 => .LockOutput,
         89 => .LockSecondary,
         330 => .NightMode,
+        380 => .ControlLayout,
         _ => .NoOptions
     }
 }
@@ -42,8 +43,9 @@ priv fn setting_option_set_count(set:SettingOptionSet)->i32 {
     match set {
         .NoOptions => 0,
         .WidgetClock => 12,
+        .Presets => 5,
         .WidgetMedia|.MotionScheme => 4,
-        .Zones|.Positions|.Align|.ClockFormat|.WidgetLanguage|.NightMode => 3,
+        .Zones|.Positions|.Align|.ClockFormat|.WidgetLanguage|.NightMode|.ControlLayout => 3,
         _ => 2
     }
 }
@@ -55,7 +57,7 @@ priv fn setting_fixed_label(code:i32,option:i32)->str {
     match set {
         .Zones => ["Left","Center","Right"][i].clone(),
         .Positions => ["Center","Bottom","Top"][i].clone(),
-        .Presets => ["Soft","Opaque"][i].clone(),
+        .Presets => ["Subtle","Medium","Strong","Opaque","Custom"][i].clone(),
         .Align => ["Center","Left","Right"][i].clone(),
         .LockBackground => ["Wallpaper","Solid"][i].clone(),
         .ColorSources => ["Theme","Wallpaper"][i].clone(),
@@ -75,13 +77,14 @@ priv fn setting_fixed_label(code:i32,option:i32)->str {
         .LockOutput => ["Mirror on all","Primary only"][i].clone(),
         .LockSecondary => ["Clock & wallpaper","Wallpaper only"][i].clone(),
         .NightMode => ["Off","Manual","Schedule"][i].clone(),
+        .ControlLayout => ["Unified","Separate","Unified + battery %"][i].clone(),
         .NoOptions => ""
     }
 }
 priv fn setting_policy_unit_kind(code:i32)->SettingUnit {
     if code>=91&&code<=96 {return .Seconds}
     if code>=140&&code<150||code==8||code==23||code==87 {return .Milliseconds}
-    if code==20 {return .Percent}
+    if code==20||code==371 {return .Percent}
     if code==6||code==7||code==21||code==26||code==43||code==44||code==83||code==84 {return .Pixels}
     .None
 }
@@ -91,6 +94,7 @@ priv fn setting_policy_unit(code:i32)->str {
 priv fn setting_policy_step(code:i32,value:i32,direction:i32)->i32 {
     if code==331 {return std.num.max(3000i64,std.num.min(6500i64,(if value<3000 {4200i64} else {value.to_i64()})+100*direction.to_i64())).to_i32()}
     if code==332||code==333 {let old=if value<0||value>=1440 {if code==332 {1320i64} else {420i64}}else{value.to_i64()};return (((old+15*direction.to_i64())%1440+1440)%1440).to_i32()}
+    if code==371 {return std.num.max(90i64,std.num.min(115i64,value.to_i64()+5i64*direction.to_i64())).to_i32()}
     if code>=91&&code<=96 {return std.num.max(0i64,std.num.min(86400i64,value.to_i64()+30i64*direction.to_i64())).to_i32()}
     if code==87 {return std.num.max(1000i64,std.num.min(60000i64,value.to_i64()+1000i64*direction.to_i64())).to_i32()}
     if code==26&&direction<0&&value<=32 {return 0}
@@ -129,7 +133,7 @@ priv fn setting_policy_step_abi(code:i32,value:i32,direction:i32)->i32 {setting_
 
 test "settings fixed option labels and counts match the stable control ABI" {
     let codes:[i32;17]=[4,5,9,18,19,25,27,29,32,41,45,46,47,48,49,74,78]
-    let counts:[i32;17]=[3,3,2,3,2,3,2,2,2,3,3,12,3,2,4,2,2]
+    let counts:[i32;17]=[3,3,5,3,2,3,2,2,2,3,3,12,3,2,4,2,2]
     for i in 0..codes.len() {
         let c=codes[i];let count=setting_fixed_options(c)
         assert count==counts[i]
@@ -166,4 +170,8 @@ test "night light settings steps preserve bounded warmth and local time" {
     assert setting_policy_step(331,3000,-1)==3000&&setting_policy_step(331,6500,1)==6500
     assert setting_policy_step(331,4200,1)==4300
     assert setting_policy_step(332,1435,1)==10&&setting_policy_step(333,0,-1)==1425
+}
+
+test "opacity shows four named levels and a custom choice" {
+    assert setting_fixed_options(9)==5&&setting_fixed_label(9,0)=="Subtle"&&setting_fixed_label(9,4)=="Custom"
 }
