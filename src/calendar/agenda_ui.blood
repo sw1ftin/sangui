@@ -28,41 +28,37 @@ priv fn agenda_field_button(h:u64,r:Rect,label:str,value:str,enabled:bool) needs
     widget_center(h,label,r.x+3,r.y+1,r.w-6,r.h/2,10,0,ShmHost.color(5))
     widget_center(h,value,r.x+3,r.y+r.h/2,r.w-6,r.h/2-1,10,1,ShmHost.color(if enabled {4} else {5}))
 }
-priv fn agenda_row_button(h:u64,r:Rect) needs {ShmHost} {
+priv fn agenda_row_button(h:u64,r:Rect,clip:Rect) needs {ShmHost} {
     let base=ShmHost.color(2)
     let color=ShmHost.control_color(h,r.x,r.y,r.w,r.h,base,ShmHost.color(7),ShmHost.color(8))
     if color!=base {ShmHost.paint_round(h,r.x+2,r.y+2,r.w-4,r.h-4,6,color)}
-    ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)
+    let visible=agenda_clip_rect(r,clip);if visible.w>0&&visible.h>0 {ShmHost.cursor_region(h,visible.x,visible.y,visible.w,visible.h,CURSOR_HAND)}
 }
-priv fn agenda_paint_row(h:u64,r:Rect,item:AgendaItem,twelve:bool,names:ClockNames) needs {ShmHost} {
+priv fn agenda_paint_row(h:u64,r:Rect,item:AgendaItem,twelve:bool,names:ClockNames,clip:Rect,focused:bool) needs {ShmHost} {
     ShmHost.home_round(h,r.x,r.y,r.w,r.h,6,2,0)
+    if focused {ShmHost.paint_outline(h,r.x,r.y,r.w,r.h,6,10,ShmHost.color(10))}
     let fg=ShmHost.color(4);let muted=ShmHost.color(5);let accent=ShmHost.color(3)
     if item.kind==AGENDA_TASK {
         let check=Rect{x:r.x,y:r.y,w:34,h:r.h}
-        agenda_row_button(h,check)
+        agenda_row_button(h,check,clip)
         if item.done {
             ShmHost.paint_round(h,r.x+9,r.y+9,16,16,4,accent)
             if ShmHost.semantic_icon(h,std.bytes.of_str("check"),r.x+10,r.y+10,14,ShmHost.color(9))==0 {widget_center(h,"✓",r.x+9,r.y+8,16,18,11,1,ShmHost.color(9))}
         }else {ShmHost.paint_outline(h,r.x+9,r.y+9,16,16,4,10,muted)}
-        ShmHost.control_tip(h,check.x,check.y,check.w,check.h,std.bytes.of_str(if item.done {"Mark incomplete"} else {"Complete task"}))
+        let check_tip=agenda_clip_rect(check,clip);ShmHost.control_tip(h,check_tip.x,check_tip.y,check_tip.w,check_tip.h,std.bytes.of_str(if item.done {"Mark incomplete"} else {"Complete task"}))
     }else {
         if ShmHost.semantic_icon(h,std.bytes.of_str("calendar"),r.x+8,r.y+8,18,accent)==0 {widget_center(h,"•",r.x+8,r.y+7,18,20,13,1,accent)}
     }
     let body=Rect{x:r.x+34,y:r.y,w:r.w-68,h:r.h}
-    agenda_row_button(h,body)
-    ShmHost.control_tip(h,body.x,body.y,body.w,body.h,std.bytes.of_str(if item.repeat!=0 {"Edit entire series"} else {"Edit item"}))
+    agenda_row_button(h,body,clip)
+    let body_tip=agenda_clip_rect(body,clip);ShmHost.control_tip(h,body_tip.x,body_tip.y,body_tip.w,body_tip.h,std.bytes.of_str(if item.repeat!=0 {"Edit entire series"} else {"Edit item"}))
     widget_label(h,item.title,r.x+38,r.y+1,r.w-78,20,13,1,if item.done {muted} else {fg})
     let detail=agenda_item_detail(item,twelve,names)
     widget_label(h,detail,r.x+38,r.y+19,r.w-78,14,10,0,muted)
     let del=Rect{x:r.x+r.w-34,y:r.y,w:34,h:r.h}
-    agenda_row_button(h,del)
+    agenda_row_button(h,del,clip)
     if ShmHost.semantic_icon(h,std.bytes.of_str("trash"),del.x+9,del.y+9,16,muted)==0 {widget_center(h,"×",del.x,del.y,del.w,del.h,16,1,muted)}
-    ShmHost.control_tip(h,del.x,del.y,del.w,del.h,std.bytes.of_str("Delete item"))
-}
-priv fn agenda_paint_arrow(h:u64,r:Rect,next:bool,enabled:bool) needs {ShmHost} {
-    widget_hover_button(h,r,enabled)
-    let icon=if next {"chevron-right"} else {"chevron-left"}
-    if ShmHost.semantic_icon(h,std.bytes.of_str(icon),r.x+6,r.y+7,16,ShmHost.color(if enabled {4} else {5}))==0 {ShmHost.home_vector(h,if next {11} else {13},r.x+5,r.y+6,if enabled {4} else {5})}
+    let del_tip=agenda_clip_rect(del,clip);ShmHost.control_tip(h,del_tip.x,del_tip.y,del_tip.w,del_tip.h,std.bytes.of_str("Delete item"))
 }
 // Caller has begun the actual Cairo buffer. The existing calendar body will
 // draw alongside this section on a wide output; no separate surface or timer.
@@ -81,11 +77,9 @@ priv fn agenda_paint_list(h:u64,s:AgendaState,v:AgendaView,g:AgendaGeometry,vali
         if !modal {ShmHost.cursor_region(h,back.x,back.y,back.w,back.h,CURSOR_HAND);ShmHost.control_tip(h,back.x,back.y,back.w,back.h,std.bytes.of_str("Back to calendar"))}
         title_x=back.x+back.w+9
     }
-    widget_label(h,"Events & tasks",title_x,5,g.prev.x-title_x-4,25,18,1,ShmHost.color(4))
-    widget_label(h,date_label,title_x,28,g.prev.x-title_x-4,19,11,0,ShmHost.color(5))
-    let ids=agenda_day(s,v.selected);let count=ids.len().to_i32();let offset=agenda_offset(v.offset,count,g.rows)
-    agenda_paint_arrow(h,g.prev,false,valid&&!modal&&offset>0)
-    agenda_paint_arrow(h,g.next,true,valid&&!modal&&offset+g.rows<count)
+    widget_label(h,"Events & tasks",title_x,5,r.x+r.w-12-title_x,25,18,1,ShmHost.color(4))
+    widget_label(h,date_label,title_x,28,r.x+r.w-12-title_x,19,11,0,ShmHost.color(5))
+    let ids=agenda_day(s,v.selected);let count=ids.len().to_i32();let clip=agenda_list_clip(g);let content=agenda_scroll_clip(count);let offset=list_scroll_clamp(v.scroll.current,content,clip.h)
     ShmHost.rect(h,r.x+12,49,r.w-24,1,ShmHost.color(6))
     if !valid {
         widget_center(h,"Calendar unavailable",r.x+14,100,r.w-28,28,15,1,ShmHost.color(4))
@@ -143,12 +137,17 @@ priv fn agenda_paint_list(h:u64,s:AgendaState,v:AgendaView,g:AgendaGeometry,vali
         widget_center(h,"No events or tasks",r.x+14,108,r.w-28,28,15,1,ShmHost.color(4))
         widget_center(h,"Add an event or a task.",r.x+14,141,r.w-28,23,11,0,ShmHost.color(5))
     }else {
-        for i in 0..g.rows {
-            if offset+i>=count {break}
-            let index=agenda_find(s,ids[(offset+i).to_u64()])
-            if index>=0 {agenda_paint_row(h,agenda_row_rect(g,i),s.items[index.to_u64()],twelve,names)}
+        ShmHost.start_clip(h,clip.x,clip.y,clip.w,clip.h)
+        for i in offset.to_i32()/36..count {
+            let row=agenda_pixel_row(g,i,offset);if row.y>=clip.y+clip.h {break}
+            let index=agenda_find(s,ids[i.to_u64()])
+            if index>=0 {agenda_paint_row(h,row,s.items[index.to_u64()],twelve,names,clip,v.scroll.focus==i)}
         }
-        if count>g.rows {widget_label(h,"${offset+1}–${std.num.min(count,offset+g.rows)} of ${count}",r.x+12,r.h-64,r.w-24,16,10,0,ShmHost.color(5))}
+        ShmHost.start_unclip(h)
+        if content>clip.h&&clip.h>0 {
+            let thumb=std.num.max(12,clip.h*clip.h/content);let y=clip.y+(offset*(clip.h-thumb).to_f64()/(content-clip.h).to_f64()).to_i32()
+            ShmHost.paint_round(h,clip.x+clip.w-3,clip.y,3,clip.h,2,ShmHost.color(6));ShmHost.paint_round(h,clip.x+clip.w-3,y,3,thumb,2,ShmHost.color(5))
+        }
     }
     let can_add=s.items.len()<AGENDA_LIMIT&&s.next_id<4294967295u32
     agenda_action_button(h,g.add_event,"+ Event",can_add,false);agenda_action_button(h,g.add_task,"+ Task",can_add,false)

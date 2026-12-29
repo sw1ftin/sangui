@@ -83,7 +83,7 @@ int main(int argc,char**argv){
  r->inside=true;r->px=r->alias_hits[1].x+3;r->py=r->alias_hits[1].y+3;assert(pointer_role(r)==POINTER_HAND);
  r->click_button=0x110;r->click_x=r->px;r->click_y=r->py;assert(app_context_event(r,CLICK)==3);
  char*alias_value=cfg_shortcut_field("org.example.App.desktop",3);assert(alias_value&&!strcmp(alias_value,"телега"));g_free(alias_value);
- r->click_x=r->context_x+16;r->click_y=r->context_y+36+3*context_field_row(r)+4;assert(app_context_event(r,CLICK)==0&&r->edit_field==3);
+ r->click_x=r->context_x+16;r->click_y=r->context_y+36+3*sangui_shm_host_context_row(r->context_h,2)+4;assert(app_context_event(r,CLICK)==0&&r->edit_field==3);
  strcpy(r->edit_value,"телега, tg, тг");r->keycode=1;assert(app_context_event(r,KEY)==3);alias_value=cfg_shortcut_field("org.example.App.desktop",3);assert(alias_value&&!strcmp(alias_value,"телега, tg, тг"));g_free(alias_value);
  sangui_shm_close(runner);
  uint64_t narrow=sangui_shm_preview(320,260);assert(narrow);struct host*nr=host(narrow);sangui_shm_mode(narrow,2);
@@ -180,9 +180,9 @@ int main(int argc,char**argv){
  tray_menu_preview();s->mode=4;s->width=sangui_shm_tray_menu_width();s->height=sangui_shm_tray_menu_height();assert(s->height==176&&tray_menu_pick(s,44,7)==0&&tray_menu_pick(s,44,85)==-1&&tray_menu_pick(s,44,110)==-1);
  tray_overflow_preview();s->mode=0;s->height=40;s->module_count=1;s->module_id[0]=M_TRAY;s->module_x[0]=410;s->module_w[0]=(tray_count()+1)*TRAY_SLOT;s->px=420;s->py=20;s->task_hit_count=0;s->hover_block[0]=0;s->pointer_pressed=false;
  token=sangui_shm_hover_identity(h);assert(token&&s->hover_tray==tray_token(0,0));assert(sangui_shm_hover_step(h,token)==1&&sangui_shm_hover_height()==42);assert(sangui_shm_popup_center(h,10)==423);
- sangui_shm_hover_cancel();s->mode=6;s->width=144;s->height=80;s->tray_scroll[1]=0;assert(overflow_slot(s,8,8)==0&&overflow_slot(s,40,40)==5&&overflow_slot(s,16,75)==-1);
-  tray_overflow_preview_count(1);s->popup_left=100;s->mode=6;s->width=48;s->height=48;s->inside=true;s->px=s->py=24;s->tray_scroll[1]=0;
- uint64_t panel=sangui_shm_preview(1280,40);assert(panel);uint64_t hidden=sangui_shm_hover_hidden(panel,h);assert(hidden&&host(panel)->hover_tray_group==1&&host(panel)->hover_task_x==124&&host(panel)->hover_bottom_margin==50);
+ sangui_shm_hover_cancel();s->mode=6;s->width=144;s->height=80;tray_scroll_reset(s);assert(overflow_slot(s,8,8)==0&&overflow_slot(s,40,40)==5&&overflow_slot(s,16,75)==-1);
+  tray_overflow_preview_count(1);s->popup_left=100;s->mode=6;s->width=48;s->height=48;s->inside=true;s->px=s->py=24;tray_scroll_reset(s);
+ int32_t tray_fixture[8];assert(sangui_shm_begin(h)==1);sangui_shm_popup_state(h,6,tray_fixture,8);assert(sangui_shm_present(h)==0);uint64_t panel=sangui_shm_preview(1280,40);assert(panel);uint64_t hidden=sangui_shm_hover_hidden(panel,h);assert(hidden&&host(panel)->hover_tray_group==1&&host(panel)->hover_task_x==124&&host(panel)->hover_bottom_margin==50);
  assert(sangui_shm_hover_width(panel)>=80&&sangui_shm_hover_width(panel)<180&&sangui_shm_hover_step(panel,hidden)==1);
  sangui_shm_hover_cancel();sangui_shm_close(panel);
  tray_close();sangui_shm_close(h);cfg_close();

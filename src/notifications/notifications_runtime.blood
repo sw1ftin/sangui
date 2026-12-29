@@ -7,14 +7,14 @@ priv fn notice_stationary(p:NoticePointer,x:i32,y:i32,rev:u64,id:u32,right:bool)
 }
 priv struct NoticeRuntime {
     state:NoticeState,stack:NoticeStack,enabled:bool,status:i32,
-    center:u64,toast:u64,center_page:i32,center_drawn:u64,toast_drawn:u64,
+    center:u64,toast:u64,center_scroll:ListPosition,center_pixel:i32,center_anchor:u32,center_anchor_row:i32,center_drawn:u64,toast_drawn:u64,
     center_valid:bool,toast_valid:bool,center_dirty:bool,toast_dirty:bool,animating:bool,
     panel_revision:u64,attempt_revision:u64,toast_height:i32,
     center_press:NoticePointer,toast_press:NoticePointer,hover_inside:bool,hover_x:i32,hover_y:i32
 }
 priv fn notice_runtime()->NoticeRuntime {
     NoticeRuntime{state:notice_state(),stack:notice_stack_state(),enabled:false,status:0,
-        center:0,toast:0,center_page:0,center_drawn:0,toast_drawn:0,
+        center:0,toast:0,center_scroll:list_position_at(0),center_pixel:0,center_anchor:0,center_anchor_row:0,center_drawn:0,toast_drawn:0,
         center_valid:false,toast_valid:false,center_dirty:false,toast_dirty:false,animating:false,
         panel_revision:0,attempt_revision:18446744073709551615u64,toast_height:0,
         center_press:notice_pointer_state(),toast_press:notice_pointer_state(),hover_inside:false,hover_x:0,hover_y:0}
@@ -38,7 +38,7 @@ priv fn notice_runtime_toggle(mut rt:NoticeRuntime,parent:u64) needs {ShmHost} {
     notice_runtime_close_toast(mut rt,ShmHost.now_ms())
     if rt.status==1&&!rt.state.locked {notice_read(mut rt.state)}
     rt.center=ShmHost.notice_surface(parent,80,NOTICE_WIDTH,NOTICE_CENTER_HEIGHT)
-    rt.center_page=0;rt.center_dirty=true;rt.center_valid=false
+    rt.center_scroll=list_position_at(0);rt.center_pixel=0;rt.center_anchor=0;rt.center_anchor_row=0;rt.center_dirty=true;rt.center_valid=false
 }
 priv fn notice_runtime_wait(rt:NoticeRuntime,now:u64,max_ms:i32)->i32 {
     if (rt.center!=0&&rt.center_dirty)||(rt.toast!=0&&rt.toast_dirty) {return 0}
@@ -89,10 +89,27 @@ priv fn notice_runtime_prepare(mut rt:NoticeRuntime,parent:u64,now:u64)->bool ne
         rt.panel_revision=rt.state.revision;rt.center_dirty=true;rt.toast_dirty=true
     }
     if rt.center!=0&&rt.center_dirty {
-        let result=if rt.status==1&&!rt.state.locked {notice_center_draw(rt.center,rt.state,rt.center_page)} else {notice_status_draw(rt.center,rt.status,rt.enabled,rt.state.locked)}
+        let ht=ShmHost.height(rt.center);let content=notice_content(rt.state.items.len());let viewport=notice_viewport(ht)
+        if rt.center_pixel>0&&rt.center_anchor!=0&&rt.center_drawn!=rt.state.revision {
+            let index=notice_find(rt.state,rt.center_anchor)
+            if index>=0 {
+                let shift=(rt.state.items.len().to_i32()-1-index-rt.center_anchor_row)*NOTICE_ROW_HEIGHT
+                rt.center_scroll.pixel=notice_offset(rt.state.items.len(),ht,rt.center_scroll.pixel+shift)
+                rt.center_scroll.from=notice_offset(rt.state.items.len(),ht,rt.center_scroll.from+shift)
+                rt.center_scroll.target=notice_offset(rt.state.items.len(),ht,rt.center_scroll.target+shift)
+                rt.center_anchor_row=rt.state.items.len().to_i32()-1-index
+            }
+        }
+        let _=list_position_tick(mut rt.center_scroll,content,viewport,now,control_list_scroll_duration())
+        ShmHost.notice_frames(rt.center,if rt.center_scroll.active {1} else {0})
+        let result=if rt.status==1&&!rt.state.locked {notice_center_draw(rt.center,rt.state,rt.center_scroll.pixel)} else {notice_status_draw(rt.center,rt.status,rt.enabled,rt.state.locked)}
         rt.center_dirty=false;rt.center_valid=result==1
         if result<0 {notice_runtime_close_center(mut rt)}
-        else if result==1 {rt.center_drawn=rt.state.revision}
+        else if result==1 {
+            rt.center_drawn=rt.state.revision;rt.center_pixel=rt.center_scroll.pixel
+            rt.center_anchor_row=rt.center_pixel/NOTICE_ROW_HEIGHT;let index=notice_card_index(rt.state,rt.center_anchor_row)
+            rt.center_anchor=if index>=0 {rt.state.items[index.to_u64()].id} else {0u32}
+        }
     }
     if parent==0||rt.status!=1||rt.state.locked||rt.state.dnd||rt.center!=0 {
         if rt.toast!=0||rt.stack.cards.len()>0 {notice_runtime_close_toast(mut rt,now)}
@@ -134,17 +151,27 @@ priv fn notice_runtime_center_events(mut rt:NoticeRuntime) needs {ShmHost,Notice
     let t=ShmHost.notice_pointer(rt.center,mut data.view_of_mut())
     while t!=0 {
         let kind=data[0];let x=data[1];let y=data[2]
-        let target=if rt.center_valid&&rt.status==1&&!rt.state.locked {notice_center_target(rt.state,rt.center_page,ShmHost.width(rt.center),ShmHost.height(rt.center),x,y).to_u32()} else {0u32}
+        let target=if rt.center_valid&&rt.status==1&&!rt.state.locked {notice_center_target(rt.state,rt.center_pixel,ShmHost.width(rt.center),ShmHost.height(rt.center),x,y).to_u32()} else {0u32}
         // Native pointer events are coalesced by registered control rectangle.
+        if kind==8||kind==9 {
+            rt.center_press=notice_pointer_state()
+            if rt.status==1&&!rt.state.locked {
+                let content=notice_content(rt.state.items.len());let viewport=notice_viewport(ShmHost.height(rt.center));let duration=if kind==9 {0} else {control_list_scroll_duration()}
+                let _=list_position_tick(mut rt.center_scroll,content,viewport,t,control_list_scroll_duration())
+                if list_position_move(mut rt.center_scroll,content,viewport,x,t,duration) {rt.center_valid=false;rt.center_dirty=true}
+            }
+            t=ShmHost.notice_pointer(rt.center,mut data.view_of_mut());continue
+        }
         if kind==1||kind==2||kind==3||kind==4||kind==7 {rt.center_dirty=true}
         if kind==1&&rt.center_press.pressed&&(target!=rt.center_press.id||x<rt.center_press.x-5||x>rt.center_press.x+5||y<rt.center_press.y-5||y>rt.center_press.y+5) {rt.center_press.inside=false}
-        else if kind==2&&target!=0&&rt.center_drawn==rt.state.revision&&!rt.center_press.pressed {
+        else if kind==2&&target!=0&&(!rt.center_scroll.active||target<10)&&rt.center_drawn==rt.state.revision&&!rt.center_press.pressed {
             rt.center_press=NoticePointer{id:target,x:x,y:y,revision:rt.center_drawn,right:false,inside:true,pressed:true}
         } else if kind==4||kind==7 {rt.center_press=notice_pointer_state()}
         else if kind==3 {
             if target!=0&&rt.center_valid&&rt.status==1&&!rt.state.locked&&notice_stationary(rt.center_press,x,y,rt.state.revision,target,false) {
                 let old=rt.state.muted.len()
-                rt.center_page=notice_center_click(mut rt.state,rt.center_page,ShmHost.width(rt.center),ShmHost.height(rt.center),x,y,rt.center_drawn)
+                let offset=notice_center_click(mut rt.state,rt.center_pixel,ShmHost.width(rt.center),ShmHost.height(rt.center),x,y,rt.center_drawn)
+                rt.center_scroll=list_position_at(offset)
                 if old!=rt.state.muted.len() {notice_runtime_save_mutes(mut rt)}
                 rt.center_valid=false;rt.center_dirty=true
             }

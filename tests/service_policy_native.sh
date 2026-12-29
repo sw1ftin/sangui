@@ -118,7 +118,9 @@ run plugin-settings tests/plugin_settings_test.c native/ui.c native/typeface.c $
 lib="$work/clock-host.a"
 sh tests/build_blood_test_abi.sh "$lib" --host
 run agent-scroll-host -Wno-unused-function tests/agent_scroll_host_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
+run tray-scroll-host -Wno-unused-function tests/tray_scroll_host_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
 run app-preferences-ui -Wno-unused-function tests/app_preferences_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
+run notification-popup -Wno-unused-function tests/notification_popup_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
 run quick-settings -Wno-unused-function tests/quick_settings_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
 run typography-settings -Wno-unused-function tests/typography_settings_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
 run clock-settings -Wno-unused-function tests/clock_settings_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
