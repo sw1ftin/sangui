@@ -24,7 +24,7 @@ priv fn setting_slots(tab:i32,ox:i32,delta:i32,widget:i32)->Vec<SettingSlot> {
         else if widget==5 {a.push(slot(47,KIND_SELECT,5,ox+84,552,290,28))}
         else if widget>=14&&widget<=18 {a.push(slot(48,KIND_SELECT,5,ox+84,552,290,28))}
         else if widget==19 {a.push(slot(49,KIND_SELECT,5,ox+84,552,290,28))}
-        if widget==CC_MODULE {a.push(slot(42,KIND_TOGGLE,5,ox+368,552,194,28))}
+        if widget==CC_MODULE {a.push(slot(380,KIND_SELECT,5,ox+84,552,230,28));a.push(slot(42,KIND_TOGGLE,6,ox+444,552,118,28))}
     } else if tab==1 {
         a.push(slot(27,KIND_SELECT,0,x,120,260,32))
     } else if tab==2 {
@@ -72,7 +72,10 @@ priv fn setting_slots(tab:i32,ox:i32,delta:i32,widget:i32)->Vec<SettingSlot> {
         a.push(slot(88,KIND_SELECT,8,x,display_settings_y(8)+3,260,26))
         a.push(slot(89,KIND_SELECT,9,x,display_settings_y(9)+3,260,26))
     } else if tab==12 {
-        a.push(slot(1,KIND_SELECT,0,x,136,260,32))
+        a.push(slot(1,KIND_SELECT,0,x,192,260,32))
+        a.push(slot(370,KIND_SELECT,22,x,248,260,32))
+        a.push(slot(371,KIND_NUMBER,23,ox+418,304,146,32))
+    } else if tab==112 {
         a.push(slot(180,KIND_SELECT,1,x,192,260,32))
         for i in 0..10i32 {
             a.push(slot(130+i,KIND_SELECT,2+2*i,x,241+i*34,116,28))
@@ -145,7 +148,7 @@ priv fn draw_settings_controls(h:u64) needs {ShmHost} {
     if selected!=0 {
         for s in slots.view_of() {
             if s.code==selected {
-                let r=dropdown_rect(s.rect,ShmHost.setting_count(selected)+(if selected==80 {1} else {0}),ShmHost.width(h),ShmHost.height(h))
+                let r=dropdown_rect(s.rect,ShmHost.setting_count(selected)+(if selected==80||selected==370 {1} else {0}),ShmHost.width(h),ShmHost.height(h))
                 paint_setting_popup(h,r)
             }
         }

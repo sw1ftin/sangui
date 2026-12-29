@@ -1,4 +1,8 @@
 namespace sangui
+pub const CLIP_ROW_Y:i32=74
+pub const CLIP_ROW_STEP:i32=40
+pub const CLIP_ROW_H:i32=36
+pub const CLIP_LIST_BOTTOM:i32=274
 
 // Clipboard payload ownership never crosses this ABI. Only bounded scalar
 // metadata is passed from the native transport and secure storage.
@@ -67,32 +71,32 @@ priv fn clip_policy_inside(x:i32,y:i32,bx:i32,by:i32,w:i32,h:i32)->bool {
 }
 @c_fn("sangui_clip_policy_row_at")
 priv fn clip_policy_row_at(w:i32,x:i32,y:i32,rows:[i32])->i32 {
-    if rows.len()>5||y<100||y>=370||w<24 {return -1}
+    if rows.len()>6||y<CLIP_ROW_Y||y>=CLIP_LIST_BOTTOM||w<24 {return -1}
     let i=rows.len().to_i32()-1
-    while i>=0 {if clip_policy_inside(x,y,12,rows[i.to_u64()],w-24,48) {return i};i-=1}
+    while i>=0 {if clip_policy_inside(x,y,8,rows[i.to_u64()],w-16,CLIP_ROW_H) {return i};i-=1}
     -1
 }
-// All hit identity is chosen from the same five painted logical slots.
+// All hit identity is chosen from the same painted logical slots.
 @c_fn("sangui_clip_policy_hit")
 priv fn clip_policy_hit(w:i32,x:i32,y:i32,enabled:i32,has_items:i32,moving:i32,ids:[u64],rows:[i32],pins:[i32],hot:u64,selected:u64)->i32 {
-    if w<24||ids.len()!=rows.len()||pins.len()!=rows.len()||rows.len()>5 {return 0}
-    if clip_policy_inside(x,y,if enabled!=0 {w-78} else {w-44},12,28,30) {return 1}
-    if has_items!=0&&clip_policy_inside(x,y,w-44,12,30,30) {return 2}
-    if enabled!=0&&clip_policy_inside(x,y,12,52,w-24,36) {return 3}
+    if w<24||ids.len()!=rows.len()||pins.len()!=rows.len()||rows.len()>6 {return 0}
+    if clip_policy_inside(x,y,if enabled!=0 {w-74} else {w-40},4,28,28) {return 1}
+    if has_items!=0&&clip_policy_inside(x,y,w-40,4,30,28) {return 2}
+    if enabled!=0&&clip_policy_inside(x,y,10,38,w-20,30) {return 3}
     if moving!=0 {return 0}
     let r=clip_policy_row_at(w,x,y,rows)
     if r<0 {return 0}
-    let i=r.to_u64();let reveal=ids[i]==hot||ids[i]==selected;let cy=rows[i]+10
-    if reveal&&clip_policy_inside(x,y,w-42,cy,26,28) {return 300+r}
-    if (reveal||pins[i]!=0)&&clip_policy_inside(x,y,w-70,cy,26,28) {return 200+r}
-    if x<w-74 {return 100+r}
+    let i=r.to_u64();let reveal=ids[i]==hot||ids[i]==selected;let cy=rows[i]+4
+    if reveal&&clip_policy_inside(x,y,w-38,cy,24,28) {return 300+r}
+    if (reveal||pins[i]!=0)&&clip_policy_inside(x,y,w-64,cy,24,28) {return 200+r}
+    if x<w-68 {return 100+r}
     0
 }
 @c_fn("sangui_clip_policy_origins")
 priv fn clip_policy_origins(old:[u64],old_y:[i32],next:[u64],moving:i32,mut out:[i32])->i32 {
-    if old.len()>5||next.len()>5||old.len()!=old_y.len()||out.len()<next.len() {return -1}
+    if old.len()>6||next.len()>6||old.len()!=old_y.len()||out.len()<next.len() {return -1}
     for i in 0..next.len() {
-        let y=100+i.to_i32()*54
+        let y=CLIP_ROW_Y+i.to_i32()*CLIP_ROW_STEP
         let from=y
         if moving!=0 {
             from=y+8

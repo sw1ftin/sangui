@@ -35,12 +35,21 @@ with tempfile.TemporaryDirectory() as d:
     mixer = [render(["--preview-audio-mixer",str(i)],f"mixer-{i}.png",((324,344) if i==0 else (324,304))) for i in range(3)]
     assert len(set(mixer))==3
     # Both actual UI layouts, content-dependent dimensions and bounded small monitor.
-    for style, dims in [(0,[(264,208),(264,344),(264,344),(398,344),(398,372)]),(1,[(324,208),(324,224),(324,264),(324,384),(324,572)])]:
+    for style, dims in [(0,[(264,208),(264,344),(264,344),(398,344),(398,354)]),(1,[(324,208),(324,224),(324,264),(324,384),(324,600)])]:
         for count,size in zip((0,1,2,5,20),dims):
             render(["--preview-mixer-layout","0",str(style),str(count),"1920","1080","1"],f"mixer-{style}-{count}.png",size)
-    fallback=render(["--preview-mixer-layout","0","0","20","320","280","1"],"mixer-small-desk.png",(296,238))
-    assert fallback==render(["--preview-mixer-layout","0","1","20","320","280","1"],"mixer-small-rack-1x.png",(296,238))
-    render(["--preview-mixer-layout","0","1","20","320","280","2"],"mixer-small-rack.png",(592,476))
+    fallback=render(["--preview-mixer-layout","0","0","20","320","280","1"],"mixer-small-desk.png",(296,256))
+    assert fallback==render(["--preview-mixer-layout","0","1","20","320","280","1"],"mixer-small-rack-1x.png",(296,256))
+    render(["--preview-mixer-layout","0","1","20","320","280","2"],"mixer-small-rack.png",(592,512))
+    # Scroll by a fractional row/channel and preserve the window and fixed header.
+    for style, size in [(0,(398,354)),(1,(324,600))]:
+        start = render(["--preview-mixer-scroll","0",str(style),"20","1920","1080","1","0"],f"scroll-{style}-start.png",size)
+        partial = render(["--preview-mixer-scroll","0",str(style),"20","1920","1080","1","19"],f"scroll-{style}-partial.png",size)
+        tail = render(["--preview-mixer-scroll","0",str(style),"20","1920","1080","1","9999"],f"scroll-{style}-tail.png",size)
+        images = [Image.open(io.BytesIO(data)).convert("RGB") for data in (start,partial,tail)]
+        assert len({data for data in (start,partial,tail)}) == 3
+        assert all(ImageChops.difference(images[0].crop((0,0,size[0],80)),im.crop((0,0,size[0],80))).getbbox() is None for im in images[1:])
+        subprocess.run([exe,"--mixer-scroll-fixture",str(style)],env=env,check=True,timeout=10)
     render(["--mixer-geometry-fixture"],"mixer-geometry.png",(324,264))
     # Default inner mixer motion is expressive even though opening effects are off.
     subprocess.run([exe, "--mixer-motion-settings-fixture", "0"], env=env, check=True, timeout=10)

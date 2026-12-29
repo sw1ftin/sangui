@@ -20,7 +20,7 @@ python=${PYTHON:-python3}
 for tool in clang pkg-config "$python"; do
     command -v "$tool" >/dev/null || { echo "Missing tool: $tool" >&2; exit 1; }
 done
-pkg-config --exists wayland-client wayland-cursor cairo xkbcommon gio-unix-2.0 json-c gdk-pixbuf-2.0
+pkg-config --exists wayland-client wayland-cursor cairo freetype2 fontconfig xkbcommon gio-unix-2.0 json-c gdk-pixbuf-2.0
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 # The requested archive name is not proof of an installed version.
@@ -42,7 +42,7 @@ export SANGUI_CLANG=$(command -v clang)
 cat > "$work/clang" <<'WRAPPER'
 #!/usr/bin/env bash
 set -euo pipefail
-flags=$(pkg-config --cflags gio-unix-2.0 gdk-pixbuf-2.0)
+flags=$(pkg-config --cflags gio-unix-2.0 gdk-pixbuf-2.0 freetype2 fontconfig)
 read -r -a includes <<< "$flags"
 exec "$SANGUI_CLANG" "${includes[@]}" \
     "-DSANGUI_BUILD_VERSION=\"$SANGUI_BUILD_VERSION\"" \
