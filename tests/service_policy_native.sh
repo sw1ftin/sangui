@@ -20,6 +20,7 @@ run() {
     "$CC" $flags "$@" "$lib" $libs -o "$work/$name"
     "$work/$name"
 }
+run list-scroll tests/list_scroll_test.c
 run system-widgets tests/system_widgets_test.c native/system_widgets.c
 run agenda-store tests/agenda_store_test.c native/agenda_store.c $gio
 lib="$work/app-preferences.a"
