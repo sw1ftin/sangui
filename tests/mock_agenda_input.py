@@ -50,7 +50,8 @@ def exercise(binary,scale,width,height):
             server.click_settle(offset+(250 if width==580 else 270),70);assert state.read_text()=='agenda-v1\t3\n'+event+done
             server.click_settle(offset+65,footer);assert state.read_text()=='agenda-v1\t3\n'+event+done
             server.click_settle(offset+(250 if width==580 else 270),70);server.click(offset+210,footer);server.wait_file(state,'agenda-v1\t3\n'+done)
-            server.key(1);assert p.wait(timeout=3)==0,p.stderr.read()
+            server.serial+=1;server.send(server.keyboard,3,words(server.serial,0,1,1))
+            assert p.wait(timeout=3)==0,p.stderr.read()
         finally:
             if p.poll() is None:p.kill();p.wait()
             server.close();b.close()
@@ -88,7 +89,8 @@ def exercise_extended(binary,scale,width,height):
             server.click_settle(offset+(250 if width==580 else 270),70)
             assert state.read_text()==extended.replace('eventx','eventxy')
             server.click(offset+210,footer);server.wait_file(state,'agenda-v1\t2\n')
-            server.key(1);assert p.wait(timeout=3)==0,p.stderr.read()
+            server.serial+=1;server.send(server.keyboard,3,words(server.serial,0,1,1))
+            assert p.wait(timeout=3)==0,p.stderr.read()
         finally:
             if p.poll() is None:p.kill();p.wait()
             server.close();b.close()
@@ -112,7 +114,8 @@ def exercise_scroll_date(binary,scale):
             server.key(28)
             rows[2]=rows[2].replace('12\t28','12\t29').replace('Task 3','Task 3x')
             server.wait_file(state,'agenda-v1\t9\n'+''.join(rows))
-            server.key(1);assert p.wait(timeout=3)==0,p.stderr.read()
+            server.serial+=1;server.send(server.keyboard,3,words(server.serial,0,1,1))
+            assert p.wait(timeout=3)==0,p.stderr.read()
         finally:
             if p.poll() is None:p.kill();p.wait()
             server.close();b.close()

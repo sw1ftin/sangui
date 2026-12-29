@@ -159,7 +159,22 @@ static void check_ipc_reconnect(void){
  close(listener);unlink(addr.sun_path);rmdir(dir);
  unsetenv("NIRI_SOCKET");assert(ipc_open()==-1&&ipc_timeout(-1)==-1);
 }
-int main(void){
+static void check_keyboard_cycle_cache(void){
+ const char*wire="{\"mice\":[],\"keyboards\":[{\"name\":\"main-keyboard\",\"layout\":\"us,ru\",\"active_keymap\":\"Russian\",\"active_layout_index\":1,\"main\":true}]}";
+ InputSnapshot snapshot;assert(!input_devices_parse(wire,strlen(wire),&snapshot));
+ int events[2];assert(!socketpair(AF_UNIX,SOCK_STREAM,0,events));eventfd=events[0];kind=2;strcpy(hyprpath,"/tmp/fixture-not-a-compositor");
+ keyboard_snapshot(&snapshot);assert(!strcmp(ipc_layout(),"Russian")&&ipc_keyboard_layout_cycle_can());
+ char long_label[192];memset(long_label,'A',sizeof long_label);long_label[191]=0;
+ assert(!keyboard_layout_label(long_label,sizeof long_label)&&!strcmp(ipc_layout(),"Russian"));
+ long_label[127]=0;assert(keyboard_layout_label(long_label,sizeof long_label)&&strlen(ipc_layout())==127);
+ keyboard_snapshot(&snapshot);assert(!strcmp(ipc_layout(),"Russian"));
+ kind=1;assert(!ipc_keyboard_layout_cycle_can()&&!ipc_keyboard_layout_cycle());kind=2;
+ snapshot.devices[0].active_index=-1;keyboard_snapshot(&snapshot);assert(!ipc_keyboard_layout_cycle_can()&&!ipc_keyboard_layout_cycle());
+ close(events[1]);ipc_close();
+}
+int main(int argc,char**argv){
+ check_keyboard_cycle_cache();
+ if(argc==2&&!strcmp(argv[1],"--keyboard-cycle"))return 0;
  {
   int pair[2];assert(socketpair(AF_UNIX,SOCK_STREAM,0,pair)==0);
   kind=2;strcpy(hyprpath,"/tmp/fixture-not-a-compositor");eventfd=pair[0];

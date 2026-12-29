@@ -19,6 +19,8 @@ int ipc_count(void);
 int ipc_active(int i);
 const char *ipc_label(int i);
 const char *ipc_layout(void);
+int ipc_keyboard_layout_cycle_can(void);
+int ipc_keyboard_layout_cycle(void);
 const char *ipc_title(void);
 const char *ipc_wm_layout(void);
 int ipc_task_count(void);
