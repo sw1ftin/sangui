@@ -28,4 +28,7 @@ int google_calendar_settings_connect(GoogleCalendarSettings *,const char *client
 int google_calendar_settings_disconnect(GoogleCalendarSettings *);
 void google_calendar_settings_cancel(GoogleCalendarSettings *);
 int google_calendar_settings_tick(GoogleCalendarSettings *);
+/* Return 1 when external consent metadata changed; callers must repaint before action. */
+int google_calendar_settings_reconcile(GoogleCalendarSettings *);
+int google_calendar_settings_source(GoogleCalendarSettings *,int provider,const char *id);
 #endif

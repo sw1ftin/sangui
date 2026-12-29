@@ -13,6 +13,6 @@ This version displays read-only Google events and tasks in the calendar popup. I
 
 A missing saved source is retained until you deliberately choose another source or Automatic. Only connection and selected-source identifiers are written to the sync configuration; authorization tokens are not. Persistent authorization is stored in Secret Service; credentials stay out of shell configuration and logs. Background read requests occur only when the enabled calendar popup needs data. When the keyring is locked, background reads stop instead of prompting.
 
-To pause the integration, switch Google sync off. To remove the locally stored authorization, select Disconnect. To revoke consent at Google itself, remove the application's access in your Google account settings.
+Reloading changed or invalid Google settings clears stale displayed sources and cancels pending local work. It does not undo authorization that Google has already granted. To pause the integration, switch Google sync off. To remove the locally stored authorization, select Disconnect. To revoke consent at Google itself, remove the application's access in your Google account settings.
 
 The published builds include the optional dynamic transport, but Sangui still starts without either runtime library. An unavailable dependency is shown in Settings. Tests use synthetic OAuth responses, loopback and provider data; they never connect to a real Google account.

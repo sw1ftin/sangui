@@ -41,5 +41,10 @@ int main(void){
  assert(!google_settings_ui_action(u,398,1));uint64_t later=google_settings_ui_demand(u);assert(later!=generation);
  assert(!google_settings_ui_action(u,390,0)&&!config.enabled&&!google_settings_ui_demand(u));
  assert(google_settings_ui_catalog_commit(u,later,1,calendar,sizeof calendar)<0&&!google_settings_ui_enabled(u,396));
+ uint64_t stale=google_settings_ui_revision(u);int after=saves;config.enabled=true;config.scopes=3;strcpy(config.connection,"ffeeddccbbaa99887766554433221100");strcpy(config.calendar,"new-source");
+ assert(google_settings_ui_action_current(u,390,0,stale)<0&&config.enabled&&!strcmp(config.calendar,"new-source")&&saves==after&&google_settings_ui_revision(u)!=stale);
+ assert(!google_settings_ui_demand(u)&&!google_settings_ui_enabled(u,396)&&google_settings_ui_value(u,396)==1);
+ uint64_t fresh=google_settings_ui_revision(u);assert(!google_settings_ui_action_current(u,398,1,fresh));uint64_t pending=google_settings_ui_demand(u);config.enabled=false;
+ assert(google_settings_ui_catalog_commit(u,pending,1,calendar,sizeof calendar)<0&&!google_settings_ui_demand(u)&&!config.enabled&&saves==after);
  google_settings_ui_free(u);g_print("PASS: Settings source refresh is explicit, stages all pages before display, stores exact selection, disables stale callbacks\n");
 }
