@@ -71,6 +71,8 @@ priv extern service ShmHost {
     fn home_vector(h:u64,k:i32,x:i32,y:i32,role:i32) = "sangui_shm_home_vector"
     fn home_center(h:u64,t:[u8],x:i32,y:i32,w:i32,height:i32,size:i32,role:i32) = "sangui_shm_home_center"
     fn home_tip(h:u64,x:i32,y:i32,w:i32,height:i32)->i32 = "sangui_shm_home_tip"
+    fn home_presented(h:u64) = "sangui_shm_home_presented"
+    fn home_activation_current(h:u64)->i32 = "sangui_shm_home_activation_current"
     fn home_places(h:u64)->i32 = "sangui_shm_home_places"
     fn home_place_label(h:u64,i:i32,mut out:[u8])->i32 = "sangui_shm_home_place_label"
     fn home_places_enable(h:u64,on:i32)->i32 = "sangui_shm_home_places_enable"

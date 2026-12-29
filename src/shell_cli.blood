@@ -83,7 +83,13 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
         let h=ShmHost.preview(620,620);if h==0 {return 2u8};defer ShmHost.close(h)
         ShmHost.mode(h,1)
         for phase in 0..3i32 {
-            if phase>0&&ShmHost.home_places_fixture_change(h,phase-1)==0 {return 2u8}
+            if phase>0 {
+                let c=home_live_config(h);let apps=home_catalog_live(h);let cells=home_live_cells(h,c,apps,home_history_live(h,c,apps));let queued=0i32
+                for cell in cells {if cell.action.kind==HOME_PLACE {queued=ShmHost.home_fixture_click(h,cell.rect.x+cell.rect.w/2,cell.rect.y+cell.rect.h/2);break}}
+                if queued==0||ShmHost.home_activation_current(h)==0||ShmHost.home_places_fixture_change(h,phase-1)==0 {return 2u8}
+                if ShmHost.home_activation_current(h)!=0||home_event_live(h,queued)!=3 {return 2u8}
+                if draw_menu(h,1)!=1||ShmHost.home_activation_current(h)!=0||home_event_live(h,queued)!=3 {return 2u8}
+            }
             if draw_menu(h,1)!=1||ShmHost.save(h,std.bytes.of_str(args[(phase+1).to_u64()]))!=0 {return 2u8}
         }
         return 0u8

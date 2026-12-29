@@ -206,11 +206,13 @@ priv fn home_render_live(h:u64)->i32 needs {ShmHost} {
     let notice:[u8;192]=[0;192];let n=ShmHost.home_notice(h,mut notice)
     if n>0 {ShmHost.rect(h,12,ht-66,w-24,22,ShmHost.color(2));home_label(h,std.text.from_utf8_lossy(notice[0..n.to_u64()]),Rect{x:16,y:ht-66,w:w-32,h:22},12,1,ShmHost.color(3))}
     if ShmHost.present(h)<0 {return -1}
+    ShmHost.home_presented(h)
     1
 }
 priv fn home_event_live(h:u64,event:i32)->i32 needs {ShmHost} {
     if (event&12)==0 {return 0}
     if ShmHost.home_folder_anim(h)>=1000 {return 0}
+    if ((event&4)!=0||ShmHost.home_state(h,3)==1)&&ShmHost.home_activation_current(h)==0 {return 3}
     let apps=home_catalog_live(h);let c=home_live_config(h);let history=home_history_live(h,c,apps)
     let cells=home_live_cells(h,c,apps,history);let choices=home_focus_cells(cells)
     let a=HomeAction{kind:HOME_NONE,index:0}
@@ -279,10 +281,12 @@ priv fn home_native_fixture(path:str,scale:i32)->u8 needs {ShmHost} {
     let c=home_live_config(h);let history=home_history_live(h,c,apps)
     if !c.history||history.len()!=1||history[0].id!="FixtureEditor.desktop" {return 5u8}
     let cells=home_live_cells(h,c,apps,history)
+    if home_render_live(h)!=1 {return 6u8}
     let opened=false
     for cell in cells {if cell.action.kind==HOME_BROWSE&&cell.action.index>=1000 {
         let event=ShmHost.home_fixture_click(h,cell.rect.x+cell.rect.w/2,cell.rect.y+cell.rect.h/2)
         if home_event_live(h,event)!=3||ShmHost.home_view(h)<1000 {return 7u8}
+        if home_render_live(h)!=1 {return 7u8}
         let outside=ShmHost.home_fixture_click(h,1,1)
         if home_event_live(h,outside)!=3||ShmHost.home_view(h)!=0||ShmHost.home_state(h,2)<=0 {return 8u8}
         opened=true;break
