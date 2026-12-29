@@ -1,5 +1,5 @@
 #include "typeface.h"
-#include <cairo-ft.h>
+#include <cairo/cairo-ft.h>
 #include <fontconfig/fontconfig.h>
 #include <glib.h>
 #include <string.h>

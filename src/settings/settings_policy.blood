@@ -79,7 +79,7 @@ priv fn setting_fixed_label(code:i32,option:i32)->str {
 priv fn setting_policy_unit_kind(code:i32)->SettingUnit {
     if code>=91&&code<=96 {return .Seconds}
     if code>=140&&code<150||code==8||code==23||code==87 {return .Milliseconds}
-    if code==20 {return .Percent}
+    if code==20||code==371 {return .Percent}
     if code==6||code==7||code==21||code==26||code==43||code==44||code==83||code==84 {return .Pixels}
     .None
 }
@@ -87,6 +87,7 @@ priv fn setting_policy_unit(code:i32)->str {
     match setting_policy_unit_kind(code) {.None=>"",.Milliseconds=>"ms",.Percent=>"%",.Pixels=>"px",.Seconds=>"s"}
 }
 priv fn setting_policy_step(code:i32,value:i32,direction:i32)->i32 {
+    if code==371 {return std.num.max(90i64,std.num.min(115i64,value.to_i64()+5i64*direction.to_i64())).to_i32()}
     if code>=91&&code<=96 {return std.num.max(0i64,std.num.min(86400i64,value.to_i64()+30i64*direction.to_i64())).to_i32()}
     if code==87 {return std.num.max(1000i64,std.num.min(60000i64,value.to_i64()+1000i64*direction.to_i64())).to_i32()}
     if code==26&&direction<0&&value<=32 {return 0}

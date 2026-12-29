@@ -18,7 +18,7 @@ test "settings rows exclude inter-row gaps and hidden advanced controls" {
     assert host_settings_body(8,false,116)==8&&host_settings_body(8,false,154)==-1
     assert host_settings_body(8,false,352)==10&&host_settings_body(8,false,386)==11
     assert host_settings_body(8,false,458)==-1&&host_settings_body(8,true,458)==4
-    assert host_settings_body(12,false,240)==2&&host_settings_body(12,false,271)==-1&&host_settings_body(12,false,546)==20
+    assert host_settings_body(12,true,240)==2&&host_settings_body(12,true,271)==-1&&host_settings_body(12,true,546)==20
     assert host_settings_body(14,false,184)==2&&host_settings_body(14,false,260)==1
     assert host_settings_body(17,false,190)==2&&host_settings_body(17,true,410)==5
     assert host_settings_advanced(17,5)&&!host_settings_advanced(17,6)

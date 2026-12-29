@@ -1,7 +1,7 @@
 #ifndef SANGUI_TYPEFACE_H
 #define SANGUI_TYPEFACE_H
 #include <stdbool.h>
-#include <cairo.h>
+#include <cairo/cairo.h>
 void typeface_configure(const char* family, int scale);
 void typeface_font(cairo_t*, int size, int bold, int mono);
 const char* typeface_effective(int bold);

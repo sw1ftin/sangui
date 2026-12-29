@@ -60,15 +60,15 @@ priv fn paint_setting(h:u64,s:SettingSlot) needs {ShmHost} {
 priv fn paint_setting_popup(h:u64,r:Rect) needs {ShmHost} {
     let a:[i32;5]=[0;5];if ShmHost.setting_popup_register(h,r.x,r.y,r.w,r.h,mut a)==0 {return}
     let code=a[0];let count=a[1];let offset=a[2];let selected=a[3];let current=a[4]
-    let header=if code==80 {28} else {0};let rows=std.num.max(1,(r.h-8-header)/28);let x=r.x;let y=r.y;let w=r.w;let ht=r.h
+    let header=if code==80||code==370 {28} else {0};let rows=std.num.max(1,(r.h-8-header)/28);let x=r.x;let y=r.y;let w=r.w;let ht=r.h
     ShmHost.paint_unclip(h);ShmHost.paint_round(h,x,y,w,ht,18,ShmHost.color(1));ShmHost.paint_outline(h,x,y,w,ht,18,12,ShmHost.color(6))
-    if code==80 {
+    if code==80||code==370 {
         let b:[u8;128]=[0;128];let n=ShmHost.setting_popup_query(h,mut b)
         let q=if n>0&&n<=128 {std.text.from_utf8_lossy(b[0..n.to_u64()])} else {""}
         ShmHost.paint_round(h,x+5,y+4,w-10,24,8,ShmHost.color(2))
         paint_fit(h,if q=="" {"Type to search…"} else {q},Rect{x:x+12,y:y+4,w:w-24,h:24},12,0,ShmHost.color(if q=="" {5} else {4}))
     }
-    if count==0 {paint_fit(h,"No matching themes",Rect{x:x+12,y:y+header+4,w:w-24,h:28},12,0,ShmHost.color(5))}
+    if count==0 {paint_fit(h,if code==370 {"No matching fonts"} else {"No matching themes"},Rect{x:x+12,y:y+header+4,w:w-24,h:28},12,0,ShmHost.color(5))}
     let j=0i32;while j<rows&&j+offset<count {
         let i=j+offset;let option=ShmHost.setting_popup_option(h,i);let yy=y+4+header+j*28
         if i==selected||panel_hot(h,x+4,yy,w-8,28) {ShmHost.paint_round(h,x+4,yy,w-8,28,10,ShmHost.color(7))}

@@ -15,12 +15,12 @@ test "settings controls have logical bounds and menu flips before clipping" {
 }
 
 test "theme color animation control fits Style and exposes style and 0–300 ms duration" {
-    let controls=setting_slots(12,0,0,0)
-    assert controls.len()==22
-    assert controls[1].code==180&&controls[1].kind==KIND_SELECT&&controls[1].row==1
+    let controls=setting_slots(112,0,0,0)
+    assert controls.len()==21
+    assert controls[0].code==180&&controls[0].kind==KIND_SELECT&&controls[0].row==1
     assert setting_fixed_options(180)==4
-    assert controls[20].code==139&&controls[20].kind==KIND_SELECT&&controls[20].rect.y==547
-    assert controls[21].code==149&&controls[21].kind==KIND_NUMBER&&controls[21].rect.y+controls[21].rect.h<586
+    assert controls[19].code==139&&controls[19].kind==KIND_SELECT&&controls[19].rect.y==547
+    assert controls[20].code==149&&controls[20].kind==KIND_NUMBER&&controls[20].rect.y+controls[20].rect.h<586
     assert setting_policy_step(149,10,-1)==0&&setting_policy_step(149,0,-1)==0&&setting_policy_step(149,300,1)==300
 }
 
@@ -64,3 +64,14 @@ test "Physical Displays is a dedicated fixed action" {
     assert host_single_page_label(34)==""&&host_single_page_label(10)=="Local profile"
     assert host_settings_body(34,false,128)==0&&host_settings_total(34,false,0,0)==1
 }
+
+ test "Style exposes font choice and bounded size before animation subpage" {
+    let rows=setting_slots(12,0,0,0)
+    assert rows.len()==3&&rows[0].code==1&&rows[1].code==370&&rows[1].kind==KIND_SELECT&&rows[2].code==371&&rows[2].kind==KIND_NUMBER
+    assert rows[2].rect.y+rows[2].rect.h<380
+    assert setting_policy_step(371,90,-1)==90&&setting_policy_step(371,115,1)==115&&setting_policy_unit(371)=="%"
+    assert host_settings_body(12,false,242)==22&&host_settings_body(12,false,298)==23
+    assert host_settings_selection(12,false,0,4,8,0,1).selected==22
+    assert host_settings_selection(12,false,24,4,8,0,1).selected==0
+    assert host_settings_nav(900,620,12,6,false,false,0,0,[12],540,146)==20600
+ }

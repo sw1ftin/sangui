@@ -6,8 +6,8 @@ pkgrel=1
 pkgdesc='Lightweight native Wayland desktop shell written in Blood'
 arch=('x86_64')
 url='https://github.com/sw1ftin/sangui'
-license=('WTFPL AND MIT AND BSD-3-Clause AND HPND-sell-variant AND Unicode-3.0')
-depends=('glibc' 'cairo' 'wayland' 'libxkbcommon' 'glib2' 'json-c' 'gdk-pixbuf2'
+license=('WTFPL AND MIT AND BSD-3-Clause AND HPND-sell-variant AND Unicode-3.0 AND OFL-1.1')
+depends=('glibc' 'cairo' 'freetype2' 'fontconfig' 'wayland' 'libxkbcommon' 'glib2' 'json-c' 'gdk-pixbuf2'
          'librsvg' 'ttf-dejavu' 'hicolor-icon-theme')
 # The project pins this compiler ABI. Upgrade the pin with Sangui, not independently.
 makedepends=('blood-lang=0.0.25' 'clang' 'lld')

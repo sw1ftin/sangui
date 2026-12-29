@@ -1,8 +1,9 @@
 #include "typeface.h"
+#include "ui.h"
 #include <assert.h>
 #include <math.h>
 #include <string.h>
-#include <cairo-ft.h>
+#include <cairo/cairo-ft.h>
 static void check_geist(cairo_t*c,int bold){
  typeface_font(c,20,bold,0);assert(!strcmp(typeface_effective(bold),"Geist"));
  FT_Face face=cairo_ft_scaled_font_lock_face(cairo_get_scaled_font(c));assert(face&&face->family_name&&!strcmp(face->family_name,"Geist"));
@@ -21,5 +22,7 @@ int main(void){
  typeface_configure("Sangui missing font for fixture",100);typeface_font(c,20,0,0);assert(!strcmp(typeface_effective(0),"System"));
  typeface_configure("System",100);typeface_font(c,20,1,0);assert(!strcmp(typeface_effective(1),"System"));
  typeface_configure("Geist",100);check_geist(c,0);check_geist(c,1);assert(cairo_status(c)==CAIRO_STATUS_SUCCESS);
+ typeface_configure("Geist",115);ui_font(c,20,0,0);cairo_get_font_matrix(c,&m);assert(fabs(m.xx-23)<.01);
+ FT_Face actual=cairo_ft_scaled_font_lock_face(cairo_get_scaled_font(c));assert(actual&&actual->family_name&&!strcmp(actual->family_name,"Geist"));cairo_ft_scaled_font_unlock_face(cairo_get_scaled_font(c));
  cairo_destroy(c);cairo_surface_destroy(i);return 0;
 }
