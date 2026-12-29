@@ -296,6 +296,8 @@ def main():
                   'home':tree.home, 'data':tree.data,
                   'files':{target:sha(files[member]) for member,target in tree.destinations.items()}}
         tree.publish(files, record, existing)
+        if existing:
+            print("SANGUI-RESTART-SHA256:" + sha(files[SHELL]))
 
 
 def interrupted(signum, _):

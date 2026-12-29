@@ -13,6 +13,7 @@ int display_process_submit(DisplayProcess*,const DisplaySnapshot*,int head,int m
 int display_process_event(DisplayProcess*);
 int display_process_decide(DisplayProcess*,bool keep);
 void display_process_close(DisplayProcess*);
+bool display_process_pending(DisplayProcess*);
 int display_process_child(int fd);
 /* Exact same-runtime display socket; used by the bounded child and inert tests. */
 int display_process_path(const char*runtime,const char*display,char*out,size_t cap);

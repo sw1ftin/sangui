@@ -118,5 +118,6 @@ uint64_t sangui_shm_display_edit_token(void){return process.token;}
 uint64_t sangui_shm_display_edit_deadline(void){return process.deadline;}
 uint64_t sangui_shm_display_edit_now(void){int64_t n=display_session_now();return n<0?UINT64_MAX:(uint64_t)n;}
 int32_t sangui_shm_display_edit_decide(int32_t keep){return display_process_decide(&process,keep==1);}
+int32_t sangui_shm_display_edit_pending(void){return display_process_pending(&process);}
 void sangui_shm_display_edit_close(void){display_process_close(&process);}
 int32_t sangui_shm_display_guardian_child(int32_t fd){return display_process_child(fd);}

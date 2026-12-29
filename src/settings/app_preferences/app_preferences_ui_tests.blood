@@ -13,6 +13,13 @@ test "application preferences compact rows and hit targets share fixed geometry"
     assert app_pref_hit(0,620,1,40,274,3)==0
     assert app_pref_hit(2,620,0,40,548,9)==0
 }
+test "application preferences pixel offset and clip agree" {
+    assert app_pref_pixel_hit(0,620,17,40,182,30)==100
+    assert app_pref_pixel_hit(0,620,17,40,205,30)==0
+    assert app_pref_pixel_hit(0,620,17,40,210,30)==101
+    assert app_pref_pixel_hit(0,620,17,40,582,30)==0
+    assert app_pref_pixel_hit(0,620,17,577,210,30)==0
+}
 test "application preferences selection stays within visible list" {
     let a=app_pref_selection(0,0,20,8,-1)
     assert a[0]==0&&a[1]==0
