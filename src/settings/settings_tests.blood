@@ -50,11 +50,11 @@ test "multi-monitor lock presentation dropdowns fit Displays settings" {
     assert setting_fixed_label(88,0)=="Mirror on all"&&setting_fixed_label(89,1)=="Wallpaper only"
 }
 
-test "Input inspector link points to a fixed action" {
+test "Input settings own their embedded surface" {
     let input=setting_slots(27,180,0,0)
-    assert input.len()==1&&input[0].code==311&&input[0].kind==KIND_ACTION
+    assert input.len()==0
     assert host_page_painted(27)
-    assert host_settings_body(27,false,128)==0&&host_settings_total(27,false,0,0)==1
+    assert host_settings_body(27,false,128)==-1&&host_settings_total(27,false,0,0)==0
 }
 
 test "Physical Displays is an embedded native editor without a generic Open action" {

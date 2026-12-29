@@ -77,6 +77,20 @@ int main(int argc,char**argv){
  assert(settings_group_for_page(SG_INPUT)==SG_TOOLS_GROUP);
  uint8_t absent_page[32];assert(!sangui_shm_host_nav_meta(1,999,absent_page,sizeof absent_page));
  for(int page=0;page<(int)G_N_ELEMENTS(sg_pages);page++)if(!sg_pages[page].title){assert(settings_group_for_page(page)==-1);assert(!sangui_shm_host_nav_meta(1,page,absent_page,sizeof absent_page));}
+ settings_navigate(s,SG_INPUT,0);int input_origin=settings_origin(s);assert(s->embedded_input[0]==1&&s->embedded_input[1]==0&&s->embedded_input[2]==0);
+ click(s,input_origin+350,130);assert(s->embedded_input[1]==2&&s->embedded_input[2]==2);
+ click(s,input_origin+350,175);assert(s->embedded_input[3]==1);
+ s->keycode=3;assert(sangui_shm_settings_event(handle,KEY)==1);s->keycode=1;assert(sangui_shm_settings_event(handle,KEY)==1&&s->embedded_input[2]==3);
+ click(s,input_origin+200,130);assert(s->embedded_input[1]==1&&s->embedded_input[2]==-1);
+ embedded_input_refresh(s,4,0);click(s,input_origin+350,175);assert(s->embedded_input[3]==1);
+ embedded_input_scroll_to(s,83.,100,false);assert(s->input_scroll_active&&s->embedded_input[5]==0);
+ embedded_input_scroll_tick(s,115);assert(s->embedded_input[5]>0&&s->embedded_input[5]<83);
+ embedded_input_scroll_to(s,56.,115,false);embedded_input_scroll_tick(s,10000);assert(!s->input_scroll_active&&s->embedded_input[5]==139);
+ embedded_input_scroll_to(s,-1000.,10001,true);assert(s->embedded_input[5]==0);
+ s->display=(struct wl_display*)(uintptr_t)1;assert(!embedded_input_target(s,input_origin+350,220));embedded_input_mark_painted(s);int input_hit=embedded_input_target(s,input_origin+350,216);assert(input_hit>=1000);
+ s->embedded_input[5]=72;assert(embedded_input_target(s,input_origin+350,216)==input_hit);embedded_input_mark_painted(s);assert(embedded_input_target(s,input_origin+350,216)==input_hit+2);s->display=NULL;
+ click(s,input_origin+20,130);assert(!s->embedded_input[3]);sangui_shm_preview_resize(handle,600,460);embedded_input_scroll_reset(s);embedded_input_scroll_to(s,90.,100,true);assert(s->embedded_input[4]>0);sangui_shm_preview_resize(handle,900,680);
+ embedded_input_refresh(s,2,0);assert(s->embedded_input[0]==-1);embedded_input_refresh(s,3,0);assert(s->embedded_input[0]==1);
  assert(!setting_apply(s,SET_INPUT_INSPECT,1,1));
  assert(settings_nav_hit(s,20,90)==20100);assert(settings_nav_hit(s,20,135)==20101);
  click(s,20,90);assert(s->settings_tab==SG_PROFILE);

@@ -150,7 +150,7 @@ jobs:
           if [[ $DISTRO == arch ]]; then
             blood build --release -o ./sangui
           fi
-          sh tests/service_policy_native.sh
+          SANGUI_REQUIRE_INPUT_ENDPOINT=1 sh tests/service_policy_native.sh
           python3 tests/video_wallpaper.py
           bash tests/install_test.sh
           SCRIPT
