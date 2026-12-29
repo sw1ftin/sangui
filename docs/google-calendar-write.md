@@ -13,3 +13,5 @@ Google changes are refreshed when the visible calendar needs them and at a bound
 The local editor and authorization tests use synthetic Google-like pages, inert tokens and fake asynchronous transport only. Real account use requires your consent; it is not exercised by these fixtures.
 
 API reference: [Calendar event resources](https://developers.google.com/workspace/calendar/api/v3/reference/events), [Tasks resources](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks), [conditional and partial Tasks requests](https://developers.google.com/workspace/tasks/performance).
+
+The built-in Sangui restart is blocked while a Google mutation is pending. External process termination can still leave an uncertain result; check Google before repeating the action.

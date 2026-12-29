@@ -321,7 +321,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             }
         }
         let google_write_changed=if google_write.jobs!=0||google_write.review {google_editor_tick(mut google_write,google_popup_config())} else {false}
-        if google_write_changed {google_popup_close(mut google_popup)}
+        if google_write_changed {ShmHost.google_write_active(if google_write.jobs!=0 {1} else {0});google_popup_close(mut google_popup)}
         let google_changed=google_popup_tick_edit(mut google_popup,menu!=0&&mode==WIDGET_CAL_MODE&&agenda.active,calendar,std.sys.Clock.wall().ns/1000000000i64,agenda.remote_editor.phase!=0||google_write.jobs!=0)
         if agenda.remote_editor.phase>=2&&!google_editor_matches_config(agenda.remote_editor,google_popup.config) {if menu!=0&&mode==WIDGET_CAL_MODE {agenda_remote_close(menu,mut agenda)} else {agenda.remote_editor=google_editor_empty()};agenda.remote_status="Google access changed. The previous draft was cleared.";menu_dirty=true}
         if agenda.active&&(google_changed||google_write_changed||google_day!=agenda.view.selected||agenda.remote_busy!=(google_write.jobs!=0)||agenda.remote_review!=google_write.review) {

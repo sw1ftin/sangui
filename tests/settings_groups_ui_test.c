@@ -130,6 +130,7 @@ int main(int argc,char**argv){
  updates_click(s,update_origin+260,300);assert(updates_status()==UPDATE_STAGED); /* no real staged digest in UI fixture */
  updates_fixture(10);assert(!settings_update_target(s,update_origin+40,300));s->keycode=1;sangui_shm_settings_event(handle,KEY);assert(!sangui_shm_update_restart_pending());updates_paint(s);assert(zone(s,update_origin+40,300)==26004&&zone(s,update_origin+260,300)<0);
  recording_sessions=1;assert(settings_restart_blocked(s));settings_update_request(s,4);assert(strstr(s->notice,"active operation")&&!sangui_shm_update_restart_pending());recording_sessions=0;s->notice[0]=0;
+ sangui_shm_google_write_active(1);assert(settings_restart_blocked(s));settings_update_request(s,4);assert(strstr(s->notice,"Google update")&&!sangui_shm_update_restart_pending());sangui_shm_google_write_active(0);assert(!settings_restart_blocked(s));s->notice[0]=0;
  updates_fixture(12);updates_paint(s);assert(sangui_shm_host_update_content()>update_scroll_viewport(s));
  s->update_axis_delta=17.5;pointer_axis_source(s,NULL,WL_POINTER_AXIS_SOURCE_FINGER);pointer_axis_frame(s,NULL);assert(!s->update_axis_delta);assert(s->update_scroll==17.5&&!s->update_scroll_active);
  if(cfg_animation_scheme()<2&&cfg_animation_enabled(MOTION_HOVER)){s->update_axis_delta=12.;pointer_axis_source(s,NULL,WL_POINTER_AXIS_SOURCE_WHEEL);pointer_axis_frame(s,NULL);assert(s->update_scroll_active);s->update_scroll_at-=cfg_animation_effective_ms(MOTION_HOVER)+1;update_scroll_tick(s);assert(!s->update_scroll_active&&s->update_scroll==53.5);}

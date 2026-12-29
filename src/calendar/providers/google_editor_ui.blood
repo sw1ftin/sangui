@@ -60,8 +60,10 @@ priv fn agenda_remote_close(h:u64,mut s:AgendaSession) needs {ShmHost} {s.presen
 priv fn agenda_remote_submit(h:u64,mut s:AgendaSession,mut w:GoogleEditorWrite,r:GooglePopupRuntime)->bool needs {ShmHost,GoogleEditorHost,GoogleJobsHost} {
     let g=agenda_geometry(ShmHost.width(h),ShmHost.height(h),s.view.compact_list)
     if g.list.w==0||ShmHost.agenda_remote_ready(h,s.remote_editor.phase)==0 {s.remote_editor.presented=false;return true}
+    if ShmHost.update_restart_pending()!=0 {s.remote_editor.notice="Restart pending. Reopen after restart.";return true}
     let title=agenda_entry_text(h,0);let schedule=agenda_entry_text(h,1)
     let sent=google_editor_submit(mut w,mut s.remote_editor,r,title,schedule)
+    if w.jobs!=0 {ShmHost.google_write_active(1)}
     if sent||s.remote_editor.phase==0 {s.presented=false;ShmHost.agenda_edit_active(h,0);s.remote_busy=w.jobs!=0;s.remote_status=w.notice.clone()}
     true
 }

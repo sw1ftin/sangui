@@ -961,9 +961,11 @@ static void settings_mark_presented(struct host*s){
 static bool settings_places_presented(struct host*s,bool keyboard){return settings_present_matches(s,SG_PLACES)&&s->places_present_revision==config_revision&&s->places_present_form==s->settings_place_form&&s->places_present_offset==s->settings_place_painted&&(!keyboard||s->places_present_selected==s->selected);}
 static bool settings_prefs_presented(struct host*s,bool keyboard){return settings_present_matches(s,s->settings_tab)&&s->prefs_present_revision==s->prefs.revision&&s->prefs_present_offset==s->prefs_scroll_painted&&(!keyboard||s->prefs_present_selected==s->prefs.selected);}
 static int settings_update_target(struct host*s,int x,int y){return settings_present_matches(s,SG_UPDATES)&&s->update_presented_revision==updates_revision()?sangui_shm_host_update_target(x-settings_origin(s),y):0;}
-static bool settings_restart_blocked(struct host*s){return s->embedded_guard_owner||sangui_shm_display_edit_pending()||input_edit_apply_pending()||recording_sessions||plugin_settings_pending(s->plugin_settings)||plugin_panel_pending();}
+static bool google_write_active;
+void sangui_shm_google_write_active(int32_t active){google_write_active=active!=0;}
+static bool settings_restart_blocked(struct host*s){return google_write_active||s->embedded_guard_owner||sangui_shm_display_edit_pending()||input_edit_apply_pending()||recording_sessions||plugin_settings_pending(s->plugin_settings)||plugin_panel_pending();}
 static void settings_update_request(struct host*s,int action){
- if(action==4&&settings_restart_blocked(s)){g_strlcpy(s->notice,"Finish the active operation before restarting.",sizeof s->notice);return;}
+ if(action==4&&settings_restart_blocked(s)){g_strlcpy(s->notice,google_write_active?"Wait for the Google update to finish before restarting.":"Finish the active operation before restarting.",sizeof s->notice);s->pending|=REDRAW;return;}
  if(sangui_shm_host_update_action(action,s->update_presented_revision))s->settings_present_valid=false;
 }
 
