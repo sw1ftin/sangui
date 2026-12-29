@@ -382,17 +382,14 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                                     let master=if mixer.painted_cc==CcHost.revision() {mixer_master_gesture(cc_state,mixer.layout,xy)} else {CcAction{field:-1,value:-1}}
                                     if master.field>=0 {cc_failed=CcHost.action(master.field,master.value)!=0;menu_dirty=true;dirty=true}
                                     else {
-                                        let hit=mixer_gesture_layout(mixer.tab,mixer.layout,mixer.page,CcHost.mixer_count(mixer.tab),xy)
+                                        let hit=mixer_gesture_layout(mixer.tab,mixer.layout,mixer.scroll,CcHost.mixer_count(mixer.tab),xy)
                                         if mixer_apply(mut mixer,hit) {menu_dirty=true}
                                     }
                                 }
                             }
                             if (me&8)!=0 {let a:[i32;6]=[0;6];ShmHost.popup_input(menu,mut a);if mixer_keyboard(mut mixer,a[0]) {menu_dirty=true}}
-                            let scroll=ShmHost.cc_scroll(menu)
-                            if scroll!=0&&mixer.ready&&mixer.layout.overflow {
-                                let page=mixer_capacity_page(CcHost.mixer_count(mixer.tab),mixer.page+scroll,mixer.layout.capacity)
-                                if page!=mixer.page {mixer.page=page;mixer.focus=-1;mixer.epoch=mixer.epoch+1;menu_dirty=true}
-                            }
+                            let scroll=ShmHost.cc_scroll_pixels(menu)
+                            if scroll!=0&&mixer.ready&&mixer.layout.overflow {mixer_scroll_move(mut mixer,mixer.layout,CcHost.mixer_count(mixer.tab),scroll,ShmHost.now_ms(),control_list_scroll_duration());mixer.focus=-1;menu_dirty=true}
                         } else if cc_advanced==2 {
                             let hit=conn_none();let count=CcHost.conn_count();let layout=pulse_ui.network
                             let ready=pulse_ui.ready&&pulse_ui.painted==CcHost.revision()&&pulse_ui.conn_painted==CcHost.conn_revision()

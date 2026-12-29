@@ -11,12 +11,24 @@ priv fn mixer_motion_new()->MixerMotion {
 priv fn mixer_scheme(raw:i32,enabled:bool)->MotionScheme {if enabled {launcher_scheme(raw)} else {.Off}}
 priv fn mixer_shape_spec()->SpringSpec needs {ShmHost} {pulse_shape_spec()}
 priv fn mixer_motion_active(a:MixerMotion)->bool {pulse_resize_active(a.resize)||spring_active(a.master)||spring_active(a.fader)||spring_active(a.press)}
+priv fn mixer_scroll_tick(mut ui:MixerUi,l:MixerLayout,n:i32,now:u64,duration:i32) {
+    ui.scroll_target=mixer_offset(l,n,ui.scroll_target);ui.scroll=mixer_offset(l,n,ui.scroll)
+    let previous=ui.scroll
+    if ui.scroll_active {ui.scroll=(list_scroll_sample(ui.scroll_from.to_f64(),ui.scroll_target.to_f64(),now-ui.scroll_at,duration,mixer_content(l,n),mixer_viewport(l))+0.5).to_i32();if ui.scroll==ui.scroll_target {ui.scroll_active=false}}
+    if previous!=ui.scroll {ui.epoch=ui.epoch+1}
+}
+priv fn mixer_scroll_move(mut ui:MixerUi,l:MixerLayout,n:i32,delta:i32,now:u64,duration:i32) {
+    let target=list_scroll_target(ui.scroll.to_f64(),ui.scroll_target.to_f64(),delta.to_f64(),mixer_content(l,n),mixer_viewport(l),duration<=0).to_i32()
+    if duration<=0 {if ui.scroll!=target {ui.epoch=ui.epoch+1};ui.scroll=target;ui.scroll_target=target;ui.scroll_active=false}
+    else if target!=ui.scroll_target {ui.scroll_from=ui.scroll;ui.scroll_target=target;ui.scroll_at=now;ui.scroll_active=target!=ui.scroll}
+}
 priv fn mixer_prepare(h:u64,parent:u64,s:[i32;12],mut ui:MixerUi,mut a:MixerMotion)->bool needs {ShmHost,CcHost} {
     let now=ShmHost.now_ms()*1000
     let l=mixer_layout(ui.tab,ShmHost.cc_mixer_layout(),CcHost.mixer_count(ui.tab),ShmHost.width(parent),ShmHost.group_output_height(parent)-BAR_HEIGHT)
     let w=ShmHost.width(h);let height=ShmHost.height(h)
     if l.w<=0||l.h<=0 {ui.layout=l;ui.ready=false;ShmHost.cc_render_token(h,0);return false}
     if w<=0||height<=0 {ui.ready=false;ShmHost.cc_render_token(h,0);return true}
+    mixer_scroll_tick(mut ui,l,CcHost.mixer_count(ui.tab),ShmHost.now_ms(),control_list_scroll_duration())
     let shape=mixer_shape_spec()
     let changed=l!=ui.layout
     if changed {ui.layout=l;ui.epoch=ui.epoch+1;ui.ready=false;ShmHost.cc_render_token(h,0)}
@@ -31,7 +43,7 @@ priv fn mixer_prepare(h:u64,parent:u64,s:[i32;12],mut ui:MixerUi,mut a:MixerMoti
         let master=mixer_master_gesture(s,l,drag)
         if master.field==CC_AUDIO {a.drag_index=-2;a.drag_value=master.value}
         else {
-            let hit=mixer_gesture_layout(ui.tab,l,ui.page,CcHost.mixer_count(ui.tab),drag);let row:[i32;5]=[0;5]
+            let hit=mixer_gesture_layout(ui.tab,l,ui.scroll,CcHost.mixer_count(ui.tab),drag);let row:[i32;5]=[0;5]
             if ui.tab==0&&hit.op==0&&CcHost.mixer_status()!=1&&CcHost.mixer_row(0,hit.row,mut row)!=0&&row[1]>=0 {a.drag_index=hit.row;a.drag_value=hit.value}
         }
     }
@@ -39,7 +51,7 @@ priv fn mixer_prepare(h:u64,parent:u64,s:[i32;12],mut ui:MixerUi,mut a:MixerMoti
     if ui.ready&&ShmHost.cc_press_state(h,mut xy)!=0 {
         if mixer_inside(mixer_master_rect(l),xy[0],xy[1])&&n>=0 {pressed=-2}
         else {
-            let hit=mixer_hit_layout(ui.tab,l,ui.page,CcHost.mixer_count(ui.tab),xy[0],xy[1])
+            let hit=mixer_hit_layout(ui.tab,l,ui.scroll,CcHost.mixer_count(ui.tab),xy[0],xy[1])
             if hit.op==0 {pressed=hit.row}
         }
     }
@@ -51,7 +63,7 @@ priv fn mixer_prepare(h:u64,parent:u64,s:[i32;12],mut ui:MixerUi,mut a:MixerMoti
         let _=spring_step(mut a.press,now)
         if pressed==-1&&!spring_active(a.press) {a.press_index=-1}
     }
-    ShmHost.cc_motion_frames(h,if mixer_motion_active(a) {1} else {0})
+    ShmHost.cc_motion_frames(h,if mixer_motion_active(a)||ui.scroll_active {1} else {0})
     true
 }
 

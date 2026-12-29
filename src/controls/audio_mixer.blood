@@ -3,8 +3,8 @@ namespace sangui
 @derive(Copy,Eq)
 priv struct MixerHit {op:i32,row:i32,value:i32}
 @derive(Copy,Eq)
-priv struct MixerUi {tab:i32,page:i32,focus:i32,painted:u32,painted_cc:u32,layout:MixerLayout,ready:bool,epoch:u32}
-priv fn mixer_new()->MixerUi {MixerUi{tab:0,page:0,focus:-1,painted:0,painted_cc:0,layout:mixer_layout(0,0,0,0,0),ready:false,epoch:1}}
+priv struct MixerUi {tab:i32,scroll:i32,scroll_from:i32,scroll_target:i32,scroll_at:u64,scroll_active:bool,focus:i32,painted:u32,painted_cc:u32,layout:MixerLayout,ready:bool,epoch:u32}
+priv fn mixer_new()->MixerUi {MixerUi{tab:0,scroll:0,scroll_from:0,scroll_target:0,scroll_at:0,scroll_active:false,focus:-1,painted:0,painted_cc:0,layout:mixer_layout(0,0,0,0,0),ready:false,epoch:1}}
 priv fn mixer_none()->MixerHit {MixerHit{op:-1,row:-1,value:-1}}
 priv fn mixer_focus(count:i32,focus:i32)->i32 {if count<=0 {-1} else {std.num.max(-1,std.num.min(count-1,focus))}}
 priv struct MixerRow {label:str,icon:str,id:i32,volume:i32,mute:i32,selected:i32}
@@ -23,9 +23,8 @@ priv fn mixer_rows(tab:i32)->Vec<MixerRow> needs {CcHost} {
     result
 }
 priv fn mixer_apply(mut ui:MixerUi,hit:MixerHit)->bool needs {CcHost} {
-    if !ui.ready {return false};if hit.op==3 {ui.tab=hit.value;ui.page=0;ui.focus=-1;ui.epoch=ui.epoch+1;ui.ready=false;return true}
+    if !ui.ready {return false};if hit.op==3 {ui.tab=hit.value;ui.scroll=0;ui.scroll_target=0;ui.scroll_active=false;ui.focus=-1;ui.epoch=ui.epoch+1;ui.ready=false;return true}
     let count=CcHost.mixer_count(ui.tab)
-    if hit.op==4||hit.op==5 {ui.page=mixer_capacity_page(count,ui.page+if hit.op==4 {-1} else {1},ui.layout.capacity);ui.focus=-1;ui.epoch=ui.epoch+1;return true}
     if hit.op==6 {CcHost.mixer_refresh();return true}
     if hit.op<0||hit.op>2||hit.row<0||hit.row>=count {return false}
     let row:[i32;4]=[0;4]
@@ -37,10 +36,10 @@ priv fn mixer_apply(mut ui:MixerUi,hit:MixerHit)->bool needs {CcHost} {
 }
 priv fn mixer_keyboard(mut ui:MixerUi,key:i32)->bool needs {CcHost} {
     let count=CcHost.mixer_count(ui.tab)
-    if !ui.ready {return false};if key==6 {ui.tab=(ui.tab+1)%3;ui.page=0;ui.focus=-1;ui.epoch=ui.epoch+1;ui.ready=false;return true}
+    if !ui.ready {return false};if key==6 {ui.tab=(ui.tab+1)%3;ui.scroll=0;ui.scroll_target=0;ui.scroll_active=false;ui.focus=-1;ui.epoch=ui.epoch+1;ui.ready=false;return true}
     if key==2||key==3 {
         ui.focus=mixer_focus(count,if ui.focus<0 {0} else {ui.focus+if key==2 {-1} else {1}})
-        if ui.focus>=0&&ui.layout.capacity>0 {let page=ui.focus/ui.layout.capacity;if page!=ui.page {ui.epoch=ui.epoch+1};ui.page=page}
+        if ui.focus>=0&&ui.layout.capacity>0 {let unit=mixer_scroll_unit(ui.layout);let row=ui.focus*unit;let next=list_scroll_reveal(ui.scroll.to_f64(),row,row+unit,mixer_content(ui.layout,count),mixer_viewport(ui.layout)).to_i32();if next!=ui.scroll {ui.epoch=ui.epoch+1};ui.scroll=next;ui.scroll_target=next;ui.scroll_active=false}
         return true
     }
     if ui.focus<0&&ui.tab==0 {

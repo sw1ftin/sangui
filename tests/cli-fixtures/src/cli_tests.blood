@@ -30,5 +30,7 @@ test "native connection scroll preserves clipped hit geometry and rejects stale 
         let env:Vec<str>=["HOME=${root}","XDG_CONFIG_HOME=${root}/config","XDG_STATE_HOME=${root}","XDG_DATA_HOME=${root}","XDG_RUNTIME_DIR=${root}"]
         let _=fixture_run(binary,["--pulse-network-scroll-fixture"],env)?
         let _=fixture_run(binary,["--brightness-scroll-fixture"],env)?
+        let _=fixture_run(binary,["--mixer-scroll-fixture","0"],env)?
+        let _=fixture_run(binary,["--mixer-scroll-fixture","1"],env)?
     }
 }
