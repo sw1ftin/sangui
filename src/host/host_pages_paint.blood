@@ -620,7 +620,7 @@ priv fn hp_updates(h:u64,phase:i32,scroll:i32,height:i32) needs {HostPagePaint,U
         hp_center(h,"Download verified archive",242,280,218,40,12,1,4)
     }
     if ready {hp_fill(h,242,280,218,40,7,if HostPagePaint.hover(h,242,280,218,40)!=0 {7} else {3});hp_center(h,"Install verified update",242,280,218,40,12,1,9)}
-    hp_fit(h,if s==8 {if restart {"Restart safely to launch the verified installed version."} else {"Restart unavailable; verify the installed executable manually."}} else if ready {"Install replaces verified managed files only; restart afterwards."} else if kind==1 {"Use your package manager or system administrator to update Sangui."} else if kind==2 {"Download only. Install manually and restart Sangui afterwards."} else {"Update the source checkout or use the official release instructions."},20,340,560,34,13,0,5)
+    hp_fit(h,update_hint(s,kind,ready,restart),20,340,560,34,13,0,5)
     hp_fit(h,if s==6&&!ready {update_text(2,0)} else {"github.com/sw1ftin/sangui/releases"},20,377,560,28,12,0,5)
     hp_changelog(h,scroll,height,if s==8 {update_text(3,0)} else {installed},s)
 }

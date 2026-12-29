@@ -1,6 +1,7 @@
 #include "../native/host.c"
 #include <assert.h>
 #include <glib/gstdio.h>
+extern int32_t sangui_shm_update_hint(int32_t,int32_t,int32_t,int32_t,uint8_t*,uint64_t);
 static void click(struct host*s,int x,int y){s->click_x=x;s->click_y=y;s->click_button=0x110;sangui_shm_settings_event((uintptr_t)s,CLICK);}
 int main(int argc,char**argv){
  char*root=g_dir_make_tmp("sangui-settings-ui-XXXXXX",NULL); assert(root);g_setenv("XDG_CONFIG_HOME",root,1);cfg_load();
@@ -36,6 +37,9 @@ int main(int argc,char**argv){
  strcpy(s->query,"clipboard");assert(sangui_shm_settings_search_query(handle,folded,sizeof folded)==9);
  assert(sangui_shm_settings_search_commit(handle,hits,2)==1);
  s->keycode=1;assert(sangui_shm_settings_event(handle,KEY)==1&&s->settings_tab==SG_SERVICES&&s->selected==3);
+ uint8_t hint[128];assert(sangui_shm_update_hint(2,2,0,0,hint,sizeof hint)>0&&strstr((char*)hint,"managed installs"));
+ assert(sangui_shm_update_hint(6,2,0,0,hint,sizeof hint)>0&&strstr((char*)hint,"Install manually"));
+ assert(sangui_shm_update_hint(8,2,0,1,hint,sizeof hint)>0&&strstr((char*)hint,"Restart safely"));
  // Updates navigation and disabled staging target are handled by the real Settings callback.
  settings_navigate(s,SG_UPDATES,0);updates_fixture(1);
  assert(sangui_shm_begin(handle)==1);sangui_shm_settings(handle);assert(sangui_shm_present(handle)==0);

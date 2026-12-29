@@ -34,3 +34,17 @@ priv fn update_apply_action(status:i32,kind:i32,ready:bool,x:i32,y:i32)->i32 {
 priv fn update_restart_action(status:i32,kind:i32,ready:bool,x:i32,y:i32)->i32 {
     if status==8&&kind==2&&ready&&host_hit(x,y,20,280,210,40) {4} else {0}
 }
+
+priv fn update_hint(status:i32,kind:i32,ready:bool,restart:bool)->str {
+    if status==8 {if restart {"Restart safely to launch the verified installed version."} else {"Restart unavailable; verify the installed executable manually."}}
+    else if ready {"Install replaces verified managed files only; restart afterwards."}
+    else if kind==1 {"Use your package manager or system administrator to update Sangui."}
+    else if kind==2&&status==6 {"Archive verified. Install manually and restart Sangui afterwards."}
+    else if kind==2 {"Download and verify first; managed installs can then update here."}
+    else {"Update the source checkout or use the official release instructions."}
+}
+@c_fn("sangui_shm_update_hint")
+priv fn update_hint_abi(status:i32,kind:i32,ready:i32,restart:i32,mut out:[u8])->i32 {
+    let hint=update_hint(status,kind,ready!=0,restart!=0);let data=std.bytes.of_str(hint)
+    if data.len()>=out.len() {return 0};for i in 0..data.len() {out[i]=data[i]};out[data.len()]=0;data.len().to_i32()
+}
