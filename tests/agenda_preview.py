@@ -25,11 +25,11 @@ with tempfile.TemporaryDirectory() as td:
     for scale in (1,2):
         for width in (300,580):
             images=[]
-            for k in range(5):
+            for k in range(8):
                 target=(out or root)/f'agenda-popup-{width}-{k}-{scale}x.png';target.parent.mkdir(parents=True,exist_ok=True)
                 subprocess.run([binary,'--preview-agenda-popup',str(width),str(scale),str(k),str(target)],env=env,check=True)
                 w,h,image=load_png(target);assert (w,h)==(width*scale,304*scale);images.append(image)
-            assert all(images[i]!=images[j] for i in range(5) for j in range(i))
+            assert all(images[i]!=images[j] for i in range(8) for j in range(i))
     assert not (root/'sangui'/'agenda.tsv').exists(), 'native previews must not create persistent agenda data'
 print('PASS: actual compact and wide native agenda popup, empty/populated/editor/delete/error at both scales')
 
@@ -39,9 +39,9 @@ with tempfile.TemporaryDirectory() as td:
     for scale in (1,2):
         for height in (220,260,280):
             images=[]
-            for k in (0,1,2):
+            for k in (0,1,2,5,6,7):
                 target=(out or root)/f'agenda-short-{height}-{k}-{scale}x.png';target.parent.mkdir(parents=True,exist_ok=True)
                 subprocess.run([binary,'--preview-agenda-popup','300',str(height),str(scale),str(k),str(target)],env=env,check=True)
                 w,h,image=load_png(target);assert (w,h)==(300*scale,height*scale);images.append(image)
-            assert all(images[i]!=images[j] for i in range(3) for j in range(i))
+            assert all(images[i]!=images[j] for i in range(6) for j in range(i))
 print('PASS: actual compact calendar/list/editor at constrained 220/260/280px both scales')

@@ -20,3 +20,49 @@ priv fn agenda_month_day(selected:AgendaDate,m:WidgetMonth)->AgendaDate {
     if m.year<1||m.year>9999||m.month<1||m.month>12 {return selected}
     AgendaDate{year:m.year,month:m.month,day:std.num.max(1,std.num.min(selected.day,widget_month_days(m.year,m.month)))}
 }
+
+@derive(Copy)
+priv struct AgendaTimeRange {valid:bool,start:i32,end:i32}
+priv fn agenda_parse_range(text:str)->AgendaTimeRange {
+    let bad=AgendaTimeRange{valid:false,start:-1,end:-1}
+    let one=agenda_parse_time(text)
+    if one>= -1 {return AgendaTimeRange{valid:true,start:one,end:-1}}
+    let parts=std.text.split(text,"-")
+    if parts.len()!=2 {return bad}
+    let start=agenda_parse_time(std.text.trim(parts[0]));let end=agenda_parse_time(std.text.trim(parts[1]))
+    if start<0||end<=start {return bad}
+    AgendaTimeRange{valid:true,start:start,end:end}
+}
+priv fn agenda_iso_date(d:AgendaDate)->str {
+    if !agenda_date_valid(d) {return ""}
+    "${clock_year4(d.year)}-${widget_pad(d.month)}-${widget_pad(d.day)}"
+}
+priv fn agenda_parse_date_input(text:str)->AgendaDate {
+    let bad=AgendaDate{year:0,month:0,day:0}
+    if text.len()!=10||text.byte(4)!=45||text.byte(7)!=45 {return bad}
+    for i in [0u64,1u64,2u64,3u64,5u64,6u64,8u64,9u64] {if text.byte(i)<48||text.byte(i)>57 {return bad}}
+    let year=0i32
+    for i in 0..4u64 {year=year*10+(text.byte(i)-48).to_i32()}
+    let d=AgendaDate{year:year,month:(text.byte(5)-48).to_i32()*10+(text.byte(6)-48).to_i32(),day:(text.byte(8)-48).to_i32()*10+(text.byte(9)-48).to_i32()}
+    if agenda_date_valid(d) {d} else {bad}
+}
+priv fn agenda_ordinal_date(n:i32)->AgendaDate {
+    let bad=AgendaDate{year:0,month:0,day:0}
+    if n<1||n>3652059 {return bad}
+    let lo=1;let hi=9999
+    while lo<hi {
+        let mid=(lo+hi+1)/2
+        if agenda_ordinal(AgendaDate{year:mid,month:1,day:1})<=n {lo=mid} else {hi=mid-1}
+    }
+    let day=n-agenda_ordinal(AgendaDate{year:lo,month:1,day:1})+1
+    let m=1i32
+    while m<12&&day>widget_month_days(lo,m) {day=day-widget_month_days(lo,m);m=m+1}
+    AgendaDate{year:lo,month:m,day:day}
+}
+priv fn agenda_time_input(minute:i32)->str {
+    if minute<0 {""} else {"${widget_pad(minute/60)}:${widget_pad(minute%60)}"}
+}
+priv fn agenda_range_input(item:AgendaItem)->str {
+    let start=agenda_time_input(item.minute)
+    if item.end_minute>=0 {"${start} - ${agenda_time_input(item.end_minute)}"} else {start}
+}

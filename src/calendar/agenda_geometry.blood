@@ -14,15 +14,22 @@ priv const AGENDA_HIT_PREV:i32=10
 priv const AGENDA_HIT_NEXT:i32=11
 priv const AGENDA_HIT_TITLE:i32=12
 priv const AGENDA_HIT_TIME:i32=13
+priv const AGENDA_HIT_EDIT:i32=14
+priv const AGENDA_HIT_EDIT_DATE:i32=15
+priv const AGENDA_HIT_REPEAT_OPEN:i32=16
+priv const AGENDA_HIT_REPEAT_VALUE:i32=17
+priv const AGENDA_HIT_UNTIL:i32=18
+priv const AGENDA_HIT_SCROLL_UP:i32=19
+priv const AGENDA_HIT_SCROLL_DOWN:i32=20
 
 @derive(Copy)
 priv struct AgendaGeometry {calendar:Rect,list:Rect,switcher:Rect,add_event:Rect,add_task:Rect,prev:Rect,next:Rect,rows:i32}
 @derive(Copy)
-priv struct AgendaView {selected:AgendaDate,compact_list:bool,offset:i32,edit_kind:i32,confirm_id:u32}
+priv struct AgendaView {selected:AgendaDate,compact_list:bool,offset:i32,edit_kind:i32,confirm_id:u32,edit_id:u32,edit_date:AgendaDate,edit_repeat:i32,edit_until:i32,edit_aux:i32,repeat_menu:bool,repeat_selected:i32}
 @derive(Copy,Eq)
 priv struct AgendaHit {kind:i32,id:u32,day:i32}
 priv fn agenda_empty_rect()->Rect {Rect{x:0,y:0,w:0,h:0}}
-priv fn agenda_view(day:AgendaDate)->AgendaView {AgendaView{selected:day,compact_list:false,offset:0,edit_kind:0,confirm_id:0}}
+priv fn agenda_view(day:AgendaDate)->AgendaView {AgendaView{selected:day,compact_list:false,offset:0,edit_kind:0,confirm_id:0,edit_id:0,edit_date:day,edit_repeat:0,edit_until:0,edit_aux:0,repeat_menu:false,repeat_selected:0}}
 priv fn agenda_hit_kind(kind:i32)->AgendaHit {AgendaHit{kind:kind,id:0,day:0}}
 priv fn agenda_geometry(w:i32,h:i32,compact_list:bool)->AgendaGeometry {
     let empty=agenda_empty_rect()
@@ -31,7 +38,7 @@ priv fn agenda_geometry(w:i32,h:i32,compact_list:bool)->AgendaGeometry {
     let wide=w>=560
     if wide||!compact_list {g.calendar=Rect{x:0,y:0,w:300,h:std.num.min(304,h)}}
     if wide {g.list=Rect{x:300,y:0,w:w-300,h:h}}
-    else if compact_list {g.list=Rect{x:0,y:0,w:w,h:h};g.switcher=Rect{x:12,y:10,w:76,h:30}}
+    else if compact_list {g.list=Rect{x:0,y:0,w:w,h:h};g.switcher=Rect{x:12,y:10,w:34,h:30}}
     else {g.switcher=Rect{x:202,y:g.calendar.h-42,w:82,h:28}}
     if g.list.w>0 {
         let x=g.list.x;let width=g.list.w
@@ -43,8 +50,15 @@ priv fn agenda_geometry(w:i32,h:i32,compact_list:bool)->AgendaGeometry {
     }
     g
 }
-priv fn agenda_title_rect(g:AgendaGeometry)->Rect {Rect{x:g.list.x+12,y:if g.list.h<280 {90} else {108},w:g.list.w-24,h:if g.list.h<280 {28} else {32}}}
-priv fn agenda_time_rect(g:AgendaGeometry)->Rect {Rect{x:g.list.x+12,y:if g.list.h<280 {140} else {166},w:g.list.w-24,h:if g.list.h<280 {28} else {32}}}
+priv fn agenda_title_rect(g:AgendaGeometry)->Rect {Rect{x:g.list.x+12,y:if g.list.h<280 {74} else {99},w:g.list.w-24,h:if g.list.h<280 {26} else {32}}}
+priv fn agenda_time_rect(g:AgendaGeometry)->Rect {let title=agenda_title_rect(g);Rect{x:title.x,y:title.y+title.h+5,w:title.w,h:title.h}}
+priv fn agenda_edit_date_rect(g:AgendaGeometry)->Rect {
+    let time=agenda_time_rect(g)
+    Rect{x:time.x,y:time.y+time.h+6,w:(time.w-10)/3,h:if g.list.h<280 {28} else {34}}
+}
+priv fn agenda_repeat_rect(g:AgendaGeometry)->Rect {let date=agenda_edit_date_rect(g);Rect{x:date.x+date.w+5,y:date.y,w:date.w,h:date.h}}
+priv fn agenda_until_rect(g:AgendaGeometry)->Rect {let repeat=agenda_repeat_rect(g);Rect{x:repeat.x+repeat.w+5,y:repeat.y,w:repeat.w,h:repeat.h}}
+priv fn agenda_repeat_choice_rect(g:AgendaGeometry,index:i32)->Rect {Rect{x:g.list.x+12,y:53+index*23,w:g.list.w-24,h:22}}
 priv fn agenda_row_rect(g:AgendaGeometry,index:i32)->Rect {
     if index<0||index>=g.rows {return agenda_empty_rect()}
     Rect{x:g.list.x+12,y:54+index*36,w:g.list.w-24,h:34}
@@ -63,6 +77,20 @@ priv fn agenda_offset(request:i32,count:i32,visible:i32)->i32 {
 priv fn agenda_hit(s:AgendaState,v:AgendaView,g:AgendaGeometry,month:WidgetMonth,week_offset:i32,valid:bool,x:i32,y:i32)->AgendaHit {
     let none=agenda_hit_kind(AGENDA_HIT_NONE)
     if v.confirm_id!=0||v.edit_kind!=0 {
+        if v.repeat_menu {
+            for i in 0..5i32 {if hit(agenda_repeat_choice_rect(g,i),x,y) {return AgendaHit{kind:AGENDA_HIT_REPEAT_VALUE,id:0,day:i}}}
+            if hit(g.add_event,x,y) {return agenda_hit_kind(AGENDA_HIT_CANCEL)}
+            return none
+        }
+        if v.edit_aux!=0 {
+            if hit(agenda_time_rect(g),x,y) {return agenda_hit_kind(AGENDA_HIT_TIME)}
+            if hit(g.add_event,x,y) {return agenda_hit_kind(AGENDA_HIT_CANCEL)}
+            if valid&&hit(g.add_task,x,y) {return agenda_hit_kind(AGENDA_HIT_SAVE)}
+            return none
+        }
+        if v.edit_kind!=0&&hit(agenda_edit_date_rect(g),x,y) {return agenda_hit_kind(AGENDA_HIT_EDIT_DATE)}
+        if v.edit_kind==AGENDA_EVENT&&hit(agenda_repeat_rect(g),x,y) {return agenda_hit_kind(AGENDA_HIT_REPEAT_OPEN)}
+        if v.edit_kind==AGENDA_EVENT&&v.edit_repeat!=0&&hit(agenda_until_rect(g),x,y) {return agenda_hit_kind(AGENDA_HIT_UNTIL)}
         if v.edit_kind!=0&&hit(agenda_title_rect(g),x,y) {return agenda_hit_kind(AGENDA_HIT_TITLE)}
         if v.edit_kind==AGENDA_EVENT&&hit(agenda_time_rect(g),x,y) {return agenda_hit_kind(AGENDA_HIT_TIME)}
         if hit(g.add_event,x,y) {return agenda_hit_kind(AGENDA_HIT_CANCEL)}
@@ -91,6 +119,7 @@ priv fn agenda_hit(s:AgendaState,v:AgendaView,g:AgendaGeometry,month:WidgetMonth
         if index<0||!hit(r,x,y) {continue}
         if hit(Rect{x:r.x+r.w-34,y:r.y,w:34,h:r.h},x,y) {return AgendaHit{kind:AGENDA_HIT_DELETE,id:id,day:0}}
         if s.items[index.to_u64()].kind==AGENDA_TASK&&hit(Rect{x:r.x,y:r.y,w:34,h:r.h},x,y) {return AgendaHit{kind:AGENDA_HIT_TOGGLE,id:id,day:0}}
+        if hit(Rect{x:r.x+34,y:r.y,w:r.w-68,h:r.h},x,y) {return AgendaHit{kind:AGENDA_HIT_EDIT,id:id,day:0}}
     }
     none
 }

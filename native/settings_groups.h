@@ -161,7 +161,7 @@ static const struct sg_item sg_items[]={
  {SG_CLOCK,3,"Clock seconds","show time ticks"},
  {SG_CLOCK,4,"Clock locale","date language calendar region weekday"},
  {SG_CLOCK,5,"Custom date format","clock pattern format tokens"},
- {SG_CLOCK,7,"Agenda & tasks","calendar local events task list offline agenda"},
+ {SG_CLOCK,7,"Calendar & tasks","calendar local events task list offline agenda"},
  {SG_DISPLAYS,8,"Lock display controls","pulse lock mirrored primary monitor output keyboard focus"},
  {SG_DISPLAYS,9,"Lock secondary displays","pulse lock wallpaper clock secondary monitor"},
  {SG_INPUT,0,"Input devices","keyboard mouse touchpad layout per-device compositor"},

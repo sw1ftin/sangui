@@ -7,12 +7,29 @@ priv const AGENDA_TITLE_LIMIT:u64=160
 
 @derive(Copy,Eq)
 priv struct AgendaDate {year:i32,month:i32,day:i32}
-priv struct AgendaItem {id:u32,kind:i32,date:AgendaDate,minute:i32,title:str,done:bool}
+priv struct AgendaItem {id:u32,kind:i32,date:AgendaDate,minute:i32,end_minute:i32,repeat:i32,until:i32,title:str,done:bool}
 priv struct AgendaState {items:Vec<AgendaItem>,next_id:u32}
 
 priv fn agenda_state()->AgendaState {AgendaState{items:[],next_id:1}}
 priv fn agenda_date_valid(d:AgendaDate)->bool {
     d.year>=1&&d.year<=9999&&d.month>=1&&d.month<=12&&d.day>=1&&d.day<=widget_month_days(d.year,d.month)
+}
+priv fn agenda_ordinal(d:AgendaDate)->i32 {
+    if !agenda_date_valid(d) {return 0}
+    let y=d.year-1
+    let days=365*y+y/4-y/100+y/400+d.day
+    let m=1
+    while m<d.month {days=days+widget_month_days(d.year,m);m=m+1}
+    days
+}
+priv fn agenda_occurs(item:AgendaItem,d:AgendaDate)->bool {
+    let n=agenda_ordinal(d);let start=agenda_ordinal(item.date)
+    if n==0||start==0||n<start||item.until>0&&n>item.until {return false}
+    if item.repeat==0 {return n==start}
+    if item.repeat==1 {return true}
+    if item.repeat==2 {return (n-start)%7==0}
+    if item.repeat==3 {return d.day==item.date.day}
+    item.repeat==4&&d.month==item.date.month&&d.day==item.date.day
 }
 priv fn agenda_title_valid(title:str)->bool {
     let bytes=std.bytes.of_str(title)
@@ -30,8 +47,13 @@ priv fn agenda_title_valid(title:str)->bool {
 }
 priv fn agenda_item_valid(item:AgendaItem)->bool {
     if item.id==0||!agenda_date_valid(item.date)||!agenda_title_valid(item.title) {return false}
-    if item.kind==AGENDA_EVENT {return !item.done&&item.minute>=-1&&item.minute<1440}
-    item.kind==AGENDA_TASK&&item.minute==-1
+    if item.kind==AGENDA_EVENT {
+        if item.done||item.minute< -1||item.minute>=1440||item.end_minute< -1||item.end_minute>=1440 {return false}
+        if item.end_minute>=0&&(item.minute<0||item.end_minute<=item.minute) {return false}
+        if item.repeat<0||item.repeat>4||item.until<0||item.repeat==0&&item.until!=0 {return false}
+        return item.until==0||item.until>=agenda_ordinal(item.date)&&item.until<=agenda_ordinal(AgendaDate{year:9999,month:12,day:31})
+    }
+    item.kind==AGENDA_TASK&&item.minute==-1&&item.end_minute==-1&&item.repeat==0&&item.until==0
 }
 priv fn agenda_state_valid(s:AgendaState)->bool {
     if s.next_id==0||s.items.len()>AGENDA_LIMIT {return false}
@@ -47,12 +69,25 @@ priv fn agenda_find(s:AgendaState,id:u32)->i32 {
     -1
 }
 priv fn agenda_add(mut s:AgendaState,kind:i32,date:AgendaDate,minute:i32,title:str)->u32 {
+    agenda_add_range(mut s,kind,date,minute,-1,0,0,title)
+}
+priv fn agenda_add_range(mut s:AgendaState,kind:i32,date:AgendaDate,minute:i32,end_minute:i32,repeat:i32,until:i32,title:str)->u32 {
     if s.items.len()>=AGENDA_LIMIT||s.next_id==4294967295u32||!agenda_state_valid(s) {return 0}
     let id=s.next_id
-    let item=AgendaItem{id:id,kind:kind,date:date,minute:minute,title:title.clone(),done:false}
+    let item=AgendaItem{id:id,kind:kind,date:date,minute:minute,end_minute:end_minute,repeat:repeat,until:until,title:title.clone(),done:false}
     if !agenda_item_valid(item) {return 0}
     s.items.push(item);s.next_id=id+1
     id
+}
+priv fn agenda_edit_range(mut s:AgendaState,id:u32,date:AgendaDate,minute:i32,end_minute:i32,repeat:i32,until:i32,title:str)->bool {
+    if !agenda_state_valid(s) {return false}
+    let index=agenda_find(s,id)
+    if index<0 {return false}
+    let i=index.to_u64()
+    let item=AgendaItem{id:id,kind:s.items[i].kind,date:date,minute:minute,end_minute:end_minute,repeat:repeat,until:until,title:title.clone(),done:s.items[i].done}
+    if !agenda_item_valid(item) {return false}
+    s.items[i]=move item
+    true
 }
 priv fn agenda_toggle(mut s:AgendaState,id:u32)->bool {
     if !agenda_state_valid(s) {return false}
@@ -83,7 +118,7 @@ priv fn agenda_day(s:AgendaState,date:AgendaDate)->Vec<u32> {
     let rows:Vec<u64>=[]
     // Sort only the bounded selected date; IDs remain stable across edits.
     for i in 0..s.items.len() {
-        if s.items[i].date!=date {continue}
+        if !agenda_occurs(s.items[i],date) {continue}
         rows.push(i)
         let at=rows.len()-1
         while at>0&&agenda_before(s.items[i],s.items[rows[at-1]]) {
@@ -94,4 +129,15 @@ priv fn agenda_day(s:AgendaState,date:AgendaDate)->Vec<u32> {
     let ids:Vec<u32>=[]
     for row in rows {ids.push(s.items[row].id)}
     ids
+}
+priv fn agenda_month_markers(s:AgendaState,m:WidgetMonth)->[bool;32] {
+    let markers:[bool;32]=[false;32]
+    if m.year<1||m.year>9999||m.month<1||m.month>12||!agenda_state_valid(s) {return markers}
+    for d in 1..widget_month_days(m.year,m.month)+1 {
+        let date=AgendaDate{year:m.year,month:m.month,day:d}
+        for item in s.items {
+            if agenda_occurs(item,date) {markers[d.to_u64()]=true;break}
+        }
+    }
+    markers
 }
