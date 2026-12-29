@@ -1,0 +1,119 @@
+namespace sangui
+
+@derive(Copy,Eq)
+priv struct DeviceUi {
+    page:i32,tab:i32,focus:i32,scroll:ListPosition,painted:DeviceLayout,count:i32,
+    painted_cc:u32,painted_service:u32,epoch:u64,ready:bool,failed:bool,radio_owner:bool
+}
+priv fn device_ui_new()->DeviceUi {DeviceUi{page:0,tab:0,focus:-1,scroll:list_position_at(0),painted:device_layout(0,0,0,0,0,0),count:0,painted_cc:0,painted_service:0,epoch:1,ready:false,failed:false,radio_owner:false}}
+priv fn device_page_reset(mut u:DeviceUi,page:i32) {if u.page!=page {u=device_ui_new();u.page=page}}
+priv fn device_row_count(page:i32,net:[ConnRow],mix:[MixerRow],bright:[BrightnessRow],s:[i32;12])->i32 {
+    if page==DEV_NETWORK||page==DEV_BLUETOOTH {net.len().to_i32()} else if page==DEV_SOUND {mix.len().to_i32()} else if page==DEV_BRIGHTNESS {bright.len().to_i32()} else if page==DEV_POWER {power_profile_count(s[CC_PROFILES.to_u64()])+1} else {0}
+}
+priv fn device_header(h:u64,l:DeviceLayout,u:DeviceUi,s:[i32;12],net:ConnNet,radio:i32,status:i32,discovering:bool,battery_time:i64,connected_name:str,drag:DeviceHit) needs {ShmHost} {
+    let fg=ShmHost.color(4);let muted=ShmHost.color(5);let accent=ShmHost.color(3);let base=ShmHost.color(2);let r=device_summary(l)
+    if l.page==DEV_NETWORK||l.page==DEV_BLUETOOTH {
+        pulse_round(h,r,9,base)
+        if l.page==DEV_NETWORK&&net.wired==1 {pulse_wired_icon(h,r.x+13,r.y+20,26,accent)} else {pulse_icon(h,if l.page==DEV_NETWORK {"wifi"} else {"bluetooth"},r.x+13,r.y+20,26,if radio==1 {accent} else {muted})}
+        let title=if l.page==DEV_BLUETOOTH {"Bluetooth"} else if net.wired==1 {"Ethernet connected"} else if connected_name!="" {"Wi-Fi connected"} else {"Wi-Fi"}
+        let detail=if u.failed {"Action failed"} else if !u.radio_owner {"Another controls view is using this service"} else if l.page==DEV_NETWORK&&net.wired==1 {if net.iface!=""&&net.speed>0 {"${net.iface} · ${net.speed} Mbit/s"} else if net.iface!="" {net.iface.clone()} else {"Wired network"}} else if radio<0 {"Unavailable"} else if radio==0 {"Radio off"} else if connected_name!="" {connected_name.clone()} else {"Radio on"}
+        pulse_text(h,title,r.x+50,r.y+7,r.w-158,26,14,1,fg);pulse_text(h,detail,r.x+50,r.y+34,r.w-158,20,11,0,muted)
+        let toggle=device_radio(l);pulse_toggle(h,toggle,if u.radio_owner {radio} else {-1},u.radio_owner&&radio>=0)
+        pulse_text(h,if l.page==DEV_NETWORK {"Nearby networks"} else {"Known devices"},l.x,l.top+78,l.w-138,32,13,1,fg)
+        pulse_button(h,device_scan(l),if discovering {"Stop"} else {"Scan"},u.radio_owner&&radio==1&&(status==2||status==3),discovering)
+        let refresh=device_refresh(l);pulse_clickable(h,refresh,base,u.radio_owner&&status!=1,"Refresh");pulse_icon(h,"redo",refresh.x+9,refresh.y+7,18,muted)
+    } else if l.page==DEV_SOUND {
+        pulse_round(h,r,9,base);pulse_text(h,"Master volume",r.x+13,r.y+4,r.w-88,24,14,1,fg)
+        let v=if drag.op==DEVICE_VOLUME&&drag.row==-1 {drag.value} else {s[CC_AUDIO.to_u64()]};let m=s[CC_MUTE.to_u64()];pulse_text(h,if v<0 {"N/A"} else {"${v}%"},r.x+r.w-74,r.y+4,62,24,12,1,muted)
+        let mu=device_master_mute(l);pulse_clickable(h,mu,base,m>=0,if m==1 {"Unmute"} else {"Mute"});pulse_icon(h,if m==1 {"volume-muted"} else {"volume"},mu.x+7,mu.y+6,18,if m==1 {muted} else {fg})
+        mixer_slider(h,device_master_slider(l),v,false,m==1,s[CC_AUDIO.to_u64()]>=0,1.0)
+        let tabs:[str;3]=["Applications","Output","Input"]
+        for i in 0..3i32 {pulse_button(h,device_tabs(l,i),tabs[i.to_u64()].clone(),true,u.tab==i)}
+        if u.failed {pulse_text(h,"Action failed",l.x,l.top+111,l.w,11,10,0,muted)}
+    } else if l.page==DEV_BRIGHTNESS {
+        pulse_text(h,"Connected displays and keyboard lighting",l.x,l.top+3,l.w-48,24,14,1,fg)
+        pulse_text(h,if u.failed {"Action failed"} else {"Adjust each available device independently"},l.x,l.top+26,l.w-48,18,11,0,muted)
+        let refresh=device_refresh(l);pulse_clickable(h,refresh,base,status!=1,"Refresh devices");pulse_icon(h,"redo",refresh.x+8,refresh.y+7,18,muted)
+    } else if l.page==DEV_POWER {
+        pulse_round(h,r,9,base);let n=s[CC_BATTERY.to_u64()];let charge=s[CC_CHARGING.to_u64()]
+        pulse_icon(h,if charge==1 {"battery-charging"} else {"battery"},r.x+14,r.y+20,26,if n>=0 {accent} else {muted})
+        pulse_text(h,if n>=0 {"${n}%"} else {"Battery unavailable"},r.x+50,r.y+5,r.w-62,28,if n>=0 {20} else {14},1,fg)
+        let time=power_time_text(charge,battery_time);pulse_text(h,if u.failed {"Action failed"} else if n<0 {"Power controls remain available"} else if time!="" {time} else {cc_charge(charge)},r.x+50,r.y+36,r.w-62,20,11,0,muted)
+        pulse_text(h,"Power profile and idle behavior",l.x,l.top+72,l.w,20,13,1,fg)
+    }
+}
+priv fn device_connect_row(h:u64,l:DeviceLayout,u:DeviceUi,r:Rect,index:i32,row:ConnRow,active:bool) needs {ShmHost} {
+    let fg=ShmHost.color(4);let muted=ShmHost.color(5);let accent=ShmHost.color(3);let base=ShmHost.color(2);let enabled=active&&row.actionable==1
+    pulse_clickable(h,r,base,enabled,if row.connected==1 {"Disconnect"} else {"Connect"})
+    if l.page==DEV_NETWORK {pulse_signal(h,r.x+22,r.y+31,row.strength,false)} else {pulse_bt_symbol(h,row.device_icon,r.x+12,r.y+13,22,if row.connected==1 {accent} else {muted})}
+    pulse_text(h,row.label,r.x+45,r.y+3,r.w-175,24,13,1,fg)
+    let status=if row.connected==1 {"Connected"} else if l.page==DEV_NETWORK {if row.actionable==0 {"Not configured"} else if row.secured==1 {"Saved network"} else {"Open network"}} else if row.paired==1 {"Paired"} else {"Not paired"}
+    pulse_text(h,status,r.x+45,r.y+26,r.w-175,18,11,0,muted)
+    let strength=if l.page==DEV_NETWORK {row.strength} else {row.battery}
+    if strength>=0&&strength<=100 {pulse_text(h,"${strength}%",r.x+r.w-126,r.y,42,r.h,11,1,muted)}
+    pulse_text(h,if row.connected==1 {"Disconnect"} else if enabled {"Connect"} else {""},r.x+r.w-82,r.y,70,r.h,11,1,if enabled {fg} else {muted})
+    if u.focus==index {ShmHost.paint_outline(h,r.x+1,r.y+1,r.w-2,r.h-2,14,10,ShmHost.color(6))}
+}
+priv fn device_audio_row(h:u64,l:DeviceLayout,u:DeviceUi,r:Rect,index:i32,row:MixerRow,active:bool,drag:DeviceHit) needs {ShmHost} {
+    let fg=ShmHost.color(4);let muted=ShmHost.color(5);let accent=ShmHost.color(3);let base=ShmHost.color(2)
+    if u.tab==0 {
+        pulse_round(h,r,9,base);if ShmHost.cc_app_icon(h,std.bytes.of_str(row.icon),r.x+12,r.y+14,26)==0 {pulse_icon(h,"apps",r.x+12,r.y+14,26,muted)}
+        let slider=device_row_slider(l,index);let v=if drag.op==DEVICE_VOLUME&&drag.row==index {drag.value} else {row.volume}
+        pulse_text(h,row.label,r.x+47,r.y+4,slider.x-r.x-53,24,12,1,fg);pulse_text(h,if v<0 {"N/A"} else {"${v}%"},r.x+47,r.y+28,slider.x-r.x-53,18,11,0,muted)
+        mixer_slider(h,slider,v,false,row.mute==1,active&&row.volume>=0,1.0)
+        let mu=device_row_mute(l,index);pulse_clickable(h,mu,base,active&&row.mute>=0,if row.mute==1 {"Unmute"} else {"Mute"});pulse_icon(h,if row.mute==1 {"volume-muted"} else {"volume"},mu.x+7,mu.y+7,18,if row.mute==1 {muted} else {fg})
+    } else {
+        let selected=row.selected==1;let enable=active&&row.selected==0;pulse_clickable(h,r,if selected {palette_mix(base,accent,16)} else {base},enable,"Use this device")
+        if u.tab==1 {pulse_icon(h,"volume",r.x+14,r.y+16,22,if selected {accent} else {muted})} else {let c=if selected {accent} else {muted};ShmHost.paint_round(h,r.x+20,r.y+15,9,15,8,c);ShmHost.paint_outline(h,r.x+16,r.y+23,17,12,10,14,c);ShmHost.rect(h,r.x+23,r.y+34,2,4,c);ShmHost.rect(h,r.x+19,r.y+38,10,2,c)}
+        pulse_text(h,row.label,r.x+46,r.y,r.w-118,r.h,13,1,fg)
+        if selected {pulse_icon(h,"check",r.x+r.w-38,r.y+16,18,accent)} else if enable {pulse_text(h,"Set default",r.x+r.w-100,r.y,88,r.h,11,0,muted)}
+    }
+    if u.focus==index {ShmHost.paint_outline(h,r.x+1,r.y+1,r.w-2,r.h-2,14,10,ShmHost.color(6))}
+}
+priv fn device_brightness_row(h:u64,l:DeviceLayout,u:DeviceUi,r:Rect,index:i32,row:BrightnessRow,active:bool,drag:DeviceHit,internal:i32,keyboards:i32) needs {ShmHost} {
+    let fg=ShmHost.color(4);let muted=ShmHost.color(5);pulse_round(h,r,9,ShmHost.color(2));let v=if drag.op==DEVICE_BRIGHTNESS&&drag.row==index {std.num.max(if row.target.kind==3 {0} else {1},drag.value)} else {brightness_percent(row.raw,row.target.max)}
+    brightness_device_symbol(h,row.target.kind,r.x+12,r.y+12,22,if v>=0 {fg} else {muted});let label=if row.target.kind==3&&keyboards==1 {"Keyboard backlight"} else if row.target.kind==1&&internal==1 {"Built-in display"} else {row.label.clone()}
+    pulse_text(h,label,r.x+45,r.y+2,r.w-112,22,12,1,fg);pulse_text(h,if v<0 {"N/A"} else {"${v}%"},r.x+r.w-58,r.y+2,46,22,11,1,muted)
+    let slider=device_row_slider(l,index)
+    if row.reason>0 {pulse_text(h,brightness_error_label(row.reason),slider.x,slider.y,slider.w,slider.h,11,0,muted)} else {mixer_slider(h,slider,v,false,!row.target.readable,active&&row.target.readable,1.0)}
+    if active {ShmHost.control_tip(h,slider.x,slider.y,slider.w,slider.h,std.bytes.of_str(row.label))}
+    if u.focus==index {ShmHost.paint_outline(h,r.x+1,r.y+1,r.w-2,r.h-2,14,10,ShmHost.color(6))}
+}
+priv fn device_power_row(h:u64,l:DeviceLayout,u:DeviceUi,r:Rect,index:i32,count:i32,s:[i32;12]) needs {ShmHost} {
+    let fg=ShmHost.color(4);let muted=ShmHost.color(5);let accent=ShmHost.color(3);let base=ShmHost.color(2)
+    if index==count-1 {
+        let n=s[CC_CAFFEINE.to_u64()];pulse_clickable(h,r,base,n>=0,"Keep awake")
+        pulse_icon(h,"caffeine",r.x+13,r.y+13,22,if n==1 {accent} else {muted});pulse_text(h,"Keep awake",r.x+46,r.y+2,r.w-122,24,13,1,fg);pulse_text(h,"Prevent automatic idle sleep",r.x+46,r.y+26,r.w-122,18,11,0,muted)
+        pulse_toggle(h,Rect{x:r.x+r.w-70,y:r.y+10,w:58,h:28},n,n>=0)
+    } else {
+        let p=power_profile_at(s[CC_PROFILES.to_u64()],index);let n=s[CC_PROFILE.to_u64()];let current=p==n
+        let names:[str;3]=["Power saver","Balanced","Performance"];let detail:[str;3]=["Longer runtime","Everyday use","Prioritize performance"]
+        if p>=0 {pulse_clickable(h,r,if current {palette_mix(base,accent,16)} else {base},n>=0,"");pulse_icon(h,if p==0 {"battery"} else if p==2 {"forward"} else {"power"},r.x+13,r.y+13,22,if current {accent} else {muted});pulse_text(h,names[p.to_u64()].clone(),r.x+46,r.y+2,r.w-90,24,13,1,fg);pulse_text(h,detail[p.to_u64()].clone(),r.x+46,r.y+26,r.w-90,18,11,0,muted);if current {pulse_icon(h,"check",r.x+r.w-38,r.y+14,20,accent)}}
+    }
+    if u.focus==index {ShmHost.paint_outline(h,r.x+1,r.y+1,r.w-2,r.h-2,14,10,ShmHost.color(6))}
+}
+priv fn device_body_draw(h:u64,l:DeviceLayout,u:DeviceUi,s:[i32;12],net:ConnNet,connections:[ConnRow],mixer:[MixerRow],brightness:[BrightnessRow],radio:i32,status:i32,discovering:bool,battery_time:i64,drag:DeviceHit) needs {ShmHost} {
+    if l.w<220||l.bottom<l.top+24 {return}
+    let connected="";let connected_count=0i32;for row in connections {if row.connected==1 {connected_count=connected_count+1;if connected=="" {connected=row.label.clone()}}}
+    if connected_count>1 {connected="${connected_count} devices connected"}
+    device_header(h,l,u,s,net,radio,status,discovering,battery_time,connected,drag)
+    let count=device_row_count(l.page,connections,mixer,brightness,s);let active=(status==2||status==3)&&u.ready
+    let allowed=if l.page==DEV_NETWORK||l.page==DEV_BLUETOOTH {active&&u.radio_owner&&radio==1} else {active}
+    if count==0 {
+        let detail=if !u.radio_owner&&(l.page==DEV_NETWORK||l.page==DEV_BLUETOOTH) {"Close the other device panel to resume"} else if status==1 {"Reading devices…"} else if status==0||status==4 {"Service unavailable"} else if radio==0&&(l.page==DEV_NETWORK||l.page==DEV_BLUETOOTH) {"Radio off"} else if l.page==DEV_SOUND {if u.tab==0 {"No playing applications"} else {"No audio devices"}} else if l.page==DEV_BRIGHTNESS {"No brightness devices"} else {"No devices found"}
+        pulse_text(h,detail,l.x+12,l.list_y,l.w-24,36,12,0,ShmHost.color(5));return
+    }
+    if l.viewport<=0 {return}
+    ShmHost.cc_cursor_clip_rect(h,l.x,l.list_y,l.w,l.viewport);ShmHost.editor_clip(h,l.x,l.list_y,l.w,l.viewport)
+    let internal=0i32;let keyboards=0i32;for row in brightness {if row.target.kind==1 {internal=internal+1};if row.target.kind==3 {keyboards=keyboards+1}}
+    let first=l.offset/l.row_h;let max=std.num.min(count,first+l.viewport/l.row_h+2)
+    for i in first..max {
+        let r=device_row(l,i);if r.y>=l.list_y+l.viewport {continue}
+        if l.page==DEV_NETWORK||l.page==DEV_BLUETOOTH {device_connect_row(h,l,u,r,i,connections[i.to_u64()],allowed)}
+        else if l.page==DEV_SOUND {device_audio_row(h,l,u,r,i,mixer[i.to_u64()],allowed,drag)}
+        else if l.page==DEV_BRIGHTNESS {device_brightness_row(h,l,u,r,i,brightness[i.to_u64()],allowed,drag,internal,keyboards)}
+        else if l.page==DEV_POWER {device_power_row(h,l,u,r,i,count,s)}
+    }
+    ShmHost.editor_restore(h);ShmHost.cc_cursor_clip(h,0,0)
+    if l.content>l.viewport {let th=std.num.max(12,l.viewport*l.viewport/l.content);let y=l.list_y+(l.viewport-th)*l.offset/(l.content-l.viewport);pulse_round(h,Rect{x:l.x+l.w-2,y:y,w:2,h:th},1,ShmHost.color(5))}
+}

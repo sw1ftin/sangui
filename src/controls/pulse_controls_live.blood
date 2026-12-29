@@ -39,6 +39,12 @@ priv fn power_transition_layout(s:[i32;12],target:PowerLayout,w:i32,h:i32)->Powe
     if l.w>0&&l.h>0&&l.w<=w&&l.h<=h {return l}
     let compact=power_layout(cc_empty(),0,0);compact.w=w;compact.h=h;compact.profile_title=h+2;compact.profile_y=h+2;compact.caffeine_y=h+2;compact
 }
+priv fn control_list_scroll_duration()->i32 needs {ShmHost} {if ShmHost.animation_scheme()<2&&ShmHost.animation_enabled(4)!=0 {ShmHost.animation_ms(4)} else {0}}
+priv fn network_scroll_tick(mut conn:ConnUi,l:NetworkLayout,count:i32,now:u64,duration:i32) {let _=list_position_tick(mut conn.scroll,network_content(l,count),network_viewport(l),now,duration)}
+priv fn network_scroll_move(mut conn:ConnUi,l:NetworkLayout,count:i32,delta:i32,now:u64,duration:i32) {let _=list_position_move(mut conn.scroll,network_content(l,count),network_viewport(l),delta,now,duration)}
+priv fn network_scroll_reveal(mut conn:ConnUi,l:NetworkLayout,count:i32) {
+    if conn.focus>=l.first&&l.row_h>0 {let row=(conn.focus-l.first)*l.row_h;let _=list_position_reveal(mut conn.scroll,network_content(l,count),network_viewport(l),row,row+l.row_h)}
+}
 priv fn pulse_control_draw(h:u64,parent:u64,kind:i32,variant:i32,s:[i32;12],mut u:PulseControlUi,mut conn:ConnUi,failed:bool)->i32 needs {ShmHost,CcHost} {
     let w=ShmHost.width(parent);let ht=ShmHost.group_output_height(parent)-BAR_HEIGHT
     let rev=CcHost.revision();let cr=CcHost.conn_revision()
@@ -46,12 +52,12 @@ priv fn pulse_control_draw(h:u64,parent:u64,kind:i32,variant:i32,s:[i32;12],mut 
         let k=if kind==CC_WIFI {0} else {1};let rows=conn_rows();let net=conn_net()
         let l=pulse_network_current(k,rows.view_of(),net,w,ht)
         if l!=u.network||rev!=u.painted||cr!=u.conn_painted {u.ready=false;u.epoch=u.epoch+1;ShmHost.cc_render_token(h,0)}
-        u.network=l;let count=rows.len().to_i32();conn.page=network_page(l,count,conn.page);conn.focus=conn_focus(count,conn.focus)
-        let size=pulse_control_size(h,parent,l.w,l.h,mut u);if size<0 {return size}
+        u.network=l;let count=rows.len().to_i32();network_scroll_tick(mut conn,l,count,ShmHost.now_ms(),control_list_scroll_duration());conn.focus=conn_focus(count,conn.focus)
+        let size=pulse_control_size(h,parent,l.w,l.h,mut u);if size<0 {return size};ShmHost.cc_motion_frames(h,if pulse_resize_active(u.resize)||conn.scroll.active {1} else {0})
         let visual=if size==1 {l} else {network_transition_layout(k,rows.view_of(),net,l,ShmHost.width(h),ShmHost.height(h))}
         let radio=if k==0 {net.radio} else {s[kind.to_u64()]}
         let result=pulse_network_draw(h,visual,k,conn,rows.view_of(),net,radio,CcHost.conn_status(),CcHost.conn_discovering()!=0,failed,size==1)
-        if result==1&&size==1 {u.ready=true;u.painted=rev;u.conn_painted=cr;conn.painted=cr;ShmHost.cc_render_token(h,(u.epoch<<8)|conn.page.to_u64()|128u64)}
+        if result==1&&size==1 {u.ready=true;u.painted=rev;u.conn_painted=cr;conn.painted=cr;ShmHost.cc_render_token(h,(u.epoch<<16)|conn.scroll.pixel.to_u64()+1u64)}
         pulse_resize_request(h,parent,u.size,result)
         return result
     }
@@ -69,8 +75,8 @@ priv fn pulse_network_key(mut conn:ConnUi,l:NetworkLayout,count:i32,key:i32)->Co
     if key==2||key==3||key==6 {
         let next=conn.focus+if key==2 {-1} else {1}
         conn.focus=if key==6&&next>=count {-3} else {conn_focus(count,next)}
-        if conn.focus>=l.first&&l.capacity>0 {conn.page=network_page(l,count,(conn.focus-l.first)/l.capacity)}
-    } else if key==4||key==5 {conn.page=network_page(l,count,conn.page+if key==4 {-1} else {1});conn.focus=-1}
+        network_scroll_reveal(mut conn,l,count)
+    } else if key==4||key==5 {network_scroll_move(mut conn,l,count,if key==4 {-network_viewport(l)} else {network_viewport(l)},0,0);conn.focus=-1}
     else if key==1 {
         return if conn.focus==-3 {ConnHit{op:5,row:-1}} else if conn.focus==-2 {ConnHit{op:1,row:-1}} else if conn.focus==-1 {ConnHit{op:2,row:-1}} else if conn.focus<count {ConnHit{op:0,row:conn.focus}} else {conn_none()}
     }

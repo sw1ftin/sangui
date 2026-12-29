@@ -21,7 +21,7 @@ priv fn widget_valid_kind(kind:str)->bool {
 }
 pub fn widget_option_count(kind:str)->i32 {
     if kind=="clock" {return 12}
-    if kind=="language" {return 3}
+    if kind=="language"||kind=="controls"||kind=="control-center" {return 3}
     if kind=="media"||kind=="resources" {return 4}
     if kind=="cpu"||kind=="memory"||kind=="gpu"||kind=="disk"||kind=="network" {return 2}
     1

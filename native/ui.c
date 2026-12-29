@@ -1,4 +1,5 @@
 #include "ui.h"
+#include "typeface.h"
 #include <glib.h>
 #include <stddef.h>
 #include <stdbool.h>
@@ -16,21 +17,7 @@ static void rounded(cairo_t*c,double x,double y,double w,double h,double r){
 }
 void ui_fill(cairo_t*c,double x,double y,double w,double h,double r,uint32_t v){if(w<=0||h<=0)return;rgb(c,v);rounded(c,x,y,w,h,r);cairo_fill(c);}
 void ui_outline(cairo_t*c,double x,double y,double w,double h,double r,double line,uint32_t v){if(w<=line||h<=line)return;rgb(c,v);cairo_set_line_width(c,line);rounded(c,x+line/2,y+line/2,w-line,h-line,r);cairo_stroke(c);}
-static void choose_face(cairo_t*c,const char*family,int size,int bold){cairo_select_font_face(c,family,CAIRO_FONT_SLANT_NORMAL,bold?CAIRO_FONT_WEIGHT_BOLD:CAIRO_FONT_WEIGHT_NORMAL);cairo_set_font_size(c,size);}
-void ui_font(cairo_t*c,int size,int bold,int mono){
- static const char*preferred[2][2];int m=!!mono,b=!!bold;
- if(!preferred[m][b]){
-   const char*normal[]={"sans-serif","Noto Sans","DejaVu Sans","Liberation Sans"};
-   const char*fixed[]={"monospace","Noto Sans Mono","DejaVu Sans Mono","Liberation Mono"};
-   const char*const*choices=m?fixed:normal;preferred[m][b]=choices[0];
-   for(int i=0;i<4;i++){choose_face(c,choices[i],size,bold);cairo_glyph_t*g=NULL;int n=0;
-     cairo_status_t result=cairo_scaled_font_text_to_glyphs(cairo_get_scaled_font(c),0,0,"AaПриветЁ",-1,&g,&n,NULL,NULL,NULL);
-     bool ok=result==CAIRO_STATUS_SUCCESS&&n>0;for(int j=0;j<n;j++)if(!g[j].index)ok=false;cairo_glyph_free(g);
-     if(ok){preferred[m][b]=choices[i];break;}
-   }
- }
- choose_face(c,preferred[m][b],size,bold);
-}
+void ui_font(cairo_t*c,int size,int bold,int mono){typeface_font(c,size,bold,mono);}
 static void draw(cairo_t*c,const char*s,double x,double y,double h,int size,int bold,uint32_t fg,const char*family){
  if(!s||!g_utf8_validate(s,-1,NULL))return;ui_font(c,size,bold,!strcmp(family,"monospace"));cairo_font_extents_t e;cairo_font_extents(c,&e);
  rgb(c,fg);cairo_move_to(c,x,y+(h-e.ascent-e.descent)/2+e.ascent);cairo_show_text(c,s);

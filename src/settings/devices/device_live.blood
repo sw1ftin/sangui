@@ -1,0 +1,99 @@
+namespace sangui
+
+@derive(Copy,Eq)
+priv struct DeviceEvent {consumed:bool,changed:bool}
+priv fn device_live_service_revision(page:i32)->u32 needs {CcHost} {
+    if page==DEV_NETWORK||page==DEV_BLUETOOTH {CcHost.conn_revision()} else if page==DEV_SOUND {CcHost.mixer_revision()} else if page==DEV_BRIGHTNESS {CcHost.brightness_revision()} else {CcHost.revision()}
+}
+priv fn device_radio_owner(page:i32,owner:i32)->bool {page!=DEV_NETWORK&&page!=DEV_BLUETOOTH||page==DEV_NETWORK&&owner==0||page==DEV_BLUETOOTH&&owner==1}
+priv fn device_empty_net()->ConnNet {ConnNet{wired:-1,primary:-1,speed:-1,wifi_primary:-1,radio:-1,iface:""}}
+priv fn device_frame(h:u64,l:DeviceLayout,u:DeviceUi,s:[i32;12],net:ConnNet,connections:[ConnRow],mixer:[MixerRow],brightness:[BrightnessRow],radio:i32,status:i32,discovering:bool,time:i64,drag:DeviceHit)->i32 needs {ShmHost} {
+    let ready=ShmHost.begin(h);if ready<=0 {return ready}
+    ShmHost.fill(h,ShmHost.color(0));ShmHost.header_rule(h);ShmHost.settings(h);ShmHost.setting_begin(h)
+    device_body_draw(h,l,u,s,net,connections,mixer,brightness,radio,status,discovering,time,drag)
+    if ShmHost.present(h)<0 {-1} else {1}
+}
+priv fn device_live_draw(h:u64,mut u:DeviceUi,s:[i32;12],owner:i32)->i32 needs {ShmHost,CcHost} {
+    let page=ShmHost.device_page(h);if !device_page_valid(page) {return 0};device_page_reset(mut u,page)
+    let owns=device_radio_owner(page,owner);let cc=CcHost.revision();let rev=device_live_service_revision(page)
+    let connections=if (page==DEV_NETWORK||page==DEV_BLUETOOTH)&&owns {conn_rows()} else {[]}
+    let mixer=if page==DEV_SOUND {mixer_rows(u.tab)} else {[]}
+    let brightness=if page==DEV_BRIGHTNESS {brightness_rows()} else {[]}
+    let net=if page==DEV_NETWORK&&owns {conn_net()} else {device_empty_net()}
+    let count=device_row_count(page,connections.view_of(),mixer.view_of(),brightness.view_of(),s)
+    let old=device_layout(page,ShmHost.setting_origin(h),ShmHost.width(h),ShmHost.height(h),count,u.scroll.pixel)
+    let _=list_position_tick(mut u.scroll,old.content,old.viewport,ShmHost.now_ms(),control_list_scroll_duration())
+    let l=device_layout(page,ShmHost.setting_origin(h),ShmHost.width(h),ShmHost.height(h),count,u.scroll.pixel)
+    if l!=u.painted||cc!=u.painted_cc||rev!=u.painted_service||count!=u.count||owns!=u.radio_owner {u.epoch=u.epoch+1;ShmHost.cc_render_token(h,0)}
+    u.radio_owner=owns;u.focus=std.num.max(-1,std.num.min(count-1,u.focus));u.ready=true
+    let radio=if page==DEV_NETWORK {net.radio} else if page==DEV_BLUETOOTH&&owns {s[CC_BLUETOOTH.to_u64()]} else {-1}
+    let status=if page==DEV_NETWORK||page==DEV_BLUETOOTH {if owns {CcHost.conn_status()} else {4}} else if page==DEV_SOUND {CcHost.mixer_status()} else if page==DEV_BRIGHTNESS {CcHost.brightness_status()} else {2}
+    let drag=device_none();let xy:[i32;4]=[0;4];if ShmHost.cc_drag_state(h,mut xy)!=0 {drag=device_gesture(l,u.tab,count,xy)}
+    ShmHost.cc_motion_frames(h,if u.scroll.active {1} else {0})
+    let result=device_frame(h,l,u,s,net,connections.view_of(),mixer.view_of(),brightness.view_of(),radio,status,(page==DEV_NETWORK||page==DEV_BLUETOOTH)&&owns&&CcHost.conn_discovering()!=0,if page==DEV_POWER {CcHost.battery_time()} else {-1},drag)
+    if result==1 {u.painted=l;u.count=count;u.painted_cc=cc;u.painted_service=rev;ShmHost.cc_render_token(h,u.epoch)} else if result<0 {u.ready=false;ShmHost.cc_render_token(h,0)}
+    result
+}
+priv fn device_apply(mut u:DeviceUi,s:[i32;12],owner:i32,hit:DeviceHit)->bool needs {CcHost} {
+    let page=u.page;let rev=device_live_service_revision(page)
+    if hit.op==DEVICE_TAB&&page==DEV_SOUND&&hit.value>=0&&hit.value<3 {if u.tab!=hit.value {u.tab=hit.value;u.scroll=list_position_at(0);u.focus=-1;u.ready=false;u.epoch=u.epoch+1};return true}
+    if !u.ready||u.painted_cc!=CcHost.revision()||u.painted_service!=rev||!device_radio_owner(page,owner) {return false}
+    if hit.op==0 {return false}
+    let ok=false
+    if page==DEV_NETWORK||page==DEV_BLUETOOTH {
+        let kind=if page==DEV_NETWORK {CC_WIFI} else {CC_BLUETOOTH};let radio=if page==DEV_NETWORK {conn_net().radio} else {s[kind.to_u64()]}
+        if hit.op==DEVICE_RADIO&&radio>=0 {ok=CcHost.action(kind,1-radio)==0}
+        else if hit.op==DEVICE_REFRESH {CcHost.conn_refresh();ok=true}
+        else if hit.op==DEVICE_SCAN&&radio==1 {ok=CcHost.conn_action(-1,if CcHost.conn_discovering()!=0 {2} else {1},rev)==0}
+        else if hit.op==DEVICE_CONNECT&&radio==1&&hit.row>=0&&hit.row<CcHost.conn_count() {let row:[i32;7]=[0;7];if CcHost.conn_row(hit.row,mut row)!=0&&row[3]==1 {ok=CcHost.conn_action(hit.row,0,rev)==0}}
+    } else if page==DEV_SOUND {
+        if hit.row==-1&&hit.op==DEVICE_VOLUME&&s[CC_AUDIO.to_u64()]>=0 {ok=CcHost.action(CC_AUDIO,hit.value)==0}
+        else if hit.row==-1&&hit.op==DEVICE_MUTE&&s[CC_MUTE.to_u64()]>=0 {ok=CcHost.action(CC_MUTE,1-s[CC_MUTE.to_u64()])==0}
+        else if hit.row>=0&&hit.row<CcHost.mixer_count(u.tab) {
+            let row:[i32;4]=[0;4];if CcHost.mixer_row(u.tab,hit.row,mut row)!=0 {
+                if u.tab==0&&hit.op==DEVICE_VOLUME&&row[1]>=0 {ok=CcHost.mixer_action(0,hit.row,0,hit.value,rev)==0}
+                else if u.tab==0&&hit.op==DEVICE_MUTE&&row[2]>=0 {ok=CcHost.mixer_action(0,hit.row,1,1-row[2],rev)==0}
+                else if u.tab!=0&&hit.op==DEVICE_SELECT&&row[3]==0 {ok=CcHost.mixer_action(u.tab,hit.row,2,1,rev)==0}
+            }
+        }
+    } else if page==DEV_BRIGHTNESS {
+        if hit.op==DEVICE_REFRESH {CcHost.brightness_refresh();ok=true}
+        else if hit.op==DEVICE_BRIGHTNESS&&hit.row>=0 {
+            let rows=brightness_rows();if hit.row<rows.len().to_i32() {let row=rows[hit.row.to_u64()];let t=row.target;let n=if t.kind==3 {hit.value} else {std.num.max(1,hit.value)};let raw=brightness_request(t,t.kind,t.id,rev,n);if raw>=0 {ok=CcHost.brightness_action(row.backend,t.id.to_i32(),raw,rev)==0}}
+        }
+    } else if page==DEV_POWER {
+        if hit.op==DEVICE_PROFILE&&hit.row>=0 {let p=power_profile_at(s[CC_PROFILES.to_u64()],hit.row);if p>=0&&s[CC_PROFILE.to_u64()]>=0 {ok=CcHost.action(CC_PROFILE,p)==0}}
+        else if hit.op==DEVICE_CAFFEINE&&s[CC_CAFFEINE.to_u64()]>=0 {ok=CcHost.action(CC_CAFFEINE,1-s[CC_CAFFEINE.to_u64()])==0}
+    }
+    u.failed=!ok;if ok&&hit.row>=0 {u.focus=hit.row};true
+}
+priv fn device_key(mut u:DeviceUi,s:[i32;12],owner:i32,key:i32)->bool needs {CcHost} {
+    let l=u.painted;let count=u.count
+    if key==2||key==3 {u.focus=std.num.max(-1,std.num.min(count-1,u.focus+if key==2 {-1} else {1}));if u.focus>=0 {let start=u.focus*l.row_h;let _=list_position_reveal(mut u.scroll,l.content,l.viewport,start,start+l.row_h)};return true}
+    if key==8||key==9 {let _=list_position_move(mut u.scroll,l.content,l.viewport,if key==8 {-l.viewport} else {l.viewport},0,0);u.focus=-1;return true}
+    if key==7&&u.page==DEV_SOUND {return device_apply(mut u,s,owner,DeviceHit{op:DEVICE_TAB,row:-1,value:(u.tab+1)%3})}
+    if key==1 {
+        let op=if u.page==DEV_NETWORK||u.page==DEV_BLUETOOTH {if u.focus<0 {DEVICE_RADIO} else {DEVICE_CONNECT}} else if u.page==DEV_SOUND {if u.focus<0||u.tab==0 {DEVICE_MUTE} else {DEVICE_SELECT}} else if u.page==DEV_BRIGHTNESS {if u.focus<0 {DEVICE_REFRESH} else {0}} else if u.page==DEV_POWER {if u.focus<0||u.focus==count-1 {DEVICE_CAFFEINE} else {DEVICE_PROFILE}} else {0}
+        if op!=0 {return device_apply(mut u,s,owner,DeviceHit{op:op,row:u.focus,value:0})};return false
+    }
+    if key!=4&&key!=5 {return false};let d=if key==4 {-1} else {1}
+    if u.page==DEV_SOUND {
+        let current=if u.focus<0 {s[CC_AUDIO.to_u64()]} else {let row:[i32;4]=[0;4];if u.tab==0&&CcHost.mixer_row(0,u.focus,mut row)!=0 {row[1]} else {-1}}
+        if current>=0 {return device_apply(mut u,s,owner,DeviceHit{op:DEVICE_VOLUME,row:u.focus,value:std.num.max(0,std.num.min(100,current+5*d))})}
+    } else if u.page==DEV_BRIGHTNESS&&u.focus>=0&&u.ready&&u.painted_service==CcHost.brightness_revision() {
+        let rows=brightness_rows();if u.focus<rows.len().to_i32() {let row=rows[u.focus.to_u64()];let t=row.target;let raw=brightness_keyboard_raw(row.raw,t.max,t.kind,d);if t.readable&&raw>=0 {u.failed=CcHost.brightness_action(row.backend,t.id.to_i32(),raw,u.painted_service)!=0;return true}}
+    }
+    false
+}
+priv fn device_live_event(h:u64,event:i32,mut u:DeviceUi,s:[i32;12],owner:i32)->DeviceEvent needs {ShmHost,CcHost} {
+    let page=ShmHost.device_page(h);if !device_page_valid(page)||page!=u.page {return DeviceEvent{consumed:false,changed:false}}
+    let consumed=false;let changed=false;let input:[i32;6]=[0;6];ShmHost.popup_input(h,mut input)
+    let l=u.painted;let scroll=ShmHost.cc_scroll_pixels(h)
+    if scroll!=0&&u.ready {if list_position_move(mut u.scroll,l.content,l.viewport,scroll,ShmHost.now_ms(),control_list_scroll_duration()) {u.focus=-1;changed=true;ShmHost.cc_render_token(h,0)}}
+    if (event&4)!=0&&input[2]>=l.x&&input[2]<l.x+l.w&&input[3]>=l.top&&input[3]<l.bottom {
+        consumed=true;let xy:[i32;4]=[0;4]
+        if scroll==0&&ShmHost.cc_pointer(h,mut xy)!=0 {let hit=device_gesture(l,u.tab,u.count,xy);changed=device_apply(mut u,s,owner,hit)||changed}
+    }
+    if (event&8)!=0&&(input[0]>=1&&input[0]<=5||input[0]==8||input[0]==9||input[0]==7&&page==DEV_SOUND) {consumed=true;changed=device_key(mut u,s,owner,input[0])||changed}
+    DeviceEvent{consumed:consumed,changed:changed}
+}

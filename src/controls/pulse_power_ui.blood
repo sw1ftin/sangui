@@ -6,7 +6,7 @@ priv fn pulse_power_draw(h:u64,l:PowerLayout,s:[i32;12],time:i64,failed:bool,int
     let fg=ShmHost.color(4);let muted=ShmHost.color(5);let accent=ShmHost.color(3)
     if l.w<=0||l.h<=0 {if ShmHost.present(h)<0 {return -1};return 1}
     let charging=s[CC_CHARGING.to_u64()]==1
-    pulse_icon(h,if charging {"battery-charging"} else {"battery"},17,if l.battery_y<50 {10} else {17},20,accent)
+    if !quick_detail_back(h) {pulse_icon(h,if charging {"battery-charging"} else {"battery"},17,if l.battery_y<50 {10} else {17},20,accent)}
     pulse_text(h,"Power",46,if l.battery_y<50 {3} else {9},140,35,19,1,fg)
     if l.profile_h<=0 {if ShmHost.present(h)<0 {return -1};return 1}
     if failed {pulse_text(h,"Action failed",l.w-110,9,96,26,10,0,muted)}

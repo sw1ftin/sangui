@@ -1,0 +1,57 @@
+namespace sangui
+
+priv fn device_demo_connections(page:i32,scenario:i32)->Vec<ConnRow> {
+    let rows:Vec<ConnRow>=[];if scenario==2 {return rows}
+    if page==DEV_NETWORK {
+        let count:i32=if scenario==3 {20} else {5}
+        let names:[str;5]=["Home Wi-Fi","Office","Guest network","Hotel","Studio"]
+        for i in 0..count {rows.push(ConnRow{label:if i<5 {names[i.to_u64()].clone()} else {"Network ${i+1}"},strength:std.num.max(30,96-i*4),connected:if i==0&&scenario!=1 {1} else {0},secured:if i==2 {0} else {1},actionable:if i==3 {0} else {1},battery:-1,paired:-1,device_icon:0})}
+    } else if page==DEV_BLUETOOTH {
+        rows.push(ConnRow{label:"Sony ULT WEAR",strength:-1,connected:1,secured:-1,actionable:1,battery:76,paired:1,device_icon:1})
+        rows.push(ConnRow{label:"Wireless mouse",strength:-1,connected:0,secured:-1,actionable:1,battery:42,paired:1,device_icon:2})
+        rows.push(ConnRow{label:"Portable speaker",strength:-1,connected:0,secured:-1,actionable:0,battery:-1,paired:0,device_icon:3})
+    }
+    rows
+}
+priv fn device_demo_mixer(tab:i32)->Vec<MixerRow> {
+    let rows:Vec<MixerRow>=[]
+    if tab==0 {
+        let names:[str;4]=["Chromium","VLC","Telegram","Kate"];let icons:[str;4]=["chromium","org.videolan.VLC","org.telegram.desktop","kate"]
+        let volumes:[i32;4]=[72,44,35,85]
+        for i in 0..4i32 {rows.push(MixerRow{label:names[i.to_u64()].clone(),icon:icons[i.to_u64()].clone(),id:i,volume:volumes[i.to_u64()],mute:if i==2 {1} else {0},selected:-1})}
+    } else {
+        let labels:[str;3]=if tab==1 {["Built-in speakers","Sony ULT WEAR","USB audio"]} else {["USB microphone","Built-in microphone","Monitor input"]}
+        for i in 0..3i32 {rows.push(MixerRow{label:labels[i.to_u64()].clone(),icon:"",id:i,volume:58,mute:0,selected:if i==0 {1} else {0}})}
+    }
+    rows
+}
+priv fn device_preview(path:str,page:i32,scenario:i32,width:i32,height:i32,scale:i32,offset:i32)->u8 needs {ShmHost} {
+    if !device_page_valid(page)||scenario<0||scenario>3||width<600||height<480||scale<1||scale>2 {return 2u8}
+    let h=ShmHost.preview_scaled(width,height,scale);if h==0 {return 2u8};defer ShmHost.close(h)
+    ShmHost.mode(h,3);ShmHost.preview_device_page(h,page)
+    let u=device_ui_new();u.page=page;u.tab=if page==DEV_SOUND {std.num.min(2,scenario)} else {0};u.ready=true;u.radio_owner=true
+    let rows=device_demo_connections(page,scenario);let mixer=if page==DEV_SOUND {device_demo_mixer(u.tab)} else {[]};let bright=if page==DEV_BRIGHTNESS {brightness_fixture_rows(scenario)} else {[]}
+    let s=if scenario==2&&page!=DEV_SOUND&&page!=DEV_BRIGHTNESS {cc_empty()} else {cc_fixture()};if page==DEV_POWER&&scenario==1 {s[CC_BATTERY.to_u64()]=-1;s[CC_CHARGING.to_u64()]=-1}
+    if page==DEV_BLUETOOTH&&scenario!=2 {s[CC_BLUETOOTH.to_u64()]=1}
+    let net=ConnNet{wired:if scenario==1 {1} else {-1},primary:if scenario==1 {1} else {0},speed:if scenario==1 {1000} else {-1},wifi_primary:if scenario==1 {0} else {1},radio:if scenario==2 {-1} else {1},iface:if scenario==1 {"enp3s0"} else {""}}
+    let count=device_row_count(page,rows.view_of(),mixer.view_of(),bright.view_of(),s);let l=device_layout(page,ShmHost.setting_origin(h),width,height,count,offset)
+    if device_frame(h,l,u,s,net,rows.view_of(),mixer.view_of(),bright.view_of(),if page==DEV_NETWORK {net.radio} else {s[CC_BLUETOOTH.to_u64()]},if scenario==2&&page!=DEV_SOUND&&page!=DEV_BRIGHTNESS {4} else {2},false,3600,device_none())!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 3u8};0u8
+}
+priv fn device_settings_fixture()->u8 needs {ShmHost} {
+    let h=ShmHost.preview(900,620);if h==0 {return 2u8};defer ShmHost.close(h);ShmHost.mode(h,3);ShmHost.preview_device_page(h,DEV_NETWORK)
+    if ShmHost.device_page(h)!=DEV_NETWORK {return 3u8}
+    let u=device_ui_new();u.page=DEV_NETWORK;u.ready=true;u.radio_owner=true;let s=cc_fixture();let rows=device_demo_connections(DEV_NETWORK,3)
+    let net=ConnNet{wired:-1,primary:0,speed:-1,wifi_primary:1,radio:1,iface:""};let l=device_layout(DEV_NETWORK,ShmHost.setting_origin(h),900,620,rows.len().to_i32(),19)
+    if device_frame(h,l,u,s,net,rows.view_of(),[],[],1,2,false,-1,device_none())!=1 {return 4u8};ShmHost.cc_render_token(h,1)
+    let row=device_row(l,1);let x=row.x+20;let y=row.y+10;let xy:[i32;4]=[0;4];ShmHost.cc_gesture_fixture(h,1,x,y);ShmHost.cc_gesture_fixture(h,2,x,y)
+    if ShmHost.cc_pointer(h,mut xy)==0||device_gesture(l,0,20,xy).row!=1 {return 5u8}
+    ShmHost.cc_gesture_fixture(h,1,x,l.list_y-1);ShmHost.cc_gesture_fixture(h,2,x,l.list_y-1);if ShmHost.cc_pointer(h,mut xy)!=0 {return 6u8}
+    ShmHost.cc_gesture_fixture(h,1,x,y);ShmHost.cc_render_token(h,2);ShmHost.cc_gesture_fixture(h,2,x,y);if ShmHost.cc_pointer(h,mut xy)!=0 {return 7u8}
+    let nav=ShmHost.setting_origin(h)+20+560/6+10;ShmHost.cc_gesture_fixture(h,1,nav,80);ShmHost.cc_gesture_fixture(h,2,nav,80)
+    if ShmHost.cc_pointer(h,mut xy)!=0||ShmHost.settings_event(h,4)!=1||ShmHost.device_page(h)!=DEV_BLUETOOTH {return 8u8}
+    ShmHost.preview_device_page(h,DEV_SOUND);let m=device_demo_mixer(0);let sound=device_layout(DEV_SOUND,ShmHost.setting_origin(h),900,620,m.len().to_i32(),0);u.page=DEV_SOUND
+    if device_frame(h,sound,u,s,device_empty_net(),[],m.view_of(),[],-1,2,false,-1,device_none())!=1 {return 9u8};ShmHost.cc_render_token(h,3)
+    let slider=device_row_slider(sound,0);ShmHost.cc_gesture_fixture(h,1,slider.x+16,slider.y+5);ShmHost.cc_gesture_fixture(h,3,slider.x+slider.w-16,slider.y+5)
+    if ShmHost.cc_drag_state(h,mut xy)==0||device_gesture(sound,0,4,xy).value!=100 {return 10u8}
+    ShmHost.cc_gesture_fixture(h,2,slider.x+slider.w-16,slider.y+5);if ShmHost.cc_pointer(h,mut xy)==0||device_gesture(sound,0,4,xy).row!=0 {return 11u8};0u8
+}
