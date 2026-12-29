@@ -16,15 +16,22 @@ static void prefs_tick(struct host*s){int content=prefs_content(s),viewport=pref
 static void prefs_scroll(struct host*s,double delta,bool direct){if(!delta)return;prefs_tick(s);direct=direct||cfg_animation_scheme()>=2;s->prefs.revision++;s->prefs_scroll_from=s->prefs_scroll_px;s->prefs_scroll_target=sangui_shm_list_scroll_target(s->prefs_scroll_px,s->prefs_scroll_target,CLAMP(delta,-480.,480.),prefs_content(s),prefs_viewport(s),direct);s->prefs_scroll_at=millis();s->prefs_scroll_active=!direct&&s->prefs_scroll_px!=s->prefs_scroll_target;if(!s->prefs_scroll_active)s->prefs_scroll_px=s->prefs_scroll_target;s->pending|=REDRAW;}
 static void prefs_select(struct host*s,int index){AppPrefView*v=&s->prefs;v->selected=CLAMP(index,0,MAX(0,app_pref_view_count(v)-1));double value=sangui_shm_list_scroll_reveal(s->prefs_scroll_px,v->selected*46,v->selected*46+40,prefs_content(s),prefs_viewport(s));s->prefs_scroll_px=s->prefs_scroll_from=s->prefs_scroll_target=value;s->prefs_scroll_active=false;s->pending|=REDRAW;}
 static int prefs_activate(struct host*s,int hit){
- bool prior=prefs_picker(s);int result=app_pref_view_action(&s->prefs,hit,prior?s->edit_value:"");
+ bool prior=prefs_picker(s);int mode=s->prefs.mode;char*selected=g_strdup(app_pref_view_text(&s->prefs,s->prefs.selected,2));
+ int result=app_pref_view_action(&s->prefs,hit,prior?s->edit_value:"");
  if(result>0){
-   prefs_reset_scroll(s);
+   if(mode!=s->prefs.mode)prefs_reset_scroll(s);
+   else if(result==2&&mode==0){
+     app_pref_view_prepare(&s->prefs,"");int count=app_pref_view_count(&s->prefs);
+     for(int i=0;selected&&*selected&&i<count;i++)if(!strcmp(selected,app_pref_view_text(&s->prefs,i,2))){s->prefs.selected=i;break;}
+     s->prefs.selected=CLAMP(s->prefs.selected,0,MAX(0,count-1));
+     s->prefs_scroll_px=s->prefs_scroll_from=s->prefs_scroll_target=sangui_shm_list_scroll_clamp(s->prefs_scroll_painted,prefs_content(s),prefs_viewport(s));s->prefs_scroll_active=false;
+   }
    if(prefs_picker(s)){s->setting_edit=SET_PREF_SEARCH;s->edit_value[0]=0;s->cursor[1]=s->anchor[1]=0;s->input_shift=0;caret_reset(s);}
    else if(s->setting_edit==SET_PREF_SEARCH){s->setting_edit=0;s->edit_value[0]=0;paste_cancel(s);}
    if(result==2)snprintf(s->notice,sizeof s->notice,"%s",s->settings_tab==SG_AUTOSTART?"Startup preference saved":"Default application saved");
    else s->notice[0]=0;
  }else if(result<0)snprintf(s->notice,sizeof s->notice,"Not changed · check writable user config and desktop-specific overrides");
- s->pending|=REDRAW;return 0;
+ g_free(selected);s->pending|=REDRAW;return 0;
 }
 static void prefs_draw(struct host*s,uint64_t h){
  AppPrefView*v=&s->prefs;
