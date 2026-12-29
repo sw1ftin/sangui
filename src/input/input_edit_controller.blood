@@ -1,0 +1,129 @@
+namespace sangui
+priv const INPUT_CTL_IDLE:i32=0
+priv const INPUT_CTL_OBSERVING:i32=1
+priv const INPUT_CTL_STAGED:i32=2
+priv const INPUT_CTL_APPLYING:i32=3
+priv const INPUT_CTL_APPLIED:i32=4
+priv const INPUT_CTL_UNDOING:i32=5
+priv const INPUT_CTL_RESTORED:i32=6
+priv const INPUT_CTL_UNAVAILABLE:i32=7
+priv const INPUT_CTL_STALE:i32=8
+priv const INPUT_CTL_UNKNOWN:i32=9
+@derive(Copy, Eq)
+priv struct InputController {phase:i32,id:i32,epoch:u64,session:u64,old:i32,target:i32}
+priv fn input_controller()->InputController {InputController{phase:INPUT_CTL_IDLE,id:-1,epoch:0,session:0,old:0,target:0}}
+
+priv fn input_controller_begin(mut s:InputController,id:i32,epoch:u64)->bool {
+    if s.phase!=INPUT_CTL_IDLE||epoch==0||epoch<=s.epoch||(!input_edit_valid(id,0)&&!input_edit_valid(id,100)) {return false}
+    s=InputController{phase:INPUT_CTL_OBSERVING,id:id,epoch:epoch,session:0,old:0,target:0}
+    true
+}
+priv fn input_controller_observation(mut s:InputController,epoch:u64,result:i32,session:u64,value:i32)->bool {
+    if s.phase!=INPUT_CTL_OBSERVING||s.epoch!=epoch {return false}
+    if result==INPUT_EDIT_READY&&session!=0&&input_edit_valid(s.id,value) {
+        s.session=session
+        s.old=value
+        s.target=value
+        s.phase=INPUT_CTL_STAGED
+    } else {
+        s.phase=INPUT_CTL_UNAVAILABLE
+    }
+    true
+}
+priv fn input_controller_stage(mut s:InputController,epoch:u64,value:i32)->bool {
+    if s.phase!=INPUT_CTL_STAGED||s.epoch!=epoch||!input_edit_valid(s.id,value) {return false}
+    s.target=value
+    true
+}
+priv fn input_controller_apply(mut s:InputController,epoch:u64,painted:bool)->bool {
+    if s.phase!=INPUT_CTL_STAGED||s.epoch!=epoch||!painted||s.session==0||s.old==s.target||!input_edit_valid(s.id,s.old)||!input_edit_valid(s.id,s.target) {return false}
+    s.phase=INPUT_CTL_APPLYING
+    true
+}
+priv fn input_controller_finish(mut s:InputController,epoch:u64,result:i32)->bool {
+    if (s.phase!=INPUT_CTL_APPLYING&&s.phase!=INPUT_CTL_UNDOING)||s.epoch!=epoch {return false}
+    s.phase=match result {
+        INPUT_EDIT_OBSERVED=>if s.phase==INPUT_CTL_UNDOING {INPUT_CTL_RESTORED} else {INPUT_CTL_APPLIED},
+        INPUT_EDIT_STALE|INPUT_EDIT_NO_CHANGE=>INPUT_CTL_STALE,
+        INPUT_EDIT_UNAVAILABLE=>INPUT_CTL_UNAVAILABLE,
+        _=>INPUT_CTL_UNKNOWN,
+    }
+    true
+}
+priv fn input_controller_undo(mut s:InputController,epoch:u64,painted:bool)->bool {
+    if s.phase!=INPUT_CTL_APPLIED||s.epoch!=epoch||!painted||s.session==0||s.old==s.target||!input_edit_valid(s.id,s.old)||!input_edit_valid(s.id,s.target) {return false}
+    s.phase=INPUT_CTL_UNDOING
+    true
+}
+priv fn input_controller_cancel(mut s:InputController,epoch:u64)->bool {
+    if (s.phase!=INPUT_CTL_OBSERVING&&s.phase!=INPUT_CTL_STAGED)||s.epoch!=epoch {return false}
+    let epoch=s.epoch
+    s=input_controller()
+    s.epoch=epoch
+    true
+}
+priv fn input_controller_refresh(mut s:InputController)->bool {
+    if s.phase==INPUT_CTL_APPLYING||s.phase==INPUT_CTL_UNDOING {return false}
+    let epoch=s.epoch
+    s=input_controller()
+    s.epoch=epoch
+    true
+}
+priv fn input_edit_min(id:i32)->i32 {
+    match id {0=>-100,6=>10,9=>1,10=>100,_=>0}
+}
+priv fn input_edit_max(id:i32)->i32 {
+    match id {0=>100,6=>500,9=>100,10=>2000,1|2|3|4|5|7=>1,_=>0}
+}
+priv fn input_edit_slider(id:i32,x:i32,w:i32)->i32 {
+    let lo=input_edit_min(id)
+    let hi=input_edit_max(id)
+    if w<=0||x<=0 {return lo}
+    if x>=w {return hi}
+    let units=x.to_i64()*(hi-lo).to_i64()
+    lo+((units+w.to_i64()/2)/w.to_i64()).to_i32()
+}
+priv fn input_edit_nudge(id:i32,value:i32,direction:i32)->i32 {
+    let lo=input_edit_min(id)
+    let hi=input_edit_max(id)
+    let step:i32=if id==10 {10} else {1}
+    let adjusted=value.to_i64()+(if direction>0 {step.to_i64()} else if direction<0 {-(step.to_i64())} else {0i64})
+    if adjusted<lo.to_i64() {lo} else if adjusted>hi.to_i64() {hi} else {adjusted.to_i32()}
+}
+priv fn input_edit_label(id:i32,value:i32)->str {
+    if !input_edit_valid(id,value) {return "Unavailable"}
+    if id==0||id==6 {
+        let magnitude=if value<0 {-value} else {value}
+        let whole=magnitude/100
+        let fraction=magnitude%100
+        let sign=if value<0 {"-"} else {""}
+        let pad=if fraction<10 {"0"} else {""}
+        return "${sign}${whole}.${pad}${fraction}"
+    }
+    if id==9 {return "${value} Hz"}
+    if id==10 {return "${value} ms"}
+    if id==1 {return if value==0 {"Flat"} else {"Adaptive"}}
+    if value==0 {"Off"} else {"On"}
+}
+
+// Host owns the two nonzero generation tokens; the remaining state is the
+// presented form. No IO in this adapter.
+@c_fn("sangui_shm_input_controller_step")
+priv fn input_controller_abi(action:i32,id:i32,value:i32,result:i32,epoch:u64,session:u64,painted:i32,mut a:[i32],mut tokens:[u64])->i32 {
+    if a.len()!=4||tokens.len()!=2 {return 0}
+    let s=InputController{phase:a[0],id:a[1],epoch:tokens[0],session:tokens[1],old:a[2],target:a[3]}
+    let ok=match action {
+        1=>input_controller_begin(mut s,id,epoch),
+        2=>input_controller_observation(mut s,epoch,result,session,value),
+        3=>input_controller_stage(mut s,epoch,value),
+        4=>input_controller_apply(mut s,epoch,painted!=0),
+        5=>input_controller_finish(mut s,epoch,result),
+        6=>input_controller_undo(mut s,epoch,painted!=0),
+        7=>input_controller_cancel(mut s,epoch),
+        8=>input_controller_refresh(mut s),
+        _=>false,
+    }
+    if !ok {return 0}
+    a[0]=s.phase;a[1]=s.id;a[2]=s.old;a[3]=s.target;tokens[0]=s.epoch;tokens[1]=s.session
+    1
+}

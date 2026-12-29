@@ -1,0 +1,82 @@
+namespace sangui
+
+test "input controller requires explicit observed staged presented apply" {
+    let s=input_controller()
+    assert !input_controller_begin(mut s,8,1u64)
+    assert input_controller_begin(mut s,0,2u64)&&s.phase==INPUT_CTL_OBSERVING
+    assert !input_controller_apply(mut s,2u64,true)
+    assert !input_controller_observation(mut s,1u64,INPUT_EDIT_READY,10u64,20)
+    assert input_controller_observation(mut s,2u64,INPUT_EDIT_READY,10u64,20)&&s.phase==INPUT_CTL_STAGED
+    assert !input_controller_apply(mut s,2u64,true)
+    assert !input_controller_stage(mut s,2u64,101)
+    assert input_controller_stage(mut s,2u64,30)&&s.target==30
+    assert !input_controller_apply(mut s,2u64,false)
+    assert !input_controller_apply(mut s,1u64,true)
+    assert input_controller_apply(mut s,2u64,true)&&s.phase==INPUT_CTL_APPLYING
+    assert !input_controller_stage(mut s,2u64,40)&&!input_controller_cancel(mut s,2u64)&&!input_controller_refresh(mut s)
+    assert !input_controller_finish(mut s,1u64,INPUT_EDIT_OBSERVED)
+    assert input_controller_finish(mut s,2u64,INPUT_EDIT_OBSERVED)&&s.phase==INPUT_CTL_APPLIED
+    assert !input_controller_undo(mut s,2u64,false)
+    assert input_controller_undo(mut s,2u64,true)&&s.phase==INPUT_CTL_UNDOING
+    assert input_controller_finish(mut s,2u64,INPUT_EDIT_OBSERVED)&&s.phase==INPUT_CTL_RESTORED
+    assert !input_controller_undo(mut s,2u64,true)&&!input_controller_begin(mut s,1,3u64)
+    assert input_controller_refresh(mut s)&&s.phase==INPUT_CTL_IDLE
+}
+
+test "input controller unknown and stale require explicit refresh" {
+    let s=input_controller()
+    assert input_controller_begin(mut s,3,7u64)
+    assert input_controller_observation(mut s,7u64,INPUT_EDIT_READY,9u64,1)
+    assert input_controller_stage(mut s,7u64,0)&&input_controller_apply(mut s,7u64,true)
+    assert input_controller_finish(mut s,7u64,INPUT_EDIT_UNKNOWN)&&s.phase==INPUT_CTL_UNKNOWN
+    assert !input_controller_undo(mut s,7u64,true)&&!input_controller_begin(mut s,3,8u64)&&!input_controller_apply(mut s,7u64,true)
+    assert input_controller_refresh(mut s)&&input_controller_begin(mut s,3,8u64)
+    assert input_controller_observation(mut s,8u64,INPUT_EDIT_UNAVAILABLE,0u64,0)&&s.phase==INPUT_CTL_UNAVAILABLE
+    assert input_controller_refresh(mut s)&&input_controller_begin(mut s,3,9u64)
+    assert input_controller_cancel(mut s,9u64)&&s.phase==INPUT_CTL_IDLE
+    assert !input_controller_begin(mut s,3,9u64)
+    assert input_controller_begin(mut s,3,10u64)
+    assert !input_controller_observation(mut s,9u64,INPUT_EDIT_READY,10u64,1)
+}
+
+test "input controller slider staging uses bounded integer units" {
+    assert input_edit_slider(0,0,100)== -100&&input_edit_slider(0,100,100)==100
+    assert input_edit_slider(0,50,100)==0&&input_edit_slider(0,-100,100)== -100
+    assert input_edit_slider(6,0,100)==10&&input_edit_slider(6,100,100)==500
+    assert input_edit_slider(9,100,100)==100&&input_edit_slider(10,0,100)==100
+    assert input_edit_nudge(0,100,1)==100&&input_edit_nudge(0,-100,-1)== -100
+    assert input_edit_nudge(10,100,-1)==100&&input_edit_label(0,-25)=="-0.25"
+    assert input_edit_label(6,10)=="0.10"&&input_edit_label(9,35)=="35 Hz"&&input_edit_label(10,500)=="500 ms"
+}
+
+test "input controller packed ABI retains epoch and exact staged units" {
+    let a=[0i32,-1,0,0]
+    let tokens=[0u64,0]
+    assert input_controller_abi(1,10,0,0,12,0,0,mut a,mut tokens)==1
+    assert a[0]==INPUT_CTL_OBSERVING&&tokens[0]==12
+    assert input_controller_abi(2,0,500,INPUT_EDIT_READY,12,12,0,mut a,mut tokens)==1
+    assert a[2]==500&&a[3]==500
+    assert input_controller_abi(3,0,600,0,12,0,0,mut a,mut tokens)==1
+    assert input_controller_abi(4,0,0,0,12,0,0,mut a,mut tokens)==0
+    assert input_controller_abi(4,0,0,0,12,0,1,mut a,mut tokens)==1
+    assert input_controller_abi(5,0,0,INPUT_EDIT_OBSERVED,12,0,0,mut a,mut tokens)==1
+    assert input_controller_abi(8,0,0,0,0,0,0,mut a,mut tokens)==1
+    assert tokens[0]==12&&tokens[1]==0&&a[0]==INPUT_CTL_IDLE
+}
+
+test "input edit form hit targets require valid staged values" {
+    let a=[1i32,0,-1,0,0,0,0,0,INPUT_CTL_STAGED,0,-25,-25]
+    assert ei_edit_open(a)&&!ei_edit_apply(a)
+    assert ei_edit_target(a,500,330)==0
+    a[11]=0
+    assert ei_edit_target(a,500,330)==300
+    assert ei_edit_target(a,48,264)==303
+    assert ei_edit_target(a,537,264)==304
+    assert ei_edit_target(a,294,264)==3000
+    a[8]=INPUT_CTL_APPLYING
+    assert ei_edit_target(a,500,330)==0&&ei_edit_target(a,42,330)==0
+    a[8]=INPUT_CTL_APPLIED
+    assert ei_edit_target(a,500,260)==302
+    a[8]=INPUT_CTL_UNKNOWN
+    assert ei_edit_target(a,500,260)==0&&ei_edit_target(a,42,260)==301
+}

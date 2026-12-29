@@ -27,5 +27,9 @@ python3 tests/mock_pulse_resize.py "$work/motion"
 python3 tests/mock_night_gamma.py "$work/night-runtime" --host
 python3 tests/mock_settings_nav_motion.py "$work/motion"
 python3 tests/mock_dropdown_motion.py "$work/motion"
+
+sources_without_input_task=$(printf '%s\n' "$sources" | grep -v '^native/input_edit_task.c$')
+"${CC:-cc}" -std=c17 -O0 -Inative -ffunction-sections -fdata-sections -Wl,--gc-sections tests/input_host_transaction_test.c $sources_without_input_task "$work/host.a" $flags -lm -pthread -ldl -o "$work/input_host_transaction"
+"$work/input_host_transaction"
 "${CC:-cc}" -std=c17 -O0 -Inative -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,--wrap=wl_display_connect tests/task_preview_capture_test.c $sources "$work/host.a" $flags -lm -pthread -ldl -o "$work/task-preview"
 python3 -S tests/mock_task_preview_capture.py "$work/task-preview"

@@ -49,6 +49,14 @@ run shortcuts tests/shortcuts_test.c native/shortcuts.c $json $gio
 "$CC" $flags tests/display_bridge_test.c native/display_process.c native/display_guardian.c native/display_protocol_backend.c native/display_snapshot.c native/wlr-output-management-unstable-v1-protocol.c $(pkg-config --cflags --libs wayland-client glib-2.0) -o "$work/display-bridge"
 "$work/display-bridge"
 "$CC" $flags tests/input_snapshot_test.c native/input_snapshot.c $json $gio -lm -o "$work/input-snapshot"
+"$CC" $flags tests/input_async_test.c native/input_snapshot.c $json $gio -lm -o "$work/input-async"
+"$work/input-async"
+"$CC" $flags tests/input_edit_wire_test.c native/input_edit_wire.c native/input_snapshot.c $json $gio -lm -pthread -o "$work/input-edit-wire"
+"$work/input-edit-wire"
+"$CC" $flags tests/input_edit_task_test.c native/input_edit_task.c $gio -o "$work/input-edit-task"
+"$work/input-edit-task"
+"$CC" $flags tests/input_edit_endpoint_test.c native/input_edit_endpoint.c native/input_edit_wire.c native/input_snapshot.c $json $gio -lm -pthread -o "$work/input-edit-endpoint"
+"$work/input-edit-endpoint"
 "$work/input-snapshot"
 run input-layout-cycle tests/input_layout_cycle_test.c native/input_layout_cycle.c native/input_snapshot.c $json $gio
 run paste-policy tests/paste_transport_test.c native/paste_transport.c $clip

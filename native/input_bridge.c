@@ -4,12 +4,19 @@
 #include <string.h>
 static InputSnapshot current;
 int32_t sangui_shm_input_load(void){return input_snapshot_load(&current);}
+typedef struct {gint refs,done;int result;InputSnapshot snapshot;} InputLoadTask;
+static void input_task_unref(InputLoadTask*t){if(t&&g_atomic_int_dec_and_test(&t->refs))g_free(t);}
+static gpointer input_task_worker(gpointer data){InputLoadTask*t=data;t->result=input_snapshot_load(&t->snapshot);g_atomic_int_set(&t->done,1);input_task_unref(t);return NULL;}
+uint64_t sangui_shm_input_load_start(void){InputLoadTask*t=g_try_new0(InputLoadTask,1);if(!t)return 0;t->refs=2;GError*error=NULL;GThread*worker=g_thread_try_new("sangui-input-read",input_task_worker,t,&error);if(!worker){g_clear_error(&error);g_free(t);return 0;}g_thread_unref(worker);return (uint64_t)(uintptr_t)t;}
+int32_t sangui_shm_input_load_poll(uint64_t task){InputLoadTask*t=(InputLoadTask*)(uintptr_t)task;if(!t)return -1;if(!g_atomic_int_get(&t->done))return 0;int result=t->result;if(!result)current=t->snapshot;else memset(&current,0,sizeof current);input_task_unref(t);return result==0?1:-1;}
+void sangui_shm_input_load_cancel(uint64_t task){input_task_unref((InputLoadTask*)(uintptr_t)task);}
 int32_t sangui_shm_input_fixture(int32_t scenario){
  memset(&current,0,sizeof current);if(scenario==2)return -1;
  const char*wire= scenario==1?"{\"mice\":[],\"keyboards\":[]}":
   "{\"mice\":[{\"name\":\"usb-mouse\",\"defaultSpeed\":0.0,\"scrollFactor\":-1},{\"name\":\"precision-touchpad\",\"defaultSpeed\":0.2,\"scrollFactor\":1.1}],"
   "\"keyboards\":[{\"name\":\"built-in-keyboard\",\"main\":true,\"layout\":\"us,ru\",\"variant\":\"\",\"options\":\"grp:win_space_toggle\",\"active_keymap\":\"Russian\",\"active_layout_index\":1},{\"name\":\"usb-keyboard\",\"main\":false,\"layout\":\"us\",\"active_keymap\":\"English (US)\",\"active_layout_index\":0}]}";
  if(input_devices_parse(wire,strlen(wire),&current))return -1;
+ if(scenario==4){for(int i=4;i<20&&i<INPUT_LIMIT;i++){current.devices[i]=current.devices[0];snprintf(current.devices[i].name,sizeof current.devices[i].name,"pointer-fixture-%02d",i);current.count=i+1;}}
  const char*replies[INPUT_OPTION_COUNT]={
   "{\"option\":\"input.sensitivity\",\"float\":-0.25,\"set\":true}",
   "{\"option\":\"input.accel_profile\",\"str\":\"flat\",\"set\":true}",
