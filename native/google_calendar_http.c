@@ -81,19 +81,21 @@ static void free_headers(GoogleCurlApi *api,struct curl_slist *headers){
  for(struct curl_slist *p=headers;p;p=p->next)if(p->data)wipe(p->data,strlen(p->data));
  if(headers)api->slist_free_all(headers);
 }
-static int google_http_run(GoogleCurlApi *api,const char *url,const uint8_t *form,size_t length,const char *bearer,GCancellable *cancel,GoogleHttpResponse *response){
+static int google_http_run_method(GoogleCurlApi *api,const char *url,const uint8_t *form,size_t length,const char *bearer,const char *etag,int mutation,GCancellable *cancel,GoogleHttpResponse *response){
  if(!response)return -1;google_http_response_clear(response);
- gboolean post=form!=NULL;
- if(!api||!fixed_origin(url)||(!post&&!bearer_valid(bearer))||(post&&(bearer||!length||length>GOOGLE_FORM_LIMIT||memchr(form,0,length)))||
-    (!post&&length)||(cancel&&g_cancellable_is_cancelled(cancel)))return -1;
+ gboolean post=form!=NULL,oauth=post&&!mutation;
+ if(!api||!fixed_origin(url)||(!oauth&&!bearer_valid(bearer))||(oauth&&bearer)||(post&&(!length||length>GOOGLE_FORM_LIMIT||memchr(form,0,length)))||
+    (!post&&length)||(mutation&&(mutation<1||mutation>3||(mutation==3?post:!post)||(mutation==1?etag!=NULL:etag==NULL)))||
+    (!mutation&&etag)||(cancel&&g_cancellable_is_cancelled(cancel)))return -1;
  CURL *easy=api->easy_init();if(!easy)return -1;
  struct curl_slist *headers=NULL;gboolean ok=FALSE;
  if(!append_header(api,&headers,"Accept: application/json"))goto finish;
- if(post){if(!append_header(api,&headers,"Content-Type: application/x-www-form-urlencoded"))goto finish;}
- else{
+ if(post){if(!append_header(api,&headers,oauth?"Content-Type: application/x-www-form-urlencoded":"Content-Type: application/json"))goto finish;}
+ if(!oauth){
   char *header=g_strdup_printf("Authorization: Bearer %s",bearer);
   gboolean added=append_header(api,&headers,header);wipe(header,strlen(header));g_free(header);if(!added)goto finish;
  }
+ if(etag){char *header=g_strdup_printf("If-Match: %s",etag);gboolean added=append_header(api,&headers,header);wipe(header,strlen(header));g_free(header);if(!added)goto finish;}
  response->body=g_byte_array_sized_new(4096);
 #define SET(option,value) if(api->easy_setopt(easy,option,value)!=CURLE_OK)goto finish
  SET(CURLOPT_URL,url);SET(CURLOPT_PROTOCOLS_STR,"https");SET(CURLOPT_REDIR_PROTOCOLS_STR,"https");
@@ -103,7 +105,8 @@ static int google_http_run(GoogleCurlApi *api,const char *url,const uint8_t *for
  SET(CURLOPT_USERAGENT,"Sangui Calendar");SET(CURLOPT_WRITEFUNCTION,response_write);SET(CURLOPT_WRITEDATA,response);
  SET(CURLOPT_HEADERFUNCTION,response_header);SET(CURLOPT_HEADERDATA,response);
  SET(CURLOPT_NOPROGRESS,0L);SET(CURLOPT_XFERINFOFUNCTION,progress);SET(CURLOPT_XFERINFODATA,cancel);
- if(post){SET(CURLOPT_POST,1L);SET(CURLOPT_POSTFIELDS,(const char*)form);SET(CURLOPT_POSTFIELDSIZE_LARGE,(curl_off_t)length);}
+ if(post){if(mutation!=GOOGLE_MUTATION_PATCH){SET(CURLOPT_POST,1L);}SET(CURLOPT_POSTFIELDS,(const char*)form);SET(CURLOPT_POSTFIELDSIZE_LARGE,(curl_off_t)length);}
+ if(mutation==GOOGLE_MUTATION_PATCH){SET(CURLOPT_CUSTOMREQUEST,"PATCH");}else if(mutation==GOOGLE_MUTATION_DELETE){SET(CURLOPT_CUSTOMREQUEST,"DELETE");}
  if(api->easy_perform(easy)!=CURLE_OK||api->easy_getinfo(easy,CURLINFO_RESPONSE_CODE,&response->status)!=CURLE_OK||
     response->status<100||response->status>599||(cancel&&g_cancellable_is_cancelled(cancel)))goto finish;
  ok=TRUE;
@@ -112,7 +115,13 @@ finish:
  api->easy_cleanup(easy);free_headers(api,headers);
  if(!ok){google_http_response_clear(response);return -1;}return 0;
 }
+static int google_http_run(GoogleCurlApi *api,const char *url,const uint8_t *form,size_t length,const char *bearer,GCancellable *cancel,GoogleHttpResponse *response){return google_http_run_method(api,url,form,length,bearer,NULL,0,cancel,response);}
+static int google_http_mutation_with(GoogleCurlApi*api,const GoogleMutation*m,const char*bearer,GCancellable*cancel,GoogleHttpResponse*r){
+ if(!r)return -1;google_http_response_clear(r);GoogleMutationRequest req={0};if(google_mutation_request(m,&req))return -1;
+ int rc=google_http_run_method(api,req.url,(const uint8_t*)req.body,req.body?strlen(req.body):0,bearer,req.etag,req.operation,cancel,r);google_mutation_request_clear(&req);return rc;
+}
 gboolean google_http_available(void){return load_curl();}
+int google_http_mutation(const GoogleMutation*m,const char*bearer,GCancellable*cancel,GoogleHttpResponse*r){if(!r)return -1;google_http_response_clear(r);return load_curl()?google_http_mutation_with(&curl_api,m,bearer,cancel,r):-1;}
 int google_http_get(int op,const char *source,const char *page,const char *cursor,const char *min,const char *max,const char *bearer,GCancellable *cancel,GoogleHttpResponse *r){
  if(!r)return -1;google_http_response_clear(r);
  char *url=NULL;
@@ -130,6 +139,7 @@ int google_http_oauth(int op,const uint8_t *form,size_t length,GCancellable *can
 }
 #else
 gboolean google_http_available(void){return FALSE;}
+int google_http_mutation(const GoogleMutation*m,const char*bearer,GCancellable*cancel,GoogleHttpResponse*r){(void)m;(void)bearer;(void)cancel;google_http_response_clear(r);return -1;}
 int google_http_get(int op,const char *source,const char *page,const char *cursor,const char *min,const char *max,const char *bearer,GCancellable *cancel,GoogleHttpResponse *r){
  (void)op;(void)source;(void)page;(void)cursor;(void)min;(void)max;(void)bearer;(void)cancel;google_http_response_clear(r);return -1;
 }
