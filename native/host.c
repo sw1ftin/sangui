@@ -3160,7 +3160,7 @@ int32_t sangui_shm_cc_scroll_pixels(uint64_t h){struct host*s=host(h);if(!s||s->
 int32_t sangui_shm_cc_scroll_desk(uint64_t h){struct host*s=host(h);if(!s||s->mode!=83)return 0;double v=fabs(s->cc_scroll_horizontal)>fabs(s->cc_scroll_pixels)?s->cc_scroll_horizontal:s->cc_scroll_pixels;int n=(int)lround(v);s->cc_scroll_horizontal=s->cc_scroll_pixels=0;s->cc_scroll=0;return n;}
 int32_t sangui_shm_cc_night_state(void){
  int status=panel_probe_host?night_gamma_status(panel_probe_host->night):-1,mode=cfg_night_value(0);
- if(status<0||mode<0)return -1;if(!mode||status==0&&mode==1)return 0;if(status==1)return mode==2?2:1;if(mode==2&&status==0)return 3;return -1;
+ if(status<0||mode<0)return -1;if(!mode||(status==0&&mode==1))return 0;if(status==1)return mode==2?2:1;if(mode==2&&status==0)return 3;return -1;
 }
 int32_t sangui_shm_cc_scroll(uint64_t h){struct host*s=host(h);if(!s||s->mode!=83)return 0;int n=s->cc_scroll;s->cc_scroll=0;s->cc_scroll_pixels=0;s->cc_scroll_horizontal=0;return n;}
 int32_t sangui_shm_cc_app_icon(uint64_t h,const uint8_t*name,uint64_t len,int32_t x,int32_t y,int32_t size){
