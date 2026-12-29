@@ -1,33 +1,24 @@
 namespace sangui
 
 priv fn draw_designer(h:u64) needs {ShmHost} {
+    let metrics:[i32;5]=[0;5];ShmHost.designer_geometry(h,mut metrics)
     ShmHost.designer_begin(h)
-    let z:i32=0
-    while z<3 {
+    for z in 0..3i32 {
         let zone=designer_zone(z)
-        ShmHost.designer_zone(h,z,zone.x,zone.y,zone.w,zone.h)
-        let i:i32=0
-        let n:i32=0
-        let start=ShmHost.designer_zone_scroll(h,z)
-        while i<ShmHost.modules() {
+        ShmHost.designer_zone(h,z,zone.x,zone.y,zone.w,metrics[0])
+        let n=0i32
+        for i in 0..ShmHost.modules() {
             if ShmHost.module_zone(i)==z {
-                if n>=start&&n<start+6 {
-                    let r=designer_tile(z,n-start)
-                    ShmHost.designer_module(h,ShmHost.designer_module_id(i),z,r.x,r.y,r.w,r.h)
-                }
+                let r=designer_tile(z,n)
+                ShmHost.designer_module(h,ShmHost.designer_module_id(i),z,r.x,r.y,r.w,r.h)
                 n=n+1
             }
-            i=i+1
         }
         ShmHost.designer_zone_count(h,z,n)
-        z=z+1
     }
-    let off=ShmHost.designer_library_scroll(h)
-    let i:i32=0
-    while i<10&&i+off<ShmHost.designer_library_count() {
+    for i in 0..std.num.min(128,ShmHost.designer_library_count()) {
         let r=designer_library(i)
-        ShmHost.designer_module(h,ShmHost.designer_library_id(i+off),-1,r.x,r.y,r.w,r.h)
-        i=i+1
+        ShmHost.designer_module(h,ShmHost.designer_library_id(i),-1,r.x,r.y+metrics[1]-306,r.w,r.h)
     }
     ShmHost.designer_end(h)
 }

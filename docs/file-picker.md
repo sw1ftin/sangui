@@ -27,7 +27,7 @@ The runtime extension table, URI/token grammar, keyboard dispatch, UTF-8 byte ca
 ```sh
 sh tests/build_blood_test_abi.sh /tmp/sangui-chooser-policy.a "$PWD/src/chooser/chooser_policy.blood" "$PWD/src/chooser/chooser_paint.blood"
 cc -std=c17 -O2 -Inative tests/file_picker_native_test.c \
-  native/file_chooser.c native/file_picker.c native/ui.c /tmp/sangui-chooser-policy.a \
+  native/file_chooser.c native/file_picker.c native/ui.c native/typeface.c /tmp/sangui-chooser-policy.a \
   $(pkg-config --cflags --libs gio-unix-2.0 gdk-pixbuf-2.0 cairo) -lm -pthread -ldl -o /tmp/file-picker-test
 /tmp/file-picker-test
 ```

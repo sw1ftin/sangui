@@ -216,6 +216,16 @@ test "idle manager requires explicit opt-in and bounded profile values" {
     assert config_idle_write(1,86401)==-1
 }
 
+test "opacity presets preserve default and legacy glass, explicit overrides and opaque special surfaces" {
+    assert config_effect_text(std.bytes.of_str("Medium"))==3&&config_effect_text(std.bytes.of_str("STRONG"))==4
+    assert config_effect_text(std.bytes.of_str("custom"))==5
+    assert config_opacity_read(0,0,0,0)==96&&config_opacity_read(0,2,0,0)==96
+    assert config_opacity_read(0,3,0,0)==88&&config_opacity_read(0,4,0,0)==76
+    assert config_opacity_read(0,3,1,92)==92&&config_opacity_read(9,4,1,65)==100
+    for i in 0..5i32 {assert config_effect_choice(config_effect_preset_for_choice(i),0)==i}
+    assert config_effect_choice(2,0)==0&&config_effect_choice(3,1)==4&&config_effect_preset_for_choice(5)==-1
+}
+
 test "avatar animation loops at twelve frames and schedules exact next frame only" {
     assert config_avatar_frame(0,1)==0
     assert config_avatar_frame(83,1)==0

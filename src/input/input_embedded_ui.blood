@@ -1,0 +1,103 @@
+namespace sangui
+
+// State: availability, category, selected device index, dropdown open,
+// body pixels, dropdown pixels, focused option, focused control, edit phase, option id, observed and staged units.
+priv fn ei_tab_rect(i:i32)->Rect {Rect{x:28+i*138,y:112,w:132,h:34}}
+priv fn ei_device_rect()->Rect {Rect{x:296,y:158,w:276,h:34}}
+priv fn ei_refresh_rect()->Rect {Rect{x:462,y:112,w:110,h:34}}
+priv fn ei_devices(a:[i32])->Vec<i32> needs {InputHost} {if a.len()<8||a[0]!=1 {[]}else{input_indices(a[1])}}
+priv fn ei_selector(a:[i32])->bool needs {InputHost} {ei_devices(a).len()>0}
+priv fn ei_body(height:i32,selector:bool)->Rect {let y=if selector {204}else{158};Rect{x:20,y:y,w:560,h:std.num.max(0,height-y-48)}}
+priv fn ei_popup(height:i32,count:i32)->Rect {let h=std.num.max(36,std.num.min(216,count*36));let y=if 198+h<=height-40 {198}else{std.num.max(112,height-40-h)};Rect{x:296,y:y,w:276,h:h}}
+priv fn ei_row_height(r:InputRow)->i32 {if r.heading {28}else{38}}
+priv fn ei_rows(a:[i32])->Vec<InputRow> needs {InputHost} {if a.len()<8||a[0]!=1 {[]}else{input_rows(a[1],a[2])}}
+priv fn ei_total(rows:[InputRow])->i32 {let n=0i32;for r in rows {n=n+ei_row_height(r)};n+30}
+priv fn ei_device_label(index:i32)->str needs {InputHost} {let name=input_text(index,0);if InputHost.number(index,2)==1 {"${name} · Main"}else{name}}
+priv fn ei_select(mut a:[i32],tab:i32,preferred:i32) needs {InputHost} {
+    a[1]=std.num.max(0,std.num.min(2,tab));a[2]=-1;a[3]=0;a[4]=0;a[5]=0;a[6]=0;a[7]=a[1]
+    let indices=ei_devices(a);if indices.len()>0 {a[2]=indices[0];for i in indices {if i==preferred {a[2]=i}}}
+}
+@c_fn("sangui_shm_embedded_input_reset")
+priv fn ei_reset(available:i32,tab:i32,preferred:i32,mut a:[i32]) needs {InputHost} {if a.len()<8 {return};a[0]=available;ei_select(mut a,tab,preferred)}
+@c_fn("sangui_shm_embedded_input_extent")
+priv fn ei_extent(height:i32,a:[i32],viewport:i32)->i32 needs {InputHost} {
+    if a.len()<8||a[0]!=1 {return 0}
+    if a[3]==1 {let n=ei_devices(a).len().to_i32();return if viewport!=0 {ei_popup(height,n).h}else{n*36}}
+    if ei_edit_open(a) {return 0}
+    if viewport!=0 {ei_body(height,ei_selector(a)).h}else{ei_total(ei_rows(a).view_of())}
+}
+@c_fn("sangui_shm_embedded_input_target")
+priv fn ei_target(a:[i32],height:i32,x:i32,y:i32)->i32 needs {InputHost} {
+    if a.len()<8 {return 0}
+    if ei_edit_open(a) {return ei_edit_target(a,x,y)}
+    if a[3]==1&&a[0]==1 {let n=ei_devices(a).len().to_i32();let r=ei_popup(height,n);if hit(r,x,y) {let i=(y-r.y+std.num.max(0,a[5]))/36;return if i<n {1000+i}else{0}};return 9}
+    for i in 0..3i32 {if hit(ei_tab_rect(i),x,y) {return 1+i}}
+    if a[0]!=0&&hit(ei_refresh_rect(),x,y) {return 4}
+    if a[0]==1&&ei_selector(a)&&hit(ei_device_rect(),x,y) {return 5}
+    if a.len()>=12&&a[0]==1 {let rows=ei_rows(a);let body=ei_body(height,ei_selector(a));let offset=std.num.max(0,std.num.min(std.num.max(0,ei_total(rows.view_of())-body.h),a[4]));let top=body.y-offset;if hit(body,x,y) {for row in rows {let rh=ei_row_height(row);if hit(Rect{x:28,y:top+1,w:544,h:rh-3},x,y)&&ei_editable(row) {return 200+row.option};top=top+rh}}}
+    0
+}
+priv fn ei_action(target:i32,height:i32,mut a:[i32])->i32 needs {InputHost} {
+    if a.len()<8 {return 0}
+    if ei_edit_open(a) {if target==303||target==304 {return 3000+input_edit_nudge(a[9],a[11],if target==303 {-1}else{1})};return target}
+    if target>=200&&target<=210&&a.len()>=12 {return target}
+    if a[3]==1 {
+        if target==9 {a[3]=0;return 1}
+        let indices=ei_devices(a);let i=target-1000
+        if i>=0&&i<indices.len().to_i32() {a[2]=indices[i.to_u64()];a[3]=0;a[4]=0;a[5]=0;a[7]=3;return 1};return 0
+    }
+    if target>=1&&target<=3 {if a[1]!=target-1 {ei_select(mut a,target-1,-1)};return 1}
+    if target==4&&a[0]!=0 {return 2}
+    if target==5&&a[0]==1&&ei_selector(a) {
+        let indices=ei_devices(a);a[6]=0;for i in 0..indices.len() {if indices[i]==a[2] {a[6]=i.to_i32()}}
+        a[3]=1;a[7]=3;let h=ei_popup(height,indices.len().to_i32()).h;a[5]=std.num.max(0,a[6]*36+36-h);return 1
+    }
+    0
+}
+@c_fn("sangui_shm_embedded_input_action")
+priv fn ei_action_abi(target:i32,height:i32,mut a:[i32])->i32 needs {InputHost} {ei_action(target,height,mut a)}
+@c_fn("sangui_shm_embedded_input_key")
+priv fn ei_key(key:i32,height:i32,mut a:[i32])->i32 needs {InputHost} {
+    if a.len()<8 {return 0}
+    if ei_edit_open(a) {let target=ei_edit_key(mut a,key);return ei_action(target,height,mut a)}
+    if a[3]==1 {
+        if key==6||key==7 {return ei_action(9,height,mut a)}
+        if key==1 {return ei_action(1000+a[6],height,mut a)}
+        if key==2||key==3 {let n=ei_devices(a).len().to_i32();if n<=0 {return 0};a[6]=std.num.max(0,std.num.min(n-1,a[6]+(if key==2 {-1}else{1})));let h=ei_popup(height,n).h;let top=a[6]*36;if top<a[5] {a[5]=top}else if top+36>a[5]+h {a[5]=top+36-h};return 1}
+        return 0
+    }
+    if key==2||key==3 {
+        let options:Vec<i32>=[0,1,2]
+        if ei_selector(a) {options.push(3)}
+        options.push(4)
+        let rows=ei_rows(a)
+        if a.len()>=12 {for row in rows {if ei_editable(row) {options.push(10+row.option)}}}
+        let pos=0i32;for i in 0..options.len() {if options[i]==a[7] {pos=i.to_i32()}}
+        let n=std.num.max(0,std.num.min(options.len().to_i32()-1,pos+(if key==2 {-1}else{1})));a[7]=options[n.to_u64()]
+        if a[7]>=10 {let body=ei_body(height,ei_selector(a));let top=0i32;for row in rows {let rh=ei_row_height(row);if row.option==a[7]-10 {if top<a[4] {a[4]=top}else if top+rh>a[4]+body.h {a[4]=std.num.max(0,top+rh-body.h)}};top=top+rh}}
+        return 1
+    }
+    if key==1 {return ei_action(if a[7]>=10 {190+a[7]}else if a[7]==4 {4}else if a[7]==3 {5}else{a[7]+1},height,mut a)}
+    0
+}
+priv fn ei_scrollbar(h:u64,r:Rect,content:i32,offset:i32) needs {HostPagePaint} {let max=content-r.h;if max>0&&r.h>0 {let thumb=std.num.max(12,r.h*r.h/content);let y=r.y+(r.h-thumb)*std.num.max(0,std.num.min(max,offset))/max;hp_fill(h,r.x+r.w-5,y,3,thumb,2,5)}}
+@c_fn("sangui_shm_embedded_input_paint")
+priv fn ei_paint(h:u64,height:i32,a:[i32]) needs {HostPagePaint,InputHost,EmbeddedDisplayPaint} {
+    if a.len()<8 {return}
+    let tabs=["Pointers","Touchpad","Keyboards"];let editing=ei_edit_open(a)
+    for i in 0..3i32 {let r=ei_tab_rect(i);hp_fill(h,r.x,r.y,r.w,r.h,8,if a[1]==i {7}else if editing {0}else{2});if a[7]==i&&!editing {hp_outline(h,r.x,r.y,r.w,r.h,8,10,3)};hp_center(h,tabs[i.to_u64()],r.x,r.y,r.w,r.h,13,0,if editing&&a[1]!=i {5}else{4})}
+    let refresh=ei_refresh_rect();hp_fill(h,refresh.x,refresh.y,refresh.w,refresh.h,8,if a[0]==0||editing {0}else{2});hp_center(h,if a[0]==0 {"Reading…"}else{"Refresh"},refresh.x,refresh.y,refresh.w,refresh.h,13,0,if a[0]==0||editing {5}else{4});if a[7]==4&&a[0]!=0&&!editing {hp_outline(h,refresh.x,refresh.y,refresh.w,refresh.h,8,10,3)}
+    if ei_edit_open(a) {ei_edit_paint(h,a);return}
+    if a[0]!=1 {hp_fit(h,if a[0]==0 {"Reading current input settings"}else{"Input metadata unavailable"},28,174,544,40,16,1,4);hp_fit(h,if a[0]==0 {"Waiting for the compositor"}else{"Requires a complete Hyprland devices reply."},28,214,544,32,13,0,5);return}
+    let selector=ei_selector(a);let indices=ei_devices(a)
+    if selector {let r=ei_device_rect();hp_text(h,"Device",28,r.y,r.h,14,0,4);hp_fill(h,r.x,r.y,r.w,r.h,8,2);if a[7]==3 {hp_outline(h,r.x,r.y,r.w,r.h,8,10,3)};hp_fit(h,ei_device_label(a[2]),r.x+12,r.y,r.w-42,r.h,13,0,4);EmbeddedDisplayPaint.mark(h,0,r.x+r.w-18,r.y+r.h/2,0,0,HostPagePaint.color(5))}
+    let rows=ei_rows(a);let body=ei_body(height,selector);let total=ei_total(rows.view_of());let offset=std.num.max(0,std.num.min(std.num.max(0,total-body.h),a[4]));let y=body.y-offset
+    HostPagePaint.clip(h,body.x,body.y,body.w,body.h)
+    for row in rows {let rh=ei_row_height(row);if y+rh>body.y&&y<body.y+body.h {if row.heading {hp_text(h,row.label,28,y,rh,13,1,5)}else{hp_fill(h,28,y+1,544,rh-3,7,2);hp_fit(h,row.label,40,y,258,rh,13,0,4);let editable=a.len()>=12&&ei_editable(row);hp_fit(h,row.value,308,y,if editable {220}else{250},rh,13,0,if row.value=="Unavailable" {5}else{4});if editable {hp_center(h,">",536,y,24,rh,20,0,5);if a[7]==10+row.option {hp_outline(h,28,y+1,544,rh-3,7,10,3)}}}};y=y+rh}
+    let note=if InputHost.omitted()>0 {"Read-only · Incomplete device rows omitted"}else if a[1]==1 {"Read-only · Per-device touchpad capability not reported"}else{"Global values may be overridden per device"}
+    hp_fit(h,note,28,y,544,30,12,0,5);HostPagePaint.unclip(h);ei_scrollbar(h,body,total,offset)
+    if a[3]==1&&indices.len()>0 {let p=ei_popup(height,indices.len().to_i32());hp_fill(h,p.x,p.y,p.w,p.h,9,1);hp_outline(h,p.x,p.y,p.w,p.h,9,10,6);HostPagePaint.clip(h,p.x+2,p.y+2,p.w-4,p.h-4)
+        for i in 0..indices.len() {let row=p.y+i.to_i32()*36-a[5];if row+36>p.y&&row<p.y+p.h {if i.to_i32()==a[6]||HostPagePaint.hover(h,p.x,row,p.w,36)!=0 {hp_fill(h,p.x+4,row+2,p.w-8,32,6,7)};hp_fit(h,ei_device_label(indices[i]),p.x+12,row,p.w-42,36,13,0,4);if indices[i]==a[2] {EmbeddedDisplayPaint.mark(h,2,p.x,row,p.w,36,HostPagePaint.color(4))}}}
+        HostPagePaint.unclip(h);ei_scrollbar(h,p,indices.len().to_i32()*36,a[5])
+    }
+}

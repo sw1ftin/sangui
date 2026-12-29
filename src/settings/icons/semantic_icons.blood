@@ -6,14 +6,14 @@ namespace sangui
 pub struct SemanticIconOverride {role:str,asset:str}
 pub struct SemanticIconConfig {pack:str,overrides:Vec<SemanticIconOverride>}
 priv fn semantic_icon_roles()->Vec<str> {
-    ["add","apps","arrow","back","battery","battery-charging","bluetooth","bookmark","brightness","caffeine","calendar","camera","check","chevron-down","chevron-left","chevron-right","chevron-up","clipboard","close","copy","folder","forward","grip","list","lock","logout","more","next","notifications","notifications-muted","pause","pen","pin","play","power","previous","profile","rectangle","redact","redo","remove","save","search","settings","text","trash","undo","unpin","volume","volume-muted","wifi","window"]
+    ["add","apps","arrow","back","battery","battery-charging","bluetooth","bookmark","brightness","caffeine","calendar","camera","check","chevron-down","chevron-left","chevron-right","chevron-up","clipboard","close","copy","folder","forward","grip","list","lock","logout","more","next","notifications","notifications-muted","pause","pen","pin","play","power","previous","profile","rectangle","redact","redo","remove","save","search","settings","text","trash","undo","unpin","volume","volume-muted","wifi","window","place-home","place-downloads","place-documents"]
 }
 priv fn semantic_icon_valid_role(role:str)->bool {
     for r in semantic_icon_roles() {if r==role {return true}}
     false
 }
 priv fn semantic_icon_valid_pack(pack:str)->bool {pack=="rail"||pack=="tile"||pack=="gear"}
-priv fn semantic_icon_variant(role:str)->bool {role=="settings"||role=="close"||role=="folder"||role=="lock"||role=="notifications"||role=="pin"||role=="power"||role=="search"}
+priv fn semantic_icon_variant(role:str)->bool {role=="settings"||role=="close"||role=="folder"||role=="lock"||role=="notifications"||role=="pin"||role=="power"||role=="search"||role=="place-home"||role=="place-downloads"||role=="place-documents"}
 priv fn semantic_icon_choices(role:str)->Vec<str> {
     let choices:Vec<str>=[]
     if !semantic_icon_valid_role(role) {return choices}
@@ -39,7 +39,7 @@ priv fn semantic_icon_override(p:SemanticIconConfig,role:str)->str {
 priv fn semantic_icon_set_override(mut p:SemanticIconConfig,role:str,asset:str)->bool {
     if !semantic_icon_valid_asset(role,asset) {return false}
     for i in 0..p.overrides.len() {if p.overrides[i].role==role {p.overrides[i].asset=asset.clone();return true}}
-    if p.overrides.len()>=52 {return false}
+    if p.overrides.len()>=semantic_icon_roles().len() {return false}
     p.overrides.push(SemanticIconOverride{role:role.clone(),asset:asset.clone()});true
 }
 priv fn semantic_icon_reset(mut p:SemanticIconConfig,role:str)->bool {

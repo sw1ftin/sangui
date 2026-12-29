@@ -192,3 +192,16 @@ test "oversized native paste leaves existing selection untouched" {
     let r=edit_text("abc",1,1,1,large,false,0)
     assert r.text=="abc"&&r.cursor==1&&r.anchor==1
 }
+
+test "designer scroll reveals every library and independent widget slot" {
+    let l=designer_metrics([8,1,7],19,680,0)
+    assert l.zone_height==170&&l.library_y==352&&l.inspector_y==594
+    assert l.max_scroll==106&&l.scroll==0
+    let end=designer_metrics([8,1,7],19,680,9999)
+    assert end.scroll==106
+    let large=designer_metrics([32,0,0],64,500,9999)
+    assert large.zone_height==538&&large.library_y==720&&large.inspector_y==1466
+    assert large.scroll==large.max_scroll&&large.inspector_y+192-large.scroll==500
+    let empty=designer_metrics([0,0,0],0,680,-20)
+    assert empty.zone_height==124&&empty.scroll==0
+}

@@ -1,6 +1,6 @@
 # Agent Hub (optional)
 
-Enable **Agent Hub** in the panel constructor; it is off by default. Its button opens an opaque, native side drawer on the output containing the panel, without reserving desktop space. The drawer slides in over 140 ms (instant if motion is disabled). The left/right edge is saved; changes apply the next time it opens. Escape, the close control, or compositor focus loss dismiss the drawer and stop the managed agent. The `agent-hub` CLI opens it on the compositor-selected output; the old `agent-hub-window` command is retained as an alias.
+Enable **Agent Hub** in the panel constructor; it is off by default. Its button opens an opaque, native side drawer on the output containing the panel, without reserving desktop space. The drawer slides in over 140 ms (instant if motion is disabled). Opening from a panel button follows that button’s side on its output, with centered buttons choosing the right edge. The separately saved left/right preference applies to standalone CLI openings. Escape, the close control, or compositor focus loss dismiss the drawer and stop the managed agent. The `agent-hub` CLI opens it on the compositor-selected output; the old `agent-hub-window` command is retained as an alias.
 
 ## Setup once, chat later
 

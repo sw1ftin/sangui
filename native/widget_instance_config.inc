@@ -11,7 +11,7 @@ int cfg_instance_kind(int id){int i=wi_find(id);return i>=0?wi_type(items+i):id<
 static int wi_default_zone(int type){return type==M_WORKSPACES||type==M_SPACER?0:type==M_START||type==M_RUNNER||type==M_TASKS?1:2;}
 static int wi_legacy_zone(int type){const char*n=cfg_module_name(type);if(!*n)return 0;GError*err=NULL;int z=g_key_file_get_integer(key,"zones",n,&err);if(err){g_error_free(err);return wi_default_zone(type);}return z>=0&&z<=2?z:wi_default_zone(type);}
 static int wi_legacy_width(int type){int w=g_key_file_get_integer(key,"widget-width",cfg_module_name(type),NULL);return w>=32&&w<=320?w:0;}
-static int wi_default_option(int type){if(type==M_LANGUAGE)return language;if(type==M_CLOCK)return cfg_clock_default_mode();return 0;}
+static int wi_default_option(int type){if(type==M_LANGUAGE)return language;if(type==M_CLOCK)return cfg_clock_default_mode();if(type==M_MEDIA)return 1;return 0;}
 static struct wi wi_create(int type,int id,int zone){struct wi w={.id=id,.zone=zone,.width=0,.min_width=0,.gap=cfg_gap(),.align=0,.option=wi_default_option(type)};const char*n=cfg_module_name(type);g_snprintf(w.kind,sizeof w.kind,"%s%s",type>=M_PLUGIN?"plugin:":"",type==M_CONTROLS?"control-center":n);return w;}
 _Static_assert(offsetof(struct wi,kind)==7*sizeof(int32_t),"widget ABI scalar layout");
 struct wi_snapshot {int32_t meta[3],fields[64*7];uint8_t kinds[64*80];};
@@ -23,13 +23,14 @@ static void wi_snapshot_read(const struct wi_snapshot*p){
  nm=p->meta[0];undo_nm=p->meta[1];next_id=p->meta[2];
  for(int g=0;g<2;g++){struct wi*list=g?undo_items:items;int n=g?undo_nm:nm;for(int i=0;i<n;i++){int at=g*32+i;memcpy(list+i,p->fields+at*7,7*sizeof(int32_t));memcpy(list[i].kind,p->kinds+at*80,80);}}
 }
+static int wi_dedup_singletons(struct wi*list,int count){int n=0;bool tasks=false,tray=false;for(int i=0;i<count;i++){int type=wi_type(list+i);if(type==M_TASKS){if(tasks)continue;tasks=true;}if(type==M_TRAY){if(tray)continue;tray=true;}list[n++]=list[i];}return n;}
 static bool wi_parse(const char*data){
  struct wi_snapshot p={0};
  if(!data||!sangui_shm_cfg_widget_decode((const uint8_t*)data,strlen(data),p.meta,3,p.fields,64*7,p.kinds,64*80))return false;
- wi_snapshot_read(&p);return true;
+ wi_snapshot_read(&p);nm=wi_dedup_singletons(items,nm);if(undo_nm>=0)undo_nm=wi_dedup_singletons(undo_items,undo_nm);return true;
 }
 static void wi_load(void){next_id=1;malformed_instances=false;char*data=g_key_file_get_string(key,"panel","instances-v1",NULL);if(data){if(wi_parse(data)){g_free(data);return;}malformed_instances=true;g_free(data);}
- for(int i=0;i<nm;i++){items[i]=wi_create(modules[i],next_id++,wi_legacy_zone(modules[i]));items[i].min_width=wi_legacy_width(modules[i]);}undo_nm=-1;}
+ for(int i=0;i<nm;i++){items[i]=wi_create(modules[i],next_id++,wi_legacy_zone(modules[i]));items[i].min_width=wi_legacy_width(modules[i]);}nm=wi_dedup_singletons(items,nm);undo_nm=-1;}
 static bool wi_save(void){
  if(malformed_instances)return true;
  struct wi_snapshot p={0};uint8_t out[16385];wi_snapshot_write(&p);
@@ -46,7 +47,8 @@ static int wi_apply(int op,int a,int b,int c,const char*kind,int option,bool sav
  if(save&&cfg_save()!=0){wi_snapshot_read(&old);return -1;}return rc;
 }
 static int wi_target(int zone,int before){if(!before)return nm;int i=wi_find(before);return i>=0&&items[i].zone==zone?i:-1;}
-int cfg_add_instance(int type,int zone,int before){int target=wi_target(zone,before);if(!*cfg_module_name(type)||target<0)return 0;struct wi w=wi_create(type,next_id,zone);return wi_apply(0,zone,target==nm?0:items[target].id,w.gap,w.kind,w.option,true)>0?INSTANCE_BASE+next_id-1:0;}
+int cfg_can_add_widget(int type){return !malformed_instances&&*cfg_module_name(type)&&nm<32&&next_id<INSTANCE_MAX&&((type!=M_TASKS&&type!=M_TRAY)||wi_find(type)<0);}
+int cfg_add_instance(int type,int zone,int before){if(!cfg_can_add_widget(type))return 0;int target=wi_target(zone,before);if(!*cfg_module_name(type)||target<0)return 0;struct wi w=wi_create(type,next_id,zone);return wi_apply(0,zone,target==nm?0:items[target].id,w.gap,w.kind,w.option,true)>0?INSTANCE_BASE+next_id-1:0;}
 int cfg_panel_undo_available(void){return undo_nm>=0&&!malformed_instances;}
 int cfg_panel_undo(void){return wi_apply(6,0,0,0,NULL,0,true)<0?-1:0;}
 int cfg_zone(int id){int i=wi_find(id);return i>=0?items[i].zone:id<INSTANCE_BASE?wi_legacy_zone(id):0;}

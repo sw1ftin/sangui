@@ -52,6 +52,13 @@ def main():
             assert (w, h) == (520 * scale, 465 * scale)
             green = sum(row.count(bytes((24, 223, 99))) for row in rows)
             assert green >= 100 * scale * scale, 'native application icon missing'
+        for scale in (1,2):
+            before,after=root/f'home-list-before-{scale}.png',root/f'home-list-after-{scale}.png'
+            subprocess.run([binary,'--home-scroll-fixture',str(scale),before,after],env=env,check=True)
+            w,h,a=load_png(before);w2,h2,b=load_png(after)
+            assert (w,h)==(w2,h2)==(320*scale,200*scale)
+            assert a[:54*scale]==b[:54*scale], 'scroll must not move or overpaint header'
+            assert a[54*scale:]!=b[54*scale:], 'native wheel should move list immediately, not jump page'
         # Headless inspection must not mutate even a malformed/hidden history row.
         assert hist.read_text() == original
         (config / 'start-home.ini').write_text('sections=apps,places\nhistory=off\n')
@@ -71,8 +78,15 @@ def main():
                 assert (w, h) == (480 * scale, 520 * scale)
                 greens.append(sum(row.count(bytes((24, 223, 99))) for row in rows[300 * scale:356 * scale]))
             assert greens[0] == 0 and greens[1] > 100 * scale * scale, greens
+        # A compact home has more logical cells than its clipped viewport and
+        # a multi-row folder must traverse every member exactly once.
+        (config / 'config.ini').write_text('[folders]\nWork=' + ';'.join(f'Extra{j:02}.desktop' for j in range(12)) + ';\n')
+        (config / 'start-home.ini').write_text('sections=apps,places\nhistory=off\n')
+        for scale in (1, 2):
+            subprocess.run([binary, '--home-keyboard-fixture', str(scale)], env=env, check=True)
+        assert hist.read_text() == original
 
-    print('Start Home catalog, case, aliases, folders, visibility, icon scale and preview privacy passed')
+    print('Start Home catalog, case, aliases, folders, visibility, icon scale, logical keyboard order and preview privacy passed')
 
 
 if __name__ == '__main__':

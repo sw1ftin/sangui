@@ -50,7 +50,7 @@ priv fn paint_setting(h:u64,s:SettingSlot) needs {ShmHost} {
         if selected {ShmHost.paint_outline(h,x+8+pos-8,cy-8,16,16,16,10,fg)}
         panel_center(h,"${value}%",Rect{x:x+w-58,y:y,w:58,h:ht},13,1,fg)
     } else if s.kind==KIND_ACTION {
-        ShmHost.paint_round(h,x,y,w,ht,14,bg);panel_center(h,if s.code==156 {"Use defaults"} else if s.code==310||s.code==311 {"Open"} else {"Retry player"},Rect{x:x,y:y,w:w,h:ht},13,1,fg)
+        ShmHost.paint_round(h,x,y,w,ht,14,bg);panel_center(h,if s.code==156 {"Use defaults"} else {"Retry player"},Rect{x:x,y:y,w:w,h:ht},13,1,fg)
     } else if s.kind==KIND_TEXT {
         let placeholder=setting_placeholder(s.code);ShmHost.paint_round(h,x,y,w,ht,14,bg)
         if edit {ShmHost.paint_outline(h,x,y,w,ht,14,10,ShmHost.color(10));ShmHost.setting_entry(h,x+10,y,w-20,ht,0,std.bytes.of_str(placeholder))}
@@ -58,25 +58,29 @@ priv fn paint_setting(h:u64,s:SettingSlot) needs {ShmHost} {
     }
 }
 priv fn paint_setting_popup(h:u64,r:Rect) needs {ShmHost} {
-    let a:[i32;5]=[0;5];if ShmHost.setting_popup_register(h,r.x,r.y,r.w,r.h,mut a)==0 {return}
+    let a:[i32;6]=[0;6];if ShmHost.setting_popup_register(h,r.x,r.y,r.w,r.h,mut a)==0 {return}
     let code=a[0];let count=a[1];let offset=a[2];let selected=a[3];let current=a[4]
-    let header=if code==80 {28} else {0};let rows=std.num.max(1,(r.h-8-header)/28);let x=r.x;let y=r.y;let w=r.w;let ht=r.h
-    ShmHost.paint_unclip(h);ShmHost.paint_round(h,x,y,w,ht,18,ShmHost.color(1));ShmHost.paint_outline(h,x,y,w,ht,18,12,ShmHost.color(6))
-    if code==80 {
+    let header=if code==80||code==370 {28} else {0};let viewport=std.num.max(1,r.h-8-header);let x=r.x;let y=r.y;let w=r.w;let ht=r.h
+    let alpha=ShmHost.setting_alpha(h);if alpha<=0 {return}
+    ShmHost.paint_unclip(h);if alpha<100 {ShmHost.paint_group(h,-1)};ShmHost.paint_round(h,x,y,w,ht,18,ShmHost.color(1));ShmHost.paint_outline(h,x,y,w,ht,18,12,ShmHost.color(6))
+    if code==80||code==370 {
         let b:[u8;128]=[0;128];let n=ShmHost.setting_popup_query(h,mut b)
         let q=if n>0&&n<=128 {std.text.from_utf8_lossy(b[0..n.to_u64()])} else {""}
         ShmHost.paint_round(h,x+5,y+4,w-10,24,8,ShmHost.color(2))
         paint_fit(h,if q=="" {"Type to search…"} else {q},Rect{x:x+12,y:y+4,w:w-24,h:24},12,0,ShmHost.color(if q=="" {5} else {4}))
     }
-    if count==0 {paint_fit(h,"No matching themes",Rect{x:x+12,y:y+header+4,w:w-24,h:28},12,0,ShmHost.color(5))}
-    let j=0i32;while j<rows&&j+offset<count {
-        let i=j+offset;let option=ShmHost.setting_popup_option(h,i);let yy=y+4+header+j*28
-        if i==selected||panel_hot(h,x+4,yy,w-8,28) {ShmHost.paint_round(h,x+4,yy,w-8,28,10,ShmHost.color(7))}
+    if count==0 {paint_fit(h,if code==370 {"No matching fonts"} else {"No matching themes"},Rect{x:x+12,y:y+header+4,w:w-24,h:28},12,0,ShmHost.color(5))}
+    ShmHost.editor_clip(h,x+4,y+4+header,w-8,viewport)
+    let i=offset/28;while i<count&&i*28-offset<viewport {
+        let option=ShmHost.setting_popup_option(h,i);let yy=y+4+header+i*28-offset
+        if i==selected||a[5]!=0&&panel_hot(h,x+4,yy,w-8,28) {ShmHost.paint_round(h,x+4,yy,w-8,28,10,ShmHost.color(7))}
         paint_fit(h,setting_text_value(code,option,0),Rect{x:x+12,y:yy,w:w-36,h:28},13,0,ShmHost.color(4))
         if option==current {ShmHost.setting_mark(h,2,x,yy,w,28,ShmHost.color(3))}
-        j=j+1
+        i=i+1
     }
-    if count>rows {let th=std.num.max(10,(ht-12-header)*rows/count);let ty=y+6+header+(ht-12-header-th)*offset/std.num.max(1,count-rows);ShmHost.paint_round(h,x+w-5,ty,2,th,2,ShmHost.color(5))}
+    ShmHost.editor_restore(h)
+    if count*28>viewport {let th=std.num.max(10,(ht-12-header)*viewport/(count*28));let ty=y+6+header+(ht-12-header-th)*offset/std.num.max(1,count*28-viewport);ShmHost.paint_round(h,x+w-5,ty,2,th,2,ShmHost.color(5))}
+    if alpha<100 {ShmHost.paint_group(h,alpha)}
     ShmHost.editor_restore(h)
 }
 

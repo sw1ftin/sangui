@@ -46,6 +46,12 @@ run with the user's own privileges, so only register commands the user trusts
 
 Blood tests use a pure mock argv adapter; `tests/runner_providers.py` additionally runs the actual native activation path with a temporary fake `xdg-open` executable. No website is used.
 
+## Contextual results
+
+Quick Run also ranks real Sangui Settings entries alongside applications. Type a setting name or a common Russian keyword (for example `звук`, `zvuk`, `wallpaper`), optionally using `settings ` or `настройки ` first. Select the result to open the corresponding Settings section, never to change its value. Exact application/alias matches retain priority, and typing does not launch anything.
+
+When Calculator or Unit converter is enabled, a complete expression like `2+3*4` or conversion like `1 km to m` also appears without a prefix. Bare numbers, unfinished expressions and invalid conversions do not create calculator rows. Select the row to copy its result. File, window, emoji, network and command actions still require their explicit triggers; they are not inferred from arbitrary text.
+
 ## Built-in offline actions
 
 Enable individual actions in **Settings → Launcher → General**. They are off by default. Type the prefix and select a result (Enter or left click); typing, navigation and preview rendering never perform the action.

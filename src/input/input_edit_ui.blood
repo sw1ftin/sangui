@@ -1,0 +1,95 @@
+namespace sangui
+priv fn ei_edit_open(a:[i32])->bool {a.len()>=12&&a[8]!=INPUT_CTL_IDLE}
+priv fn ei_editable(row:InputRow)->bool {!row.heading&&row.option>=0&&row.option!=8&&row.value!="Unavailable"&&row.value!="Not reported"}
+priv fn ei_edit_adjustable(id:i32)->bool {id==0||id==6||id==9||id==10}
+priv fn ei_edit_apply(a:[i32])->bool {a[8]==INPUT_CTL_STAGED&&a[10]!=a[11]&&input_edit_valid(a[9],a[11])}
+priv fn ei_edit_button_y(phase:i32)->i32 {if phase==INPUT_CTL_STAGED {316}else{246}}
+priv fn ei_edit_primary(phase:i32)->Rect {Rect{x:438,y:ei_edit_button_y(phase),w:122,h:38}}
+priv fn ei_edit_close(phase:i32)->Rect {Rect{x:28,y:ei_edit_button_y(phase),w:110,h:38}}
+priv fn ei_edit_minus()->Rect {Rect{x:28,y:246,w:46,h:38}}
+priv fn ei_edit_plus()->Rect {Rect{x:514,y:246,w:46,h:38}}
+priv fn ei_edit_track()->Rect {Rect{x:94,y:246,w:400,h:38}}
+priv fn ei_edit_target(a:[i32],x:i32,y:i32)->i32 {
+    let phase=a[8];let id=a[9]
+    if phase==INPUT_CTL_APPLYING||phase==INPUT_CTL_UNDOING {return 0}
+    if hit(ei_edit_close(phase),x,y) {return 301}
+    if hit(ei_edit_primary(phase),x,y) {
+        if ei_edit_apply(a) {return 300}
+        if phase==INPUT_CTL_APPLIED {return 302}
+        return 0
+    }
+    if phase!=INPUT_CTL_STAGED {return 0}
+    if hit(ei_edit_minus(),x,y) {return 303}
+    if hit(ei_edit_plus(),x,y) {return 304}
+    let track=ei_edit_track()
+    if hit(track,x,y) {let value=if ei_edit_adjustable(id) {input_edit_slider(id,x-track.x,track.w)} else if x-track.x<track.w/2 {0}else{1};return 3000+value}
+    0
+}
+priv fn ei_edit_key(mut a:[i32],key:i32)->i32 {
+    let phase=a[8]
+    if phase==INPUT_CTL_APPLYING||phase==INPUT_CTL_UNDOING {return 0}
+    if key==7 {return 301}
+    if key==2||key==3 {
+        let hi=if phase==INPUT_CTL_STAGED||phase==INPUT_CTL_APPLIED {32}else{30}
+        let n=std.num.max(30,std.num.min(hi,a[7]+(if key==2 {-1}else{1})))
+        a[7]=if phase==INPUT_CTL_APPLIED&&n==31 {if key==2 {30}else{32}}else{n}
+        return 1
+    }
+    if phase==INPUT_CTL_STAGED&&a[7]==31 {
+        if key==4 {return 303}
+        if key==5 {return 304}
+    }
+    if key==1 {
+        if a[7]==30 {return 301}
+        if a[7]==32&&ei_edit_apply(a) {return 300}
+        if a[7]==32&&phase==INPUT_CTL_APPLIED {return 302}
+    }
+    0
+}
+priv fn ei_edit_button(h:u64,r:Rect,label:str,enabled:bool,primary:bool) needs {HostPagePaint} {
+    hp_fill(h,r.x,r.y,r.w,r.h,8,if !enabled {0}else if primary||HostPagePaint.hover(h,r.x,r.y,r.w,r.h)!=0 {7}else{2})
+    hp_center(h,label,r.x,r.y,r.w,r.h,13,0,if enabled {4}else{5})
+}
+priv fn ei_edit_paint(h:u64,a:[i32]) needs {HostPagePaint} {
+    let phase=a[8];let id=a[9]
+    hp_fit(h,input_option_label(id),28,158,544,32,17,1,4)
+    let note=match phase {
+        INPUT_CTL_OBSERVING=>"Reading the compositor session…",
+        INPUT_CTL_STAGED=>"Current: ${input_edit_label(id,a[10])}",
+        INPUT_CTL_APPLYING=>"Applying, then checking the exact value…",
+        INPUT_CTL_APPLIED=>"Verified: ${input_edit_label(id,a[11])}",
+        INPUT_CTL_UNDOING=>"Checking and restoring the previous value…",
+        INPUT_CTL_RESTORED=>"Restored: ${input_edit_label(id,a[10])}",
+        INPUT_CTL_UNAVAILABLE=>"Editing unavailable · Requires a supported Lua session",
+        INPUT_CTL_STALE=>"Value or compositor session changed",
+        _=>"Result unknown · Refresh to observe the current value",
+    }
+    hp_fit(h,note,28,192,544,30,13,0,5)
+    if phase==INPUT_CTL_STAGED {
+        let left=ei_edit_minus();let right=ei_edit_plus();let track=ei_edit_track()
+        ei_edit_button(h,left,"-",a[11]>input_edit_min(id),false);ei_edit_button(h,right,"+",a[11]<input_edit_max(id),false)
+        if ei_edit_adjustable(id) {
+            hp_fill(h,track.x,track.y+25,track.w,6,3,2)
+            let units=std.num.max(0,std.num.min(input_edit_max(id)-input_edit_min(id),a[11]-input_edit_min(id)))
+            let knob=track.x+units*track.w/(input_edit_max(id)-input_edit_min(id))
+            hp_fill(h,track.x,track.y+25,knob-track.x,6,3,7);hp_fill(h,knob-8,track.y+20,16,16,8,4)
+            hp_center(h,input_edit_label(id,a[11]),track.x,track.y-4,track.w,24,14,1,4)
+        }else {
+            for i in 0..2i32 {let r=Rect{x:track.x+i*track.w/2+2,y:track.y,w:track.w/2-4,h:track.h};ei_edit_button(h,r,input_edit_label(id,i),true,a[11]==i)}
+        }
+        ei_edit_button(h,ei_edit_primary(phase),"Apply",ei_edit_apply(a),true);if a[7]==31 {hp_outline(h,28,246,532,38,8,10,3)}
+    }
+    if phase==INPUT_CTL_APPLIED {ei_edit_button(h,ei_edit_primary(phase),"Undo",true,false)}
+    if phase!=INPUT_CTL_APPLYING&&phase!=INPUT_CTL_UNDOING {
+        let label=if phase==INPUT_CTL_STAGED||phase==INPUT_CTL_OBSERVING {"Cancel"}else{"Refresh"}
+        ei_edit_button(h,ei_edit_close(phase),label,true,false)
+    }
+    if a[7]==30&&phase!=INPUT_CTL_APPLYING&&phase!=INPUT_CTL_UNDOING {let r=ei_edit_close(phase);hp_outline(h,r.x,r.y,r.w,r.h,8,10,3)}
+    if a[7]==32&&(phase==INPUT_CTL_STAGED||phase==INPUT_CTL_APPLIED) {let r=ei_edit_primary(phase);hp_outline(h,r.x,r.y,r.w,r.h,8,10,3)}
+    hp_fit(h,"Session only · Configuration files are not changed",28,ei_edit_button_y(phase)+50,544,26,12,0,5)
+}
+@c_fn("sangui_shm_input_edit_drag_value")
+priv fn input_edit_drag_value(id:i32,x:i32)->i32 {
+    let r=ei_edit_track()
+    input_edit_slider(id,x-r.x,r.w)
+}

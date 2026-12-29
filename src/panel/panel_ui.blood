@@ -24,10 +24,9 @@ priv fn draw_panel_widgets(h:u64,_compositor:Compositor,clock:str,date:std.time.
     ShmHost.fill(h, ShmHost.color(1))
     ShmHost.rect(h, 0, 0, w, 1, ShmHost.color(6))
     ShmHost.module_reset(h)
-    let media_full=if media_artist!="" {"${media_artist} · ${media_title}"} else {""}
     let data=panel_data()
     let clocks=clock_panel_values(h,date,clock)
-    let slots=panel_specs(data,clocks.view_of())
+    let slots=panel_specs(h,data,clocks.view_of(),controls[CC_BATTERY.to_u64()],media,media_title,media_artist)
     let count=slots.len().to_i32()
     let pad = std.num.min(ShmHost.panel_padding(), w / 2)
     let last=[0i32,0,0]
@@ -72,20 +71,19 @@ priv fn draw_panel_widgets(h:u64,_compositor:Compositor,clock:str,date:std.time.
                             demand.seconds=clock_panel_draw(h,clocks.view_of(),slot.index,cx,cw)||demand.seconds
                         }
                         else if bit!=0 {
-                            if width>=24 {demand.metrics=demand.metrics|bit}
-                            if slot.option==1 {widget_center(h,widget_metric_label(resources,bit),draw_x,0,width,40,12,1,ShmHost.color(4))} else {widget_draw_metric(h,resources,bit,draw_x,width)}
+                            demand.metrics=demand.metrics|widget_resource_panel_mask(kind,slot.option,width)
+                            if kind==20 {widget_draw_resource_bar(h,resources,slot.option,draw_x,width)}
+                            else if slot.option==1 {widget_center(h,if bit==8&&resources.network {widget_rate_compact(resources.down)}else{widget_metric_label(resources,bit)},draw_x,0,width,40,12,1,ShmHost.color(4))} else {widget_draw_metric(h,resources,bit,draw_x,width)}
                         }
                         else {
                             if width>=24 {demand.media=true}
                             let option=slot.option
                             if option==3 {widget_center(h,if (media&2)!=0 {"Playing"} else if (media&1)!=0 {"Paused"} else {"Media"},draw_x,0,width,40,12,1,ShmHost.color(4))}
-                            else if option==1&&media_full!="" {widget_draw_media_bar(h,media,media_full,draw_x,width)}
-                            else if option==2 {widget_draw_media_bar(h,media,"",draw_x,width)}
-                            else {widget_draw_media_bar(h,media,media_title,draw_x,width)}
+                            else {widget_draw_media_bar(h,media,media_title,if option==1 {media_artist}else{""},draw_x,width,option==2)}
                         }
                         ShmHost.widget_unclip(h)
                     }
-                    if kind==CC_MODULE {cc_draw_strip(h,controls,draw_x,width,ShmHost.height(h),network_type)}
+                    if kind==CC_MODULE {if slot.option==1 {cc_draw_strip(h,controls,draw_x,width,ShmHost.height(h),network_type)} else {quick_cluster_draw(h,controls,network_type,draw_x,width,ShmHost.height(h))}}
                     x = x + slot_width + slot.gap
                 }
             }

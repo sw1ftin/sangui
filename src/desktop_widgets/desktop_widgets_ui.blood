@@ -18,9 +18,7 @@ priv fn desktop_draw_body(h:u64,kind:i32,editing:bool,date:std.time.DateTime,his
         widget_label(h,clock_label(date),18,9,204,62,46,1,fg)
         widget_label(h,widget_date_label(date,0,true),20,72,200,24,16,0,muted)
     } else if kind==DESKTOP_MEDIA {
-        widget_label(h,if (status&1)!=0 {if (status&2)!=0 {"Playing"} else {"Paused"}} else {"Media"},16,12,268,18,11,1,muted)
-        widget_label(h,if title!="" {title} else {"No active player"},16,31,268,26,19,1,fg)
-        widget_label(h,artist,16,60,268,20,12,0,muted)
+        widget_media_card_header(h,status,title,artist)
         ShmHost.rect(h,16,92,268,1,ShmHost.color(6))
         for i in 0..3i32 {
             let x=58+i*68

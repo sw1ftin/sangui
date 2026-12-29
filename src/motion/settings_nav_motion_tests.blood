@@ -1,0 +1,22 @@
+namespace sangui
+
+test "settings selection highlights keep stable hit targets and retarget continuously" {
+    let v:[f64;16]=[0.0;16];let t:[u64;13]=[0;13];let out:[i32;3]=[0;3];let pages:[i32;4]=[1,12,6,7]
+    assert settings_nav_motion_frame(0,120,0,900,1,1,0,0,pages,mut v,mut t,mut out)==0
+    assert out==[132,260,135]
+    assert settings_nav_motion_frame(0,120,1000,900,1,6,0,0,pages,mut v,mut t,mut out)==1&&out[1]==260
+    let _=settings_nav_motion_frame(0,120,31000,900,1,6,0,0,pages,mut v,mut t,mut out)
+    let mid=out[1];assert mid>260&&mid<540
+    let _=settings_nav_motion_frame(0,120,31000,900,1,12,0,0,pages,mut v,mut t,mut out);assert out[1]==mid
+    assert settings_nav_motion_frame(0,120,241000,900,1,12,0,0,pages,mut v,mut t,mut out)==0&&out[1]==400
+    assert settings_nav_motion_frame(0,120,242000,900,2,7,0,0,pages,mut v,mut t,mut out)==1&&out[0]==132&&out[1]==680
+    assert settings_nav_motion_frame(3,120,250000,900,2,1,0,0,pages,mut v,mut t,mut out)==0&&out==[180,260,135]
+}
+test "settings highlights reset on geometry, hidden content and reduced motion" {
+    let v:[f64;16]=[0.0;16];let t:[u64;13]=[0;13];let out:[i32;3]=[0;3];let pages:[i32;4]=[1,12,6,7]
+    assert settings_nav_motion_frame(0,120,0,600,1,17,0,0,pages,mut v,mut t,mut out)==0&&out==[-1,440,135]
+    assert settings_nav_motion_frame(0,120,10000,600,1,12,1,1,pages,mut v,mut t,mut out)==0&&out==[-1,-1,0]
+    assert settings_nav_motion_frame(0,120,20000,900,1,12,0,0,pages,mut v,mut t,mut out)==0&&out==[132,400,135]
+    assert settings_nav_motion_frame(2,120,30000,900,1,6,0,0,pages,mut v,mut t,mut out)==0&&out[1]==540
+    assert settings_nav_motion_frame(0,120,40000,900,1,999,0,0,pages,mut v,mut t,mut out)==0&&out[1]==-1
+}

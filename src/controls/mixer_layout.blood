@@ -12,25 +12,24 @@ priv fn mixer_layout(tab:i32,style:i32,items:i32,work_w:i32,work_h:i32)->MixerLa
     let header=if max_h<310||desk&&max_h<344 {122} else {176}
     let want_w=if desk {std.num.max(264,28+std.num.min(5,count)*74)} else {324}
     let w=std.num.min(want_w,max_w)
-    let fit=if desk {std.num.max(1,std.num.min(5,(w-28)/70))} else {
-        let n=std.num.max(1,(max_h-header-8)/40)
-        if count<=n {n} else {std.num.max(1,(max_h-header-36)/40)}
-    }
-    let capacity=std.num.min(count,fit)
-    let more=count>capacity
-    let need=if count==0 {header+32} else if desk {header+156+12+if more {28} else {0}} else {header+40*capacity+8+if more {28} else {0}}
+    let fit=if desk {std.num.max(1,std.num.min(5,(w-28)/74))} else {std.num.max(1,(max_h-header-8)/40)}
+    let more=count>fit;let capacity=std.num.min(count,if more {fit+2} else {fit})
+    let need=if count==0 {header+32} else if desk {header+156+12+if more {10} else {0}} else {header+40*count+8}
     MixerLayout{w:w,h:std.num.min(need,max_h),header:header,capacity:capacity,desk:desk,overflow:more}
 }
 priv fn mixer_geometry_ready(l:MixerLayout,w:i32,h:i32)->bool {l.w>0&&l.h>0&&l.w==w&&l.h==h}
-priv fn mixer_capacity_page(count:i32,page:i32,capacity:i32)->i32 {
-    if capacity<=0 {0} else {std.num.max(0,std.num.min(std.num.max(0,(count-1)/capacity),page))}
-}
+priv fn mixer_scroll_unit(l:MixerLayout)->i32 {if l.desk {74} else {40}}
+priv fn mixer_viewport(l:MixerLayout)->i32 {if l.desk {std.num.max(0,l.w-28)} else {std.num.max(0,l.h-l.header-8)}}
+priv fn mixer_content(l:MixerLayout,count:i32)->i32 {if l.desk&&!l.overflow {mixer_viewport(l)} else {std.num.max(0,count)*mixer_scroll_unit(l)}}
+priv fn mixer_offset(l:MixerLayout,count:i32,offset:i32)->i32 {list_scroll_clamp(offset.to_f64(),mixer_content(l,count),mixer_viewport(l)).to_i32()}
 priv fn mixer_app_rect(l:MixerLayout,i:i32)->Rect {
-    if l.capacity<=0||i<0||i>=l.capacity {return Rect{x:0,y:0,w:0,h:0}}
+    if l.capacity<=0||i<0||!l.overflow&&i>=l.capacity {return Rect{x:0,y:0,w:0,h:0}}
     if !l.desk {return Rect{x:14,y:l.header+i*40,w:l.w-28,h:39}}
-    let width=std.num.min(96,(l.w-28)/l.capacity)
-    Rect{x:(l.w-width*l.capacity)/2+i*width,y:l.header,w:width,h:l.h-l.header-12-if l.overflow {28} else {0}}
+    let width=if l.overflow {74} else {std.num.min(96,(l.w-28)/l.capacity)}
+    Rect{x:if l.overflow {14+i*width} else {(l.w-width*l.capacity)/2+i*width},y:l.header,w:width,h:l.h-l.header-12-if l.overflow {10} else {0}}
 }
+priv fn mixer_shift(l:MixerLayout,r:Rect,offset:i32)->Rect {Rect{x:r.x-if l.desk {offset} else {0},y:r.y-if l.desk {0} else {offset},w:r.w,h:r.h}}
+priv fn mixer_scroll_app(l:MixerLayout,i:i32,offset:i32)->Rect {mixer_shift(l,mixer_app_rect(l,i),offset)}
 priv fn mixer_volume_rect(l:MixerLayout,i:i32)->Rect {
     let r=mixer_app_rect(l,i)
     if l.desk {Rect{x:r.x+6,y:r.y+if r.h<120 {38} else {50},w:r.w-12,h:std.num.max(8,r.h-(if r.h<120 {38} else {50})-26)}}
@@ -48,24 +47,19 @@ priv fn mixer_device_rect(l:MixerLayout,i:i32)->Rect {
 priv fn mixer_master_rect(l:MixerLayout)->Rect {Rect{x:47,y:if l.header<176 {94} else {114},w:l.w-61,h:if l.header<176 {28} else {30}}}
 priv fn mixer_master_mute_rect(l:MixerLayout)->Rect {Rect{x:14,y:if l.header<176 {94} else {114},w:30,h:if l.header<176 {28} else {30}}}
 priv fn mixer_inside(r:Rect,x:i32,y:i32)->bool {r.w>0&&r.h>0&&x>=r.x&&x<r.x+r.w&&y>=r.y&&y<r.y+r.h}
-priv fn mixer_hit_layout(tab:i32,l:MixerLayout,page:i32,count:i32,x:i32,y:i32)->MixerHit {
+priv fn mixer_hit_layout(tab:i32,l:MixerLayout,offset:i32,count:i32,x:i32,y:i32)->MixerHit {
     if l.w<=0||l.h<=0||x<0||x>=l.w||y<0||y>=l.h {return mixer_none()}
     for i in 0..2i32 {
         if mixer_inside(mixer_device_rect(l,i),x,y) {return MixerHit{op:3,row:-1,value:if tab==i+1 {0} else {i+1}}}
     }
-    if l.overflow&&y>=l.h-28&&y<l.h-4 {
-        if x>=l.w-88&&x<l.w-48&&page>0 {return MixerHit{op:4,row:-1,value:0}}
-        if x>=l.w-44&&(page+1)*l.capacity<count {return MixerHit{op:5,row:-1,value:0}}
-    }
     if x>=l.w-44&&y>=if l.header<176 {4} else {10}&&y<if l.header<176 {36} else {42} {return MixerHit{op:6,row:-1,value:0}}
-    if l.capacity<=0 {return mixer_none()}
-    let p=mixer_capacity_page(count,page,l.capacity)
+    if l.capacity<=0||x<14||x>=l.w-14||y<l.header||y>=l.h-(if l.desk {12+if l.overflow {10} else {0}} else {8}) {return mixer_none()}
+    let o=mixer_offset(l,count,offset);let first=if l.overflow {o/mixer_scroll_unit(l)} else {0}
     for i in 0..l.capacity {
-        let row=p*l.capacity+i
-        if row>=count {break}
-        if tab!=0&&mixer_inside(mixer_app_rect(l,i),x,y) {return MixerHit{op:2,row:row,value:1}}
+        let row=first+i;if row>=count {break}
+        if tab!=0&&mixer_inside(mixer_scroll_app(l,row,o),x,y) {return MixerHit{op:2,row:row,value:1}}
         if tab==0 {
-            let mute=mixer_mute_rect(l,i);let volume=mixer_volume_rect(l,i)
+            let mute=mixer_shift(l,mixer_mute_rect(l,row),o);let volume=mixer_shift(l,mixer_volume_rect(l,row),o)
             if mixer_inside(mute,x,y) {return MixerHit{op:1,row:row,value:0}}
             if mixer_inside(volume,x,y) {
                 let fraction=if l.desk {(volume.y+volume.h-6-y)*100/std.num.max(1,volume.h-12)} else {(x-volume.x-16)*100/std.num.max(1,volume.w-32)}

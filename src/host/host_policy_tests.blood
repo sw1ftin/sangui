@@ -18,7 +18,7 @@ test "settings rows exclude inter-row gaps and hidden advanced controls" {
     assert host_settings_body(8,false,116)==8&&host_settings_body(8,false,154)==-1
     assert host_settings_body(8,false,352)==10&&host_settings_body(8,false,386)==11
     assert host_settings_body(8,false,458)==-1&&host_settings_body(8,true,458)==4
-    assert host_settings_body(12,false,240)==2&&host_settings_body(12,false,271)==-1&&host_settings_body(12,false,546)==20
+    assert host_settings_body(12,true,240)==2&&host_settings_body(12,true,271)==-1&&host_settings_body(12,true,546)==20
     assert host_settings_body(14,false,184)==2&&host_settings_body(14,false,260)==1
     assert host_settings_body(17,false,190)==2&&host_settings_body(17,true,410)==5
     assert host_settings_advanced(17,5)&&!host_settings_advanced(17,6)
@@ -127,7 +127,7 @@ test "Places keyboard routing chooses only existing rows and explicit save or re
 
 test "settings click policy preserves disabled advanced actions and row geometry" {
     assert host_settings_click(12,680,false,25,240,0,3).kind==1
-    assert host_settings_click(12,680,false,25,271,0,3).kind==0
+    assert host_settings_click(12,680,false,25,289,0,3).kind==0
     assert host_settings_click(7,680,false,25,545,0,3).kind==0
     assert host_settings_click(7,680,true,25,545,0,3).kind==7
     assert host_settings_click(17,680,false,450,125,0,3).kind==5
@@ -153,4 +153,23 @@ test "panel designer computes insertion and displaced tiles from the same hit sn
     assert d.kind==3&&d.id==0&&d.zone==1
     assert host_designer_drop(hits,240,0,-1,false,760,120,0).kind==5
     assert host_designer_drop(hits,240,0,-1,false,710,450,10001).kind==6
+}
+
+
+test "designer removal is deliberate and direct plus repeats library widgets" {
+    let hits=[10001i32,0,264,114,55,42,9,-1,260,358,109,52]
+    let added=host_designer_drop_layout(hits,240,9,-1,false,360,382,0,50,170,594,true)
+    assert added.kind==7&&added.id==9
+    let removed=host_designer_drop_layout(hits,240,10001,0,true,360,380,0,50,170,594,true)
+    assert removed.kind==6&&removed.id==10001
+    assert host_designer_drop_layout(hits,240,10001,0,true,360,380,0,50,170,594,false).kind==0
+    assert host_designer_drop_layout(hits,240,9,-1,true,360,380,0,50,170,594,true).kind==0
+    assert host_designer_drop_layout(hits,240,10001,0,true,20,380,0,50,170,594,true).kind==0
+}
+
+test "designer drag cannot become click and after clipped tile retains next item" {
+    let hits=[10001i32,0,264,114,55,42,10002,0,324,114,55,42,10003,0,264,160,55,42]
+    let after=host_designer_drop_layout(hits,240,10001,0,true,370,130,0,50,170,594,true)
+    assert after.kind==2&&after.before==10003
+    assert host_designer_drop_layout(hits,240,0,-1,true,770,70,0,50,170,594,true).kind==0
 }

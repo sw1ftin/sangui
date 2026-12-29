@@ -16,7 +16,7 @@ A native, customizable Wayland desktop shell with a Blood event loop and layout 
 ## Arch / CachyOS
 
 ```sh
-sudo pacman -S --needed base-devel clang lld git wayland cairo libxkbcommon glib2 json-c gdk-pixbuf2 librsvg ttf-dejavu hicolor-icon-theme
+sudo pacman -S --needed base-devel clang lld git wayland cairo freetype2 fontconfig libxkbcommon glib2 json-c gdk-pixbuf2 librsvg ttf-dejavu hicolor-icon-theme
 # Install Blood 0.0.25 using https://github.com/anomalyco/blood#readme
 blood toolchain install 0.0.25
 unset BLOOD_CC
@@ -27,7 +27,7 @@ blood build --release -o ./sangui
 ./sangui
 ```
 
-For readable English and Cyrillic text, install at least one system sans and mono font supporting both scripts (for example Noto Sans and Noto Sans Mono or DejaVu Sans). The renderer checks glyph coverage before selecting a face. SVG decoding uses the installed GdkPixbuf loader. GLib/GdkPixbuf are not GTK. Icon search handles the configured theme and inheritance, XDG directories, hicolor/Adwaita/Breeze and pixmaps; missing icons fall back to a monogram. Other distributions with different GLib/GdkPixbuf header directories may need a Clang wrapper with `pkg-config --cflags gio-unix-2.0 gdk-pixbuf-2.0`.
+Geist Regular/Bold are embedded by default, including English and Cyrillic; no separate Geist installation is needed. Appearance → Style lets you select an installed font with the required glyphs and adjust text size from 90–115%. The System choice and monospaced fields use installed fallback fonts supporting both scripts (for example Noto Sans, Noto Sans Mono or DejaVu Sans). FreeType and Fontconfig provide native text rendering and installed-font discovery. SVG decoding uses the installed GdkPixbuf loader. GLib/GdkPixbuf are not GTK. Icon search handles the configured theme and inheritance, XDG directories, hicolor/Adwaita/Breeze and pixmaps; missing icons fall back to a monogram. Other distributions with different GLib/GdkPixbuf header directories may need a Clang wrapper with `pkg-config --cflags gio-unix-2.0 gdk-pixbuf-2.0 freetype2 fontconfig`.
 
 For user-local installation (including the Settings application's official icon), from the built checkout:
 
@@ -55,7 +55,7 @@ After installing Blood and reviewing the distro-specific dependency plan, run th
 ./install.sh --skip-deps
 ```
 
-The installer supplies a temporary Clang wrapper for the distro's GLib/GdkPixbuf headers; direct Blood commands may need the equivalent `pkg-config --cflags gio-unix-2.0 gdk-pixbuf-2.0` flags. The CI workspace tests install PAM development headers separately for the optional locker; these are not a main-shell installer dependency. No automatic dependency installation or live compositor/lockscreen/PAM integration was tested. Debian and other Ubuntu/Fedora releases remain unverified.
+The installer supplies a temporary Clang wrapper for the distro's GLib/GdkPixbuf headers; direct Blood commands may need the equivalent `pkg-config --cflags gio-unix-2.0 gdk-pixbuf-2.0 freetype2 fontconfig` flags. The CI workspace tests install PAM development headers separately for the optional locker; these are not a main-shell installer dependency. No automatic dependency installation or live compositor/lockscreen/PAM integration was tested. Debian and other Ubuntu/Fedora releases remain unverified.
 
 Stop any old panel first. Sangui uses a private, per-display control socket under XDG_RUNTIME_DIR (single daemon per Wayland display).
 

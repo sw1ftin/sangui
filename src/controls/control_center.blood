@@ -62,10 +62,10 @@ priv fn cc_snapshot()->[i32;12] needs {CcHost} {
     v
 }
 priv fn cc_control_variant(kind:i32,mixer:bool,connections:bool)->i32 {
-    if kind==CC_AUDIO&&mixer {1} else if (kind==CC_WIFI||kind==CC_BLUETOOTH)&&connections {2} else if kind==CC_BATTERY {3} else if kind==CC_BRIGHTNESS {4} else {0}
+    if kind==QUICK_OVERVIEW {5} else if kind==CC_AUDIO&&mixer {1} else if (kind==CC_WIFI||kind==CC_BLUETOOTH)&&connections {2} else if kind==CC_BATTERY {3} else if kind==CC_BRIGHTNESS {4} else {0}
 }
 priv fn cc_mask(kind:i32)->i32 {
-    if kind==CC_BATTERY {1}
+    if kind==QUICK_OVERVIEW {63} else if kind==CC_BATTERY {1}
     else if kind==CC_AUDIO {2}
     else if kind==CC_BRIGHTNESS {4}
     else if kind==CC_WIFI {8}

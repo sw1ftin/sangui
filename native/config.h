@@ -2,7 +2,7 @@
 #define SANGUI_CONFIG_H
 #include <glib.h>
 #include <stdint.h>
-enum { M_WORKSPACES=1,M_START,M_TASKS,M_WM_LAYOUT,M_LANGUAGE,M_CLOCK,M_SETTINGS,M_TRAY,M_SPACER,M_SCREENSHOT,M_RUNNER,M_AGENT_HUB,M_CLIPBOARD=13,M_CPU=14,M_MEMORY,M_GPU,M_DISK,M_NETWORK,M_MEDIA,M_CONTROLS=31,M_PLUGIN=100 };
+enum { M_WORKSPACES=1,M_START,M_TASKS,M_WM_LAYOUT,M_LANGUAGE,M_CLOCK,M_SETTINGS,M_TRAY,M_SPACER,M_SCREENSHOT,M_RUNNER,M_AGENT_HUB,M_CLIPBOARD=13,M_CPU=14,M_MEMORY,M_GPU,M_DISK,M_NETWORK,M_MEDIA,M_RESOURCES,M_CONTROLS=31,M_PLUGIN=100 };
 enum { C_BG,C_PANEL,C_CARD,C_ACCENT,C_TEXT,C_MUTED,C_LINE,C_HOVER,C_SELECTED,C_ON_ACCENT,C_FOCUS };
 int cfg_clipboard_enabled(void);
 int cfg_set_clipboard_enabled(int value);
@@ -22,12 +22,17 @@ int cfg_file_picker_provider(void); /* 0 portal (default), 1 Sangui */
 int cfg_set_file_picker_provider(int provider);
 int cfg_set_background_path(const char *path);
 int cfg_set_wallpaper_path(const char *path);
+char *cfg_font_family(void); /* owned UTF-8 family; default Geist */
+int cfg_font_scale(void); /* 90–115 percent */
+int cfg_set_font_family(const char *family);
+int cfg_set_font_scale(int scale);
 void cfg_load(void);
 void cfg_close(void);
 int cfg_save(void);
 int cfg_nmodules(void);
 int cfg_instance(int index);
 int cfg_instance_kind(int id);
+int cfg_can_add_widget(int type);
 int cfg_add_instance(int type,int zone,int before);
 int cfg_instance_min_width(int id);
 int cfg_instance_gap(int id);
@@ -72,6 +77,8 @@ int cfg_set_padding(int value);
 void cfg_cycle_gap(void);
 int cfg_set_gap(int value);
 int cfg_effect_preset(void);
+int cfg_effect_choice(void);
+int cfg_set_effect_choice(int value);
 int cfg_surface_opacity(int mode);
 void cfg_cycle_effect_preset(void);
 int cfg_set_effect_preset(int value);

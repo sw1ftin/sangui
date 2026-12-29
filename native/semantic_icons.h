@@ -2,6 +2,7 @@
 #define SANGUI_SEMANTIC_ICONS_H
 #include <cairo/cairo.h>
 #include <stdint.h>
+#define SEMANTIC_ROLE_LIMIT 55
 
 /* Opaque cache; one per host display/session. No XDG icon changes. */
 typedef struct SemanticIcons SemanticIcons;
