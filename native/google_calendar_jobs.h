@@ -1,12 +1,14 @@
 #ifndef SANGUI_GOOGLE_CALENDAR_JOBS_H
 #define SANGUI_GOOGLE_CALENDAR_JOBS_H
 #include "google_calendar_provider.h"
-enum {GOOGLE_JOB_CONNECT=1,GOOGLE_JOB_DISCONNECT,GOOGLE_JOB_CALENDARS,GOOGLE_JOB_EVENTS,GOOGLE_JOB_TASK_LISTS,GOOGLE_JOB_TASKS};
+#include "google_calendar_write.h"
+enum {GOOGLE_JOB_CONNECT=1,GOOGLE_JOB_DISCONNECT,GOOGLE_JOB_CALENDARS,GOOGLE_JOB_EVENTS,GOOGLE_JOB_TASK_LISTS,GOOGLE_JOB_TASKS,GOOGLE_JOB_WRITE};
 enum {GOOGLE_JOB_ID=1,GOOGLE_JOB_REVISION,GOOGLE_JOB_TITLE,GOOGLE_JOB_SERIES,GOOGLE_JOB_NEXT,GOOGLE_JOB_CURSOR};
 typedef struct GoogleJobs GoogleJobs;
 typedef struct {
  int kind,scopes;gboolean enabled,demand,explicit_action,unlock;
  char connection[33],source[513],page[2049],cursor[2049],min[65],max[65],client_file[4096];
+ GoogleMutation mutation;
 } GoogleJobRequest;
 typedef struct {int phase,kind,status,count,scopes;uint32_t retry_after;} GoogleJobInfo;
 GoogleJobs *google_jobs_new(void);

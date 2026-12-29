@@ -14,7 +14,7 @@ extern int32_t sangui_google_read_fixture(uint64_t h);
 void sangui_google_fixture_wait(void){g_usleep(1000);}
 #endif
 static int reads,refreshes,connects,catalog_reads;
-static gboolean fixture_unlock;
+static gboolean fixture_unlock;static int writes,write_status,write_cancel;
 static gint slow_read;
 static int fake_connect(gboolean action,const GoogleOAuthClient*c,const char*id,int scopes,GCancellable*cancel,GoogleProviderSession*s,GoogleProviderResult*r){
  (void)cancel;assert(action&&c&&scopes==1&&!strcmp(c->secret,"inert-secret"));connects++;g_strlcpy(s->connection,id,33);g_strlcpy(s->token.access,"inert-access",sizeof s->token.access);s->token.scopes=scopes;s->expires_at=g_get_monotonic_time()+60000000;return r->status=0;
@@ -31,13 +31,17 @@ static int fake_read(gboolean enabled,gboolean demand,const GoogleProviderSessio
  const char*json="{\"kind\":\"calendar#events\",\"items\":[{\"id\":\"event\",\"etag\":\"revision\",\"summary\":\"Inert event\",\"status\":\"confirmed\",\"start\":{\"date\":\"2026-12-28\"},\"end\":{\"date\":\"2026-12-29\"}}],\"nextSyncToken\":\"fixture-cursor\"}";
  assert(!google_page_parse((const uint8_t*)json,strlen(json),1,rows));return r->status=0;
 }
+static int fake_write(const char*connection,const GoogleProviderSession*s,const GoogleMutation*m,GCancellable*cancel,GoogleProviderResult*r){
+ assert(!strcmp(connection,s->connection)&&m->confirmed&&m->writable&&m->scopes==5&&(s->token.scopes&5)==5);writes++;if(write_cancel)g_cancellable_cancel(cancel);return r->status=write_status;
+}
 static int fake_erase(const char*connection,gboolean action,GCancellable*cancel){(void)cancel;assert(strlen(connection)==32&&action);return GOOGLE_SECRET_OK;}
 #ifdef SANGUI_GOOGLE_BLOOD_FIXTURE
 extern int32_t sangui_google_popup_fixture(void);
 extern int32_t sangui_google_settings_catalog_fixture(void);
+extern int32_t sangui_google_write_fixture(uint64_t);
 static int popup_enabled;
 static uint64_t settings_demand;static int settings_commits,settings_status;
-uint64_t sangui_shm_google_jobs_new(void){GoogleJobOps ops={fake_connect,fake_refresh,fake_read,fake_erase};return (uint64_t)(uintptr_t)jobs_new_with(&ops);}
+uint64_t sangui_shm_google_jobs_new(void){GoogleJobOps ops={fake_connect,fake_refresh,fake_read,fake_erase,fake_write};return (uint64_t)(uintptr_t)jobs_new_with(&ops);}
 int32_t sangui_shm_google_popup_config(int32_t *flags,uint64_t count,uint8_t*out,uint64_t cap){
  static const uint8_t raw[]="00112233445566778899aabbccddeeff\0\0";assert(count==3&&cap>=sizeof raw);flags[0]=popup_enabled;flags[1]=1;flags[2]=1;memcpy(out,raw,sizeof raw);return sizeof raw;
 }
@@ -57,7 +61,7 @@ static void wait_done(GoogleJobs*j,uint64_t id,GoogleJobInfo *info){
  for(int i=0;i<200;i++){assert(google_jobs_info(j,id,info)==0);if(info->phase==2)return;g_usleep(1000);}assert(!"worker did not finish");
 }
 int main(void){
- GoogleJobOps ops={fake_connect,fake_refresh,fake_read,fake_erase};
+ GoogleJobOps ops={fake_connect,fake_refresh,fake_read,fake_erase,fake_write};
  GoogleJobs*j=jobs_new_with(&ops);assert(j);GoogleJobRequest q={0};GoogleJobInfo info={0};
  q.kind=GOOGLE_JOB_EVENTS;q.scopes=1;strcpy(q.connection,"00112233445566778899aabbccddeeff");strcpy(q.source,"fixture");
  assert(!google_jobs_start(j,&q)&&!reads&&!refreshes);
@@ -89,5 +93,14 @@ int main(void){
  previous=reads;assert(sangui_google_popup_fixture()==0&&reads==previous+1&&catalog_reads==1);puts("PASS: popup demand starts bounded catalog/event read only after explicit synthetic opt-in");
  previous=catalog_reads;assert(sangui_google_settings_catalog_fixture()==0&&catalog_reads==previous+1&&settings_commits==1&&settings_status==0);puts("PASS: explicit Settings source refresh commits the actual Blood catalog without reading event content");
 #endif
+ #ifdef SANGUI_GOOGLE_BLOOD_FIXTURE
+ fixture_unlock=TRUE;write_status=GOOGLE_PROVIDER_WRITE_CONFLICT;int prior_writes=writes;assert(sangui_google_write_fixture((uint64_t)(uintptr_t)j)==0&&writes==prior_writes+1);puts("PASS: actual Blood conditional write gate rejects stale and unconfirmed edits, conflict leaves local snapshot intact");writes=0;
+ #endif
+ fixture_unlock=FALSE;
+ GoogleJobRequest write={.kind=GOOGLE_JOB_WRITE,.scopes=5,.enabled=TRUE,.demand=TRUE,.explicit_action=FALSE};strcpy(write.connection,q.connection);
+ write.mutation=(GoogleMutation){.provider=1,.operation=2,.scopes=5,.kind=1,.enabled=TRUE,.confirmed=TRUE,.writable=TRUE,.source="fixture",.id="event",.revision="\"etag\"",.title="Meeting",.start="2026-12-28",.end="2026-12-29"};
+ assert(!google_jobs_start(j,&write)&&!writes);write.explicit_action=TRUE;write_status=GOOGLE_PROVIDER_WRITE_CONFLICT;
+ id=google_jobs_start(j,&write);assert(id);wait_done(j,id,&info);assert(info.status==GOOGLE_PROVIDER_WRITE_CONFLICT&&writes==1);assert(!google_jobs_consume(j,id));
+ write_status=0;write_cancel=1;id=google_jobs_start(j,&write);assert(id);wait_done(j,id,&info);assert(info.status==GOOGLE_PROVIDER_WRITE_UNCERTAIN&&writes==2);assert(!google_jobs_consume(j,id));puts("PASS: inert write worker requires explicit consent and reports conflict/uncertain cancellation without replay");
  google_jobs_close(j);puts("PASS: actual async job transport stays idle until demand, reuses only native access token, exposes bounded nonsecret rows, and clears session explicitly");
 }
