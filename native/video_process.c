@@ -70,8 +70,9 @@ static int safe_options(const char *opts,const char *path) {
     int n=snprintf(expected,sizeof expected,
         "no-config no-audio loop-file=inf ytdl=no load-scripts=no demuxer=lavf demuxer-lavf-format=%s demuxer-lavf-o=protocol_whitelist=file",fmt);
     if (n<0 || (size_t)n>=sizeof expected) return 0;
-    if (!strcmp(opts,expected)) return 1;
-    return !strncmp(opts,expected,(size_t)n) && !strcmp(opts+n," hwdec=auto-safe");
+    if(strncmp(opts,expected,(size_t)n))return 0;
+    const char*suffix=opts+n;if(!strncmp(suffix," hwdec=auto-safe",16))suffix+=16;
+    return !*suffix||!strcmp(suffix," panscan=1.0")||!strcmp(suffix," keepaspect=no");
 }
 static int poll_child(struct child *c) {
     if (c->pid<=0) return 0;

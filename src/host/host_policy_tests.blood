@@ -11,6 +11,7 @@ test "settings layout uses the same margins on both sides of wide breakpoint" {
     assert host_settings_nav(900,680,10,0,false,true,14,2,[10],270,166)==20403
     assert host_settings_nav(900,680,10,0,false,true,14,2,[10],270,160)==-1
     assert host_settings_nav(900,680,12,0,false,false,0,0,[1,12,6,7,18],380,80)==20212
+    assert host_settings_nav(900,680,35,8,false,false,0,0,[15,21,9,19,27,35,24],740,80)==20224
     assert host_settings_nav(900,680,8,0,false,false,0,0,[8,5],300,422)==20600
 }
 
@@ -135,6 +136,9 @@ test "settings click policy preserves disabled advanced actions and row geometry
     assert host_settings_click(12,680,false,25,289,0,3).kind==0
     assert host_settings_click(7,680,false,25,545,0,3).kind==0
     assert host_settings_click(7,680,true,25,545,0,3).kind==7
+    assert host_settings_click(7,680,false,350,125,0,3).kind==13
+    assert host_settings_click(7,600,false,432,125,0,3).kind==0
+    assert host_settings_click(17,680,false,350,125,0,3).kind==0
     assert host_settings_click(17,680,false,450,125,0,3).kind==5
     assert host_settings_click(1,680,false,300,282,0,2).kind==0
     assert host_settings_click(1,680,false,300,242,0,2).index==1

@@ -83,7 +83,7 @@ install -Dm644 assets/pulse.jpg "$HOME/.local/share/sangui/wallpapers/pulse.jpg"
 install -Dm644 assets/pulse-angular.jpg "$HOME/.local/share/sangui/wallpapers/pulse-angular.jpg"
 ```
 
-Optional extras: `grim`, `slurp`, `wl-clipboard` for capture; an app icon theme such as Breeze; `wpctl`, `pactl`, `brightnessctl` for device controls; `ddcutil` for displays with DDC/CI; `mpvpaper` for video wallpaper. Install only what you use.
+Optional extras: `grim`, `slurp`, `wl-clipboard` for capture; an app icon theme such as Breeze; `wpctl`, `pactl`, `brightnessctl` for device controls; `ddcutil` for displays with DDC/CI; `mpvpaper` for video wallpaper; `ffmpeg` for optional local animated avatar import. Install only what you use.
 
 ## Quick start
 
@@ -198,6 +198,14 @@ resources-y=312
 ```
 
 Per-display positions persist on a completed drop. The default card switches apply to displays without an explicit per-display enabled preference. The visual editor saves explicit preferences and the selected display in single-display mode. On smaller outputs positions are clamped; cards that cannot fit stay dormant. No weather or network provider runs implicitly. CPU/memory sampling and MPRIS share the panel's existing demand-driven services, and disabled desktop widgets add no timers or surfaces.
+
+### Weather
+
+Weather is an optional panel widget, **not installed and not connected by default**. Open Settings → Tools & Services → Weather to add it. Separately enable Open-Meteo network access, then choose a city: type a query, submit the search, and select the intended result. Sangui never infers your location from IP, account, system timezone or device coordinates.
+
+The widget shows the current model-derived temperature and condition when available. Open its forecast for three or five daily entries; select Celsius or Fahrenheit in Settings. Inactive, unavailable, stale and failed states are explicit, not replacement sample data. Removing the widget clears its in-memory forecast. Disabling network access stops all requests immediately; any retained forecast is explicitly marked offline/stale. A city remains saved until explicitly cleared, so removing and re-adding the widget does not require setting it up again.
+
+The optional provider uses the Open-Meteo geocoding and forecast APIs through an installed `/usr/bin/curl` (HTTPS only; no redirects or user curl configuration). No key is required for the provider’s free non-commercial service; see its [terms](https://open-meteo.com/en/terms). Search runs only on explicit submit; forecast refresh is demand-driven with a bounded in-memory cache, 30-minute refresh and no background requests while Weather is absent or not visible. Weather data: [Open-Meteo](https://open-meteo.com/) under [CC BY 4.0](https://open-meteo.com/en/license); city data via [GeoNames](https://www.geonames.org/) through the [Open-Meteo geocoding API](https://open-meteo.com/en/docs/geocoding-api). Temperature values are rounded and optionally converted for display.
 
 ### Workspace overview (Hyprland)
 

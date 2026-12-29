@@ -18,6 +18,10 @@ int main(int argc,char**argv){
  assert(!settings_picker_kind(SET_INPUT_INSPECT)&&!settings_picker_kind(SET_DISPLAY_INSPECT));
  assert(settings_group_for_page(SG_PHYSICAL_DISPLAYS)==SG_DISPLAY_GROUP&&settings_group_first_page(SG_DISPLAY_GROUP)==SG_PHYSICAL_DISPLAYS);
  assert(settings_search_page(104)==SG_INPUT&&settings_search_page(105)==SG_PHYSICAL_DISPLAYS);
+ assert(settings_group_page_count(SG_TOOLS_GROUP)==7&&settings_group_page(SG_TOOLS_GROUP,5)==SG_GOOGLE_CALENDAR&&settings_group_page(SG_TOOLS_GROUP,6)==SG_WEATHER);
+ settings_navigate(s,SG_GOOGLE_CALENDAR,0);assert(settings_nav_hit(s,settings_origin(s)+20+6*80+20,80)==20200+SG_WEATHER);
+ settings_navigate(s,SG_WEATHER,0);assert(settings_nav_hit(s,settings_origin(s)+20+5*80+20,80)==20200+SG_GOOGLE_CALENDAR);
+ assert(settings_group_page_count(SG_PROFILE_GROUP)==2&&settings_group_page(SG_PROFILE_GROUP,1)==SG_WORKSPACE_PROFILES);
  assert(settings_nav_hit(s,20,84+6*48+5)==20100+SG_DISPLAY_GROUP);click(s,20,84+6*48+5);assert(s->settings_tab==SG_PHYSICAL_DISPLAYS);
  assert(!setting_apply(s,SET_DISPLAY_INSPECT,1,1));
  // The actual Settings instance owns the draft and linked advertised dropdowns.

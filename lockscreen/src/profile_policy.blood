@@ -41,7 +41,7 @@ priv fn lock_avatar_format(p:[u8],mut dims:[u32])->i32 {
 }
 @c_fn("pulse_lock_avatar_pixels")
 priv fn lock_avatar_pixels(src:[u8],mut dst:[u32],w:i32,h:i32,channels:i32,ss:i32,ds:i32)->i32 {
-    if w<=0||h<=0||w>192||h>192||(channels!=3&&channels!=4)||ss<w*channels||ds<w {return 0}
+    if w<=0||h<=0||((w>192||h>192)&&(w!=576||h!=384))||(channels!=3&&channels!=4)||ss<w*channels||ds<w {return 0}
     let width=w.to_u64();let rows=h.to_u64();let sc=channels.to_u64();let source_stride=ss.to_u64();let dest_stride=ds.to_u64()
     if src.len()<(rows-1)*source_stride+width*sc||dst.len()<(rows-1)*dest_stride+width {return 0}
     for y in 0..rows {

@@ -24,9 +24,9 @@ test "invalid icons cannot shadow known role defaults" {
 test "every semantic role has independent custom import and persistence" {
     let p=semantic_icon_config()
     let roles=semantic_icon_roles()
-    assert roles.len()==55
+    assert roles.len()==64
     for role in roles {assert semantic_icon_set_override(mut p,role,"local:${role}")}
-    assert p.overrides.len()==55
+    assert p.overrides.len()==64
     let q=semantic_icon_decode(semantic_icon_encode(p))
     for role in roles {assert semantic_icon_resolve(q,role)=="local:${role}"}
     semantic_icon_reset_all(mut q)
@@ -97,4 +97,13 @@ test "built-in Place roles have pack variants and independent overrides" {
     assert semantic_icon_resolve(p,"place-home")=="tile:place-home"
     assert semantic_icon_resolve(p,"place-downloads")=="gear:place-downloads"
     assert semantic_icon_resolve(p,"place-documents")=="gear:place-documents"
+}
+
+test "weather icon roles append without changing existing role indices" {
+    let roles=semantic_icon_roles()
+    assert roles.len()==64&&roles[51]=="window"&&roles[52]=="place-home"&&roles[54]=="place-documents"&&roles[55]=="weather-clear"&&roles[63]=="weather-unknown"
+    let p=semantic_icon_config();assert semantic_icon_resolve(p,"weather-rain")=="common:weather-rain"
+    assert semantic_icon_set_override(mut p,"weather-rain","local:weather-rain")
+    let v:[i32;12]=[0;12];let bar:[i32;2]=[0;2]
+    assert semantic_viewport(mut v,64,650,0,mut bar)==1
 }

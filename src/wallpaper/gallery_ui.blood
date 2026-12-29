@@ -1,0 +1,203 @@
+namespace sangui
+
+priv fn gallery_text(h:u64,i:i32,field:i32)->str needs {ShmHost} {
+    let b=Vec.filled<u8>(4096,0)
+    let n=std.num.max(0,std.num.min(4096,ShmHost.gallery_text(h,i,field,mut b.view_of_mut())))
+    std.text.from_utf8_lossy(b.view_of()[0..n.to_u64()])
+}
+priv fn gallery_items(h:u64)->Vec<GalleryItem> needs {ShmHost} {
+    let items:Vec<GalleryItem>=[]
+    for i in 0..std.num.min(GALLERY_LIMIT,ShmHost.gallery_count(h)) {
+        let kind=ShmHost.gallery_number(h,i,2).to_i32()
+        items.push(GalleryItem{id:ShmHost.gallery_number(h,i,0),stamp:ShmHost.gallery_number(h,i,1),kind:kind,path:gallery_text(h,i,1),label:gallery_text(h,i,0),previewable:kind==GALLERY_STATIC})
+    }
+    items
+}
+priv fn gallery_button(h:u64,r:Rect,t:str,selected:bool) needs {ShmHost} {
+    let bg=ShmHost.color(if selected {8} else {2})
+    ShmHost.paint_round(h,r.x,r.y,r.w,r.h,8,bg)
+    ShmHost.paint_center(h,std.bytes.of_str(t),r.x,r.y,r.w,r.h,13,if selected {1} else {0},ShmHost.color(4))
+    ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,1)
+}
+priv fn gallery_dropdown(h:u64,r:Rect,t:str,selected:bool) needs {ShmHost} {
+    ShmHost.paint_round(h,r.x,r.y,r.w,r.h,8,ShmHost.color(if selected {8} else {2}))
+    ShmHost.paint_center(h,std.bytes.of_str(t),r.x,r.y,r.w-22,r.h,13,0,ShmHost.color(4))
+    let x=r.x+r.w-16;let y=r.y+r.h/2-2;let color=ShmHost.color(5)
+    ShmHost.rect(h,x,y,2,2,color);ShmHost.rect(h,x+2,y+2,2,2,color);ShmHost.rect(h,x+4,y+4,2,2,color);ShmHost.rect(h,x+6,y+2,2,2,color);ShmHost.rect(h,x+8,y,2,2,color)
+    ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,1)
+}
+priv fn gallery_target_text(h:u64,target:u32)->str needs {ShmHost} {
+    if target==0 {return "All displays"}
+    let b=Vec.filled<u8>(128,0);let n=std.num.max(0,std.num.min(128,ShmHost.gallery_output_label(h,target,mut b.view_of_mut())))
+    if n==0 {"Disconnected"} else {std.text.from_utf8_lossy(b.view_of()[0..n.to_u64()])}
+}
+priv fn gallery_fit_text(fit:i32)->str {if fit==1 {"Contain"} else if fit==2 {"Stretch"} else {"Crop"}}
+priv fn gallery_outputs(h:u64)->Vec<u32> needs {ShmHost} {
+    let ids:Vec<u32>=[0u32]
+    for i in 0..std.num.min(16,ShmHost.gallery_output_count(h)) {let id=ShmHost.gallery_output_id(h,i);if id!=0 {ids.push(id)}}
+    ids
+}
+priv fn gallery_option_count(ids:[u32],menu:i32)->i32 {if menu==1 {ids.len().to_i32()} else {3}}
+priv fn gallery_option_rect(l:GalleryLayout,menu:i32)->Rect {
+    let width=(l.width-38)/2
+    Rect{x:if menu==1 {16} else {22+width},y:120,w:width,h:std.num.max(0,l.footer_y-120)}
+}
+priv fn gallery_tab_rect(w:i32,tab:i32)->Rect {
+    let compact=w<420
+    let a=if compact {std.num.min(66,(w-188)/2)}else{84}
+    if tab==3 {Rect{x:16+2*(a+6),y:50,w:if compact {70}else{92},h:30}} else if tab==4 {Rect{x:w-(if compact {84}else{112}),y:50,w:if compact {68}else{96},h:30}} else {Rect{x:16+(tab-1)*(a+6),y:50,w:a,h:30}}
+}
+priv fn gallery_scrollbar_paint(h:u64,l:GalleryLayout,count:i32,offset:i32) needs {ShmHost} {
+    let r=gallery_scrollbar(l,count,offset)
+    if r.w>0 {
+        ShmHost.paint_round(h,r.x,l.grid_y,r.w,l.footer_y-l.grid_y,2,ShmHost.color(6))
+        ShmHost.paint_round(h,r.x,r.y,r.w,r.h,2,ShmHost.color(5))
+    }
+}
+priv fn gallery_draw(h:u64,l:GalleryLayout,items:[GalleryItem],tab:i32,row:i32,selected:u64,notice:str,target:u32,fit:i32,menu:i32,menu_offset:i32,menu_ids:[u32])->i32 needs {ShmHost} {
+    let ready=ShmHost.begin(h);if ready!=1 {return ready}
+    ShmHost.fill(h,ShmHost.color(0))
+    if !l.valid {return ShmHost.present(h)}
+    let fg=ShmHost.color(4);let muted=ShmHost.color(5);let accent=ShmHost.color(3)
+    let w=l.width
+    ShmHost.text(h,std.bytes.of_str("Wallpapers"),16,10,32,22,1,fg)
+    gallery_button(h,gallery_tab_rect(w,1),"Static",tab==GALLERY_STATIC)
+    gallery_button(h,gallery_tab_rect(w,2),"Live",tab==GALLERY_LIVE)
+    gallery_button(h,gallery_tab_rect(w,3),"Wallhaven",false)
+    gallery_button(h,gallery_tab_rect(w,4),"Browse…",false)
+    let width=(w-38)/2
+    gallery_button(h,Rect{x:w-146,y:10,w:130,h:30},"Palette source",false)
+    gallery_dropdown(h,Rect{x:16,y:88,w:width,h:30},gallery_target_text(h,target),menu==1)
+    gallery_dropdown(h,Rect{x:22+width,y:88,w:width,h:30},gallery_fit_text(fit),menu==2)
+    let current_bytes=Vec.filled<u8>(4096,0);let current_n=std.num.max(0,std.num.min(4096,ShmHost.gallery_current(h,target,tab,mut current_bytes.view_of_mut())));let current=std.text.from_utf8_lossy(current_bytes.view_of()[0..current_n.to_u64()])
+    let cached:Vec<GalleryThumbKey>=[];let active:Vec<GalleryThumbTicket>=[]
+    let scale=ShmHost.gallery_scale(h)
+    ShmHost.editor_clip(h,16,l.grid_y,w-32,l.footer_y-l.grid_y)
+    for i in gallery_pixel_visible(l,items.len().to_i32(),row) {
+        let item=items[i.to_u64()];let r=gallery_pixel_card(l,i,row)
+        ShmHost.paint_round(h,r.x,r.y,r.w,r.h,8,ShmHost.color(2))
+        let key=gallery_thumb_key(item,l,scale)
+        let state=if item.previewable {ShmHost.gallery_thumb_state(h,key.id,key.stamp,key.width,key.height)} else {-1}
+        if state==1 {ShmHost.gallery_thumb_draw(h,key.id,key.stamp,key.width,key.height,r.x+2,r.y+2,r.w-4,l.image_h-4)}
+        else {
+            let label=if item.kind==GALLERY_LIVE {"Video wallpaper"} else if state<0 {"Preview unavailable"} else {"Loading preview"}
+            ShmHost.paint_center(h,std.bytes.of_str(label),r.x,r.y,r.w,l.image_h,12,0,muted)
+        }
+        if state==2 {active.push(GalleryThumbTicket{key:key,generation:1})}
+        else if state!=0 {cached.push(key)}
+        home_label(h,item.label,Rect{x:r.x+8,y:r.y+l.image_h,w:r.w-16,h:28},12,0,fg)
+        if item.path==current {
+            ShmHost.paint_round(h,r.x+7,r.y+7,68,22,6,ShmHost.color(2))
+            ShmHost.paint_center(h,std.bytes.of_str(if target==0 {"Fallback"} else {"Current"}),r.x+7,r.y+7,68,22,11,1,fg)
+        }
+        if selected==item.id {ShmHost.paint_outline(h,r.x,r.y,r.w,r.h,8,20,accent)}
+        let top=std.num.max(l.grid_y,r.y);let bottom=std.num.min(l.footer_y,r.y+r.h)
+        ShmHost.cursor_region(h,r.x,top,r.w,bottom-top,1)
+    }
+    ShmHost.editor_restore(h)
+    gallery_scrollbar_paint(h,l,items.len().to_i32(),row)
+    for req in gallery_pixel_thumb_requests(l,items,row,scale,1,true,cached.view_of(),active.view_of()) {
+        let k=req.key;ShmHost.gallery_thumb_request(h,k.id,k.stamp,k.width,k.height)
+    }
+    let status=ShmHost.gallery_status(h)
+    if items.len()==0 {
+        let empty=if status==2 {"Scanning folder…"} else if status<0 {"Cannot read this folder"} else if tab==GALLERY_LIVE {"No video wallpapers in this folder"} else {"No images in this folder"}
+        ShmHost.paint_center(h,std.bytes.of_str(empty),16,l.grid_y,w-32,std.num.max(30,l.footer_y-l.grid_y),14,0,muted)
+    }
+    ShmHost.rect(h,16,l.footer_y,w-32,1,ShmHost.color(6))
+    let item_at=gallery_selected(items,selected)
+    let detail=if notice!="" {notice} else if item_at>=0 {items[item_at.to_u64()].label} else {"${items.len()} ${if tab==GALLERY_LIVE {"videos"} else {"images"}}${if ShmHost.gallery_truncated(h)!=0 {" · Folder limit reached"} else {""}}"}
+    home_label(h,detail,Rect{x:16,y:l.footer_y+6,w:w-216,h:36},12,0,muted)
+    let apply=Rect{x:w-190,y:l.footer_y+11,w:86,h:32}
+    let enabled=false
+    if item_at>=0&&gallery_target_text(h,target)!="Disconnected" {if tab==GALLERY_STATIC {let k=gallery_thumb_key(items[item_at.to_u64()],l,scale);enabled=ShmHost.gallery_thumb_state(h,k.id,k.stamp,k.width,k.height)==1} else {enabled=ShmHost.gallery_output_count(h)>0}}
+    if enabled {gallery_button(h,apply,"Apply",true)} else {ShmHost.paint_round(h,apply.x,apply.y,apply.w,apply.h,8,ShmHost.color(2));ShmHost.paint_center(h,std.bytes.of_str("Apply"),apply.x,apply.y,apply.w,apply.h,13,0,muted)}
+    gallery_button(h,Rect{x:w-96,y:l.footer_y+11,w:80,h:32},"Close",false)
+    if menu!=0 {
+        let popup=gallery_option_rect(l,menu);let count=gallery_option_count(menu_ids,menu)
+        ShmHost.paint_round(h,popup.x,popup.y,popup.w,popup.h,8,ShmHost.color(0))
+        ShmHost.editor_clip(h,popup.x,popup.y,popup.w,popup.h)
+        for i in 0..count {
+            let y=popup.y+i*32-menu_offset
+            if y+30>popup.y&&y<popup.y+popup.h {
+                let choice=if menu==1 {menu_ids[i.to_u64()]} else {i.to_u32()}
+                let title=if menu==1 {gallery_target_text(h,choice)} else {gallery_fit_text(i)}
+                gallery_button(h,Rect{x:popup.x+2,y:y,w:popup.w-4,h:30},title,if menu==1 {choice==target} else {i==fit})
+            }
+        }
+        ShmHost.editor_restore(h)
+    }
+    ShmHost.agent_choose_draw(h)
+    if ShmHost.present(h)<0 {-1} else {1}
+}
+priv fn gallery_run()->u8 needs {ShmHost,std.sys.Stdio} {
+    let h=ShmHost.gallery_open();if h==0 {std.sys.Stdio.eprintln("sangui: cannot open wallpaper gallery");return 2u8};defer ShmHost.close(h)
+    let notice=if ShmHost.gallery_init(h,std.bytes.of_str(""))==0 {""} else {"Choose a folder to browse"}
+    let items:Vec<GalleryItem>=[];let tab=GALLERY_STATIC;let row=0;let selected=0u64;let dirty=true
+    let press:i32=-1;let px:i32=0;let py:i32=0
+    let scrolling=spring_state(0.0,ShmHost.now_us());let presented_row=0
+    let target=0u32;let fit=0;let menu=0;let menu_offset=0;let menu_ids:Vec<u32>=[]
+    loop {
+        let l=gallery_layout(ShmHost.width(h),ShmHost.height(h))
+        if spring_active(scrolling) {dirty=true;spring_step(mut scrolling,ShmHost.now_us());let next=gallery_pixel_scroll(l,items.len().to_i32(),scrolling.value.to_i32(),0);if next!=row {row=next;dirty=true};if !spring_active(scrolling) {dirty=true}}
+        ShmHost.cc_motion_frames(h,if spring_active(scrolling) {1} else {0})
+        if dirty {items=gallery_filter(gallery_items(h).view_of(),tab,"");row=gallery_pixel_scroll(l,items.len().to_i32(),row,0);if gallery_selected(items.view_of(),selected)<0 {selected=0};let rendered=gallery_draw(h,l,items.view_of(),tab,row,selected,notice,target,fit,menu,menu_offset,menu_ids.view_of());if rendered<0 {return 2u8};if rendered==1 {presented_row=row};dirty=false}
+        let ev=ShmHost.poll(h,-1);if ev&1!=0 {return 0u8}
+        if ev&2!=0||ev&4!=0 {dirty=true}
+        let chosen=ShmHost.gallery_choose_finish(h)
+        if chosen!=0 {if chosen==1 {selected=0;row=0;scrolling=spring_state(0.0,ShmHost.now_us());notice=""} else if chosen==-2 {notice="Folder chooser unavailable"};dirty=true;press=-1}
+        let input=ShmHost.editor_input(h)
+        while input!=0 {
+            let kind=(input>>32).to_i32();let x=((input>>16)&65535).to_i16().to_i32();let y=(input&65535).to_i16().to_i32()
+            if kind==1 {if spring_active(scrolling) {row=presented_row;scrolling=spring_state(row.to_f64(),ShmHost.now_us());press=-1} else {press=1;px=x;py=y}}
+            else if kind==4 {press=-1}
+            else if kind==5||kind==6||kind==12||kind==13 {
+                let delta=if kind==12||kind==13 {x} else if kind==5 {-48} else {48}
+                if menu!=0 {let rect=gallery_option_rect(l,menu);menu_offset=std.num.max(0,std.num.min(std.num.max(0,gallery_option_count(menu_ids,menu)*32-rect.h),menu_offset+delta))}
+                else if kind==13&&ShmHost.animation_scheme()<2 {
+                    let target=gallery_pixel_scroll(l,items.len().to_i32(),if spring_active(scrolling) {scrolling.target.to_i32()} else {row},delta)
+                    spring_retarget(mut scrolling,target.to_f64(),ShmHost.now_us(),spring_spec(.Standard,.Fast,.Effects,0,0.0))
+                } else {row=gallery_pixel_scroll(l,items.len().to_i32(),row,delta);scrolling=spring_state(row.to_f64(),ShmHost.now_us())}
+                press=-1
+            }
+            else if kind==3&&press==1&&(px-x)<=6&&(x-px)<=6&&(py-y)<=6&&(y-py)<=6 {
+                press=-1
+                let width=(l.width-38)/2
+                if menu!=0 {
+                    let rect=gallery_option_rect(l,menu);let i=(y-rect.y+menu_offset)/32
+                    if hit(rect,x,y)&&i>=0&&i<gallery_option_count(menu_ids,menu) {if menu==1 {target=menu_ids[i.to_u64()];fit=ShmHost.gallery_target_fit(h,target,tab)} else {fit=i}}
+                    menu=0;menu_offset=0
+                }
+                else if hit(Rect{x:16,y:88,w:width,h:30},x,y) {menu=1;menu_offset=0;menu_ids=gallery_outputs(h)}
+                else if hit(Rect{x:22+width,y:88,w:width,h:30},x,y) {menu=2;menu_offset=0}
+                else if hit(Rect{x:l.width-146,y:10,w:130,h:30},x,y) {notice=if ShmHost.gallery_palette(h,target)==0 {"Palette source saved"} else {"Select a connected display"}}
+                else if hit(gallery_tab_rect(l.width,1),x,y) {tab=GALLERY_STATIC;fit=ShmHost.gallery_target_fit(h,target,tab);selected=0;row=0;scrolling=spring_state(0.0,ShmHost.now_us())}
+                else if hit(gallery_tab_rect(l.width,2),x,y) {tab=GALLERY_LIVE;fit=ShmHost.gallery_target_fit(h,target,tab);selected=0;row=0;scrolling=spring_state(0.0,ShmHost.now_us())}
+                else if hit(gallery_tab_rect(l.width,3),x,y) {let result=wallhaven_run(h,target,fit);if result>0 {return 0u8};if result<0 {return 2u8};dirty=true;press=-1}
+                else if hit(gallery_tab_rect(l.width,4),x,y) {if ShmHost.gallery_choose(h)==0 {notice="Folder chooser unavailable"}}
+                else if hit(Rect{x:l.width-190,y:l.footer_y+11,w:86,h:32},x,y) {
+                    let i=gallery_selected(items.view_of(),selected)
+                    if i>=0&&gallery_target_text(h,target)!="Disconnected" {
+                        let k=gallery_thumb_key(items[i.to_u64()],l,ShmHost.gallery_scale(h))
+                        if (tab==GALLERY_STATIC&&ShmHost.gallery_thumb_state(h,k.id,k.stamp,k.width,k.height)==1)||(tab==GALLERY_LIVE&&ShmHost.gallery_output_count(h)>0) {
+                            let rc=ShmHost.gallery_apply_target(h,k.id,k.stamp,k.width,k.height,target,fit)
+                            notice=if rc==1 {"Wallpaper selection saved"} else if rc==2 {"Saved · shell is not running"} else if rc==3 {"Saved · enable managed wallpaper in Settings"} else {"Cannot apply wallpaper; reload folder"}
+                        }
+                    }
+                }
+                else if hit(Rect{x:l.width-96,y:l.footer_y+11,w:80,h:32},x,y) {return 0u8}
+                else {let i=gallery_pixel_hit(l,items.len().to_i32(),row,x,y);if i>=0 {selected=items[i.to_u64()].id;notice=""}}
+            }
+            dirty=true;input=ShmHost.editor_input(h)
+        }
+    }
+    0u8
+}
+priv fn gallery_preview(root:str,out:str,w:i32,ht:i32,scale:i32)->u8 needs {ShmHost} {
+    let h=ShmHost.preview_scaled(w,ht,scale);if h==0 {return 2u8};defer ShmHost.close(h)
+    ShmHost.mode(h,230);if ShmHost.gallery_init(h,std.bytes.of_str(root))!=0 {return 2u8}
+    ShmHost.gallery_wait(h)
+    let items=gallery_filter(gallery_items(h).view_of(),GALLERY_STATIC,"");let l=gallery_layout(w,ht)
+    for i in 0..12 {if gallery_draw(h,l,items.view_of(),GALLERY_STATIC,0,if items.len()>0 {items[0].id} else {0},"",0,0,0,0,[])<0 {return 2u8};ShmHost.gallery_wait(h)}
+    if ShmHost.save(h,std.bytes.of_str(out))==0 {0u8} else {2u8}
+}

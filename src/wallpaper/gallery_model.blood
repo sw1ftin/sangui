@@ -1,0 +1,85 @@
+namespace sangui
+
+priv const GALLERY_LIMIT:i32=1024
+priv const GALLERY_CROP:i32=0
+priv const GALLERY_CONTAIN:i32=1
+priv const GALLERY_STRETCH:i32=2
+
+@derive(Copy)
+priv struct GalleryLayout {valid:bool,width:i32,height:i32,columns:i32,rows:i32,tile_w:i32,tile_h:i32,image_h:i32,grid_y:i32,footer_y:i32}
+priv fn gallery_layout(w:i32,h:i32)->GalleryLayout {
+    let l=GalleryLayout{valid:false,width:w,height:h,columns:0,rows:0,tile_w:0,tile_h:0,image_h:0,grid_y:126,footer_y:h-58}
+    if w<300||h<300||w>1920||h>1080 {return l}
+    let space=w-32
+    l.columns=std.num.min(5,std.num.max(1,(space+12)/176))
+    l.tile_w=(space-(l.columns-1)*12)/l.columns
+    let vertical=l.footer_y-l.grid_y
+    l.image_h=std.num.min(std.num.min(160,l.tile_w*9/16),std.num.max(60,vertical-28))
+    l.tile_h=l.image_h+28
+    l.rows=(vertical+12)/(l.tile_h+12)
+    l.valid=l.rows>0&&l.tile_w>0
+    l
+}
+priv fn gallery_empty_rect()->Rect {Rect{x:0,y:0,w:0,h:0}}
+priv fn gallery_scroll(l:GalleryLayout,count:i32,row:i32,delta:i32)->i32 {
+    if !l.valid||count<=0||count>GALLERY_LIMIT {return 0}
+    let total=(count+l.columns-1)/l.columns
+    std.num.max(0i64,std.num.min(row.to_i64()+delta.to_i64(),std.num.max(0,total-l.rows).to_i64())).to_i32()
+}
+priv fn gallery_card(l:GalleryLayout,index:i32,first_row:i32)->Rect {
+    if !l.valid||index<0||index>=GALLERY_LIMIT||first_row<0 {return gallery_empty_rect()}
+    let row=index/l.columns
+    if row<first_row||row-first_row>=l.rows {return gallery_empty_rect()}
+    Rect{x:16+(index%l.columns)*(l.tile_w+12),y:l.grid_y+(row-first_row)*(l.tile_h+12),w:l.tile_w,h:l.tile_h}
+}
+priv fn gallery_visible(l:GalleryLayout,count:i32,first_row:i32)->Vec<i32> {
+    let ids:Vec<i32>=[]
+    if !l.valid||count<=0||count>GALLERY_LIMIT {return ids}
+    let row=gallery_scroll(l,count,first_row,0)
+    let first=row*l.columns;let last=std.num.min(count,first+l.columns*l.rows)
+    for i in first..last {ids.push(i)}
+    ids
+}
+priv fn gallery_hit(l:GalleryLayout,count:i32,first_row:i32,x:i32,y:i32)->i32 {
+    let row=gallery_scroll(l,count,first_row,0)
+    for i in gallery_visible(l,count,row) {if hit(gallery_card(l,i,row),x,y) {return i}}
+    -1
+}
+
+priv fn gallery_fit(mode:i32,iw:i32,ih:i32,ow:i32,oh:i32)->Rect {
+    let r=gallery_fit_rect(mode,iw,ih,ow,oh);Rect{x:r.x,y:r.y,w:r.w,h:r.h}
+}
+
+priv fn gallery_pixel_scroll(l:GalleryLayout,count:i32,offset:i32,delta:i32)->i32 {
+    if !l.valid||count<=0||count>GALLERY_LIMIT {return 0}
+    let rows=(count+l.columns-1)/l.columns
+    let max=std.num.max(0,rows*(l.tile_h+12)-12-(l.footer_y-l.grid_y))
+    std.num.max(0i64,std.num.min(max.to_i64(),offset.to_i64()+delta.to_i64())).to_i32()
+}
+priv fn gallery_pixel_card(l:GalleryLayout,index:i32,offset:i32)->Rect {
+    if !l.valid||index<0||index>=GALLERY_LIMIT||offset<0 {return gallery_empty_rect()}
+    Rect{x:16+(index%l.columns)*(l.tile_w+12),y:l.grid_y+(index/l.columns)*(l.tile_h+12)-offset,w:l.tile_w,h:l.tile_h}
+}
+priv fn gallery_pixel_visible(l:GalleryLayout,count:i32,offset:i32)->Vec<i32> {
+    let ids:Vec<i32>=[]
+    if !l.valid||count<=0||count>GALLERY_LIMIT {return ids}
+    let p=gallery_pixel_scroll(l,count,offset,0);let stride=l.tile_h+12
+    let start=(p/stride)*l.columns
+    let end=std.num.min(count,((p+l.footer_y-l.grid_y+stride-1)/stride)*l.columns)
+    for i in start..end {let r=gallery_pixel_card(l,i,p);if r.y+r.h>l.grid_y&&r.y<l.footer_y {ids.push(i)}}
+    ids
+}
+priv fn gallery_pixel_hit(l:GalleryLayout,count:i32,offset:i32,x:i32,y:i32)->i32 {
+    if y<l.grid_y||y>=l.footer_y {return -1}
+    let p=gallery_pixel_scroll(l,count,offset,0)
+    for i in gallery_pixel_visible(l,count,p) {if hit(gallery_pixel_card(l,i,p),x,y) {return i}}
+    -1
+}
+priv fn gallery_scrollbar(l:GalleryLayout,count:i32,offset:i32)->Rect {
+    let max=gallery_pixel_scroll(l,count,0,1000000)
+    if max==0 {return gallery_empty_rect()}
+    let viewport=l.footer_y-l.grid_y
+    let size=std.num.min(viewport,std.num.max(16,viewport*viewport/(max+viewport)))
+    let y=l.grid_y+(viewport-size)*gallery_pixel_scroll(l,count,offset,0)/max
+    Rect{x:l.width-10,y:y,w:4,h:size}
+}

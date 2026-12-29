@@ -37,7 +37,7 @@ jobs:
       - name: Install Arch build dependencies
         if: matrix.distro == 'arch'
         run: |
-          pacman -Syu --noconfirm --needed base-devel clang lld git pkgconf curl python \
+          pacman -Syu --noconfirm --needed base-devel clang lld git pkgconf curl python python-pillow \
             wayland cairo freetype2 fontconfig libxkbcommon glib2 json-c gdk-pixbuf2 librsvg ttf-dejavu \
             hicolor-icon-theme pam dbus libsecret tzdata
 
@@ -49,7 +49,7 @@ jobs:
             build-essential clang lld git pkg-config libwayland-dev libcairo2-dev libfreetype-dev libfontconfig1-dev \
             libxkbcommon-dev libglib2.0-dev libjson-c-dev libgdk-pixbuf-2.0-dev \
             librsvg2-common fonts-dejavu-core fonts-dejavu-mono hicolor-icon-theme \
-            libpam0g-dev curl libcurl4-openssl-dev libsecret-1-dev ca-certificates python3 util-linux passwd dbus tzdata
+            libpam0g-dev curl libcurl4-openssl-dev libsecret-1-dev ca-certificates python3 python3-pil ffmpeg util-linux passwd dbus tzdata
 
       - name: Install Fedora build dependencies
         if: matrix.distro == 'fedora'
@@ -57,7 +57,7 @@ jobs:
           dnf -y install gcc clang lld git pkgconf-pkg-config wayland-devel cairo-devel freetype-devel fontconfig-devel \
             libxkbcommon-devel glib2-devel json-c-devel gdk-pixbuf2-devel librsvg2 \
             dejavu-sans-fonts dejavu-sans-mono-fonts hicolor-icon-theme pam-devel libcurl-devel libsecret-devel \
-            tar gzip util-linux shadow-utils diffutils python3 dbus-daemon tzdata
+            tar gzip util-linux shadow-utils diffutils python3 python3-pillow dbus-daemon tzdata
           command -v curl >/dev/null || dnf -y install curl-minimal
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -151,7 +151,7 @@ jobs:
             blood build --release -o ./sangui
             python3 tests/input_embedded_visual.py ./sangui
           fi
-          SANGUI_REQUIRE_INPUT_ENDPOINT=1 sh tests/service_policy_native.sh
+          SANGUI_REQUIRE_INPUT_ENDPOINT=1 sh tests/service_policy_native.sh </dev/null
           sh tests/google_calendar_native.sh
           python3 tests/video_wallpaper.py
           bash tests/install_test.sh

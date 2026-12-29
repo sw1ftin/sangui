@@ -1,6 +1,6 @@
 namespace sangui
 
-priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost, ShortcutHost, RecordingHost, AgendaHost, InputHost, DisplayHost, GoogleJobsHost, GooglePopupHost, GoogleSettingsCatalogHost, GoogleEditorHost } {
+priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost, ShortcutHost, RecordingHost, AgendaHost, InputHost, DisplayHost, GoogleJobsHost, GooglePopupHost, GoogleSettingsCatalogHost, GoogleEditorHost, WeatherHost } {
     let args = std.os.args()
     if args.len()==2&&args[0]=="--display-guardian-fd"&&args[1]=="3" {return DisplayHost.guardian_child(3).to_u8()}
     ShmHost.cfg_open()
@@ -42,7 +42,8 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     let _theme_export=export_target_themes(mut app_theme_state)
     let palette=palette_transition(current_palette_target())
     ShmHost.palette_present(palette.current)
-    let wallpaper=if ShmHost.wallpaper_managed()!=0 { ShmHost.wallpaper_open() } else { 0u64 }
+    let wall_fallback=ShmHost.wallpaper_managed()!=0&&ShmHost.video_has_named(probe)==0
+    let wallpaper=if wall_fallback { ShmHost.wallpaper_open() } else { 0u64 }
     let wall_rev=ShmHost.wallpaper_revision()
     let wall_dirty=wallpaper!=0
     let video=video_slots()
@@ -75,8 +76,9 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     let google_write=google_editor_write();defer google_editor_close(mut google_write)
     let google_day=AgendaDate{year:0,month:0,day:0}
     let google_catalog_runtime=google_settings_catalog_runtime();defer google_settings_catalog_close(mut google_catalog_runtime)
+    let weather=weather_runtime_live();let weather_height=0i32
     let resources=widget_resources_new()
-    let demand=WidgetDemand{metrics:0,media:false,seconds:false}
+    let demand=WidgetDemand{metrics:0,media:false,seconds:false,weather:false}
     let sampled_mask=0i32
     let media_enabled=false
     let media_revision=WidgetHost.media_revision()
@@ -192,7 +194,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             }
         }
         if dirty||panel_has_dirty(panels) {
-            demand=panel_paint(mut panels,dirty,compositor,clock,date,resources,media_status,media_title,media_artist,ShmHost.now_ms(),cc_state,CcHost.network_type())
+            demand=panel_paint(mut panels,dirty,compositor,clock,date,resources,media_status,media_title,media_artist,ShmHost.now_ms(),cc_state,CcHost.network_type(),weather.jobs.weather)
             dirty=false
         }
         desktop_paint(mut desktop,date,resources,media_status,media_title,media_artist)
@@ -200,6 +202,10 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         ShmHost.hover_reap()
         let now_ms=ShmHost.now_ms()
         let widget_mode=if menu!=0 {mode} else {0}
+        if weather.picker&&widget_mode!=WEATHER_MODE {weather_runtime_close_picker(mut weather);weather_height=0}
+        let weather_demand=demand.weather||widget_mode==WEATHER_MODE&&!weather.picker
+        if weather_runtime_tick(mut weather,now_ms,weather_demand) {if demand.weather {dirty=true};if widget_mode==WEATHER_MODE {menu_dirty=true}}
+        if widget_mode==WEATHER_MODE&&!weather.jobs.weather.config.enabled {ShmHost.close(menu);menu=0u64;menu_dirty=false;weather_height=0}
         let mask=widget_demand_mask(demand.metrics|desktop_demand.metrics,widget_mode)
         if mask!=sampled_mask||mask!=0&&now_ms>=resources.stamp+1000 {
             sampled_mask=mask
@@ -238,6 +244,8 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         }
         if (google_popup.stage!=0||google_catalog_runtime.jobs!=0||google_write.jobs!=0)&&(timeout<0||timeout>80) {timeout=80}
         if google_popup.stage==0&&google_popup.refresh_at>0&&agenda.active&&agenda.remote_editor.phase==0&&google_write.jobs==0 {let wall=std.sys.Clock.wall().ns/1000000000i64;let wait=std.num.max(0i64,std.num.min(120000i64,(google_popup.refresh_at-wall)*1000)).to_i32();if timeout<0||wait<timeout {timeout=wait}}
+        let weather_wait=weather_runtime_wait(weather,now_ms,weather_demand)
+        if weather_wait>=0&&(timeout<0||weather_wait<timeout) {timeout=weather_wait}
         ShmHost.wait(probe,menu,settings,wallpaper,tooltip,notice_runtime_wait(notifications,now_ms,palette_wait(palette,timeout)))
         notice_runtime_poll(mut notifications,ShmHost.now_ms())
         desktop_poll(mut desktop,media_status)
@@ -258,7 +266,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         let input=panel_poll(mut panels)
         ShmHost.panel_context(probe)
         if control==7&&ShmHost.layout_refresh()!=0 {dirty=true}
-        if control==4 {ShmHost.cfg_reload();ShmHost.clock_locale_clear();ShmHost.clip_sync(probe);notice_runtime_relocate(mut notifications);refresh_palette();let _export=export_target_themes(mut app_theme_state);dirty=true;menu_dirty=true;settings_dirty=true;plan_dirty=true;retry_panels=true}
+        if control==4 {let was_picker=weather.picker;ShmHost.cfg_reload();let _=weather_runtime_configure(mut weather);if was_picker&&!weather.picker&&menu!=0&&mode==WEATHER_MODE {ShmHost.weather_entry_active(menu,0)};ShmHost.clock_locale_clear();ShmHost.clip_sync(probe);notice_runtime_relocate(mut notifications);refresh_palette();let _export=export_target_themes(mut app_theme_state);dirty=true;menu_dirty=true;settings_dirty=true;plan_dirty=true;retry_panels=true}
         // A popup retains its originating monitor, while IPC commands are scoped to the clicked panel.
         let control_toggle=(control>=1&&control<=3)||control==6||control==72
         let runner_target=if control==2 {runner_target_live(probe)} else {runner_target_empty()}
@@ -302,6 +310,11 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                     dirty=true
                 }
             }
+        } else if toggle==WEATHER_MODE&&weather.jobs.weather.config.enabled {
+            let same=menu!=0&&menu_parent==h&&mode==WEATHER_MODE
+            if menu!=0 {ShmHost.close(menu);menu=0u64}
+            if weather.picker {weather_runtime_close_picker(mut weather)}
+            if !same {weather_scroll_reset(mut weather);mode=WEATHER_MODE;weather_height=weather_popup_height(weather);menu=weather_open_popup(h,weather);menu_parent=h;menu_dirty=true}
         } else if (toggle >= 1 && toggle <= 6) || toggle == 8 || toggle==72 || toggle>=WIDGET_CAL_MODE&&toggle<=WIDGET_MEDIA_MODE {
             let runner_key=if toggle==2 {if control==2&&runner_target.key!=0 {runner_target.key}else{panel_handle_key(panels,h)}}else{0u32}
             let same_origin=if toggle==2 {runner_target_same(runner_menu_key,runner_key)}else{menu_parent==h}
@@ -340,6 +353,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             }
         } else if menu!=0 {
             h=menu_parent;ShmHost.panel_context(if mode==2 {menu}else{h})
+            if mode==WEATHER_MODE {if weather_scroll_tick(menu,mut weather) {menu_dirty=true};let desired=weather_popup_height(weather);if desired!=weather_height {weather_resize_popup(menu,h,desired);weather_height=desired;menu_dirty=true}}
             if menu_dirty {
                 if mode==2 {
                     let scheme=if ShmHost.animation_enabled(2)==0 {3} else {ShmHost.animation_scheme()}
@@ -353,6 +367,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                     else if mode==CC_POPUP&&(cc_advanced==2||cc_advanced==3) {pulse_control_draw(menu,menu_parent,cc_kind,cc_advanced,cc_state,mut pulse_ui,mut conn,cc_failed)}
                     else if mode==CC_POPUP&&cc_advanced==4 {brightness_live_draw(menu,menu_parent,mut brightness_ui)}
                     else if mode==CC_POPUP {cc_draw(menu,cc_state,cc_kind,cc_failed)}
+                    else if mode==WEATHER_MODE {weather_draw_popup(menu,weather,ShmHost.now_ms(),clock_cfg_text(0,0))}
                     else if mode==WIDGET_CAL_MODE&&agenda.active {let _=agenda_runtime_scroll_tick(menu,mut agenda);agenda_draw_popup(menu,mut agenda,calendar,date,clock_cfg_text(calendar_instance,0),ShmHost.clock_cfg_flag(calendar_instance,0)!=0)}
                     else if mode==WIDGET_CAL_MODE {widget_draw_calendar_locale(menu,calendar,date,clock_cfg_text(calendar_instance,0))}
                     else if mode==WIDGET_RESOURCE_MODE {widget_draw_resources(menu,resources)}
@@ -450,6 +465,10 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                         }
                         0
                     }
+                    else if mode==WEATHER_MODE {
+                        if weather_popup_event(menu,mut weather,me,clock_cfg_text(0,0)) {menu_dirty=true;dirty=true;settings_dirty=true}
+                        0
+                    }
                     else if mode==WIDGET_CAL_MODE&&agenda.active {
                         if agenda.remote_editor.phase!=0 {if me!=0&&agenda_remote_input(menu,mut agenda,mut google_write,google_popup,me) {menu_dirty=true}} else if agenda_remote_input(menu,mut agenda,mut google_write,google_popup,me) {menu_dirty=true} else if agenda_runtime_input(menu,mut agenda,mut calendar,date,clock_cfg_text(calendar_instance,0),me) {menu_dirty=true}
                         0
@@ -513,6 +532,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             }
         }
         if menu==0 {code_state=empty_code();menu_parent=0u64}
+        if weather.picker&&(menu==0||mode!=WEATHER_MODE) {weather_runtime_close_picker(mut weather);weather_height=0}
         if agenda.active&&(menu==0||mode!=WIDGET_CAL_MODE) {agenda_session_close(mut agenda,agenda_today_date(date))}
         if agenda.active&&ShmHost.agenda_enabled()==0 {ShmHost.close(menu);menu=0u64;agenda_session_close(mut agenda,agenda_today_date(date));dirty=true}
         if settings != 0 {
@@ -529,8 +549,16 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                     settings_search_prepare(settings)
                     let device_event=device_live_event(settings,se,mut device_ui,cc_state,conn_owner)
                     let result=if device_event.consumed {0} else {ShmHost.settings_event(settings,se)}
+                    let profile_intent:[i32;2]=[0;2]
+                    if ShmHost.workspace_intent(settings,mut profile_intent)!=0 {
+                        let profile_result:[i32;2]=[0;2]
+                        let rc=ShmHost.workspace_execute(settings,profile_intent[0],profile_intent[1],if notifications.state.dnd {1}else{0},mut profile_result)
+                        if rc==2 {notice_dnd(mut notifications.state,profile_result[1]!=0);plan_dirty=true;retry_panels=true;refresh_palette();let _export=export_target_themes(mut app_theme_state);dirty=true;menu_dirty=true}
+                        settings_dirty=true
+                    }
                     if device_event.changed {settings_dirty=true;dirty=true;menu_dirty=true}
                     ShmHost.clip_sync(probe)
+                    if result==1||result==4 {let was_picker=weather.picker;if weather_runtime_configure(mut weather) {dirty=true;menu_dirty=true};if was_picker&&!weather.picker&&menu!=0&&mode==WEATHER_MODE {ShmHost.weather_entry_active(menu,0)}}
                     if result == 1 { plan_dirty=true;retry_panels=true;refresh_palette(); let _export=export_target_themes(mut app_theme_state); dirty = true; settings_dirty = true; menu_dirty=true }
                     else if result==4 {plan_dirty=true;dirty=true;settings_dirty=true;menu_dirty=true}
                     else if result == 2 && primary!=0 {
@@ -538,15 +566,23 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                         if menu != 0 { ShmHost.close(menu) }
                         mode = 6; menu = open_popup(h, mode);menu_parent=h; menu_dirty = true
                     }
+                    if ShmHost.weather_picker_take(settings)!=0&&primary!=0&&weather.jobs.weather.config.enabled&&weather.jobs.weather.config.network&&weather.available {
+                        if !panel_contains(panels,h) {h=primary}
+                        if menu!=0 {ShmHost.close(menu);menu=0u64}
+                        if weather.picker {weather_runtime_close_picker(mut weather)}
+                        weather.picker=true;mode=WEATHER_MODE;weather_height=weather_popup_height(weather);menu=weather_open_popup(h,weather);menu_parent=h
+                        if menu!=0 {weather_picker_open(menu,mut weather);menu_dirty=true} else {weather_runtime_close_picker(mut weather)}
+                    }
                     if (se & 2) != 0 || (se & 4) != 0 { settings_dirty = true }
                 }
             }
         }
         if google_settings_catalog_tick(mut google_catalog_runtime,settings,std.sys.Clock.wall().ns/1000000000i64) {settings_dirty=true}
         let rev=ShmHost.wallpaper_revision()
-        if rev!=wall_rev {
-            wall_rev=rev
-            if ShmHost.wallpaper_managed()==0 {
+        let fallback=ShmHost.wallpaper_managed()!=0&&ShmHost.video_has_named(probe)==0
+        if rev!=wall_rev||fallback!=wall_fallback {
+            wall_rev=rev;wall_fallback=fallback
+            if !fallback {
                 if wallpaper!=0 { ShmHost.close(wallpaper); wallpaper=0u64 }
             } else {
                 if wallpaper==0 { wallpaper=ShmHost.wallpaper_open() }
@@ -682,6 +718,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         if day_changed&&menu!=0&&mode==WIDGET_CAL_MODE {menu_dirty=true}
         if ShmHost.update_restart_pending()!=0 {break}
     }
+    if weather.jobs.active.kind!=0||weather.busy {WeatherHost.cancel()}
     desktop_close(mut desktop)
     video_slots_close(mut video)
     if menu != 0 { ShmHost.close(menu) }
@@ -695,5 +732,5 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost, ShortcutHost, RecordingHost, AgendaHost, InputHost, DisplayHost, GoogleJobsHost, GooglePopupHost, GoogleSettingsCatalogHost, GoogleEditorHost } { let result=run();if result==75u8 {if ShmHost.update_restart_exec()<0 {2u8}else{0u8}} else {result} }
+    provide { std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost, ShortcutHost, RecordingHost, AgendaHost, InputHost, DisplayHost, GoogleJobsHost, GooglePopupHost, GoogleSettingsCatalogHost, GoogleEditorHost, WeatherHost } { let result=run();if result==75u8 {if ShmHost.update_restart_exec()<0 {2u8}else{0u8}} else {result} }
 }

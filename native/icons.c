@@ -138,29 +138,32 @@ int image_background(cairo_t*cr,const char*path,int w,int h){
 }
 static gboolean matched_file(gpointer key,gpointer value,gpointer data){(void)value;const char*path=data;size_t n=strlen(path);const char*k=key;return !strncmp(k,path,n)&&k[n]==':';}
 void icons_invalidate_file(const char*path){if(cache&&path&&*path)g_hash_table_foreach_remove(cache,matched_file,(gpointer)path);}
-static cairo_surface_t*profile_avatar_cache;static char*profile_avatar_key;static struct stat profile_avatar_stamp;
+static cairo_surface_t*profile_avatar_cache;static char*profile_avatar_key;static struct stat profile_avatar_stamp;static bool profile_avatar_motion;
 void profile_avatar_clear(void){if(profile_avatar_cache)cairo_surface_destroy(profile_avatar_cache);profile_avatar_cache=NULL;g_clear_pointer(&profile_avatar_key,g_free);}
-int profile_avatar_draw(cairo_t*cr,int x,int y,int size){
+int profile_avatar_draw_frame(cairo_t*cr,int x,int y,int size,unsigned frame){
+ bool motion=cfg_profile_avatar_animation()!=0;
  char*path=cfg_profile_avatar();struct stat st;if(!*path||lstat(path,&st)||!S_ISREG(st.st_mode)){g_free(path);profile_avatar_clear();return 0;}
- if(!profile_avatar_key||strcmp(profile_avatar_key,path)||st.st_dev!=profile_avatar_stamp.st_dev||st.st_ino!=profile_avatar_stamp.st_ino||st.st_size!=profile_avatar_stamp.st_size||st.st_mtim.tv_sec!=profile_avatar_stamp.st_mtim.tv_sec||st.st_mtim.tv_nsec!=profile_avatar_stamp.st_mtim.tv_nsec){
-   profile_avatar_clear();profile_avatar_key=g_strdup(path);profile_avatar_stamp=st;
+ if(!profile_avatar_key||profile_avatar_motion!=motion||strcmp(profile_avatar_key,path)||st.st_dev!=profile_avatar_stamp.st_dev||st.st_ino!=profile_avatar_stamp.st_ino||st.st_size!=profile_avatar_stamp.st_size||st.st_mtim.tv_sec!=profile_avatar_stamp.st_mtim.tv_sec||st.st_mtim.tv_nsec!=profile_avatar_stamp.st_mtim.tv_nsec){
+   profile_avatar_clear();profile_avatar_key=g_strdup(path);profile_avatar_stamp=st;profile_avatar_motion=motion;
    gsize len=0;unsigned char*bytes=cfg_profile_avatar_bytes(&len);
    if(bytes){
      GdkPixbufLoader*l=gdk_pixbuf_loader_new_with_type(bytes[0]==0x89?"png":"jpeg",NULL);
      if(l){bool ok=gdk_pixbuf_loader_write(l,bytes,len,NULL);ok=gdk_pixbuf_loader_close(l,NULL)&&ok;GdkPixbuf*p=ok?gdk_pixbuf_loader_get_pixbuf(l):NULL;
        if(p){int w=gdk_pixbuf_get_width(p),h=gdk_pixbuf_get_height(p);if(w>0&&h>0&&w<=2048&&h<=2048){
-         int crop=MIN(w,h),sx=(w-crop)/2,sy=(h-crop)/2;GdkPixbuf*sub=gdk_pixbuf_new_subpixbuf(p,sx,sy,crop,crop);GdkPixbuf*scaled=gdk_pixbuf_scale_simple(sub,216,216,GDK_INTERP_BILINEAR);g_object_unref(sub);
+         int crop=MIN(w,h),sx=(w-crop)/2,sy=(h-crop)/2;
+         int dw=216,dh=216;GdkPixbuf*scaled=NULL;if(motion&&w==576&&h==384){dw=w;dh=h;scaled=g_object_ref(p);}else if(!motion){GdkPixbuf*sub=gdk_pixbuf_new_subpixbuf(p,sx,sy,crop,crop);scaled=gdk_pixbuf_scale_simple(sub,dw,dh,GDK_INTERP_BILINEAR);g_object_unref(sub);}
          if(scaled){int n=gdk_pixbuf_get_n_channels(scaled),stride=gdk_pixbuf_get_rowstride(scaled);const guchar*src=gdk_pixbuf_get_pixels(scaled);
-           cairo_surface_t*a=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,216,216);if(cairo_surface_status(a)==CAIRO_STATUS_SUCCESS){uint8_t*d=cairo_image_surface_get_data(a);int ds=cairo_image_surface_get_stride(a);
-             for(int yy=0;yy<216;yy++)for(int xx=0;xx<216;xx++){const guchar*v=src+yy*stride+xx*n;unsigned alpha=n==4?v[3]:255;((uint32_t*)(d+yy*ds))[xx]=(alpha<<24)|(((v[0]*alpha+127)/255)<<16)|(((v[1]*alpha+127)/255)<<8)|((v[2]*alpha+127)/255);}cairo_surface_mark_dirty(a);profile_avatar_cache=a;
+           cairo_surface_t*a=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,dw,dh);if(cairo_surface_status(a)==CAIRO_STATUS_SUCCESS){uint8_t*d=cairo_image_surface_get_data(a);int ds=cairo_image_surface_get_stride(a);
+             for(int yy=0;yy<dh;yy++)for(int xx=0;xx<dw;xx++){const guchar*v=src+yy*stride+xx*n;unsigned alpha=n==4?v[3]:255;((uint32_t*)(d+yy*ds))[xx]=(alpha<<24)|(((v[0]*alpha+127)/255)<<16)|(((v[1]*alpha+127)/255)<<8)|((v[2]*alpha+127)/255);}cairo_surface_mark_dirty(a);profile_avatar_cache=a;
            }else cairo_surface_destroy(a);g_object_unref(scaled);}
        }}g_object_unref(l);}
      g_free(bytes);
    }
  }
  g_free(path);if(!profile_avatar_cache)return 0;
- cairo_save(cr);cairo_arc(cr,x+size/2.,y+size/2.,size/2.,0,6.283185307);cairo_clip(cr);cairo_translate(cr,x,y);cairo_scale(cr,size/216.,size/216.);cairo_set_source_surface(cr,profile_avatar_cache,0,0);cairo_paint(cr);cairo_restore(cr);return 1;
+ cairo_save(cr);cairo_arc(cr,x+size/2.,y+size/2.,size/2.,0,6.283185307);cairo_clip(cr);cairo_translate(cr,x,y);double scale=size/(motion?96.:216.);cairo_scale(cr,scale,scale);frame%=24;cairo_set_source_surface(cr,profile_avatar_cache,motion?-(int)(frame%6)*96:0,motion?-(int)(frame/6)*96:0);cairo_paint(cr);cairo_restore(cr);return motion?2:1;
 }
+int profile_avatar_draw(cairo_t*cr,int x,int y,int size){return profile_avatar_draw_frame(cr,x,y,size,0)!=0;}
 void icons_clear(void){if(cache)g_hash_table_destroy(cache);cache=NULL;if(paths)g_hash_table_destroy(paths);paths=NULL;background_clear();profile_avatar_clear();}
 
 GIcon *icon_override(const char*id){

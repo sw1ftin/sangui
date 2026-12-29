@@ -36,6 +36,11 @@ test "image header policy bounds PNG, JPEG, and selected WebP without decoder si
     assert config_image_allowed(webp,1)&&!config_image_allowed(webp,0)
     webp[26]=1;assert !config_image_allowed(webp,1)
 }
+test "selected BMP header accepts bounded static images only" {
+    let bmp=Vec.filled<u8>(54,0);bmp[0]=66u8;bmp[1]=77u8;bmp[14]=40u8;bmp[18]=64u8;bmp[22]=32u8
+    assert config_image_allowed(bmp.view_of(),1)&&!config_image_allowed(bmp.view_of(),0)
+    bmp[21]=127u8;assert !config_image_allowed(bmp.view_of(),1)
+}
 test "runtime widget schema refuses unsupported kinds and stale option indexes" {
     assert widget_decode_live("SANGUI-WIDGETS\t1\t2\t0\nI\t1\tcontrols\t0\t32\t12\t3\t0\t0\n") is .Some(_)
     assert widget_decode_live("SANGUI-WIDGETS\t1\t2\t0\nI\t1\twifi\t0\t32\t12\t3\t0\t0\n") is .None
@@ -224,4 +229,27 @@ test "opacity presets preserve default and legacy glass, explicit overrides and 
     assert config_opacity_read(0,3,1,92)==92&&config_opacity_read(9,4,1,65)==100
     for i in 0..5i32 {assert config_effect_choice(config_effect_preset_for_choice(i),0)==i}
     assert config_effect_choice(2,0)==0&&config_effect_choice(3,1)==4&&config_effect_preset_for_choice(5)==-1
+}
+
+test "weather is an optional live singleton widget with separate demand bit" {
+    let p=widget_panel();assert widget_demand(p.items.view_of())==0
+    assert widget_live_change(mut p,0,2,0,4,"weather",0)==1
+    assert p.items[0].kind=="weather"&&widget_demand(p.items.view_of())==512
+    let before=widget_encode(p)
+    assert widget_live_change(mut p,0,0,0,4,"weather",0)== -1&&widget_encode(p)==before
+    if widget_decode_live(before) is .Some(q) {assert widget_encode(q)==before} else {assert false}
+    assert widget_live_change(mut p,2,p.items[0].id,0,0,"",0)==1&&widget_demand(p.items.view_of())==0
+}
+
+test "avatar animation loops at twelve frames and schedules exact next frame only" {
+    assert config_avatar_frame(0,1)==0
+    assert config_avatar_frame(83,1)==0
+    assert config_avatar_frame(84,1)==1
+    assert config_avatar_frame(1999,1)==23
+    assert config_avatar_frame(2000,1)==0
+    assert config_avatar_frame(999,0)==0
+    assert config_avatar_delay(0)==84
+    assert config_avatar_delay(83)==1
+    assert config_avatar_delay(84)==83
+    assert config_avatar_delay(1999)==1
 }

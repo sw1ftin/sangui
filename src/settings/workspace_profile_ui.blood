@@ -1,0 +1,25 @@
+namespace sangui
+
+@derive(Copy)
+priv struct WorkspaceUi {
+    count:i32,scroll:i32,selected:i32,active:i32,list_y:i32,list_w:i32,list_h:i32,
+    actions_y:i32,apply_x:i32,apply_w:i32,clone_x:i32,action_w:i32,preset_w:i32
+}
+priv fn workspace_ui(width:i32,height:i32,count:i32,offset:i32,selected:i32,active:i32)->WorkspaceUi {
+    let n=std.num.max(0,std.num.min(16,count));let list_y=188;let list_h=std.num.max(0,height-list_y-86)
+    let list=std.num.min(186,std.num.max(124,width/3));let detail=list+32;let dw=std.num.max(0,width-detail-20);let actions=std.num.max(0,height-80)
+    WorkspaceUi{count:n,scroll:std.num.max(0,std.num.min(std.num.max(0,n*44-4-list_h),offset)),selected:std.num.max(0,std.num.min(n,selected)),active:std.num.max(0,std.num.min(n,active)),list_y:list_y,list_w:list,list_h:list_h,actions_y:actions,apply_x:detail,apply_w:dw,clone_x:detail,action_w:std.num.min(120,dw/3),preset_w:std.num.max(0,(width-64)/4)}
+}
+priv fn wp_inside(x:i32,y:i32,l:i32,t:i32,w:i32,h:i32)->bool {x>=l&&x<l+w&&y>=t&&y<t+h}
+priv fn workspace_ui_hit(v:WorkspaceUi,x:i32,y:i32)->i32 {
+    for i in 0..4i32 {if wp_inside(x,y,20+i*(v.preset_w+8),140,v.preset_w,36) {return if i==3 {if v.count<16 {5}else{0}}else{6+i}}}
+    if wp_inside(x,y,20,v.list_y,v.list_w,v.list_h) {for i in 0..v.count {if wp_inside(x,y,20,v.list_y+i*44-v.scroll,v.list_w,40) {return 101+i}}}
+    if v.selected==0 {return 0}
+    if v.count<16&&wp_inside(x,y,v.clone_x,v.actions_y,v.action_w,38) {return 3}
+    if v.selected!=v.active&&wp_inside(x,y,v.apply_x+v.action_w+8,v.actions_y,v.apply_w-v.action_w-8,38) {return 1}
+    0
+}
+@c_fn("sangui_shm_workspace_ui_target")
+priv fn workspace_ui_target(width:i32,height:i32,count:i32,scroll:i32,selected:i32,active:i32,x:i32,y:i32)->i32 {workspace_ui_hit(workspace_ui(width,height,count,scroll,selected,active),x,y)}
+@c_fn("sangui_shm_workspace_ui_scroll")
+priv fn workspace_ui_scroll(width:i32,height:i32,count:i32,scroll:i32,delta:i32)->i32 {workspace_ui(width,height,count,scroll+std.num.max(-1000,std.num.min(1000,delta)),0,0).scroll}

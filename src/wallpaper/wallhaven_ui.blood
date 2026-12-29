@@ -1,0 +1,111 @@
+namespace sangui
+
+priv fn wallhaven_layout(w:i32,ht:i32)->GalleryLayout {gallery_layout(w,ht)}
+priv fn wallhaven_consent(l:GalleryLayout)->Rect {
+    let cw=std.num.min(400,l.width-32);Rect{x:(l.width-cw)/2,y:std.num.max(56,(l.height-172)/2),w:cw,h:124}
+}
+priv fn wallhaven_enable(l:GalleryLayout)->Rect {
+    let c=wallhaven_consent(l);Rect{x:c.x,y:c.y+136,w:c.w,h:36}
+}
+priv fn wallhaven_draw(h:u64,l:GalleryLayout,allowed:bool,items:[WallhavenItem],row:i32,selected:i32,notice:str,target:u32,fit:i32,more:bool,pending:i32)->i32 needs {ShmHost} {
+    let ready=ShmHost.begin(h);if ready!=1 {return ready}
+    ShmHost.fill(h,ShmHost.color(0));if !l.valid {return ShmHost.present(h)}
+    let w=l.width;let fg=ShmHost.color(4);let muted=ShmHost.color(5)
+    ShmHost.text(h,std.bytes.of_str("Wallhaven"),16,10,32,22,1,fg)
+    gallery_button(h,Rect{x:w-96,y:10,w:80,h:30},"Back",false)
+    if !allowed {
+        let c=wallhaven_consent(l)
+        ShmHost.paint_round(h,c.x,c.y,c.w,c.h,8,ShmHost.color(2))
+        ShmHost.paint_center(h,std.bytes.of_str("Optional online wallpapers"),c.x+4,c.y+4,c.w-8,30,15,1,fg)
+        ShmHost.paint_center(h,std.bytes.of_str("Queries and visible previews go to Wallhaven."),c.x+4,c.y+35,c.w-8,28,12,0,muted)
+        ShmHost.paint_center(h,std.bytes.of_str("SFW only · No account or API key"),c.x+4,c.y+66,c.w-8,28,12,0,muted)
+        gallery_button(h,wallhaven_enable(l),"Enable for this visit",true)
+        return ShmHost.present(h)
+    }
+    ShmHost.wallhaven_entry(h,16,50,w-116)
+    gallery_button(h,Rect{x:w-94,y:50,w:78,h:30},"Search",false)
+    let label="${gallery_target_text(h,target)} · ${gallery_fit_text(fit)} · SFW"
+    home_label(h,label,Rect{x:16,y:88,w:w-138,h:30},12,0,muted)
+    if more {gallery_button(h,Rect{x:w-112,y:88,w:96,h:30},"Load more",false)}
+    ShmHost.editor_clip(h,16,l.grid_y,w-32,l.footer_y-l.grid_y)
+    for i in gallery_pixel_visible(l,items.len().to_i32(),row) {
+        let item=items[i.to_u64()];let r=gallery_pixel_card(l,i,row);let key=(i+1).to_u64()
+        ShmHost.paint_round(h,r.x,r.y,r.w,r.h,8,ShmHost.color(2))
+        let state=ShmHost.wallhaven_thumb_state(h,key)
+        if state==1 {ShmHost.wallhaven_thumb_draw(h,key,r.x+2,r.y+2,r.w-4,l.image_h-4)}
+        else {ShmHost.paint_center(h,std.bytes.of_str(if state<0 {"Preview unavailable"} else {"Loading preview"}),r.x,r.y,r.w,l.image_h,12,0,muted)}
+        home_label(h,"${item.id} · ${item.width} × ${item.height}",Rect{x:r.x+8,y:r.y+l.image_h,w:r.w-16,h:28},12,0,fg)
+        if selected==i {ShmHost.paint_outline(h,r.x,r.y,r.w,r.h,8,20,ShmHost.color(3))}
+        let top=std.num.max(l.grid_y,r.y);let bottom=std.num.min(l.footer_y,r.y+r.h);ShmHost.cursor_region(h,r.x,top,r.w,bottom-top,1)
+    }
+    ShmHost.editor_restore(h)
+    gallery_scrollbar_paint(h,l,items.len().to_i32(),row)
+    if items.len()==0 {ShmHost.paint_center(h,std.bytes.of_str(if pending==1 {"Searching Wallhaven…"} else {if notice=="" {"Enter search terms, then press Search"} else {notice}}),16,l.grid_y,w-32,std.num.max(30,l.footer_y-l.grid_y),14,0,muted)}
+    ShmHost.rect(h,16,l.footer_y,w-32,1,ShmHost.color(6))
+    let detail=if notice!="" {notice} else {if w<420 {"${items.len()} · wallhaven.cc"}else{"${items.len()} results · wallhaven.cc"}}
+    home_label(h,detail,Rect{x:16,y:l.footer_y+6,w:w-194,h:36},12,0,muted)
+    let enabled=selected>=0&&selected<items.len().to_i32()&&pending!=3&&pending!=4
+    let save=Rect{x:w-170,y:l.footer_y+11,w:70,h:32};let apply=Rect{x:w-94,y:l.footer_y+11,w:78,h:32}
+    if enabled {gallery_button(h,save,"Save",false);gallery_button(h,apply,"Apply",true)}
+    else {for r in [save,apply] {ShmHost.paint_round(h,r.x,r.y,r.w,r.h,8,ShmHost.color(2));ShmHost.paint_center(h,std.bytes.of_str(if r.x==save.x {"Save"}else{"Apply"}),r.x,r.y,r.w,r.h,13,0,muted)}}
+    if ShmHost.present(h)<0 {-1}else{1}
+}
+priv fn wallhaven_run(h:u64,target:u32,fit:i32)->i32 needs {ShmHost} {
+    ShmHost.wallhaven_reset(h);ShmHost.editor_text_clear(h);defer ShmHost.wallhaven_reset(h);defer ShmHost.editor_text_active(h,0)
+    let allowed=false;let items:Vec<WallhavenItem>=[];let row:i32=0;let selected:i32=-1;let notice="";let pending:i32=0;let serial=0u64;let thumb_key=0u64;let page:i32=0;let more=false;let next_page:i32=0;let search="";let queued:i32=0;let download_index:i32=-1;let thumb_blocked=false
+    let scrolling=spring_state(0.0,ShmHost.now_us());let presented_row:i32=0;let dirty=true;let press=false;let px:i32=0;let py:i32=0
+    loop {
+        let l=wallhaven_layout(ShmHost.width(h),ShmHost.height(h))
+        if pending!=0&&ShmHost.wallhaven_busy(h)==0 {
+            if pending==1 {
+                let bytes=Vec.filled<u8>(131072,0);let n=ShmHost.wallhaven_result(h,serial,mut bytes.view_of_mut());let result=if n>0 {wallhaven_decode(std.text.from_utf8_lossy(bytes.view_of()[0..n.to_u64()]),next_page)} else {wallhaven_bad()}
+                if result.valid {for item in result.items {let duplicate=false;for old in items {if old.id==item.id {duplicate=true;break}};if !duplicate&&items.len()<120 {items.push(WallhavenItem{id:item.id.clone(),path:item.path.clone(),thumb:item.thumb.clone(),width:item.width,height:item.height,size:item.size})}};page=next_page;more=result.more;notice=if items.len()==0 {"No SFW results"}else{""}}
+                else {notice="Search unavailable · try again";if next_page>1 {more=true}}
+            } else if pending==2 {ShmHost.wallhaven_thumb_take(h,serial,thumb_key)}
+            else {let rc=ShmHost.wallhaven_saved(h,serial,target,fit,if pending==4 {1}else{0});notice=if rc<0 {"Download or apply failed"} else if pending==3 {"Saved to local wallpapers"} else if rc==1 {"Wallpaper selection saved"} else if rc==2 {"Saved · shell is not running"} else {"Saved · enable managed wallpaper"}}
+            pending=0;dirty=true
+        }
+        if pending==0&&queued!=0&&ShmHost.wallhaven_busy(h)==0 {
+            serial+=1
+            let rc:i32=-1
+            if queued==1 {let url=wallhaven_search_url(allowed,true,search,0,next_page);if url!="" {rc=ShmHost.wallhaven_start(h,serial,std.bytes.of_str(url),0,0)}}
+            else if download_index>=0&&download_index<items.len().to_i32() {let item=items[download_index.to_u64()];rc=ShmHost.wallhaven_start(h,serial,std.bytes.of_str(item.path),item.width,item.height)}
+            if rc==0 {pending=queued;notice=if queued==1 {"Searching…"}else{"Downloading selected wallpaper…"}}
+            else {notice=if rc==-3 {"Request limit reached · wait a minute"}else{"Request unavailable"}}
+            queued=0;dirty=true
+        }
+        if spring_active(scrolling) {spring_step(mut scrolling,ShmHost.now_us());row=gallery_pixel_scroll(l,items.len().to_i32(),scrolling.value.to_i32(),0);dirty=true}
+        ShmHost.cc_motion_frames(h,if spring_active(scrolling) {1}else{0})
+        if dirty {let rendered=wallhaven_draw(h,l,allowed,items.view_of(),row,selected,notice,target,fit,more,pending);if rendered<0 {return -1};if rendered==1 {presented_row=row};dirty=false}
+        if allowed&&pending==0&&queued==0&&!thumb_blocked&&ShmHost.wallhaven_busy(h)==0 {
+            for i in gallery_pixel_visible(l,items.len().to_i32(),row) {let key=(i+1).to_u64();if ShmHost.wallhaven_thumb_state(h,key)==0 {serial+=1;let rc=ShmHost.wallhaven_start(h,serial,std.bytes.of_str(items[i.to_u64()].thumb),0,0);if rc==0 {pending=2;thumb_key=key} else {thumb_blocked=true;notice=if rc==-3 {"Preview request limit · search again later"}else{"Previews unavailable"};dirty=true};break}}
+        }
+        if dirty&&thumb_blocked {continue}
+        let ev=ShmHost.poll(h,-1);if ev&1!=0 {return 1};if ev&2!=0||ev&4!=0 {dirty=true};apply_text_input(h)
+        let input=ShmHost.editor_input(h)
+        while input!=0 {
+            let kind=(input>>32).to_i32();let x=((input>>16)&65535).to_i16().to_i32();let y=(input&65535).to_i16().to_i32();let submit=false
+            if kind==7 {return 0}
+            if kind==8&&allowed {submit=true}
+            if kind==1 {if spring_active(scrolling) {row=presented_row;scrolling=spring_state(row.to_f64(),ShmHost.now_us());press=false}else{press=true;px=x;py=y}}
+            else if kind==4 {press=false}
+            else if kind==5||kind==6||kind==12||kind==13 {
+                let delta=if kind==12||kind==13 {x}else if kind==5 {-48}else{48}
+                if kind==13&&ShmHost.animation_scheme()<2 {let end=gallery_pixel_scroll(l,items.len().to_i32(),if spring_active(scrolling) {scrolling.target.to_i32()}else{row},delta);spring_retarget(mut scrolling,end.to_f64(),ShmHost.now_us(),spring_spec(.Standard,.Fast,.Effects,0,0.0))}
+                else {row=gallery_pixel_scroll(l,items.len().to_i32(),row,delta);scrolling=spring_state(row.to_f64(),ShmHost.now_us())};press=false
+            }
+            else if kind==3&&press&&(px-x)<=6&&(x-px)<=6&&(py-y)<=6&&(y-py)<=6 {
+                press=false
+                if hit(Rect{x:l.width-96,y:10,w:80,h:30},x,y) {return 0}
+                if !allowed {if hit(wallhaven_enable(l),x,y) {allowed=true;ShmHost.editor_text_active(h,1)}}
+                else if hit(Rect{x:l.width-94,y:50,w:78,h:30},x,y) {submit=true}
+                else if more&&pending!=1&&pending!=3&&pending!=4&&hit(Rect{x:l.width-112,y:88,w:96,h:30},x,y) {if pending==2 {ShmHost.wallhaven_cancel(h);pending=0};queued=1;next_page=page+1;more=false;thumb_blocked=false}
+                else if selected>=0&&pending!=3&&pending!=4&&(hit(Rect{x:l.width-170,y:l.footer_y+11,w:70,h:32},x,y)||hit(Rect{x:l.width-94,y:l.footer_y+11,w:78,h:32},x,y)) {if pending==2 {ShmHost.wallhaven_cancel(h);pending=0};queued=if x>=l.width-94 {4}else{3};download_index=selected}
+                else {let i=gallery_pixel_hit(l,items.len().to_i32(),row,x,y);if i>=0 {selected=i;notice=""}}
+            }
+            if submit&&pending!=3&&pending!=4 {let q=editor_query(h);if wallhaven_search_url(allowed,true,q,0,1)!="" {ShmHost.wallhaven_reset(h);pending=0;items=[];selected=-1;row=0;scrolling=spring_state(0.0,ShmHost.now_us());search=q;next_page=1;page=0;more=false;queued=1;thumb_blocked=false} else {notice="Search is limited to 96 bytes"}}
+            dirty=true;input=ShmHost.editor_input(h)
+        }
+    }
+    0
+}

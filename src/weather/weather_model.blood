@@ -1,0 +1,112 @@
+namespace sangui
+
+priv const WEATHER_OFF:i32=0
+priv const WEATHER_OFFLINE:i32=1
+priv const WEATHER_LOCATION:i32=2
+priv const WEATHER_LOADING:i32=3
+priv const WEATHER_ERROR:i32=4
+priv const WEATHER_WAITING:i32=5
+priv const WEATHER_FRESH:i32=6
+priv const WEATHER_STALE:i32=7
+priv const WEATHER_REFRESHING:i32=8
+priv const WEATHER_CLEAR:i32=10
+priv const WEATHER_CLOUDY:i32=11
+priv const WEATHER_FOG:i32=12
+priv const WEATHER_RAIN:i32=13
+priv const WEATHER_SLEET:i32=14
+priv const WEATHER_SNOW:i32=15
+priv const WEATHER_STORM:i32=16
+priv const WEATHER_UNKNOWN:i32=17
+
+priv struct WeatherLocation {label:str,lat_e6:i32,lon_e6:i32,confirmed:bool}
+priv struct WeatherConfig {enabled:bool,network:bool,location:WeatherLocation,fahrenheit:bool,days:i32}
+priv struct WeatherDay {date:str,low:i32,high:i32,code:i32}
+priv struct WeatherForecast {current:i32,code:i32,days:Vec<WeatherDay>}
+priv struct WeatherState {config:WeatherConfig,token:u64,pending:u64,next:u64,failed:bool,has_forecast:bool,forecast:WeatherForecast,updated:u64}
+priv fn weather_state(c:WeatherConfig)->WeatherState {WeatherState{config:c.clone(),token:0,pending:0,next:0,failed:false,has_forecast:false,forecast:WeatherForecast{current:0,code:0,days:[]},updated:0}}
+priv fn weather_location_valid(loc:WeatherLocation)->bool {
+    if !loc.confirmed||loc.label.len()==0||loc.label.len()>96||loc.lat_e6< -90000000||loc.lat_e6>90000000||loc.lon_e6< -180000000||loc.lon_e6>180000000 {return false}
+    let nonspace=false
+    for b in std.bytes.of_str(loc.label) {
+        if b<32u8||b==127u8 {return false}
+        if b!=32u8 {nonspace=true}
+    }
+    nonspace
+}
+priv fn weather_location_changed(old:WeatherConfig,c:WeatherConfig)->bool {
+    old.days!=c.days||old.location.confirmed!=c.location.confirmed||old.location.label!=c.location.label||old.location.lat_e6!=c.location.lat_e6||old.location.lon_e6!=c.location.lon_e6
+}
+priv fn weather_config_restart(old:WeatherConfig,c:WeatherConfig)->bool {old.enabled!=c.enabled||old.network!=c.network||weather_location_changed(old,c)}
+priv fn weather_reconfigure(mut s:WeatherState,c:WeatherConfig) {
+    let old=s.config
+    let location_changed=weather_location_changed(old,c)
+    let changed=weather_config_restart(old,c)
+    s.config=c.clone()
+    if changed {s.pending=0;s.next=0;s.failed=false}
+    if !c.enabled||location_changed {s.has_forecast=false;s.forecast=weather_empty_forecast();s.updated=0}
+}
+priv fn weather_request_due(s:WeatherState,now:u64,demand:bool)->bool {
+    demand&&s.config.enabled&&s.config.network&&weather_location_valid(s.config.location)&&(s.config.days==3||s.config.days==5)&&s.pending==0&&now>=s.next
+}
+priv fn weather_status(s:WeatherState,now:u64)->i32 {
+    if !s.config.enabled {return WEATHER_OFF}
+    if !s.config.network {return if s.has_forecast {WEATHER_STALE} else {WEATHER_OFFLINE}}
+    if !weather_location_valid(s.config.location)||(s.config.days!=3&&s.config.days!=5) {return WEATHER_LOCATION}
+    if s.pending!=0 {return if s.has_forecast {WEATHER_REFRESHING} else {WEATHER_LOADING}}
+    if s.has_forecast {return if s.failed||now<s.updated||now-s.updated>=7200000 {WEATHER_STALE} else {WEATHER_FRESH}}
+    if s.failed {return WEATHER_ERROR}
+    WEATHER_WAITING
+}
+priv fn weather_begin(mut s:WeatherState,now:u64,demand:bool)->u64 {
+    if !weather_request_due(s,now,demand) {return 0}
+    if s.token==18446744073709551615u64 {return 0}
+    s.token+=1;s.pending=s.token;s.pending
+}
+priv fn weather_fail(mut s:WeatherState,token:u64,now:u64)->bool {
+    if token==0||token!=s.pending {return false}
+    s.pending=0;s.failed=true;s.next=if now>18446744073709551615u64-60000u64 {18446744073709551615u64} else {now+60000u64};true
+}
+priv fn weather_condition(code:i32)->i32 {
+    if code==0 {return WEATHER_CLEAR}
+    if code>=1&&code<=3 {return WEATHER_CLOUDY}
+    if code==45||code==48 {return WEATHER_FOG}
+    if code==51||code==53||code==55||code==61||code==63||code==65||code==80||code==81||code==82 {return WEATHER_RAIN}
+    if code==56||code==57||code==66||code==67 {return WEATHER_SLEET}
+    if code==71||code==73||code==75||code==77||code==85||code==86 {return WEATHER_SNOW}
+    if code==95||code==96||code==99 {return WEATHER_STORM}
+    WEATHER_UNKNOWN
+}
+priv fn weather_temperature(tenth_c:i32,fahrenheit:bool)->str {
+    let value=tenth_c.to_i64()
+    let numerator=if fahrenheit {value*9+1600} else {value*5}
+    let rounded=if numerator<0 {-((-numerator+25)/50)} else {(numerator+25)/50}
+    "${rounded}°"
+}
+
+priv fn weather_empty_forecast()->WeatherForecast {WeatherForecast{current:0,code:0,days:[]}}
+priv fn weather_temperate(value:i32)->bool {value>= -1000&&value<=700}
+priv fn weather_day_number(value:str)->i64 {
+    if value.len()!=10 {return -9223372036854775807i64}
+    try {
+        let d=std.time.parse_date(value)?
+        if d.year<1||d.year>9999||std.time.format_date(d)!=value {-9223372036854775807i64} else {std.time.days_from_civil(d)}
+    } catch {std.Malformed{..}=>-9223372036854775807i64}
+}
+priv fn weather_forecast_valid(f:WeatherForecast,days:i32)->bool {
+    if (days!=3&&days!=5)||f.days.len()!=days.to_u64()||!weather_temperate(f.current)||f.code<0||f.code>999 {return false}
+    let previous=-9223372036854775807i64
+    for day in f.days {
+        let date=weather_day_number(day.date)
+        if date== -9223372036854775807i64||!weather_temperate(day.low)||!weather_temperate(day.high)||day.low>day.high||day.code<0||day.code>999 {return false}
+        if previous!= -9223372036854775807i64&&date!=previous+1 {return false}
+        previous=date
+    }
+    true
+}
+priv fn weather_accept(mut s:WeatherState,token:u64,now:u64,f:WeatherForecast)->bool {
+    if token==0||token!=s.pending {return false}
+    if !weather_forecast_valid(f,s.config.days) {let _=weather_fail(mut s,token,now);return false}
+    s.forecast=f.clone();s.has_forecast=true;s.updated=now;s.pending=0;s.failed=false
+    s.next=if now>18446744073709551615u64-1800000u64 {18446744073709551615u64} else {now+1800000u64}
+    true
+}

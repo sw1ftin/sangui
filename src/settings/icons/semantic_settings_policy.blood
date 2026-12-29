@@ -1,5 +1,7 @@
 namespace sangui
 
+priv const SEMANTIC_ROLE_COUNT:i32=64
+
 priv fn semantic_clamp(n:i32,lo:i32,hi:i32)->i32 {std.num.max(lo,std.num.min(n,hi))}
 priv fn semantic_bound_add(a:i32,b:i32,lo:i32,hi:i32)->i32 {std.num.max(lo.to_i64(),std.num.min(a.to_i64()+b.to_i64(),hi.to_i64())).to_i32()}
 priv fn semantic_inside(x:i32,y:i32,rx:i32,ry:i32,w:i32,h:i32)->bool {w>0&&h>0&&x>=rx&&y>=ry&&x.to_i64()<rx.to_i64()+w.to_i64()&&y.to_i64()<ry.to_i64()+h.to_i64()}
@@ -12,7 +14,7 @@ priv fn semantic_reveal(mut v:[i32],count:i32) {
 // drop_x,drop_y,drop_h,height,drop_open. Only validated UI state crosses ABI.
 @c_fn("sangui_shm_semantic_viewport")
 priv fn semantic_viewport(mut v:[i32],count:i32,height:i32,choices:i32,mut scrollbar:[i32])->i32 {
-    if v.len()<12||scrollbar.len()<2||count<=0||count>55||height<0||choices<0||choices>3 {return 0}
+    if v.len()<12||scrollbar.len()<2||count<=0||count>SEMANTIC_ROLE_COUNT||height<0||choices<0||choices>3 {return 0}
     v[10]=height;v[4]=semantic_clamp((height-222-65)/44,1,16);v[0]=semantic_clamp(v[0],0,std.num.max(0,count-v[4]))
     scrollbar[0]=0;scrollbar[1]=0
     if count>v[4] {
@@ -27,7 +29,7 @@ priv fn semantic_viewport(mut v:[i32],count:i32,height:i32,choices:i32,mut scrol
     1
 }
 priv fn semantic_target_impl(v:[i32],count:i32,x:i32,y:i32)->i32 {
-    if v.len()<12||count<=0||count>55 {return 0}
+    if v.len()<12||count<=0||count>SEMANTIC_ROLE_COUNT {return 0}
     if v[11]!=0 {
         if semantic_inside(x,y,v[7],v[8]+5,242,v[9]-10) {return 300+v[5]*4+(y-v[8]-5)/36}
         return 9
@@ -57,7 +59,7 @@ priv fn semantic_choose(mut v:[i32],choices:i32,choice:i32)->i32 {
 // 100+role import; 200+role reset; 300+choice apply. Native owns persistence.
 @c_fn("sangui_shm_semantic_step")
 priv fn semantic_step(mut v:[i32],count:i32,choices:i32,event:i32,a:i32,b:i32)->i32 {
-    if v.len()<12||count<=0||count>55||choices<0||choices>3 {return 0}
+    if v.len()<12||count<=0||count>SEMANTIC_ROLE_COUNT||choices<0||choices>3 {return 0}
     if event==4 {if v[11]!=0 {v[11]=0;return 2};return 0}
     if event==3 {
         if v[11]!=0 {return 0}

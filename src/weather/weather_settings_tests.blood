@@ -1,0 +1,14 @@
+namespace sangui
+
+test "weather settings uses reserved non-picker controls and six compact rows" {
+    let rows=setting_slots(24,0,0,0);assert rows.len()==6
+    let codes:[i32;6]=[320,321,322,323,324,325]
+    let kinds:[i32;6]=[KIND_TOGGLE,KIND_TOGGLE,KIND_ACTION,KIND_SELECT,KIND_SELECT,KIND_ACTION]
+    for i in 0..6u64 {
+        assert rows[i].code==codes[i]&&rows[i].kind==kinds[i]&&rows[i].row==i.to_i32()
+        assert rows[i].rect.y==136+i.to_i32()*56
+        assert host_settings_body(24,false,140+i.to_i32()*56)==i.to_i32()
+        assert host_settings_click(24,620,false,450,140+i.to_i32()*56,0,3).index==i.to_i32()
+    }
+    assert host_settings_total(24,false,0,3)==6
+}

@@ -30,6 +30,14 @@ helper_sha=$(sha256sum scripts/local-release-install.py | cut -d' ' -f1)
 "$CC" $flags -Wno-unused-function '-DSANGUI_BUILD_VERSION="v0.0.1"' -DSANGUI_BUILD_OFFICIAL_RELEASE=1 "-DSANGUI_UPDATE_HELPER_SHA256=\"$helper_sha\"" tests/updates_apply_test.c native/update_helper.c $gio $json $libs -o "$work/updates-apply"
 python3 tests/updates_apply_integration.py "$work/updates-apply"
 run system-widgets tests/system_widgets_test.c native/system_widgets.c
+run wallpaper-catalog tests/wallpaper_catalog_test.c native/wallpaper_gallery.c $gio
+run wallpaper-thumbs -Wl,--wrap=gdk_pixbuf_get_file_info -Wl,--wrap=gdk_pixbuf_new_from_stream_at_scale tests/wallpaper_thumbs_test.c native/wallpaper_gallery.c native/wallpaper_thumbs.c $img
+run wallpaper-session tests/wallpaper_session_test.c native/wallpaper_gallery.c native/wallpaper_thumbs.c native/wallpaper_session.c $img
+run wallpaper-output-config tests/wallpaper_output_config_test.c native/config.c native/google_calendar_config.c native/icons.c $img
+run wallpaper-fit tests/wallpaper_fit_test.c native/wallpaper.c $img
+run wallhaven-store -Wl,--wrap=gdk_pixbuf_get_file_info -Wl,--wrap=gdk_pixbuf_new_from_file_at_scale tests/wallhaven_store_test.c native/wallhaven_store.c native/wallhaven_fetch.c $img
+"$CC" $flags -DSANGUI_WALLHAVEN_TEST tests/wallhaven_fetch_test.c native/wallhaven_fetch.c native/wallhaven_store.c $img -o "$work/wallhaven-fetch"
+"$work/wallhaven-fetch"
 run agenda-store tests/agenda_store_test.c native/agenda_store.c $gio
 lib="$work/app-preferences.a"
 sh tests/build_blood_test_abi.sh "$lib" "$root/src/settings/app_preferences/app_preferences.blood" "$root/src/settings/app_preferences/app_preferences_layout.blood"
@@ -39,8 +47,10 @@ lib="$work/policy.a"
 "$work/app-theme-writer"
 run clock-locale tests/clock_locale_test.c native/clock_locale.c $gio
 run clock-config tests/clock_config_test.c native/config.c native/google_calendar_config.c native/icons.c $img
+run workspace-profiles -Wl,--wrap=g_file_set_contents_full tests/workspace_profiles_native_test.c native/config.c native/google_calendar_config.c native/icons.c $img
 run typography-config tests/typography_config_test.c native/config.c native/google_calendar_config.c native/icons.c $img
 run typography-native tests/typeface_native_test.c native/typeface.c native/ui.c $img
+run profile-media tests/profile_media_test.c native/config.c native/google_calendar_config.c native/icons.c $img
 run idle-engine tests/idle_engine_test.c native/idle_engine.c
 "$CC" $flags tests/idle_notifier_test.c native/idle_engine.c native/ext-idle-notify-v1-protocol.c $(pkg-config --cflags --libs gio-unix-2.0 wayland-client) "$lib" $libs -o "$work/idle-notifier"
 python3 tests/mock_idle_notifier.py "$work/idle-notifier"
@@ -90,6 +100,9 @@ for name in bus mutes privacy; do run "notice-$name" "tests/notifications_${name
 run notice-peer tests/notifications_peer_test.c $gio
 run tray tests/tray_test.c native/config.c native/google_calendar_config.c native/icons.c $img
 run desktop-config tests/desktop_widgets_config_test.c native/config.c native/google_calendar_config.c $img
+run weather-config tests/weather_config_test.c native/config.c native/google_calendar_config.c native/icons.c $img
+"$CC" $flags -DSANGUI_WEATHER_TEST tests/weather_fetch_test.c native/weather_fetch.c $gio -o "$work/weather-fetch"
+"$work/weather-fetch"
 run opacity-presets tests/opacity_presets_test.c native/config.c native/google_calendar_config.c native/settings_controls.c native/icons.c native/typeface.c $img
 run mixer-settings tests/mixer_settings_test.c native/config.c native/google_calendar_config.c native/settings_controls.c native/icons.c native/typeface.c $img
 run night-settings tests/night_settings_test.c native/config.c native/google_calendar_config.c native/settings_controls.c native/icons.c native/typeface.c $img
@@ -125,10 +138,12 @@ fi
 run app-preferences-ui -Wno-unused-function tests/app_preferences_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
 run notification-popup -Wno-unused-function tests/notification_popup_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
 run quick-settings -Wno-unused-function tests/quick_settings_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
+run workspace-settings -Wno-unused-function tests/workspace_profiles_settings_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
 run typography-settings -Wno-unused-function tests/typography_settings_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
 run clock-settings -Wno-unused-function tests/clock_settings_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
 run resources-ui -Wno-unused-function tests/resource_widget_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
 run desktop-output-lifecycle -Wno-unused-function tests/desktop_output_lifecycle_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
+run weather-settings -Wno-unused-function tests/weather_settings_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
 lib="$work/policy.a"
 if [ "${1:-}" = --session ]; then
     # These three tests require a disposable private named bus, never the
@@ -158,14 +173,19 @@ if [ "${WORKSPACE:-}" = "$root" ]; then
         python3 tests/mock_desktop_widgets.py "$daemon"
         python3 tests/mock_desktop_grid.py "$daemon"
         python3 tests/mock_desktop_runtime.py "$daemon"
+        python3 tests/mock_weather_input.py "$daemon"
+        python3 tests/weather_panel.py "$daemon"
         python3 tests/clock_format_native.py "$daemon"
         python3 tests/mock_clock_seconds.py "$daemon"
         sh tests/motion_native.sh
         python3 tests/mock_agenda_input.py "$daemon"
+        python3 -S tests/mock_wallpaper_gallery.py "$daemon"
         python3 tests/agenda_preview.py "$daemon"
         python3 tests/designer_scroll.py "$daemon"
         python3 tests/mock_agent_window.py "$daemon"
         python3 tests/agent_hub.py "$daemon"
+        if [ "${DISTRO:-}" = ubuntu ]; then command -v ffmpeg >/dev/null; fi
+        python3 tests/profile_avatar_wait.py "$daemon"
     fi
 fi
 

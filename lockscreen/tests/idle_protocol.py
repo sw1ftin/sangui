@@ -279,6 +279,42 @@ def cadence_once(exe,root,hz,size,wallpaper):
         if proc.poll() is None:proc.kill();proc.wait()
         server.close();a.close()
 
+def avatar_motion(exe,root,reduced=False):
+    return stable_cadence(lambda:avatar_motion_once(exe,root,reduced))
+
+def avatar_motion_once(exe,root,reduced):
+    from PIL import Image
+    atlas=root/'avatar-atlas.png';image=Image.new('RGB',(576,384))
+    for i in range(24):image.paste((255,0,0) if i%2==0 else (0,255,0),((i%6)*96,(i//6)*96,(i%6+1)*96,(i//6+1)*96))
+    image.save(atlas)
+    (root/'sangui/config.ini').write_text(f'[lockscreen]\nbackground=solid\nidle_delay_ms=1000\nmotion=true\n[profile]\nlock_greeting=true\navatar_path={atlas}\navatar_animated=true\n[animations]\nscheme={"reduced" if reduced else "expressive"}\n')
+    a,b=socket.socketpair();env=dict(os.environ,WAYLAND_SOCKET=str(b.fileno()),XDG_CONFIG_HOME=str(root),XDG_RUNTIME_DIR=str(root));env.pop('WAYLAND_DISPLAY',None);env.pop('DBUS_SESSION_BUS_ADDRESS',None)
+    stable_minute=int(time.time()//60)
+    proc=subprocess.Popen([exe,'--lock'],env=env,pass_fds=(b.fileno(),),stderr=subprocess.PIPE);b.close();server=Session(a,activity=True)
+    try:
+        server.until(lambda:server.lock is not None and server.frames)
+        primary=server.frames[-1][0];server.focus(primary);server.send(server.lock,0);server.locked=True
+        def color(frame):
+            data=frame[2];sample=b''.join(data[y*640*4+270*4:y*640*4+370*4] for y in range(150,350))
+            return 1 if sample.count(b'\x00\x00\xff')>300 else 2 if sample.count(b'\x00\xff\x00')>300 else 0
+        def drain(seconds):
+            deadline=time.monotonic()+seconds
+            while time.monotonic()<deadline:
+                try:server.pump(deadline)
+                except TimeoutError:break
+        server.until(lambda:color(server.frames[-1])!=0)
+        if reduced:
+            drain(.35);assert {color(f) for f in server.frames if color(f)}=={1}
+        else:
+            server.until(lambda:{1,2}.issubset({color(f) for f in server.frames}));assert len(server.frames)<40
+        server.until(lambda:color(server.frames[-1])==0);drain(.35);require_minute(stable_minute);before=len(server.frames);drain(.25);require_minute(stable_minute)
+        assert len(server.frames)==before,'hidden animated avatar must not schedule redraws'
+        assert not server.unlocks
+        print('avatar motion: actual frame colors, reduced poster, no hidden redraw' if reduced else 'avatar motion: real animated atlas and no hidden redraw')
+    finally:
+        if proc.poll() is None:proc.kill();proc.wait()
+        server.close();a.close()
+
 if __name__=='__main__':
     minute_guard_regression()
     with tempfile.TemporaryDirectory() as d:
@@ -288,6 +324,8 @@ if __name__=='__main__':
         scenario(exe,root,True,pathlib.Path(sys.argv[2]) if len(sys.argv)>2 else None)
         counts={hz:cadence(exe,root,hz) for hz in (60,120,144,180)}
         full= cadence(exe,root,180,(1920,1080),True)
+        avatar_motion(exe,root)
+        avatar_motion(exe,root,True)
         # Wall-clock performance is host-dependent. The optional proof gate is
         # for an unloaded benchmark host, not shared CI workers.
         if os.environ.get('SANGUI_LOCK_PERF_GATE')=='1':

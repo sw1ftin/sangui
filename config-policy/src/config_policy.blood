@@ -101,6 +101,16 @@ priv fn config_header_matches(p:[u8],at:u64,code:[u8])->bool {
 }
 priv fn config_header_dimensions(p:[u8],webp:bool)->(u32,u32) {
     if p.len()>=33&&config_header_matches(p,0,[137,80,78,71,13,10,26,10])&&config_be32(p,8)==13&&config_header_matches(p,12,[73,72,68,82]) {return (config_be32(p,16),config_be32(p,20))}
+    if webp&&p.len()>=26&&config_header_matches(p,0,[66,77]) {
+        let dib=config_le24(p,14)+(p[17].to_u32()<<24)
+        if dib==12 {return (p[18].to_u32()+(p[19].to_u32()<<8),p[20].to_u32()+(p[21].to_u32()<<8))}
+        if dib>=40&&p.len()>=54 {
+            let w=config_le24(p,18)+(p[21].to_u32()<<24)
+            let h=config_le24(p,22)+(p[25].to_u32()<<24)
+            if w<=2147483647u32 {return (w,if h>2147483647u32 {((4294967296u64-h.to_u64()).to_u32())} else {h})}
+        }
+        return (0,0)
+    }
     if webp&&p.len()>=30&&config_header_matches(p,0,[82,73,70,70])&&config_header_matches(p,8,[87,69,66,80]) {
         if config_header_matches(p,12,[86,80,56,88]) {return (1+config_le24(p,24),1+config_le24(p,27))}
         if config_header_matches(p,12,[86,80,56,76])&&p[20]==47 {return (1+p[21].to_u32()+((p[22].to_u32()&63)<<8),1+(p[22].to_u32()>>6)+(p[23].to_u32()<<2)+((p[24].to_u32()&15)<<10))}
@@ -347,4 +357,13 @@ priv fn config_idle_read(index:i32,present:i32,value:i32)->i32 {
 @c_fn("sangui_shm_cfg_idle_write")
 priv fn config_idle_write(index:i32,value:i32)->i32 {
     if index<0||index>6||value<0||value>86400||index==0&&value>1 {-1} else {value}
+}
+
+@c_fn("sangui_shm_cfg_avatar_frame")
+priv fn config_avatar_frame(now:u64,motion:i32)->i32 {
+    if motion==0 {0} else {(((now%2000)*12)/1000).to_i32()}
+}
+@c_fn("sangui_shm_cfg_avatar_delay")
+priv fn config_avatar_delay(now:u64)->i32 {
+    ((1000-((now%2000)*12)%1000+11)/12).to_i32()
 }
