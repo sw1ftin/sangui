@@ -18,11 +18,11 @@ static char *wall,*primary_output;
 // Only static, fully opaque wallpaper pixels are cached, never UI or secrets.
 struct background_cache {cairo_surface_t *image;int w,h,s,photo;uint64_t used;size_t bytes;};
 static struct background_cache backgrounds[4];
-static uint64_t background_clock;
+static uint64_t background_clock,background_generation=1;
 static size_t background_bytes;
 #define BACKGROUND_LIMIT ((size_t)128*1024*1024)
 static void background_drop(struct background_cache *b){if(b->image){cairo_surface_destroy(b->image);background_bytes-=b->bytes;}memset(b,0,sizeof *b);}
-static void background_clear(void){for(size_t i=0;i<4;i++)background_drop(&backgrounds[i]);background_clock=0;}
+static void background_clear(void){for(size_t i=0;i<4;i++)background_drop(&backgrounds[i]);background_clock=0;if(!++background_generation)background_generation=1;}
 static int conf[14]; // indices 0..7 visual settings; 9 keyboard layout
 extern int32_t pulse_lock_preview_valid(int32_t,int32_t,int32_t);
 extern int32_t pulse_lock_blur_size(int32_t,int32_t);
@@ -66,15 +66,24 @@ static int soft_wallpaper(Canvas*p){
    cairo_save(p->cr);cairo_scale(p->cr,(double)p->w/w,(double)p->h/h);cairo_set_source_surface(p->cr,s,0,0);cairo_pattern_set_filter(cairo_get_source(p->cr),CAIRO_FILTER_BILINEAR);cairo_paint(p->cr);cairo_restore(p->cr);
  }cairo_surface_destroy(s);return ok;
 }
+void pulse_lock_foreground(uint64_t h,int x,int y,int w,int ht){Canvas*p=canvas(h);int left=MAX(0,MIN(p->w,x)),top=MAX(0,MIN(p->h,y));int right=MAX(left,MIN(p->w,x+MAX(0,w))),bottom=MAX(top,MIN(p->h,y+MAX(0,ht)));p->foreground=(LockRect){left,top,right-left,bottom-top};}
 static int draw_background(Canvas*p){rgb(p->cr,cfg_color(C_BG));cairo_paint(p->cr);if(!conf[3]||!wall||!soft_wallpaper(p))return 0;cairo_set_source_rgba(p->cr,0,0,0,conf[4]/100.);cairo_paint(p->cr);return 1;}
 int pulse_lock_background(uint64_t h){
  Canvas*p=canvas(h);
  // No wallpaper means a solid fill is already cheap, and needs no cache.
- if(!conf[3]||!wall)return draw_background(p);
+ if(!conf[3]||!wall){
+   cairo_save(p->cr);if(p->generation==background_generation&&!p->photo){LockRect r=p->previous;cairo_rectangle(p->cr,r.x,r.y,r.w,r.h);cairo_clip(p->cr);}
+   int photo=draw_background(p);cairo_restore(p->cr);p->generation=background_generation;p->photo=photo;return photo;
+ }
  for(size_t i=0;i<4;i++){struct background_cache *b=&backgrounds[i];if(b->image&&b->w==p->w&&b->h==p->h&&b->s==p->s){
-   b->used=++background_clock;cairo_save(p->cr);cairo_scale(p->cr,1.0/p->s,1.0/p->s);cairo_set_operator(p->cr,CAIRO_OPERATOR_SOURCE);cairo_set_source_surface(p->cr,b->image,0,0);cairo_paint(p->cr);cairo_restore(p->cr);return b->photo;
+   b->used=++background_clock;cairo_save(p->cr);
+   // This released slot already contains the exact opaque background from
+   // this configuration, outside the previous frame's conservative UI bounds.
+   // Fresh, reconfigured or otherwise unmatched slots always paint fully.
+   if(p->generation==background_generation&&p->photo==b->photo){LockRect r=p->previous;cairo_rectangle(p->cr,r.x,r.y,r.w,r.h);cairo_clip(p->cr);}
+   cairo_scale(p->cr,1.0/p->s,1.0/p->s);cairo_set_operator(p->cr,CAIRO_OPERATOR_SOURCE);cairo_set_source_surface(p->cr,b->image,0,0);cairo_paint(p->cr);cairo_restore(p->cr);p->generation=background_generation;p->photo=b->photo;return b->photo;
  }}
- int photo=draw_background(p);if(!photo)return photo;
+ int photo=draw_background(p);p->generation=background_generation;p->photo=photo;if(!photo)return photo;
  size_t bytes=(size_t)cairo_image_surface_get_stride(p->image)*(size_t)p->h*(size_t)p->s;
  if(bytes>BACKGROUND_LIMIT)return photo;
  struct background_cache *slot=NULL;

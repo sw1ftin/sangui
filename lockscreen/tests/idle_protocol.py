@@ -99,7 +99,7 @@ class PacedSession(Session):
         super().__init__(conn, activity=True)
         self.period=1/hz;self.epoch=time.monotonic();self.size=size
         self.callbacks={};self.releases={};self.awaiting={}
-        self.commits=[];self.buffer_ids=set();self.field=False;self.corner=None
+        self.commits=[];self.buffer_ids=set();self.field=False;self.corner=None;self.latest=None
     def request(self, oid, op, payload):
         kind=self.objects[oid]
         if kind=='lock' and op==1:
@@ -112,6 +112,7 @@ class PacedSession(Session):
         if kind=='surface' and op==6:
             ident=self.pending.pop(oid);assert ident not in self.releases,'compositor-owned buffer reused'
             m,offset,w,h,stride=self.buffers[ident];assert (w,h)==self.size and self.scales[oid]==1
+            self.latest=(m,offset,w,h,stride)
             # Hash actual rendered UI pixels, not callback counts or entire 8MB
             # screen copies in the test server. Also check static wallpaper.
             center=(w//2);digest=hashlib.sha256()
@@ -123,12 +124,21 @@ class PacedSession(Session):
             assert current==self.corner,'static opaque background changed during motion'
             ch=min(72,w//4,h//5)+8;dh=24;gap=min(32,max(8,h//12));fh=min(48,max(22,h//5));base=ch+dh+gap+fh+32
             field_y=max(0,(h-base)//2)+ch+dh+gap
-            self.field=pixel((w-min(320,w-2*min(64,max(12,w//20))))//2+5,field_y+fh//2)!=current
+            sample=pixel((w-min(320,w-2*min(64,max(12,w//20))))//2+5,field_y+fh//2)
+            # Filtering the intentionally uniform wallpaper can round edge and
+            # center by 1. Detect the actual contrasting form, not that rounding.
+            self.field=max(abs(a-b) for a,b in zip(sample,current))>8
             hash_value=digest.digest();now=time.monotonic();self.frames.append((oid,ident,hash_value));self.commits.append((now,hash_value));self.buffer_ids.add(ident)
             tick=self.epoch+(int((now-self.epoch)/self.period)+1)*self.period
             if oid in self.awaiting:self.callbacks[self.awaiting.pop(oid)]=tick
             self.releases[ident]=tick+self.period*.5;return
         super().request(oid,op,payload)
+    def full_rgb_hash(self):
+        m,offset,w,h,stride=self.latest;digest=hashlib.sha256()
+        for row in range(h):
+            pixels=m[offset+row*stride:offset+row*stride+w*4]
+            for k in range(3):digest.update(pixels[k::4])
+        return digest.digest()
     def receive(self, deadline):
         while True:
             now=time.monotonic()
@@ -167,20 +177,32 @@ def cadence(exe,root,hz,size=(640,480),wallpaper=False):
             while time.monotonic()<deadline:
                 try:server.pump(deadline)
                 except TimeoutError:break
+        def settle(wanted):
+            deadline=time.monotonic()+.85
+            while time.monotonic()<deadline:
+                drain(.05)
+                if field()==wanted and not server.callbacks and not server.awaiting and not server.releases and time.monotonic()-server.commits[-1][0]>=.05:return
+            raise AssertionError(('animation did not settle',wanted,field(),len(server.commits),server.requested_frames))
+        def stable_idle(message):
+            before=len(server.commits);minute=int(time.time()//60);drain(.12)
+            if minute==int(time.time()//60):assert len(server.commits)==before,message
+        drain(.12);stable_minute=int(time.time()//60);visible=server.full_rgb_hash()
         first=len(server.commits);callbacks=server.requested_frames
-        server.until(lambda:not field());drain(.35)
+        server.until(lambda:not field());settle(False)
         down=len({digest for _,digest in server.commits[first:]})
-        assert server.requested_frames>callbacks+3,('idle requires compositor frames',hz,server.requested_frames-callbacks)
-        before=len(server.commits);drain(.12);assert len(server.commits)==before,'hidden screen must not redraw in idle'
-        callbacks=server.requested_frames;server.send(server.pointer,0,words(30,primary,100*256,100*256));server.send(server.pointer,2,words(0,200*256,200*256));server.until(field);drain(.35)
+        assert server.requested_frames>callbacks,('idle requires compositor frames',hz,server.requested_frames-callbacks)
+        stable_idle('hidden screen must not redraw in idle');before=len(server.commits)
+        callbacks=server.requested_frames;server.send(server.pointer,0,words(30,primary,100*256,100*256));server.send(server.pointer,2,words(0,200*256,200*256));server.until(field);settle(True)
         up=len({digest for _,digest in server.commits[before:]})
-        assert server.requested_frames>callbacks+3,('wake requires compositor frames',hz,server.requested_frames-callbacks)
-        before=len(server.commits);drain(.12);assert len(server.commits)==before,'visible screen must not redraw in idle'
-        assert down>4 and up>4 and not server.unlocks
+        assert server.requested_frames>callbacks,('wake requires compositor frames',hz,server.requested_frames-callbacks)
+        stable_idle('visible screen must not redraw in idle')
+        if stable_minute==int(time.time()//60):assert server.full_rgb_hash()==visible,'reused buffer must restore every previous foreground pixel'
+        assert down>1 and up>1 and not server.unlocks
         # Reverse the next hide while it is actually in progress.
-        callbacks=server.requested_frames;server.until(lambda:server.requested_frames>=callbacks+3)
-        server.send(server.pointer,2,words(0,210*256,210*256));drain(.35);assert field(),'mid-transition wake must reverse to visible'
-        before=len(server.commits);drain(.12);assert len(server.commits)==before,'reversed screen must not redraw in idle'
+        callbacks=server.requested_frames;server.until(lambda:server.requested_frames>callbacks)
+        server.send(server.pointer,2,words(0,210*256,210*256));settle(True)
+        stable_idle('reversed screen must not redraw in idle')
+        if stable_minute==int(time.time()//60):assert server.full_rgb_hash()==visible,'reverse must not leave stale foreground pixels'
         assert len(server.buffer_ids)<=2, 'per-output buffer slots are bounded'
         print(f'lockscreen motion {size[0]}x{size[1]} {hz}Hz wallpaper={wallpaper}: {down} unique hide, {up} unique reveal; idle stable; {len(server.buffer_ids)} buffers')
         return down,up

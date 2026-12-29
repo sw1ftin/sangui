@@ -20,6 +20,7 @@ priv extern service LockHost {
  fn group_end(h:u64,alpha:i32) = "pulse_lock_group_end"
  fn live_idle_progress()->i32 = "pulse_lock_live_idle_progress"
  fn background(h:u64)->i32 = "pulse_lock_background"
+ fn foreground(h:u64,x:i32,y:i32,w:i32,ht:i32) = "pulse_lock_foreground"
  fn text(h:u64,t:[u8],x:i32,y:i32,w:i32,ht:i32,sz:i32,bold:i32,c:u32,align:i32) = "pulse_lock_text"
  fn field_box(h:u64,x:i32,y:i32,w:i32,ht:i32,fill:u32,edge:u32) = "pulse_lock_field_box"
  fn field_clip(h:u64,x:i32,y:i32,w:i32,ht:i32,ink:u32) = "pulse_lock_field_clip"
@@ -90,6 +91,14 @@ priv fn draw(h:u64,clock:str,date:str,short_date:str,state:i32,count:i32,caps:bo
  let r=lock_layout_profile(LockHost.width(h),LockHost.height(h),LockHost.setting(2),presentation==1||LockHost.setting(0)!=0,LockHost.setting(1)!=0,greeting!=""||avatar)
  let progress=if presentation==1 {1000} else if lock_idle_eligible(LockHost.setting(10)!=0,LockHost.setting(0)!=0,state,count,caps) {idle_progress} else {0}
  let c=lock_idle_layout(r,LockHost.width(h),LockHost.height(h),progress)
+ // All foreground primitives are clipped to these layout rectangles;
+ // include the error shake margin and bottom language during idle motion.
+ let left=std.num.min(c.x,r.x-8)
+ let right=std.num.max(c.x+c.w,r.x+r.w+8)
+ let top=std.num.min(c.clock_y,r.profile_y)
+ let bottom=std.num.max(c.date_y+c.date_h,r.status_y+20)
+ let end=if presentation==0&&progress>0 {std.num.max(bottom,LockHost.height(h)-20)}else{bottom}
+ LockHost.foreground(h,left,top,right-left,end-top)
  let photo=LockHost.background(h)!=0
  let bg=LockHost.color(0)
  let panel=LockHost.color(1)
