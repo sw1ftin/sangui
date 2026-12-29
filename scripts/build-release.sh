@@ -43,6 +43,9 @@ cat > "$work/clang" <<'WRAPPER'
 #!/usr/bin/env bash
 set -euo pipefail
 flags=$(pkg-config --cflags gio-unix-2.0 gdk-pixbuf-2.0)
+for optional in libcurl libsecret-1; do
+    if pkg-config --exists "$optional"; then flags+=" $(pkg-config --cflags "$optional")"; fi
+done
 read -r -a includes <<< "$flags"
 exec "$SANGUI_CLANG" "${includes[@]}" \
     "-DSANGUI_BUILD_VERSION=\"$SANGUI_BUILD_VERSION\"" \
