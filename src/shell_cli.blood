@@ -358,7 +358,8 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
         ShmHost.mode(p,2);ShmHost.query(p,std.bytes.of_str("scrollapp"));refresh_app_catalog(p)
         ShmHost.runner_set_capacity(p,7);ShmHost.runner_frame(p,runner_envelope(600),0)
         if draw_menu(p,2)!=1||ShmHost.runner_scroll_fixture(p,3)==0 {return 2u8}
-        if draw_menu(p,2)!=1||ShmHost.runner_scroll_fixture(p,4)==0 {return 2u8}
+        if draw_menu(p,2)!=1||ShmHost.runner_scroll_fixture(p,4)==0||ShmHost.runner_scroll_fixture(p,5)==0 {return 2u8}
+        if draw_menu(p,2)!=1||ShmHost.runner_scroll_fixture(p,6)==0 {return 2u8}
         return 0u8
     }
     if args.len()==4&&args[0]=="--runner-scroll-fixture" {

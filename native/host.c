@@ -2666,6 +2666,7 @@ static int runner_event(struct host*s,int event){
  if(event&KEY){if(s->keycode==1)pick=s->selected;else if(s->keycode==2||s->keycode==3){int delta=s->keycode==2?-1:1;if(runner_bottom(s))delta=-delta;s->selected=CLAMP(runner_keyboard_start(s,total)+delta,0,MAX(0,total-1));runner_scroll_reveal(s);}}
  if(event&CLICK){int field_y=runner_bottom(s)?s->height-60:0;if(s->click_button==0x110&&s->click_x>=s->width-52&&s->click_x<s->width-16&&s->click_y>=field_y+18&&s->click_y<field_y+42)return 1;if(s->click_x>=8&&s->click_x<s->width-8)for(int j=0;j<s->runner_hit_count;j++)if(s->click_y>=s->runner_hits[j].y&&s->click_y<s->runner_hits[j].y+s->runner_hits[j].h){pick=s->runner_hits[j].index;break;}}
  if(pick<0||pick>=total||!s->query[0])return 0;
+ if((event&KEY)&&s->query[0]!='>'&&!s->provider_id[0]&&pick!=s->runner_presented_selected){s->pending|=REDRAW;return 0;}
  if(s->display&&(event&CLICK)&&(s->runner_click_gen!=s->runner_generation||s->runner_click_index!=pick))return 0;
  if(s->provider_id[0]){if(!s->filter_valid||s->filter_revision!=config_revision||strcmp(s->filtered_query,s->query))return 0;if((event&KEY)||(event&CLICK&&s->click_button==0x110)){
    if(s->local_provider_kind==4&&!local_window_pick_valid(s,pick,(event&KEY)!=0)){s->pending|=REDRAW;return 0;}
@@ -3402,6 +3403,13 @@ int32_t sangui_shm_runner_scroll_fixture(uint64_t h,int32_t phase){struct host*s
    GAppInfo*old=s->results[app];s->results[app]=s->results[other];s->keycode=1;int stale=runner_event(s,KEY);s->results[app]=old;if(stale)return 0;
    return runner_event(s,KEY)==1;
  }
+ if(phase==5){
+   if(s->selected!=2||s->runner_presented_selected!=2)return 0;
+   uint64_t generation=s->runner_generation;s->keycode=runner_bottom(s)?2:3;runner_event(s,KEY);
+   if(s->selected!=3||s->runner_generation!=generation||!runner_painted_identity(s,3,true))return 0;
+   s->keycode=1;return runner_event(s,KEY)==0;
+ }
+ if(phase==6){s->keycode=1;return s->runner_presented_selected==3&&runner_event(s,KEY)==1;}
  return 0;
 }
 static int runner_fixture_activation(struct host*s,int action){
