@@ -97,3 +97,5 @@ service instances. Plugin manager/service lifetimes are not tied to placement.
 `tests/widget_instances_visual.py` cover migrated preferences, persisted undo,
 1×/2× native pointer add/move/cancel and independent clock rendering under
 narrow overflow. The fixture tests use isolated XDG configuration directories.
+
+The optional **Resources** panel widget groups CPU, RAM, GPU, disk usage and network download rate in one compact module. Click it for full readings, including upload speed. Each instance can use all readings, CPU and RAM only, usage meters, or an icon-only launcher. Existing individual widgets use compact natural widths; custom width and alignment are preserved. Hidden/too narrow readings do not request their sensors. Unsupported sensors show N/A.

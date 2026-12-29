@@ -89,7 +89,11 @@ priv const WIDGET_CAL_MODE:i32=74
 priv const WIDGET_RESOURCE_MODE:i32=75
 priv const WIDGET_MEDIA_MODE:i32=76
 priv fn widget_metric_bit(id:i32)->i32 {
-    if id==14 {1} else if id==15 {2} else if id==16 {16} else if id==17 {4} else if id==18 {8} else {0}
+    if id==14 {1} else if id==15 {2} else if id==16 {16} else if id==17 {4} else if id==18 {8} else if id==20 {31} else {0}
+}
+priv fn widget_resource_panel_mask(id:i32,option:i32,width:i32)->i32 {
+    if id!=20 {return if width>=24 {widget_metric_bit(id)} else {0}}
+    if option==3 {0} else if option==1 {if width>=64 {3}else{0}} else if width>=160 {31}else{0}
 }
 priv fn widget_demand_mask(visible:i32,mode:i32)->i32 {if mode==WIDGET_RESOURCE_MODE {visible|31} else {visible}}
 priv fn widget_media_demand(visible:bool,mode:i32)->bool {visible||mode==WIDGET_MEDIA_MODE}

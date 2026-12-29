@@ -34,6 +34,11 @@ priv fn widget_rate_label(n:u64)->str {
     if n>=1048576 {return "${n/1048576}.${(n%1048576)*10/1048576} MiB/s"}
     "${n/1024} KiB/s"
 }
+priv fn widget_rate_compact(n:u64)->str {
+    if n>=1073741824 {return "${n/1073741824}.${(n%1073741824)*10/1073741824}G"}
+    if n>=1048576 {return "${n/1048576}.${(n%1048576)*10/1048576}M"}
+    "${n/1024}K"
+}
 priv fn widget_metric_name(kind:i32)->str {
     if kind==1 {"CPU"} else if kind==2 {"RAM"} else if kind==4 {"Disk"} else if kind==8 {"Net"} else {"GPU"}
 }
@@ -44,10 +49,35 @@ priv fn widget_metric_label(s:WidgetResources,k:i32)->str {
     else if k==8 {if s.network {widget_rate_label(s.down)} else {"N/A"}}
     else {widget_percent_label(s.gpu)}
 }
+priv fn widget_panel_value(s:WidgetResources,k:i32)->str {
+    if k==8 {if s.network {widget_rate_compact(s.down)} else {"N/A"}} else {widget_metric_label(s,k)}
+}
 priv fn widget_draw_metric(h:u64,s:WidgetResources,kind:i32,x:i32,w:i32) needs {ShmHost} {
-    let split=if kind==8 {28} else {w/2}
-    widget_label(h,widget_metric_name(kind),x+4,0,split-4,40,11,1,ShmHost.color(5))
-    widget_label(h,widget_metric_label(s,kind),x+split,0,w-split-3,40,12,1,ShmHost.color(4))
+    widget_center(h,widget_metric_name(kind),x,2,w,15,10,0,ShmHost.color(5))
+    widget_center(h,widget_panel_value(s,kind),x,17,w,20,12,1,ShmHost.color(4))
+}
+priv fn widget_usage(s:WidgetResources,k:i32)->i32 {if k==1 {s.cpu}else if k==2 {s.memory}else if k==16 {s.gpu}else{s.disk}}
+priv fn widget_draw_resource_bar(h:u64,s:WidgetResources,option:i32,x:i32,w:i32) needs {ShmHost} {
+    let mask=widget_resource_panel_mask(20,option,w)
+    if mask==0 {
+        let col=ShmHost.color(4);let xx=x+(w-20)/2
+        ShmHost.paint_outline(h,xx,10,20,20,5,12,col)
+        for i in 0..3i32 {ShmHost.paint_round(h,xx+4+i*5,24-i*4,2,3+i*4,1,col)}
+        return
+    }
+    let cells:i32=if mask==3 {2} else {5}
+    let net:i32=if cells==5 {40} else {0};let size=(w-net)/(if cells==5 {4}else{2})
+    let keys:[i32;5]=[1,2,16,4,8]
+    for i in 0i32..cells {
+        let k=keys[i.to_u64()];let xx=x+i*size;let ww=if i==4 {w-4*size}else{size}
+        if option==2&&k!=8 {
+            widget_center(h,widget_metric_name(k),xx,1,ww,14,10,0,ShmHost.color(5))
+            widget_center(h,widget_panel_value(s,k),xx,14,ww,16,11,1,ShmHost.color(4))
+            let val=widget_usage(s,k);let bar=std.num.max(1,ww-8)
+            ShmHost.paint_round(h,xx+4,32,bar,2,1,ShmHost.color(6))
+            if val>0 {ShmHost.paint_round(h,xx+4,32,std.num.max(1,bar*val/100),2,1,ShmHost.color(3))}
+        } else {widget_draw_metric(h,s,k,xx,ww)}
+    }
 }
 priv fn widget_draw_media_bar(h:u64,status:i32,title:str,x:i32,w:i32) needs {ShmHost} {
     let label=if (status&1)!=0&&title!="" {title} else {"Media"}
@@ -134,20 +164,21 @@ priv fn widget_draw_resources(h:u64,s:WidgetResources)->i32 needs {ShmHost} {
     let muted=ShmHost.color(5)
     widget_label(h,"System resources",16,12,268,32,19,1,fg)
     let i=0i32
-    let keys:[i32;3]=[1,2,4]
-    let values:[i32;3]=[s.cpu,s.memory,s.disk]
-    while i<3 {
-        let y=54+i*39
+    let keys:[i32;4]=[1,2,16,4]
+    let values:[i32;4]=[s.cpu,s.memory,s.gpu,s.disk]
+    while i<4 {
+        let y=50+i*34
+        let val=values[i.to_u64()]
         widget_label(h,widget_metric_name(keys[i.to_u64()]),16,y,75,18,12,1,fg)
-        widget_label(h,widget_percent_label(values[i.to_u64()]),212,y,72,18,12,1,fg)
+        widget_label(h,if val<0 {"Unavailable"}else{widget_percent_label(val)},208,y,76,18,12,1,if val<0 {muted}else{fg})
         ShmHost.home_round(h,16,y+22,268,4,2,6,0)
-        if values[i.to_u64()]>0 {ShmHost.home_round(h,16,y+22,268*values[i.to_u64()]/100,4,2,3,0)}
+        if val>0 {ShmHost.home_round(h,16,y+22,268*val/100,4,2,3,0)}
         i=i+1
     }
-    widget_label(h,"Network",16,177,76,20,12,1,fg)
-    widget_label(h,if s.network {"Down ${widget_rate_label(s.down)}  ·  Up ${widget_rate_label(s.up)}"} else {"Not available"},16,197,268,20,11,0,muted)
-    widget_label(h,"GPU",16,227,75,18,12,1,fg)
-    widget_label(h,if s.gpu<0 {"Sensor unavailable"} else {widget_percent_label(s.gpu)},90,227,194,18,11,0,muted)
+    ShmHost.rect(h,16,187,268,1,ShmHost.color(6))
+    widget_label(h,"Network",16,196,76,18,12,1,fg)
+    widget_label(h,if s.network {"Down ${widget_rate_label(s.down)}"}else{"Unavailable"},16,220,133,20,11,0,muted)
+    if s.network {widget_label(h,"Up ${widget_rate_label(s.up)}",155,220,129,20,11,0,muted)}
     if ShmHost.present(h)<0 {return -1}
     1
 }

@@ -17,9 +17,10 @@ priv fn panel_natural_width(kind:i32,option:i32,d:PanelData,language_width:i32)-
     else if kind==9 {16}
     else if kind==11 {if d.labels {90} else {40}}
     else if kind==13 {if d.labels {112} else {40}}
-    else if kind>=14&&kind<=17 {72}
-    else if kind==18 {116}
+    else if kind>=14&&kind<=17 {if option==1 {40} else {44}}
+    else if kind==18 {72}
     else if kind==19 {132}
+    else if kind==20 {if option==3 {40} else if option==1 {72} else {180}}
     else if kind==31 {214}
     else if kind>=100 {96}
     else {0}
@@ -74,4 +75,11 @@ test "task overflow reserves one stable tile and never escapes the group" {
     assert panel_task_visible(5,216,40,4)==5
     assert panel_task_visible(42,216,40,4)==4
     assert panel_task_visible(42,39,40,4)==0
+}
+
+test "resource controls shrink without hiding the individual metrics" {
+    let d=PanelData{labels:false,workspaces:0,tasks:0,gap:4,tray_visible:0,tray_hidden:0}
+    assert panel_natural_width(14,0,d,90)==44&&panel_natural_width(18,0,d,90)==72
+    assert panel_natural_width(14,1,d,90)==40&&panel_natural_width(20,0,d,90)==180
+    assert panel_natural_width(20,1,d,90)==72&&panel_natural_width(20,2,d,90)==180&&panel_natural_width(20,3,d,90)==40
 }
