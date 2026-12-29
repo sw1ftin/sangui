@@ -183,7 +183,9 @@ struct clip_target clip_panel_hit(const struct clip_panel *p,int x,int y,uint64_
  for(int i=0;i<n;i++){ids[i]=p->slots[i].id;rows[i]=p->slots[i].y;pins[i]=p->slots[i].pinned;}
  int moving=p->scrolling||p->scroll_animating||(p->reordering&&p->motion&&p->order_motion&&sangui_clip_policy_motion_due(now,p->order_since,p->order_ms));
  int action=sangui_clip_policy_hit(p->width,x,y,p->history->enabled,p->history->count!=0,moving,ids,n,rows,n,pins,n,p->hot_id,clip_panel_selected_id(p));
- return (struct clip_target){action,action>=100&&action%100<n?ids[action%100]:0};
+ uint64_t id=action>=100&&action%100<n?ids[action%100]:0;
+ if(action>=100&&action<200&&!p->fixture&&!clip_wayland_available(p->wayland))action=0;
+ return (struct clip_target){action,id};
 }
 bool clip_panel_pointer(struct clip_panel *p,int x,int y,bool inside,bool pressed,uint64_t now,bool motion){
  if(!p)return false;
@@ -211,10 +213,10 @@ int clip_panel_action_target(struct clip_panel *p,struct clip_target target,uint
    thumb_clear(p);clip_panel_clear_query(p);return 1;
  }
  if(plan==5)return 3;
- if(plan==6)return clip_wayland_restore(p->wayland,clip_panel_selected_id(p),now)?-1:0;
+ if(plan==6)return !clip_wayland_available(p->wayland)?1:clip_wayland_restore(p->wayland,clip_panel_selected_id(p),now)?-1:0;
  if(index<0||!p->history->enabled)return 0;
  p->selected=index;
- if(plan==7)return clip_wayland_restore(p->wayland,target.id,now)?-1:0;
+ if(plan==7)return !clip_wayland_available(p->wayland)?1:clip_wayland_restore(p->wayland,target.id,now)?-1:0;
  if(plan==8){if(!clip_pin(p->history,target.id,now))return 0;refresh(p);return 1;}
  if(plan==9){if(!clip_delete(p->history,target.id))return 0;refresh(p);return 1;}
  return 0;

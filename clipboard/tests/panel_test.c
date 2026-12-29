@@ -33,6 +33,14 @@ int main(void){
  struct clip_panel *p=clip_panel_open(&h,NULL,roles);assert(p);
  cairo_surface_t *surf=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,360,300);cairo_t *cr=cairo_create(surf);
  draw(p,cr,360,1000,false);
+ // Stored entries remain locally manageable without an available clipboard;
+ // actual restore hit is disabled and the compact footer states why.
+ assert(!clip_panel_hit(p,100,90,1000).action&&clip_panel_hit(p,100,90,1000).id==c);
+ cairo_surface_flush(surf);uint32_t*status_pixels=(uint32_t*)cairo_image_surface_get_data(surf);int status_stride=cairo_image_surface_get_stride(surf)/4,status_ink=0;
+ for(int y=278;y<294;y++)for(int x=12;x<180;x++)if((status_pixels[y*status_stride+x]&0xffffff)!=roles[0])status_ink++;
+ assert(status_ink>20);
+ assert(clip_panel_action_target(p,(struct clip_target){5,0},1000)==1&&h.count==3);
+ assert(clip_panel_action_target(p,(struct clip_target){100,c},1000)==1&&h.count==3);
  assert(!clip_panel_hit(p,18,30,1000).action);
  assert(clip_panel_hit(p,300,18,1000).action==1);assert(clip_panel_hit(p,330,18,1000).action==2);
  assert(clip_panel_hit(p,20,53,1000).action==3);assert(!clip_panel_hit(p,20,111,1000).action);
