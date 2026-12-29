@@ -33,7 +33,7 @@ bool paste_text_valid(const unsigned char *s,size_t n){
 }
 int paste_focused_field(int mode,bool focused,bool menu,int context,bool entry_focus,bool setting_edit,bool editor_active){
  if(!focused||!menu)return -1;
- if(mode==71||mode==7)return editor_active?0:-1;
+ if(mode==71||mode==7||mode==230)return editor_active?0:-1;
  if(mode==3)return setting_edit?1:-1;
  if(mode==72||mode==150)return 0;
  if(mode==1||mode==2)return context==2?1:context==0&&entry_focus?0:-1;

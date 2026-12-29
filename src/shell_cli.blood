@@ -1,8 +1,10 @@
 namespace sangui
 
-priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost, ShortcutHost, RecordingHost, AgendaHost, InputHost, DisplayHost } {
+priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost, ShortcutHost, RecordingHost, AgendaHost, InputHost, DisplayHost, WeatherHost } {
     if args.len()==1&&args[0]=="--desktop-grid-protocol" {return desktop_grid_protocol_fixture()}
     if args.len()==6&&args[0]=="--preview-desktop-grid" {return desktop_grid_preview(args[5],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])))}
+    if args.len()==1&&args[0]=="wallpapers" {return gallery_run()}
+    if args.len()==6&&args[0]=="--preview-wallpaper-gallery" {return gallery_preview(args[1],args[5],ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])))}
     if args.len()==1&&args[0]=="--desktop-widget-history-lifecycle" {return desktop_history_lifecycle_fixture()}
     if args.len()==1&&args[0]=="--desktop-widget-protocol" {return desktop_protocol_fixture()}
     if args.len()==5&&args[0]=="--preview-desktop-widget" {return desktop_preview_state(args[4],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])))}
@@ -14,6 +16,9 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
     if args.len()==4&&args[0]=="--preview-calendar-locale" {return clock_calendar_preview(ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),args[3])}
     if args.len()==6&&args[0]=="--preview-agenda-popup" {return agenda_popup_preview(args[5],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])))}
     if args.len()==5&&args[0]=="--preview-agenda-popup" {return agenda_popup_preview(args[4],ShmHost.parse_int(std.bytes.of_str(args[1])),304,ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])))}
+    if args.len()==6&&args[0]=="--preview-weather" {return weather_preview(args[5],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])))}
+    if args.len()==6&&args[0]=="--preview-weather-panel" {return weather_panel_preview(args[5],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])))}
+    if args.len()==1&&args[0]=="--weather-protocol" {return weather_protocol_fixture()}
     if args.len()==1&&args[0]=="--agenda-protocol" {return agenda_protocol_fixture()}
     if args.len()==6&&args[0]=="--preview-agenda" {return agenda_preview(args[5],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])))}
     if args.len()==3&&args[0]=="--preview-system-widget" {return widget_preview(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))}
@@ -22,9 +27,9 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
         if p==0 {return 2u8}
         defer ShmHost.close(p)
         let drag=task_drag_new()
-        let demand=WidgetDemand{metrics:0,media:false,seconds:false}
+        let demand=WidgetDemand{metrics:0,media:false,seconds:false,weather:false}
         let date=std.time.at_offset(std.time.Timestamp{ns:1798372800000000000},0)
-        if draw_panel_widgets(p,.Unknown,"09:41",date,widget_resource_fixture(),31,"Example track","Example artist",mut demand,mut drag,0,cc_fixture(),-1)!=1||ShmHost.save(p,std.bytes.of_str(args[1]))!=0 {return 2u8}
+        if draw_panel_widgets(p,.Unknown,"09:41",date,widget_resource_fixture(),31,"Example track","Example artist",mut demand,mut drag,0,cc_fixture(),-1,weather_state(weather_off_config()))!=1||ShmHost.save(p,std.bytes.of_str(args[1]))!=0 {return 2u8}
         return 0u8
     }
     if args.len()==4&&args[0]=="--preview-clipboard-size" {

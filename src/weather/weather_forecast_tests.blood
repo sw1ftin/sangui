@@ -1,0 +1,43 @@
+namespace sangui
+
+priv fn weather_fixture_day(date:str,low:i32,high:i32,code:i32)->WeatherDay {WeatherDay{date:date.clone(),low:low,high:high,code:code}}
+priv fn weather_fixture_forecast()->WeatherForecast {
+    WeatherForecast{current:123,code:2,days:[weather_fixture_day("2026-12-28",-30,150,3),weather_fixture_day("2026-12-29",-20,160,1),weather_fixture_day("2026-12-30",0,170,2),weather_fixture_day("2026-12-31",20,180,51),weather_fixture_day("2027-01-01",30,190,61)]}
+}
+
+test "weather forecast validates exact bounded days and plausible temperature range" {
+    let f=weather_fixture_forecast();assert weather_forecast_valid(f,5)&& !weather_forecast_valid(f,3)
+    f.days[0].date="2026-02-29";assert !weather_forecast_valid(f,5)
+    f.days[0].date="2026-12-28";f.days[1].date="2026-12-28";assert !weather_forecast_valid(f,5)
+    f.days[1].date="2026-12-29";f.days[0].low=200;assert !weather_forecast_valid(f,5)
+    f.days[0].low=0;f.current=10000;assert !weather_forecast_valid(f,5)
+    f.current=-200;f.code=123;assert weather_forecast_valid(f,5) // unknown WMO code stays explicitly unknown
+}
+
+test "weather current cache refresh is demand-only and stale status preserves previous good data" {
+    let c=weather_fixture_config();let s=weather_state(c);let token=weather_begin(mut s,100,true)
+    let f=weather_fixture_forecast();assert weather_accept(mut s,token,101,f)
+    assert s.has_forecast&&weather_status(s,101)==WEATHER_FRESH
+    assert !weather_request_due(s,101+1799999,true)
+    assert !weather_request_due(s,101+1800000,false)
+    let retry=weather_begin(mut s,101+1800000,true);assert retry!=0
+    assert weather_status(s,101+1800000)==WEATHER_REFRESHING
+    assert weather_fail(mut s,retry,101+1800001)
+    assert s.has_forecast&&s.forecast.current==123&&weather_status(s,101+1800001)==WEATHER_STALE
+    let next=weather_begin(mut s,101+1800001+60000,true);assert next!=0
+    assert weather_accept(mut s,next,101+1800001+60001,f)
+    assert weather_status(s,101+1800001+60001)==WEATHER_FRESH
+    assert weather_status(s,101+1800001+60001+7200000)==WEATHER_STALE
+}
+
+test "weather invalid completion preserves prior cache and old location never leaks" {
+    let c=weather_fixture_config();let s=weather_state(c);let first=weather_begin(mut s,5,true);let f=weather_fixture_forecast()
+    assert weather_accept(mut s,first,10,f)
+    c.fahrenheit=true;weather_reconfigure(mut s,c);assert s.has_forecast&&!weather_request_due(s,11,true)
+    let pending=weather_begin(mut s,1800010,true);assert pending!=0
+    f.current=10000;assert !weather_accept(mut s,pending,1800011,f)
+    assert s.has_forecast&&s.forecast.current==123&&weather_status(s,1800011)==WEATHER_STALE
+    c.network=false;weather_reconfigure(mut s,c);assert s.has_forecast&&weather_status(s,1800012)==WEATHER_STALE
+    c.location.label="Tampere";c.location.lat_e6=61498000;weather_reconfigure(mut s,c);assert !s.has_forecast
+    c.enabled=false;weather_reconfigure(mut s,c);assert !s.has_forecast&&weather_status(s,1800012)==WEATHER_OFF
+}

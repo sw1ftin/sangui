@@ -2,8 +2,17 @@
 #define SANGUI_CONFIG_H
 #include <glib.h>
 #include <stdint.h>
-enum { M_WORKSPACES=1,M_START,M_TASKS,M_WM_LAYOUT,M_LANGUAGE,M_CLOCK,M_SETTINGS,M_TRAY,M_SPACER,M_SCREENSHOT,M_RUNNER,M_AGENT_HUB,M_CLIPBOARD=13,M_CPU=14,M_MEMORY,M_GPU,M_DISK,M_NETWORK,M_MEDIA,M_CONTROLS=31,M_PLUGIN=100 };
+enum { M_WORKSPACES=1,M_START,M_TASKS,M_WM_LAYOUT,M_LANGUAGE,M_CLOCK,M_SETTINGS,M_TRAY,M_SPACER,M_SCREENSHOT,M_RUNNER,M_AGENT_HUB,M_CLIPBOARD=13,M_CPU=14,M_MEMORY,M_GPU,M_DISK,M_NETWORK,M_MEDIA,M_CONTROLS=31,M_WEATHER=32,M_PLUGIN=100 };
 enum { C_BG,C_PANEL,C_CARD,C_ACCENT,C_TEXT,C_MUTED,C_LINE,C_HOVER,C_SELECTED,C_ON_ACCENT,C_FOCUS };
+int cfg_weather_installed(void);
+int cfg_set_weather_widget(int enabled);
+int cfg_weather_flag(int field);
+int cfg_set_weather_flag(int field,int value);
+int cfg_weather_confirmed(void);
+char *cfg_weather_city(void);
+int cfg_weather_coord(int field);
+int cfg_set_weather_location(const char *label,int latitude,int longitude);
+int cfg_clear_weather_location(void);
 int cfg_clipboard_enabled(void);
 int cfg_set_clipboard_enabled(int value);
 /* Optional local profile; getters return owned strings (empty if unset/invalid). */
@@ -81,6 +90,13 @@ void cfg_change_opacity(int mode,int delta);
 int cfg_set_surface_opacity(int mode,int value,int persist);
 const char *cfg_wallpaper_name(void);
 char *cfg_wallpaper_path(void);
+char *cfg_wallpaper_gallery_root(void);
+char *cfg_wallpaper_output_path(const char *output);
+int cfg_wallpaper_output_fit(const char *output);
+int cfg_wallpaper_video_fit(const char *output);
+int cfg_wallpaper_gallery_apply(const char *output,int kind,const char *path,int fit);
+char *cfg_wallpaper_palette_output(void);
+int cfg_wallpaper_gallery_palette(const char *output);
 void cfg_next_wallpaper(void);
 int cfg_wallpaper_count(void);
 int cfg_wallpaper_index(void);

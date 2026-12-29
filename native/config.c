@@ -95,7 +95,7 @@ static void theme_load(void){
 /* Legacy .ini command plugins cannot establish SDK permissions. No load or execution. */
 static void plugins_load(void){np=0;}
 static int sdk_plugin_type(const char*n){for(int i=0;i<np;i++)if(plugins[i].active&&!strcmp(n,plugins[i].id))return M_PLUGIN+i;return 0;}
-static int id_for(const char*n){if(!strcmp(n,"controls"))return M_CONTROLS;if(!strcmp(n,"screenshot"))return 0;for(int i=1;i<=M_MEDIA;i++)if(names[i]&&!strcmp(n,names[i]))return i;return 0;}
+static int id_for(const char*n){if(!strcmp(n,"controls"))return M_CONTROLS;if(!strcmp(n,"weather"))return M_WEATHER;if(!strcmp(n,"screenshot"))return 0;for(int i=1;i<=M_MEDIA;i++)if(names[i]&&!strcmp(n,names[i]))return i;return 0;}
 #include "widget_instance_config.inc"
 static bool notification_bell_left=true;
 static bool desktop_edit;static uint64_t desktop_revision;
@@ -365,7 +365,7 @@ int cfg_set_cc_mixer(int enabled){
 int cfg_cc_osd(void){return key&&g_key_file_get_boolean(key,"controls","osd",NULL);}
 int cfg_set_cc_osd(int enabled){if(!key||enabled<0||enabled>1)return -1;g_key_file_set_boolean(key,"controls","osd",enabled!=0);return cfg_save();}
 int cfg_module(int i){return i>=0&&i<nm?wi_type(items+i):0;}
-const char*cfg_module_name(int id){if(id==M_CONTROLS)return "controls";if(id>0&&id<=M_MEDIA&&names[id]&&id!=M_SCREENSHOT)return names[id];if(id>=M_PLUGIN&&id<M_PLUGIN+np&&plugins[id-M_PLUGIN].active)return plugins[id-M_PLUGIN].id;return "";}
+const char*cfg_module_name(int id){if(id==M_CONTROLS)return "controls";if(id==M_WEATHER)return "weather";if(id>0&&id<=M_MEDIA&&names[id]&&id!=M_SCREENSHOT)return names[id];if(id>=M_PLUGIN&&id<M_PLUGIN+np&&plugins[id-M_PLUGIN].active)return plugins[id-M_PLUGIN].id;return "";}
 int cfg_toggle(int id){int i=wi_find(id);return i>=0?cfg_remove_widget(cfg_instance(i)):cfg_add_instance(id,wi_legacy_zone(id),0)?0:-1;}
 int cfg_move(int id,int delta){int i=wi_find(id);return i<0||wi_apply(5,items[i].id,delta,0,NULL,0,true)<0?-1:0;}
 uint32_t cfg_target_color(int t){
@@ -719,6 +719,7 @@ static char*builtin_wallpaper(const char*file_name){
  const char *const *dirs=g_get_system_data_dirs();char*path=g_build_filename(g_get_user_data_dir(),"sangui","wallpapers",file_name,NULL);if(g_file_test(path,G_FILE_TEST_IS_REGULAR))return path;g_free(path);
  for(int i=0;dirs[i];i++){path=g_build_filename(dirs[i],"sangui","wallpapers",file_name,NULL);if(g_file_test(path,G_FILE_TEST_IS_REGULAR))return path;g_free(path);}return NULL;
 }
+char*cfg_wallpaper_gallery_root(void){char*p=builtin_wallpaper("pulse.jpg");if(!p)return NULL;char*dir=g_path_get_dirname(p);g_free(p);return dir;}
 const char*cfg_wallpaper_name(void){return wallpaper?wallpaper:"Pulse";}
 char*cfg_wallpaper_path(void){
  const char*n=cfg_wallpaper_name();if(!strcmp(n,"Pulse Angular"))return builtin_wallpaper("pulse-angular.jpg");
@@ -744,7 +745,7 @@ void cfg_next_wallpaper(void){int n=cfg_wallpaper_count();if(n)cfg_set_wallpaper
 /* Per-output records are bounded by the existing compositor discovery limit.
  * A revision changes only when that output selection changes or Retry is used. */
 #define VIDEO_OUTPUTS 16
-struct video_cfg {char name[128];char *file,*poster;int enabled,hwdec,phase;uint64_t rev;};
+struct video_cfg {char name[128];char *file,*poster;int enabled,hwdec,phase,fit;uint64_t rev;};
 static struct video_cfg video_cfgs[VIDEO_OUTPUTS];
 static int video_count,video_selected;
 static uint64_t video_serial;
@@ -759,10 +760,10 @@ static bool video_local(const char*p,int poster){
 }
 static void video_read(struct video_cfg*v){
  char*g=video_group(v->name),*f=g_key_file_get_string(key,g,"file",NULL),*p=g_key_file_get_string(key,g,"poster",NULL);
- int en=g_key_file_get_boolean(key,g,"enabled",NULL),hw=g_key_file_get_boolean(key,g,"hwdec",NULL);g_free(g);
+ int en=g_key_file_get_boolean(key,g,"enabled",NULL),hw=g_key_file_get_boolean(key,g,"hwdec",NULL);g_free(g);int fit=cfg_wallpaper_video_fit(v->name);
  if(!f)f=g_strdup("");if(!p)p=g_strdup("");
- if(!v->rev||v->enabled!=en||v->hwdec!=hw||g_strcmp0(v->file,f)||g_strcmp0(v->poster,p)){
-   g_free(v->file);g_free(v->poster);v->file=f;v->poster=p;v->enabled=en;v->hwdec=hw;v->rev=++video_serial;
+ if(!v->rev||v->enabled!=en||v->hwdec!=hw||v->fit!=fit||g_strcmp0(v->file,f)||g_strcmp0(v->poster,p)){
+   g_free(v->file);g_free(v->poster);v->file=f;v->poster=p;v->enabled=en;v->hwdec=hw;v->fit=fit;v->rev=++video_serial;
  }else{g_free(f);g_free(p);}
 }
 static void video_reload(void){for(int i=0;i<video_count;i++)video_read(&video_cfgs[i]);}
@@ -798,6 +799,7 @@ int cfg_panel_set_all_outputs(int enabled){
  if(!key)return -1;int old=cfg_panel_all_outputs();g_key_file_set_boolean(key,"panel","all-outputs",enabled!=0);
  int rc=cfg_save();if(rc)g_key_file_set_boolean(key,"panel","all-outputs",old);return rc;
 }
+#include "weather_config.inc"
 int cfg_agenda_enabled(void){
  if(!key)return 0;
  if(!g_key_file_has_key(key,"agenda","enabled",NULL))return 1;
@@ -904,6 +906,49 @@ int cfg_video_set_phase(const char*name,int phase){struct video_cfg*v=video_cfg(
 int cfg_video_palette_output(const char*name){if(!name)name="";if(!strcmp(video_palette_name,name))return 0;g_strlcpy(video_palette_name,name,sizeof video_palette_name);theme_load();return 1;}
 char*cfg_video_poster_path(const char*name){struct video_cfg*v=video_cfg(name);return v&&v->enabled&&video_local(v->poster,1)?g_strdup(v->poster):NULL;}
 char*cfg_video_palette_path(void){return cfg_wallpaper_managed()?cfg_video_poster_path(video_palette_name):NULL;}
+/* Gallery keeps the global fallback and per-connector choices separate. */
+static char*wallpaper_output_group(const char*name){return name&&*name&&video_name_ok(name)?g_strdup_printf("wallpaper:%s",name):NULL;}
+char*cfg_wallpaper_output_path(const char*name){
+ char*g=wallpaper_output_group(name),*p=g?g_key_file_get_string(key,g,"selected",NULL):NULL;g_free(g);
+ if(p&&g_path_is_absolute(p)&&g_file_test(p,G_FILE_TEST_IS_REGULAR))return p;g_free(p);return cfg_wallpaper_path();
+}
+static int fit_value(const char*value){return !g_strcmp0(value,"contain")?1:!g_strcmp0(value,"stretch")?2:0;}
+int cfg_wallpaper_output_fit(const char*name){
+ char*g=wallpaper_output_group(name),*v=g?g_key_file_get_string(key,g,"fit",NULL):NULL;g_free(g);
+ if(!v)v=g_key_file_get_string(key,"wallpaper","fit",NULL);int n=fit_value(v);g_free(v);return n;
+}
+int cfg_wallpaper_video_fit(const char*name){
+ char*g=wallpaper_output_group(name),*v=g?g_key_file_get_string(key,g,"fit",NULL):NULL;g_free(g);
+ int n=v?fit_value(v):1;g_free(v);return n;
+}
+static void wallpaper_output_write(const char*name,int kind,const char*path,const char*fit){
+ char*g=wallpaper_output_group(name),*video=video_group(name);
+ g_key_file_set_string(key,g,"fit",fit);
+ if(kind==1){g_key_file_set_string(key,g,"selected",path);g_key_file_set_boolean(key,video,"enabled",FALSE);}
+ else {g_key_file_set_string(key,video,"file",path);g_key_file_set_boolean(key,video,"enabled",TRUE);}
+ g_free(g);g_free(video);
+}
+int cfg_wallpaper_gallery_apply(const char*name,int kind,const char*path,int fit){
+ static const char*fits[]={"crop","contain","stretch"};
+ if(!key||!name||fit<0||fit>2||(kind!=1&&kind!=2)||(*name&&!video_cfg(name))||
+    (kind==1?!selected_image_valid(path):(!video_count||!video_local(path,0))))return -1;
+ gsize old_len=0;char*old_data=g_key_file_to_data(key,&old_len,NULL);
+ if(*name)wallpaper_output_write(name,kind,path,fits[fit]);
+ else {
+   if(kind==1){g_key_file_set_string(key,"wallpaper","selected",path);g_key_file_set_string(key,"wallpaper","fit",fits[fit]);}
+   for(int i=0;i<video_count;i++)wallpaper_output_write(video_cfgs[i].name,kind,path,fits[fit]);
+ }
+ int rc=cfg_save();
+ if(rc){g_key_file_unref(key);key=g_key_file_new();g_key_file_load_from_data(key,old_data,old_len,G_KEY_FILE_KEEP_COMMENTS,NULL);}
+ else {if(!*name&&kind==1){g_free(wallpaper);wallpaper=g_strdup(path);bool found=false;for(guint i=0;i<wallpapers->len;i++)if(!strcmp(path,g_ptr_array_index(wallpapers,i)))found=true;if(!found){if(wallpapers->len>=67)g_ptr_array_remove_index(wallpapers,wallpapers->len-1);g_ptr_array_add(wallpapers,g_strdup(path));}}video_reload();wallpaper_rev++;theme_load();}
+ g_free(old_data);return rc;
+}
+char*cfg_wallpaper_palette_output(void){char*p=key?g_key_file_get_string(key,"wallpaper","palette-output",NULL):NULL;if(!p||(*p&&!video_name_ok(p))){g_free(p);return g_strdup("");}return p;}
+int cfg_wallpaper_gallery_palette(const char*name){
+ if(!key||!name||(*name&&!video_cfg(name)))return -1;
+ char*old=g_key_file_get_value(key,"wallpaper","palette-output",NULL);g_key_file_set_string(key,"wallpaper","palette-output",name);
+ int rc=cfg_save();if(rc)desktop_restore("wallpaper","palette-output",old);else {wallpaper_rev++;theme_load();}g_free(old);return rc;
+}
 int cfg_wallpaper_managed(void){return g_key_file_get_boolean(key,"wallpaper","managed",NULL);}
 void cfg_toggle_wallpaper(void){g_key_file_set_boolean(key,"wallpaper","managed",!cfg_wallpaper_managed());wallpaper_rev++;theme_load();cfg_save();}
 unsigned cfg_wallpaper_revision(void){return wallpaper_rev;}

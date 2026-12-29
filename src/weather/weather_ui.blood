@@ -1,0 +1,181 @@
+namespace sangui
+
+priv const WEATHER_MODE:i32=77
+priv const WEATHER_MODULE:i32=32
+priv const WEATHER_WIDTH:i32=320
+priv fn weather_runtime_status(r:WeatherRuntime,now:u64)->str {
+    let c=r.jobs.weather.config
+    if c.enabled&&c.network&&!r.available {return "Open-Meteo unavailable · install curl"}
+    weather_status_label(r.jobs.weather,now)
+}
+priv fn weather_icon(h:u64,code:i32,x:i32,y:i32,size:i32,color:u32) needs {ShmHost} {
+    if ShmHost.semantic_icon(h,std.bytes.of_str(weather_icon_role(code)),x,y,size,color)==0 {widget_center(h,"?",x,y,size,size,14,1,color)}
+}
+priv fn weather_panel_draw(h:u64,s:WeatherState,x:i32,w:i32,now:u64) needs {ShmHost} {
+    let ht=ShmHost.height(h)
+    let status=weather_status(s,now)
+    let muted=!s.has_forecast||status==WEATHER_STALE||status==WEATHER_OFFLINE||status==WEATHER_ERROR
+    let fg=ShmHost.color(if muted {5} else {4})
+    if panel_hot(h,x,0,w,ht) {ShmHost.paint_round(h,x+2,4,w-4,ht-8,12,ShmHost.color(7))}
+    let code=if s.has_forecast {s.forecast.code} else {-1}
+    if w<42 {weather_icon(h,code,x+(w-20)/2,(ht-20)/2,20,fg);return}
+    weather_icon(h,code,x+5,(ht-20)/2,20,fg)
+    let label=weather_panel_label(s,now)
+    widget_label(h,if s.has_forecast&&w>=64 {"${label}${weather_unit(s)}"} else {label},x+29,0,w-32,ht,13,1,fg)
+}
+priv fn weather_button(h:u64,r:Rect,label:str,enabled:bool,accent:bool) needs {ShmHost} {
+    if r.w<=0||r.h<=0 {return}
+    let base=ShmHost.color(if accent&&enabled {3} else {2})
+    let hot=ShmHost.color(if accent&&enabled {3} else {7})
+    ShmHost.paint_round(h,r.x,r.y,r.w,r.h,8,if enabled {ShmHost.control_color(h,r.x,r.y,r.w,r.h,base,hot,ShmHost.color(8))} else {base})
+    if enabled {ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)}
+    widget_center(h,label,r.x+4,r.y,r.w-8,r.h,12,1,ShmHost.color(if !enabled {5} else if accent {9} else {4}))
+}
+priv fn weather_weekday(date:str,locale:str)->str needs {ShmHost} {
+    let index=try {match std.time.weekday(std.time.parse_date(date)?) {.Mon=>0i32,.Tue=>1,.Wed=>2,.Thu=>3,.Fri=>4,.Sat=>5,.Sun=>6}} catch {std.Malformed{..}=> -1i32}
+    if index<0 {"—"} else {clock_calendar_weekday_live(index,locale)}
+}
+priv fn weather_day_title(day:WeatherDay,locale:str)->str needs {ShmHost} {
+    // A cached forecast can outlive midnight or be for another timezone. Keep
+    // the provider's actual day visible instead of a misleading Today label.
+    if day.date.len()!=10 {return "—"}
+    "${weather_weekday(day.date,locale)} ${day.date[8..10]}"
+}
+priv fn weather_unit(s:WeatherState)->str {if s.config.fahrenheit {"F"} else {"C"}}
+priv fn weather_count(r:WeatherRuntime)->i32 {if r.picker {r.jobs.choices.choices.len().to_i32()} else if r.jobs.weather.has_forecast {r.jobs.weather.forecast.days.len().to_i32()} else {0}}
+priv fn weather_popup_height(r:WeatherRuntime)->i32 {if r.picker {320} else {weather_geometry(WEATHER_WIDTH,r.jobs.weather.config.days,r.jobs.weather.has_forecast).height}}
+priv fn weather_footer(h:u64,l:WeatherPopupLayout,picker:bool,link:bool) needs {ShmHost} {
+    let r=weather_footer_link(l)
+    let fg=ShmHost.color(if link {3} else {5})
+    widget_label(h,if picker {"Open-Meteo / GeoNames"} else {"Data: open-meteo.com"},r.x,r.y,r.w,r.h,11,0,fg)
+    if link {ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)}
+}
+priv fn weather_paint_forecast(h:u64,r:WeatherRuntime,l:WeatherPopupLayout,now:u64,locale:str) needs {ShmHost} {
+    let s=r.jobs.weather;let c=s.config
+    let fg=ShmHost.color(4);let muted=ShmHost.color(5);let accent=ShmHost.color(3)
+    widget_label(h,if c.location.confirmed {c.location.label} else {"Weather"},12,6,l.city.x-20,28,18,1,fg)
+    weather_button(h,l.city,"City",c.enabled&&c.network&&r.available,false)
+    widget_label(h,weather_runtime_status(r,now),12,33,l.width-24,18,11,0,muted)
+    if !s.has_forecast {
+        let title=if !c.enabled {"Weather widget removed"} else if !c.network {"Network access is off"} else if !r.available {"Provider unavailable"} else if !c.location.confirmed {"Choose a city"} else if s.failed {"Weather unavailable"} else {"Waiting for forecast"}
+        let sub=if !c.enabled {"Add Weather in Settings."} else if !c.network {"Enable Open-Meteo in Settings."} else if !r.available {"Install curl to use this provider."} else if !c.location.confirmed {"No automatic location is used."} else if s.failed {"The last request did not succeed."} else {"Forecast refreshes only when visible."}
+        widget_center(h,title,14,65,l.width-28,28,15,1,fg)
+        widget_center(h,sub,14,97,l.width-28,22,11,0,muted)
+        weather_footer(h,l,false,c.enabled&&c.network);return
+    }
+    let hero=l.hero;let isize=std.num.min(36,hero.h-4)
+    weather_icon(h,s.forecast.code,hero.x+5,hero.y+(hero.h-isize)/2,isize,accent)
+    widget_label(h,"${weather_temperature(s.forecast.current,c.fahrenheit)}${weather_unit(s)}",hero.x+isize+15,hero.y,112,hero.h,if hero.h<42 {27} else {33},1,fg)
+    widget_label(h,weather_condition_label(s.forecast.code),hero.x+isize+128,hero.y,l.width-hero.x-isize-140,hero.h,13,0,muted)
+    let count=s.forecast.days.len().to_i32();let page=weather_scroll_clamp(l,count,r.page)
+    ShmHost.editor_clip(h,12,l.row_y,l.width-24,l.footer.y-l.row_y)
+    for i in 0..count {
+        let day=s.forecast.days[i.to_u64()];let row=weather_scroll_row(l,i,page)
+        if row.y+row.h<=l.row_y||row.y>=l.footer.y {continue}
+        ShmHost.paint_round(h,row.x,row.y,row.w,row.h,7,ShmHost.color(2))
+        weather_icon(h,day.code,row.x+8,row.y+(row.h-20)/2,20,fg)
+        widget_label(h,weather_day_title(day,locale),row.x+36,row.y,if row.w<275 {78} else {86},row.h,12,1,fg)
+        let low=weather_temperature(day.low,c.fahrenheit);let high=weather_temperature(day.high,c.fahrenheit)
+        widget_label(h,weather_condition_label(day.code),row.x+124,row.y,std.num.max(0,row.w-204),row.h,11,0,muted)
+        widget_center(h,low,row.x+row.w-80,row.y,38,row.h,12,0,muted)
+        widget_center(h,high,row.x+row.w-40,row.y,38,row.h,12,1,fg)
+    }
+    ShmHost.editor_restore(h)
+    weather_footer(h,l,false,c.enabled&&c.network)
+}
+priv fn weather_paint_picker(h:u64,r:WeatherRuntime,l:WeatherPopupLayout) needs {ShmHost} {
+    let fg=ShmHost.color(4);let muted=ShmHost.color(5)
+    widget_label(h,"Choose a city",12,6,l.city.x-20,28,18,1,fg)
+    weather_button(h,l.city,"Back",true,false)
+    widget_label(h,if r.notice!="" {r.notice} else {"Search sends the city name to Open-Meteo."},12,33,l.width-24,18,11,0,muted)
+    ShmHost.cursor_region(h,l.entry.x,l.entry.y,l.entry.w,l.entry.h,CURSOR_TEXT)
+    ShmHost.weather_entry(h,l.entry.x,l.entry.y,l.entry.w,l.entry.h)
+    weather_button(h,l.submit,"Search",r.available&&r.jobs.weather.config.network,true)
+    let count=r.jobs.choices.choices.len().to_i32();let page=weather_scroll_clamp(l,count,r.page)
+    if r.jobs.search_status==WEATHER_SEARCH_LOADING {widget_center(h,"Searching…",12,112,l.width-24,34,14,1,fg)}
+    else if r.jobs.search_status==WEATHER_SEARCH_ERROR {widget_center(h,"Could not reach Open-Meteo",12,112,l.width-24,30,14,1,fg)}
+    else if count==0 {widget_center(h,if r.jobs.search_status==WEATHER_SEARCH_READY {"No matching cities"} else {"Type a city and press Search"},12,112,l.width-24,30,13,0,muted)}
+    else {
+        ShmHost.editor_clip(h,12,l.row_y,l.width-24,l.footer.y-l.row_y)
+        for i in 0..count {
+            let row=weather_scroll_row(l,i,page);let city=r.jobs.choices.choices[i.to_u64()]
+            if row.y+row.h<=l.row_y||row.y>=l.footer.y {continue}
+            let bg=ShmHost.control_color(h,row.x,row.y,row.w,row.h,ShmHost.color(2),ShmHost.color(7),ShmHost.color(8))
+            ShmHost.paint_round(h,row.x,row.y,row.w,row.h,7,bg);let top=std.num.max(l.row_y,row.y);let bottom=std.num.min(l.footer.y,row.y+row.h);ShmHost.cursor_region(h,row.x,top,row.w,bottom-top,CURSOR_HAND)
+            widget_label(h,city.label,row.x+10,row.y,row.w-42,row.h,13,1,fg)
+            if ShmHost.semantic_icon(h,std.bytes.of_str("chevron-right"),row.x+row.w-26,row.y+(row.h-16)/2,16,muted)==0 {widget_center(h,"›",row.x+row.w-25,row.y,20,row.h,15,1,muted)}
+        }
+        ShmHost.editor_restore(h)
+    }
+    weather_footer(h,l,true,r.jobs.weather.config.enabled&&r.jobs.weather.config.network)
+}
+priv fn weather_scroll_tick(h:u64,mut r:WeatherRuntime)->bool needs {ShmHost} {
+    let active=spring_active(r.scroll);if active {spring_step(mut r.scroll,ShmHost.now_us());let count=weather_count(r);let l=weather_popup_layout(ShmHost.width(h),ShmHost.height(h),count,r.picker,r.jobs.weather.has_forecast);r.page=weather_scroll_clamp(l,count,r.scroll.value.to_i32())}
+    ShmHost.cc_motion_frames(h,if spring_active(r.scroll) {1}else{0});active
+}
+priv fn weather_draw_popup(h:u64,r:WeatherRuntime,now:u64,locale:str)->i32 needs {ShmHost} {
+    let ready=ShmHost.begin(h);if ready<=0 {return ready}
+    ShmHost.fill(h,ShmHost.color(1))
+    let l=weather_popup_layout(ShmHost.width(h),ShmHost.height(h),weather_count(r),r.picker,r.jobs.weather.has_forecast)
+    if l.valid {if r.picker {weather_paint_picker(h,r,l)} else {weather_paint_forecast(h,r,l,now,locale)}}
+    if ShmHost.present(h)<0 {return -1};1
+}
+priv fn weather_picker_open(h:u64,mut r:WeatherRuntime) needs {ShmHost} {
+    r.picker=true;weather_scroll_reset(mut r);r.notice="";ShmHost.weather_entry_active(h,1)
+}
+priv fn weather_picker_close(h:u64,mut r:WeatherRuntime) needs {ShmHost,WeatherHost} {
+    weather_runtime_close_picker(mut r);ShmHost.weather_entry_active(h,0)
+}
+priv fn weather_popup_submit(h:u64,mut r:WeatherRuntime,locale:str)->bool needs {ShmHost,WeatherHost} {
+    let query=agenda_entry_text(h,0)
+    let _=weather_runtime_submit(mut r,query,locale);true
+}
+priv fn weather_popup_event(h:u64,mut r:WeatherRuntime,me:i32,locale:str)->bool needs {ShmHost,WeatherHost} {
+    apply_text_input(h)
+    let changed=false
+    loop {
+        let event=ShmHost.editor_input(h);if event==0 {break}
+        let kind=(event>>32).to_i32()
+        if r.picker&&kind==7 {weather_picker_close(h,mut r);changed=true}
+        else if r.picker&&kind==8 {changed=weather_popup_submit(h,mut r,locale)||changed}
+        else if kind==5||kind==6||kind==12||kind==13 {
+            let count=weather_count(r)
+            let l=weather_popup_layout(ShmHost.width(h),ShmHost.height(h),count,r.picker,r.jobs.weather.has_forecast)
+            let delta=if kind==12||kind==13 {((event>>16)&65535).to_i16().to_i32()}else if kind==5 {-l.row_h}else{l.row_h}
+            if kind==13&&ShmHost.animation_scheme()<2 {
+                let target=weather_scroll_clamp(l,count,(if spring_active(r.scroll) {r.scroll.target.to_i32()}else{r.page})+delta)
+                spring_retarget(mut r.scroll,target.to_f64(),ShmHost.now_us(),spring_spec(.Standard,.Fast,.Effects,0,0.0));changed=true
+            } else {let page=weather_scroll_clamp(l,count,r.page+delta);r.page=page;r.scroll=spring_state(page.to_f64(),ShmHost.now_us());changed=true}
+        }
+    }
+    if (me&4)==0||ShmHost.widget_left_click(h)==0 {return changed}
+    let x=ShmHost.click_x(h);let y=ShmHost.click_y(h);let count=weather_count(r)
+    let l=weather_popup_layout(ShmHost.width(h),ShmHost.height(h),count,r.picker,r.jobs.weather.has_forecast)
+    if !l.valid {return changed}
+    if hit(l.city,x,y) {
+        if r.picker {weather_picker_close(h,mut r);return true}
+        if r.jobs.weather.config.enabled&&r.jobs.weather.config.network&&r.available {weather_picker_open(h,mut r);return true}
+    }
+    if hit(weather_footer_link(l),x,y)&&r.jobs.weather.config.enabled&&r.jobs.weather.config.network {
+        let _=ShmHost.weather_attribution(h,if r.picker {1} else {0});return changed
+    }
+    let page=weather_scroll_clamp(l,count,r.page)
+    if r.picker {
+        if hit(l.submit,x,y) {return weather_popup_submit(h,mut r,locale)}
+        if r.jobs.search_status==WEATHER_SEARCH_READY {
+            let i=weather_scroll_hit(l,count,page,x,y);if i>=0 {if spring_active(r.scroll) {r.scroll=spring_state(r.page.to_f64(),ShmHost.now_us());return true};if weather_runtime_choose(mut r,i) {ShmHost.weather_entry_active(h,0)};return true}
+        }
+    }
+    changed
+}
+
+priv fn weather_open_popup(parent:u64,r:WeatherRuntime)->u64 needs {ShmHost} {
+    let height=weather_popup_height(r)
+    if ShmHost.width(parent)<=0 {return ShmHost.menu(height,WEATHER_MODE)}
+    let p=fit_popup(ShmHost.width(parent),WEATHER_WIDTH,ShmHost.popup_center(parent,WEATHER_MODE))
+    ShmHost.menu_at(parent,height,WEATHER_MODE,p.x,p.width)
+}
+priv fn weather_resize_popup(h:u64,parent:u64,height:i32) needs {ShmHost} {
+    let p=fit_popup(ShmHost.width(parent),WEATHER_WIDTH,ShmHost.popup_center(parent,WEATHER_MODE))
+    ShmHost.resize_popup(h,p.width,height,p.x)
+}

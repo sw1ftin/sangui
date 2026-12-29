@@ -63,6 +63,11 @@ priv fn video_options(path:str,hwdec:bool)->str {
     if hwdec {opts.push(" hwdec=auto-safe")}
     opts
 }
+priv fn video_options_fit(path:str,hwdec:bool,fit:i32)->str {
+    let opts=video_options(path,hwdec);if opts==""||fit<0||fit>2 {return ""}
+    if fit==0 {opts.push(" panscan=1.0")} else if fit==2 {opts.push(" keepaspect=no")}
+    opts
+}
 // Revision belongs to the individual selection. Reconnect clears attempted.
 // A failed player must not consume CPU in a restart loop.
 priv fn video_action(s:VideoState,managed:bool,connected:bool,enabled:bool,revision:u64)->i32 {
@@ -90,12 +95,12 @@ priv fn video_stop(s:VideoState)->VideoState needs {VideoHost} {
     if s.handle!=0 {VideoHost.close(s.handle)}
     video_new()
 }
-priv fn video_reconcile(s:VideoState,managed:bool,connected:bool,enabled:bool,revision:u64,output:str,path:str,hwdec:bool)->VideoState needs {VideoHost} {
+priv fn video_reconcile(s:VideoState,managed:bool,connected:bool,enabled:bool,revision:u64,output:str,path:str,hwdec:bool,fit:i32)->VideoState needs {VideoHost} {
     let action=video_action(s,managed,connected,enabled,revision)
     if action==VIDEO_STOP {return video_stop(s)}
     if action==VIDEO_START||action==VIDEO_REPLACE {
         if s.handle!=0 {VideoHost.close(s.handle)}
-        let opts=video_options(path,hwdec)
+        let opts=video_options_fit(path,hwdec,fit)
         let phase=VIDEO_INVALID
         let handle=0u64
         if opts!=""&&video_output_ok(output) {

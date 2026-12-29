@@ -8,7 +8,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#define ROLE_LIMIT 52
+#define ROLE_LIMIT 61
 #define CONFIG_LIMIT 8192
 #define BASE_SIZE 24
 static char *root_dir;
@@ -97,7 +97,7 @@ void semantic_live_prepare(int scale){
             if(store<0)store=store_fd(false);
             if(store<0||!semantic_icons_load_local(ctx,role,store))asset=semantic_icons_default_asset(pack,role);
         }
-        resolved[index][r]=asset;semantic_icons_prepare(ctx,role,asset,BASE_SIZE,scale);
+        resolved[index][r]=asset;if(!g_str_has_prefix(role,"weather-"))semantic_icons_prepare(ctx,role,asset,BASE_SIZE,scale);
     }
     if(store>=0)close(store);
     contexts[index]=ctx;
@@ -112,5 +112,5 @@ static int draw(SemanticIcons*ctx,cairo_t*cr,const char*role,const char*asset,do
     if(!ctx||!cr||size<=0||size>96||!asset)return 0;
     cairo_save(cr);cairo_translate(cr,x,y);cairo_scale(cr,size/(double)BASE_SIZE,size/(double)BASE_SIZE);int ok=semantic_icons_draw(ctx,cr,role,asset,0,0,BASE_SIZE,active_scale,color);cairo_restore(cr);return ok;
 }
-int semantic_live_draw(cairo_t*cr,const char *role,double x,double y,int size,uint32_t color){int r=semantic_icons_role_index(role);if(r<0)return 0;return draw(contexts[active_scale-1],cr,role,resolved[active_scale-1][r],x,y,size,color);}
+int semantic_live_draw(cairo_t*cr,const char *role,double x,double y,int size,uint32_t color){int r=semantic_icons_role_index(role);if(r<0)return 0;SemanticIcons*ctx=contexts[active_scale-1];const char*asset=resolved[active_scale-1][r];if(g_str_has_prefix(role,"weather-")&&(!ctx||!asset||!semantic_icons_prepare(ctx,role,asset,BASE_SIZE,active_scale)))return 0;return draw(ctx,cr,role,asset,x,y,size,color);}
 int semantic_live_preview(cairo_t*cr,const char*role,const char*asset,double x,double y,int size,uint32_t color){return draw(previews[active_scale-1],cr,role,asset,x,y,size,color);}

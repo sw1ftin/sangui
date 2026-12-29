@@ -1,0 +1,49 @@
+namespace sangui
+
+priv const WALLHAVEN_PAGES:i32=5
+priv const WALLHAVEN_FILE_MAX:u64=33554432
+priv struct WallhavenItem {id:str,path:str,thumb:str,width:i32,height:i32,size:u64}
+priv struct WallhavenResults {valid:bool,more:bool,items:Vec<WallhavenItem>}
+priv fn wallhaven_bad()->WallhavenResults {WallhavenResults{valid:false,more:false,items:[]}}
+priv fn wallhaven_id_valid(id:str)->bool {
+    if id.len()!=6 {return false}
+    for b in std.bytes.of_str(id) {if !((b>=97u8&&b<=122u8)||(b>=48u8&&b<=57u8)) {return false}}
+    true
+}
+priv fn wallhaven_search_url(allowed:bool,submitted:bool,query:str,sort:i32,page:i32)->str {
+    if !allowed||!submitted||query.len()>96||page<1||page>WALLHAVEN_PAGES||sort<0||sort>3 {return ""}
+    for b in std.bytes.of_str(query) {if b<32u8||b==127u8 {return ""}}
+    let sorting=if sort==1 {"date_added"} else if sort==2 {"favorites"} else if sort==3 {"toplist"} else {"relevance"}
+    "https://wallhaven.cc/api/v1/search?purity=100&categories=111&sorting=${sorting}&order=desc&page=${page}&q=${runner_provider_encode(std.text.trim(query))}"
+}
+priv fn wallhaven_decode(text:str,page:i32)->WallhavenResults {
+    if text.len()==0||text.len()>131072||page<1||page>WALLHAVEN_PAGES {return wallhaven_bad()}
+    try {
+        let bytes=std.bytes.of_str(text);let check=std.json.Cursor.new(bytes);check.skip_value()?
+        if !check.at_end() {return wallhaven_bad()}
+        let root=std.json.Cursor.new(bytes);let meta=root.field("meta")?
+        let current=meta.field("current_page")?.as_i64()?;let last=meta.field("last_page")?.as_i64()?
+        if current!=page.to_i64()||last<0||last>10000000 {return wallhaven_bad()}
+        let r=WallhavenResults{valid:true,more:page<WALLHAVEN_PAGES&&current<last,items:[]}
+        let list=root.field("data")?;let count=0i32
+        loop {
+            let next=list.next_elem()?
+            if next is .Some(e) {
+                count+=1;if count>24 {return wallhaven_bad()}
+                let purity=e.field("purity")?.as_str()?;let id=e.field("id")?.as_str()?
+                if purity!="sfw"||!wallhaven_id_valid(id) {continue}
+                let width=e.field("dimension_x")?.as_i64()?;let height=e.field("dimension_y")?.as_i64()?;let size=e.field("file_size")?.as_i64()?
+                if width<64||height<64||width>8192||height>8192||width*height>16777216||size<=0||size.to_u64()>WALLHAVEN_FILE_MAX {continue}
+                let filetype=e.field("file_type")?.as_str()?;let ext=if filetype=="image/jpeg" {"jpg"} else if filetype=="image/png" {"png"} else {""}
+                if ext=="" {continue}
+                let prefix=id[0..2];let path=e.field("path")?.as_str()?;let thumb=e.field("thumbs")?.field("large")?.as_str()?
+                let canonical="https://w.wallhaven.cc/full/${prefix}/wallhaven-${id}.${ext}"
+                if path!=canonical&&path!="https://w.wallhaven.cc/${prefix}/wallhaven-${id}.${ext}" {continue}
+                if thumb!="https://th.wallhaven.cc/lg/${prefix}/${id}.jpg" {continue}
+                let duplicate=false;for old in r.items {if old.id==id {duplicate=true;break}}
+                if !duplicate {r.items.push(WallhavenItem{id:id.clone(),path:canonical,thumb:thumb.clone(),width:width.to_i32(),height:height.to_i32(),size:size.to_u64()})}
+            } else {break}
+        }
+        r
+    }catch {std.json.Bad{..}=>wallhaven_bad()}
+}

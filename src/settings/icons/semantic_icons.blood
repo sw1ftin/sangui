@@ -6,7 +6,7 @@ namespace sangui
 pub struct SemanticIconOverride {role:str,asset:str}
 pub struct SemanticIconConfig {pack:str,overrides:Vec<SemanticIconOverride>}
 priv fn semantic_icon_roles()->Vec<str> {
-    ["add","apps","arrow","back","battery","battery-charging","bluetooth","bookmark","brightness","caffeine","calendar","camera","check","chevron-down","chevron-left","chevron-right","chevron-up","clipboard","close","copy","folder","forward","grip","list","lock","logout","more","next","notifications","notifications-muted","pause","pen","pin","play","power","previous","profile","rectangle","redact","redo","remove","save","search","settings","text","trash","undo","unpin","volume","volume-muted","wifi","window"]
+    ["add","apps","arrow","back","battery","battery-charging","bluetooth","bookmark","brightness","caffeine","calendar","camera","check","chevron-down","chevron-left","chevron-right","chevron-up","clipboard","close","copy","folder","forward","grip","list","lock","logout","more","next","notifications","notifications-muted","pause","pen","pin","play","power","previous","profile","rectangle","redact","redo","remove","save","search","settings","text","trash","undo","unpin","volume","volume-muted","wifi","window","weather-clear","weather-cloudy","weather-fog","weather-partly-cloudy","weather-rain","weather-sleet","weather-snow","weather-storm","weather-unknown"]
 }
 priv fn semantic_icon_valid_role(role:str)->bool {
     for r in semantic_icon_roles() {if r==role {return true}}
@@ -39,7 +39,7 @@ priv fn semantic_icon_override(p:SemanticIconConfig,role:str)->str {
 priv fn semantic_icon_set_override(mut p:SemanticIconConfig,role:str,asset:str)->bool {
     if !semantic_icon_valid_asset(role,asset) {return false}
     for i in 0..p.overrides.len() {if p.overrides[i].role==role {p.overrides[i].asset=asset.clone();return true}}
-    if p.overrides.len()>=52 {return false}
+    if p.overrides.len()>=SEMANTIC_ROLE_COUNT.to_u64() {return false}
     p.overrides.push(SemanticIconOverride{role:role.clone(),asset:asset.clone()});true
 }
 priv fn semantic_icon_reset(mut p:SemanticIconConfig,role:str)->bool {

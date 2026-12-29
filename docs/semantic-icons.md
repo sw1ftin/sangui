@@ -24,11 +24,11 @@ sh tests/service_policy_native.sh
 blood test
 ```
 
-The native synthetic test renders all 68 assets at logical 16/24/32/48 at 1×/2× and light/dark tint, and verifies cache capacity, exact fallback, independent persisted local masks and hostile inputs. Project artwork and code are covered by the repository's WTFPL.
+The native synthetic test renders all 77 assets at logical 16/24/32/48 at 1×/2× and light/dark tint, and verifies cache capacity, exact fallback, independent persisted local masks and hostile inputs. Project artwork and code are covered by the repository's WTFPL.
 
 ## Live shell integration
 
-Open **Settings → Appearance → Icons**. Pick Rail, Tile or Gear; the list displays all 52 roles and their current resolved preview. The role dropdown shows compatible built-ins and Inherited, the PNG button uses the configured system/native file chooser, and Reset clears only that role. Reset all roles keeps the selected pack. Arrow navigation, scroll and Ctrl+O on the selected role work independently of the global Settings search. The page shows a missing custom slot as missing while drawing the current pack fallback.
+Open **Settings → Appearance → Icons**. Pick Rail, Tile or Gear; the list displays all 61 roles and their current resolved preview. The role dropdown shows compatible built-ins and Inherited, the PNG button uses the configured system/native file chooser, and Reset clears only that role. Reset all roles keeps the selected pack. Arrow navigation, scroll and Ctrl+O on the selected role work independently of the global Settings search. The page shows a missing custom slot as missing while drawing the current pack fallback.
 
 The native Settings host uses the same bounded wire format as the Blood resolver in `$XDG_CONFIG_HOME/sangui/semantic-icons.tsv`, and managed PNG slots in `semantic-icon-assets/<role>.png`. This is independent of the existing XDG app icon theme. The native cache prepares the current 52 masks once per active scale/config change; variant previews have their own bounded cache, enabled only when the Icons page is shown. Actual drawing uses the selected cached masks and theme colors, including the Settings mark, Start and Quick Run controls, panel widgets, grouped-window controls, Control Center, media/calendar, notifications, clipboard, screenshot editor, Agent Hub controls and native picker glyphs. Existing text labels and hit areas are unchanged; shell branding and ordinary application/tray artwork remain distinct. The desktop Settings app uses Rail A by default and Agent Hub has its own mark.
 

@@ -1,0 +1,43 @@
+namespace sangui
+
+priv struct WeatherDecoded {valid:bool,forecast:WeatherForecast}
+priv fn weather_decode_bad()->WeatherDecoded {WeatherDecoded{valid:false,forecast:weather_empty_forecast()}}
+priv fn weather_tenth(value:f64)->i32 {
+    if !std.f64.is_finite(value)||value< -100.0||value>70.0 {return 10000}
+    std.f64.round(value*10.0).to_i32()
+}
+priv fn weather_decode_forecast(text:str,days:i32)->WeatherDecoded {
+    if text.len()==0||text.len()>32768||(days!=3&&days!=5) {return weather_decode_bad()}
+    try {
+        let bytes=std.bytes.of_str(text);let check=std.json.Cursor.new(bytes);check.skip_value()?
+        if !check.at_end() {return weather_decode_bad()}
+        let root=std.json.Cursor.new(bytes)
+        let units=root.field("current_units")?
+        let daily_units=root.field("daily_units")?
+        if units.field("temperature_2m")?.as_str()? != "°C"||daily_units.field("temperature_2m_min")?.as_str()? != "°C"||daily_units.field("temperature_2m_max")?.as_str()? != "°C" {return weather_decode_bad()}
+        let current=root.field("current")?;let data=root.field("daily")?
+        let code=current.field("weather_code")?.as_i64()?
+        if code<0||code>999 {return weather_decode_bad()}
+        let f=WeatherForecast{current:weather_tenth(current.field("temperature_2m")?.as_f64()?),code:code.to_i32(),days:[]}
+        let dates=data.field("time")?.decode<Vec<str>>()?
+        let lows=data.field("temperature_2m_min")?.decode<Vec<f64>>()?
+        let highs=data.field("temperature_2m_max")?.decode<Vec<f64>>()?
+        let codes=data.field("weather_code")?.decode<Vec<i32>>()?
+        let count=days.to_u64()
+        if dates.len()!=count||lows.len()!=count||highs.len()!=count||codes.len()!=count {return weather_decode_bad()}
+        for i in 0..count {
+            f.days.push(WeatherDay{date:dates[i].clone(),low:weather_tenth(lows[i]),high:weather_tenth(highs[i]),code:codes[i]})
+        }
+        if !weather_forecast_valid(f,days) {return weather_decode_bad()}
+        WeatherDecoded{valid:true,forecast:move f}
+    } catch {std.json.Bad{..}=>weather_decode_bad()}
+}
+priv fn weather_coordinate(value:i32)->str {
+    let n=value.to_i64();let magnitude=if n<0 {-n} else {n}
+    let fractional="${1000000+magnitude%1000000}"
+    "${if n<0 {"-"} else {""}}${magnitude/1000000}.${fractional[1..7]}"
+}
+priv fn weather_url(c:WeatherConfig)->str {
+    if !c.enabled||!c.network||!weather_location_valid(c.location)||(c.days!=3&&c.days!=5) {return ""}
+    "https://api.open-meteo.com/v1/forecast?latitude=${weather_coordinate(c.location.lat_e6)}&longitude=${weather_coordinate(c.location.lon_e6)}&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&temperature_unit=celsius&timezone=auto&forecast_days=${c.days}"
+}
