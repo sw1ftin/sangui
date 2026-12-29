@@ -27,7 +27,7 @@ priv fn draw_panel_widgets(h:u64,_compositor:Compositor,clock:str,date:std.time.
     let media_full=if media_artist!="" {"${media_artist} · ${media_title}"} else {""}
     let data=panel_data()
     let clocks=clock_panel_values(h,date,clock)
-    let slots=panel_specs(data,clocks.view_of())
+    let slots=panel_specs(data,clocks.view_of(),controls[CC_BATTERY.to_u64()])
     let count=slots.len().to_i32()
     let pad = std.num.min(ShmHost.panel_padding(), w / 2)
     let last=[0i32,0,0]
@@ -85,7 +85,7 @@ priv fn draw_panel_widgets(h:u64,_compositor:Compositor,clock:str,date:std.time.
                         }
                         ShmHost.widget_unclip(h)
                     }
-                    if kind==CC_MODULE {cc_draw_strip(h,controls,draw_x,width,ShmHost.height(h),network_type)}
+                    if kind==CC_MODULE {if slot.option==1 {cc_draw_strip(h,controls,draw_x,width,ShmHost.height(h),network_type)} else {quick_cluster_draw(h,controls,network_type,draw_x,width,ShmHost.height(h))}}
                     x = x + slot_width + slot.gap
                 }
             }
