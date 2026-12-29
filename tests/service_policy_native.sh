@@ -21,6 +21,11 @@ run() {
     "$work/$name"
 }
 run system-widgets tests/system_widgets_test.c native/system_widgets.c
+run wallpaper-catalog tests/wallpaper_catalog_test.c native/wallpaper_gallery.c $gio
+run wallpaper-thumbs tests/wallpaper_thumbs_test.c native/wallpaper_gallery.c native/wallpaper_thumbs.c $img
+run wallpaper-session tests/wallpaper_session_test.c native/wallpaper_gallery.c native/wallpaper_thumbs.c native/wallpaper_session.c $img
+run wallpaper-output-config tests/wallpaper_output_config_test.c native/config.c native/icons.c $img
+run wallpaper-fit tests/wallpaper_fit_test.c native/wallpaper.c $img
 run agenda-store tests/agenda_store_test.c native/agenda_store.c $gio
 "$CC" $flags tests/app_theme_writer_test.c native/app_theme_writer.c -o "$work/app-theme-writer"
 "$work/app-theme-writer"
@@ -111,6 +116,7 @@ if [ "${WORKSPACE:-}" = "$root" ]; then
         python3 tests/mock_clock_seconds.py "$daemon"
         sh tests/motion_native.sh
         python3 tests/mock_agenda_input.py "$daemon"
+        python3 -S tests/mock_wallpaper_gallery.py "$daemon"
         python3 tests/agenda_preview.py "$daemon"
     fi
 fi

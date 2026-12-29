@@ -429,6 +429,7 @@ priv fn hp_themes(h:u64,a:[i32]) needs {HostPagePaint} {
 priv fn hp_wallpaper(h:u64,a:[i32]) needs {HostPagePaint} {
     let ph=host_wallpaper_height(a[1]);let dy=ph-224
     hp_text(h,"Selected image",20,112,30,15,1,4)
+    hp_fill(h,290,112,142,30,7,2);hp_center(h,"Open gallery",290,112,142,30,12,1,4)
     hp_fill(h,440,112,140,30,7,if a[0]==5 {8} else {2});hp_center(h,"Video wallpapers",440,112,140,30,12,1,4)
     hp_fill(h,20,146,560,ph,10,2)
     if HostPagePaint.dynamic_wallpaper(h,24,150,552,ph-8)==0 {hp_center(h,"Wallpaper file unavailable",20,146,560,ph,14,0,5)}

@@ -56,30 +56,34 @@ priv fn video_live_step(s:VideoSlot,bar:u64,index:i32,managed:bool,image_rev:u32
     let code=ShmHost.video_selection(bar,index)
     let enabled=(code&1)!=0
     let rev=code>>2
-    if !managed||!enabled {
+    if !managed {
         if next.background!=0||next.player.attempted||next.failed {next=video_slot_close(next);next.id=id}
         return next
     }
     // A changed selection permits one new attempt; unrelated wallpaper or theme
     // revisions only redraw the fallback image, not the video decoder.
-    if next.selection_revision!=rev {
+    if next.selection_revision!=rev||next.image_revision!=image_rev {
         next.selection_revision=rev
         next.failed=false
     }
     if next.failed {return next}
     if next.background==0 {
         next.background=ShmHost.video_background_open(bar,index)
-        if next.background==0 {next.failed=true;return next}
+        if next.background==0 {next.failed=true;next.image_revision=image_rev;return next}
         next.ready=false
     }
     let event=ShmHost.poll(next.background,0)
     if (event&1)!=0 {
-        next=video_slot_close(next);next.id=id;next.selection_revision=rev;next.failed=true;return next
+        next=video_slot_close(next);next.id=id;next.selection_revision=rev;next.failed=true;next.image_revision=image_rev;return next
     }
     if !next.ready||image_rev!=next.image_revision||(event&2)!=0 {
         let painted=video_fallback_draw(next.background,bar,index)
-        if painted<0 {next=video_slot_close(next);next.id=id;next.selection_revision=rev;next.failed=true;return next}
+        if painted<0 {next=video_slot_close(next);next.id=id;next.selection_revision=rev;next.failed=true;next.image_revision=image_rev;return next}
         if painted>0 {next.ready=true;next.image_revision=image_rev}
+    }
+    if !enabled {
+        if next.player.attempted {next.player=video_stop(next.player)}
+        return next
     }
     // Map and commit the static fallback first, before starting the background
     // player. A failure remains static and is not retried until selection change.
@@ -90,7 +94,7 @@ priv fn video_live_step(s:VideoSlot,bar:u64,index:i32,managed:bool,image_rev:u32
         let pn=ShmHost.video_path(bar,index,mut path.view_of_mut())
         let name=std.text.from_utf8_lossy(output.view_of()[0..on.to_u64()])
         let file=std.text.from_utf8_lossy(path.view_of()[0..pn.to_u64()])
-        next.player=video_reconcile(next.player,true,true,true,rev,name,file,(code&2)!=0)
+        next.player=video_reconcile(next.player,true,true,true,rev,name,file,(code&2)!=0,ShmHost.video_fit(bar,index))
         next.checked=now
     }
     next

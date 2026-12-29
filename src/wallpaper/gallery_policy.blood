@@ -1,0 +1,44 @@
+namespace sangui
+
+priv const GALLERY_STATIC:i32=1
+priv const GALLERY_LIVE:i32=2
+
+priv fn gallery_kind(path:str)->i32 {
+    if !path.starts_with("/")||path.len()>4095 {return 0}
+    for b in std.bytes.of_str(path) {if b<32u8||b==127u8 {return 0}}
+    let p=std.text.ascii_lower_str(path)
+    if p.ends_with(".png")||p.ends_with(".jpg")||p.ends_with(".jpeg")||p.ends_with(".webp")||p.ends_with(".bmp") {return GALLERY_STATIC}
+    if p.ends_with(".mp4")||p.ends_with(".mov")||p.ends_with(".m4v")||p.ends_with(".mkv")||p.ends_with(".webm")||p.ends_with(".avi")||p.ends_with(".ogv") {return GALLERY_LIVE}
+    0
+}
+
+@c_fn("sangui_shm_gallery_kind")
+priv fn gallery_kind_abi(path:[u8])->i32 {
+    if path.len()==0||path.len()>4095 {return 0}
+    gallery_kind(std.text.from_utf8_lossy(path))
+}
+
+@derive(Copy)
+priv struct GalleryFitRect {x:i32,y:i32,w:i32,h:i32}
+priv fn gallery_fit_rect(mode:i32,iw:i32,ih:i32,ow:i32,oh:i32)->GalleryFitRect {
+    if mode<0||mode>2||iw<=0||ih<=0||ow<=0||oh<=0||iw>16384||ih>16384||ow>16384||oh>16384 {return GalleryFitRect{x:0,y:0,w:0,h:0}}
+    if mode==2 {return GalleryFitRect{x:0,y:0,w:ow,h:oh}}
+    let wide=ow.to_i64()*ih.to_i64()>=oh.to_i64()*iw.to_i64()
+    let by_width=if mode==0 {wide} else {!wide}
+    let dw=ow;let dh=oh
+    if by_width {
+        let n=ih.to_i64()*ow.to_i64()
+        dh=std.num.max(1i64,(n+if mode==0 {iw.to_i64()-1} else {0})/iw.to_i64()).to_i32()
+    }else {
+        let n=iw.to_i64()*oh.to_i64()
+        dw=std.num.max(1i64,(n+if mode==0 {ih.to_i64()-1} else {0})/ih.to_i64()).to_i32()
+    }
+    GalleryFitRect{x:(ow-dw)/2,y:(oh-dh)/2,w:dw,h:dh}
+}
+
+@c_fn("sangui_shm_gallery_fit")
+priv fn gallery_fit_abi(mode:i32,iw:i32,ih:i32,ow:i32,oh:i32,mut out:[i32])->i32 {
+    if out.len()<4 {return 0};let r=gallery_fit_rect(mode,iw,ih,ow,oh)
+    out[0]=r.x;out[1]=r.y;out[2]=r.w;out[3]=r.h
+    if r.w>0&&r.h>0 {1} else {0}
+}

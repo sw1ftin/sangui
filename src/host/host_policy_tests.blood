@@ -130,6 +130,9 @@ test "settings click policy preserves disabled advanced actions and row geometry
     assert host_settings_click(12,680,false,25,271,0,3).kind==0
     assert host_settings_click(7,680,false,25,545,0,3).kind==0
     assert host_settings_click(7,680,true,25,545,0,3).kind==7
+    assert host_settings_click(7,680,false,350,125,0,3).kind==13
+    assert host_settings_click(7,600,false,432,125,0,3).kind==0
+    assert host_settings_click(17,680,false,350,125,0,3).kind==0
     assert host_settings_click(17,680,false,450,125,0,3).kind==5
     assert host_settings_click(1,680,false,300,282,0,2).kind==0
     assert host_settings_click(1,680,false,300,242,0,2).index==1

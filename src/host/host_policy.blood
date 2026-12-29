@@ -132,6 +132,7 @@ priv fn host_settings_fallback(page:i32,h:i32,x:i32,y:i32,scroll:i32,themes:i32)
     if page==2&&host_y_row(y,128,588,46,44) {return 370+(y-128)/46}
     if page==3&&host_y_row(y,168,372,68,56) {return 390+(y-168)/68}
     if page==4&&y>=232&&y<280 {return 395}
+    if page==7&&y>=112&&y<142&&x>=290&&x<432 {return 397}
     if (page==7||page==17)&&y>=112&&y<142&&x>=440 {return 396}
     -1
 }
@@ -337,6 +338,7 @@ priv fn host_settings_click(page:i32,ht:i32,advanced:bool,x:i32,py:i32,scroll:i3
     if page==4&&y>=232&&y<280 {return host_act(6,0)}
     if page==9&&y>=128&&y<352 {return host_act(2,(y-128)/56)}
     if page==7||page==17 {
+        if page==7&&y>=112&&y<142&&x>=290&&x<432 {return host_act(13,0)}
         if y>=112&&y<142&&x>=440&&x<580 {return host_act(5,0)}
         if page==17 {let i=host_settings_body(page,advanced,y);return if i>=0 {host_act(1,i)} else {host_act(0,0)}}
         y=y-host_wallpaper_height(ht)+224

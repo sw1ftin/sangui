@@ -7,6 +7,10 @@ test "video wallpaper options never include user paths and constrain input" {
     assert video_options("/tmp/clip.MKV",false).contains("format=matroska")
     assert video_options("https://example.com/film.mp4",false)==""
     assert video_options("relative.mp4",false)==""
+    assert video_options_fit("/tmp/clip.webm",false,0).ends_with(" panscan=1.0")
+    assert video_options_fit("/tmp/clip.webm",true,2).ends_with(" hwdec=auto-safe keepaspect=no")
+    assert video_options_fit("/tmp/clip.webm",false,1)==video_options("/tmp/clip.webm",false)
+    assert video_options_fit("/tmp/clip.webm",false,3)==""
     assert video_options("/tmp/playlist.m3u",false)==""
 }
 test "video output matching is exact and never expands wildcards" {

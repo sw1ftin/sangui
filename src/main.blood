@@ -40,7 +40,8 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     let _theme_export=export_target_themes(mut app_theme_state)
     let palette=palette_transition(current_palette_target())
     ShmHost.palette_present(palette.current)
-    let wallpaper=if ShmHost.wallpaper_managed()!=0 { ShmHost.wallpaper_open() } else { 0u64 }
+    let wall_fallback=ShmHost.wallpaper_managed()!=0&&ShmHost.video_has_named(probe)==0
+    let wallpaper=if wall_fallback { ShmHost.wallpaper_open() } else { 0u64 }
     let wall_rev=ShmHost.wallpaper_revision()
     let wall_dirty=wallpaper!=0
     let video=video_slots()
@@ -479,9 +480,10 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             }
         }
         let rev=ShmHost.wallpaper_revision()
-        if rev!=wall_rev {
-            wall_rev=rev
-            if ShmHost.wallpaper_managed()==0 {
+        let fallback=ShmHost.wallpaper_managed()!=0&&ShmHost.video_has_named(probe)==0
+        if rev!=wall_rev||fallback!=wall_fallback {
+            wall_rev=rev;wall_fallback=fallback
+            if !fallback {
                 if wallpaper!=0 { ShmHost.close(wallpaper); wallpaper=0u64 }
             } else {
                 if wallpaper==0 { wallpaper=ShmHost.wallpaper_open() }

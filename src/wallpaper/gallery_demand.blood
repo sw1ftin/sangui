@@ -1,0 +1,67 @@
+namespace sangui
+
+priv struct GalleryItem {id:u64,stamp:u64,kind:i32,path:str,label:str,previewable:bool}
+@derive(Copy,Eq)
+priv struct GalleryThumbKey {id:u64,stamp:u64,width:i32,height:i32}
+@derive(Copy)
+priv struct GalleryThumbTicket {key:GalleryThumbKey,generation:u64}
+
+priv fn gallery_selected(items:[GalleryItem],id:u64)->i32 {
+    if id==0 {return -1}
+    for i in 0..items.len() {if items[i].id==id {return i.to_i32()}}
+    -1
+}
+priv fn gallery_filter(items:[GalleryItem],kind:i32,query:str)->Vec<GalleryItem> {
+    let result:Vec<GalleryItem>=[]
+    if (kind!=GALLERY_STATIC&&kind!=GALLERY_LIVE)||query.len()>256 {return result}
+    let q=std.text.ascii_lower_str(std.text.trim(query))
+    for item in items {
+        if result.len()>=GALLERY_LIMIT.to_u64() {break}
+        if item.kind==kind&&item.id!=0&&gallery_kind(item.path)==kind&&(q==""||std.text.ascii_lower_str(item.label).contains(q)) {
+            result.push(item.clone())
+        }
+    }
+    result
+}
+priv fn gallery_thumb_key(item:GalleryItem,l:GalleryLayout,scale:i32)->GalleryThumbKey {
+    let s=std.num.max(1,std.num.min(2,scale))
+    GalleryThumbKey{id:item.id,stamp:item.stamp,width:std.num.min(512,l.tile_w*s),height:std.num.min(320,l.image_h*s)}
+}
+priv fn gallery_thumb_requests(l:GalleryLayout,items:[GalleryItem],first_row:i32,scale:i32,generation:u64,opened:bool,cached:[GalleryThumbKey],active:[GalleryThumbTicket])->Vec<GalleryThumbTicket> {
+    let result:Vec<GalleryThumbTicket>=[]
+    if !opened||generation==0||!l.valid||active.len()>=2||items.len()>GALLERY_LIMIT.to_u64() {return result}
+    let room=2-active.len()
+    for i in gallery_visible(l,items.len().to_i32(),first_row) {
+        let item=items[i.to_u64()]
+        if !item.previewable||item.id==0||item.stamp==0 {continue}
+        let key=gallery_thumb_key(item,l,scale)
+        let found=false
+        for c in cached {if c==key {found=true;break}}
+        if !found {for a in active {if a.key==key {found=true;break}}}
+        if !found {for r in result {if r.key==key {found=true;break}}}
+        if !found {result.push(GalleryThumbTicket{key:key,generation:generation});if result.len()>=room {break}}
+    }
+    result
+}
+priv fn gallery_thumb_accept(ticket:GalleryThumbTicket,items:[GalleryItem],generation:u64,opened:bool)->bool {
+    if !opened||ticket.generation!=generation||generation==0||ticket.key.id==0||ticket.key.stamp==0 {return false}
+    let at=gallery_selected(items,ticket.key.id)
+    at>=0&&items[at.to_u64()].stamp==ticket.key.stamp&&items[at.to_u64()].previewable
+}
+
+priv fn gallery_pixel_thumb_requests(l:GalleryLayout,items:[GalleryItem],first_row:i32,scale:i32,generation:u64,opened:bool,cached:[GalleryThumbKey],active:[GalleryThumbTicket])->Vec<GalleryThumbTicket> {
+    let result:Vec<GalleryThumbTicket>=[]
+    if !opened||generation==0||!l.valid||active.len()>=2||items.len()>GALLERY_LIMIT.to_u64() {return result}
+    let room=2-active.len()
+    for i in gallery_pixel_visible(l,items.len().to_i32(),first_row) {
+        let item=items[i.to_u64()]
+        if !item.previewable||item.id==0||item.stamp==0 {continue}
+        let key=gallery_thumb_key(item,l,scale)
+        let found=false
+        for c in cached {if c==key {found=true;break}}
+        if !found {for a in active {if a.key==key {found=true;break}}}
+        if !found {for r in result {if r.key==key {found=true;break}}}
+        if !found {result.push(GalleryThumbTicket{key:key,generation:generation});if result.len()>=room {break}}
+    }
+    result
+}
