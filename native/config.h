@@ -14,6 +14,7 @@ int cfg_profile_greeting(void);
 int cfg_set_profile_name(const char *name);
 int cfg_set_profile_avatar(const char *path);
 int cfg_profile_avatar_animation(void);
+int cfg_profile_avatar_storage(int create,char **directory);
 char *cfg_profile_avatar_source(void);
 int cfg_set_profile_animation(const char *path,const char *source);
 int cfg_set_profile_greeting(int enabled);

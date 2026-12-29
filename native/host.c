@@ -2911,7 +2911,8 @@ static void home_profile_load(struct host*s){if(s->home_profile_name)return;s->h
 int32_t sangui_shm_home_profile_name(uint64_t h,uint8_t*out,uint64_t cap){struct host*s=host(h);home_profile_load(s);return home_raw(out,cap,s->home_profile_name);}
 int32_t sangui_shm_home_profile_width(uint64_t h){struct host*s=host(h);home_profile_load(s);if(s->cr)s->home_profile_width=CLAMP((int)ceil(ui_width(s->cr,s->home_profile_name,12,0))+39,36,124);return s->home_profile_width?s->home_profile_width:76;}
 static int profile_avatar_paint(struct host*s,int x,int y,int size){
- uint64_t now=millis();bool motion=s->display&&cfg_animation_scheme()<2&&!s->launcher_closing;
+ double x1,y1,x2,y2;cairo_clip_extents(s->cr,&x1,&y1,&x2,&y2);bool visible=x+size>x1&&y+size>y1&&x<x2&&y<y2;
+ uint64_t now=millis();bool motion=visible&&s->display&&cfg_animation_scheme()<2&&!s->launcher_closing;
  unsigned frame=(unsigned)sangui_shm_cfg_avatar_frame(now,motion);
  int drawn=profile_avatar_draw_frame(s->cr,x,y,size,frame);
  if(drawn==2&&motion)s->avatar_due=now+(unsigned)sangui_shm_cfg_avatar_delay(now);
@@ -3104,8 +3105,8 @@ void sangui_shm_wait(uint64_t main_handle,uint64_t menu_handle,uint64_t settings
       paste_attach(s);paste_step(s);clipboard_thumbnail_step(s);
       if(plugin_settings_step(s->plugin_settings))s->pending|=REDRAW;
       if((plugin_settings_pending(s->plugin_settings)||plugin_panel_pending())&&(timeout<0||timeout>50))timeout=50;
+      timeout=avatar_timeout(s,update_timeout(s,caret_timeout(s,timeout)));
       if(s->pending)return;
-      timeout=update_timeout(s,caret_timeout(s,timeout));
       short events=POLLIN;if(wl_display_flush(s->display)<0){if(errno!=EAGAIN){s->pending|=CLOSED;return;}events|=POLLOUT;}
       fds[n++]=(struct pollfd){.fd=wl_display_get_fd(s->display),.events=events};
       n+=(int)paste_transport_poll(s->paste,&fds[n],&timeout,millis());
@@ -3122,12 +3123,32 @@ void sangui_shm_wait(uint64_t main_handle,uint64_t menu_handle,uint64_t settings
     int idle_index=n,idle_count=ctl_fd()>=0?idle_manager_poll(fds+n,&timeout):0;n+=idle_count;
     timeout=ipc_timeout(tray_timeout(timeout));
     struct chooser_poll gp;chooser_poll_prepare(&gp,fds,&n,&timeout,tray_active()||sangui_shm_media_active()||sangui_shm_notice_status()==1||sangui_shm_cc_active()||idle_manager_active()||chooser_bus_pending());
-    int result=poll(fds,n,timeout);if(result<0&&errno!=EINTR)a->pending|=CLOSED;
+    int result=poll(fds,n,timeout);if(result<0&&errno!=EINTR){if(a)a->pending|=CLOSED;else if(b)b->pending|=CLOSED;}
     chooser_poll_done(&gp,fds,result);
     idle_status_before=idle_manager_status();
     if(result>=0&&idle_count)idle_manager_after_poll(fds+idle_index,idle_count);
     if(idle_manager_status()!=idle_status_before&&settings_handle)host(settings_handle)->pending|=REDRAW;
+    for(size_t i=0;i<sizeof hosts/sizeof hosts[0];i++)if(hosts[i])avatar_timeout(hosts[i],0);
 
+}
+
+/* Private mock-compositor fixture for the actual shared wait/timer path. */
+static int profile_wait_draw(uint64_t h,bool show){
+ struct host*s=host(h);for(int i=0;i<50;i++){int ready=sangui_shm_begin(h);if(ready<0)return -1;if(ready){sangui_shm_fill(h,cfg_color(C_BG));if(show&&profile_avatar_paint(s,16,16,96)!=2)return -1;return sangui_shm_present(h);}sangui_shm_poll(h,20);}return -1;
+}
+int32_t sangui_shm_profile_wait_fixture(int32_t kind,const uint8_t*path,uint64_t len){
+ if(!g_getenv("WAYLAND_SOCKET")||kind<0||kind>2||len>255)return -1;
+ uint64_t h=sangui_shm_menu_at(0,160,1,0,320);if(!h)return -1;struct host*s=host(h);int rc=-1;
+ sangui_shm_preview_open(h,1000);
+ if(kind==2){char name[256];if(!len||memchr(path,0,len))goto done;memcpy(name,path,len);name[len]=0;if(profile_avatar_begin(s,name)||!s->avatar_job)goto done;
+   uint64_t deadline=millis()+5000;while(s->avatar_job&&millis()<deadline){sangui_shm_wait(0,h,0,0,0,1000);sangui_shm_poll(h,0);}if(s->avatar_job||!cfg_profile_avatar_animation())goto done;if(profile_wait_draw(h,true)<0)goto done;rc=0;goto done;}
+ if(profile_wait_draw(h,true)<0)goto done;sangui_shm_poll(h,0);
+ if(kind==0){for(int i=0;i<5;i++){uint64_t deadline=millis()+500;bool redraw=false;while(millis()<deadline){sangui_shm_wait(0,h,0,0,0,500);if(sangui_shm_poll(h,0)&REDRAW){redraw=true;break;}}if(!redraw||profile_wait_draw(h,true)<0)goto done;}}
+ else if(s->avatar_due)goto done;
+ if(profile_wait_draw(h,false)<0||s->avatar_due)goto done;sangui_shm_poll(h,0);
+ {uint64_t deadline=millis()+160,now;while((now=millis())<deadline){sangui_shm_wait(0,h,0,0,0,(int)(deadline-now));if(sangui_shm_poll(h,0)&REDRAW)goto done;}}
+ rc=0;
+ done:sangui_shm_close(h);return rc;
 }
 
 uint64_t sangui_shm_clip_fixture_sized(int32_t populated,int32_t width,int32_t scale){

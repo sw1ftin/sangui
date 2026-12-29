@@ -76,7 +76,7 @@ unchanged. No network URI, executable action or implicit profile linking.
 
 | Setting | Chooser type |
 |---|---|
-| Profile avatar | PNG/JPEG |
+| Profile avatar | PNG/JPEG, GIF, MP4/MOV, WebM/MKV |
 | Menu background / static desktop wallpaper | Local image |
 | Video wallpaper | Local video |
 | Video poster | Local image |
@@ -90,4 +90,4 @@ late response. A portal failure is displayed explicitly and leaves the
 existing value unchanged. Other application surfaces use the same common
 chooser contract.
 
-Animated avatars accept local GIF, MP4/MOV and WebM/MKV up to 8 MiB. An explicit import needs optional FFmpeg and creates a silent 96-pixel, 12 fps loop of the first two seconds. The shell and lockscreen render only the bounded local PNG atlas; Reduced/Off motion uses the first frame and hidden avatars do not redraw. Choose a PNG/JPEG or clear the avatar to remove the imported loop.
+Animated avatars accept local GIF, MP4/MOV and WebM/MKV up to 8 MiB. An explicit asynchronous import needs optional FFmpeg and creates a silent 96-pixel, 12 fps loop of the first two seconds. The shell and lockscreen render only the bounded local PNG atlas; Reduced/Off motion uses the first frame and hidden avatars do not redraw. Choose a PNG/JPEG or clear the avatar to remove the imported loop.

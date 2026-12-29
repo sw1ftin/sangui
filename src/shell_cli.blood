@@ -1,6 +1,7 @@
 namespace sangui
 
 priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost, ShortcutHost, RecordingHost, AgendaHost, InputHost, DisplayHost } {
+    if args.len()==3&&args[0]=="--profile-wait-fixture" {return if ShmHost.profile_wait_fixture(ShmHost.parse_int(std.bytes.of_str(args[1])),std.bytes.of_str(args[2]))==0 {0u8}else{2u8}}
     if args.len()==1&&args[0]=="--desktop-grid-protocol" {return desktop_grid_protocol_fixture()}
     if args.len()==6&&args[0]=="--preview-desktop-grid" {return desktop_grid_preview(args[5],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])))}
     if args.len()==1&&args[0]=="--desktop-widget-history-lifecycle" {return desktop_history_lifecycle_fixture()}

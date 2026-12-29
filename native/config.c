@@ -205,10 +205,32 @@ char *cfg_profile_avatar_source(void){
  char*p=key&&cfg_profile_avatar_animation()?g_key_file_get_string(key,"profile","avatar_source",NULL):NULL;
  if(profile_avatar_path_valid(p))return p;g_free(p);return cfg_profile_avatar();
 }
+static bool profile_owned_dir(int fd,bool private){struct stat st;return fd>=0&&!fstat(fd,&st)&&S_ISDIR(st.st_mode)&&st.st_uid==getuid()&&!(st.st_mode&(private?0077:0022));}
+static int profile_open_dir(int parent,const char*name,bool create){
+ int fd=openat(parent,name,O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+ if(fd<0&&errno==ENOENT&&create){if(mkdirat(parent,name,0700)<0&&errno!=EEXIST)return -1;fd=openat(parent,name,O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);}return fd;
+}
+int cfg_profile_avatar_storage(int create,char**directory){
+ if(directory)*directory=NULL;const char*xdg=g_get_user_config_dir();if(!xdg||!g_path_is_absolute(xdg))return -1;
+ char*canonical=g_canonicalize_filename(xdg,NULL);char*lexical=g_strdup(xdg);size_t n=strlen(lexical);while(n>1&&lexical[n-1]=='/')lexical[--n]=0;
+ if(strcmp(canonical,lexical)){g_free(canonical);g_free(lexical);return -1;}g_free(lexical);
+ int fd=open("/",O_RDONLY|O_DIRECTORY|O_CLOEXEC);char**parts=g_strsplit(canonical,"/",-1);
+ for(int i=0;fd>=0&&parts[i];i++)if(*parts[i]){int next=profile_open_dir(fd,parts[i],create!=0);close(fd);fd=next;}g_strfreev(parts);
+ if(!profile_owned_dir(fd,false)){if(fd>=0)close(fd);g_free(canonical);return -1;}
+ int app=profile_open_dir(fd,"sangui",create!=0);close(fd);if(!profile_owned_dir(app,false)){if(app>=0)close(app);g_free(canonical);return -1;}
+ int cache=profile_open_dir(app,"avatars",create!=0);close(app);if(!profile_owned_dir(cache,true)){if(cache>=0)close(cache);g_free(canonical);return -1;}
+ if(directory)*directory=g_build_filename(canonical,"sangui","avatars",NULL);g_free(canonical);return cache;
+}
+static bool profile_generated_name(const char*base){
+ if(!g_str_has_prefix(base,"avatar-motion-")||!g_str_has_suffix(base,".png"))return false;
+ size_t n=strlen(base);if(n==24){for(int i=14;i<20;i++)if(!g_ascii_isalnum(base[i]))return false;return true;}
+ if(n!=54)return false;char uuid[37];memcpy(uuid,base+14,36);uuid[36]=0;return g_uuid_string_is_valid(uuid);
+}
 static void profile_remove_import(const char*path){
- if(!path||!*path)return;char*dir=g_build_filename(g_get_user_config_dir(),"sangui","avatars",NULL);char*parent=g_path_get_dirname(path),*base=g_path_get_basename(path);struct stat st;
- if(!strcmp(dir,parent)&&g_str_has_prefix(base,"avatar-motion-")&&g_str_has_suffix(base,".png")&&strlen(base)==24&&!lstat(path,&st)&&S_ISREG(st.st_mode)&&st.st_uid==getuid())unlink(path);
- g_free(dir);g_free(parent);g_free(base);
+ if(!path||!*path)return;char*dir=NULL;int fd=cfg_profile_avatar_storage(0,&dir);if(fd<0)return;
+ char*parent=g_path_get_dirname(path),*base=g_path_get_basename(path);struct stat st;
+ if(!strcmp(dir,parent)&&profile_generated_name(base)&&!fstatat(fd,base,&st,AT_SYMLINK_NOFOLLOW)&&S_ISREG(st.st_mode)&&st.st_uid==getuid()&&!(st.st_mode&0077))unlinkat(fd,base,0);
+ close(fd);g_free(dir);g_free(parent);g_free(base);
 }
 static int profile_set_avatar(const char*path,const char*source,bool motion){
  if(!key||!path)return -1;const char*names[]={"avatar_path","avatar_animated","avatar_source"};char*old[3];for(int i=0;i<3;i++)old[i]=g_key_file_get_value(key,"profile",names[i],NULL);

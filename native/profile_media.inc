@@ -34,26 +34,29 @@ static bool profile_media_convert(int input,const char*format,int output){
  GSource*deadline=g_timeout_source_new(3500);g_source_set_callback(deadline,profile_media_timeout,p,NULL);g_source_attach(deadline,ctx);g_subprocess_wait_check_async(p,NULL,profile_media_done,&w);g_main_loop_run(w.loop);
  g_source_destroy(deadline);g_source_unref(deadline);g_main_loop_unref(w.loop);g_main_context_pop_thread_default(ctx);g_main_context_unref(ctx);g_object_unref(p);return w.ok;
 }
-static char*profile_media_create(const char*path){
- const char*format=NULL;int in=profile_media_input(path,&format);if(in<0)return NULL;
- char*dir=g_build_filename(g_get_user_config_dir(),"sangui","avatars",NULL);char*name=g_build_filename(dir,"avatar-motion-XXXXXX.png",NULL);
- if(g_mkdir_with_parents(dir,0700)<0){close(in);g_free(dir);g_free(name);return NULL;}
- g_free(dir);int out=mkstemps(name,4);if(out<0){close(in);g_free(name);return NULL;}
- if(fcntl(out,F_SETFD,FD_CLOEXEC)<0){close(in);close(out);unlink(name);g_free(name);return NULL;}
+struct profile_media_job {gint refs,done;char*source,*atlas,*base;int dirfd;dev_t device;ino_t inode;};
+static void profile_media_create(struct profile_media_job*j){
+ const char*format=NULL;int in=profile_media_input(j->source,&format);if(in<0)return;
+ char*dir=NULL;int fd=cfg_profile_avatar_storage(1,&dir);if(fd<0){close(in);return;}
+ char*uuid=g_uuid_string_random();char*base=g_strdup_printf("avatar-motion-%s.png",uuid);g_free(uuid);
+ int out=openat(fd,base,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);if(out<0){close(in);close(fd);g_free(dir);g_free(base);return;}
  bool converted=profile_media_convert(in,format,out);struct stat st;bool valid=converted&&!fstat(out,&st)&&S_ISREG(st.st_mode)&&st.st_size>0&&st.st_size<=2097152;close(out);
- if(!valid){unlink(name);g_free(name);return NULL;}return name;
+ if(!valid){unlinkat(fd,base,0);close(fd);g_free(dir);g_free(base);return;}
+ j->dirfd=fd;j->base=base;j->atlas=g_build_filename(dir,base,NULL);j->device=st.st_dev;j->inode=st.st_ino;g_free(dir);
 }
-struct profile_media_job {gint refs,done;char*source,*atlas;};
 static gint profile_media_workers;
-static void profile_media_drop(struct profile_media_job*j){if(!j||!g_atomic_int_dec_and_test(&j->refs))return;if(j->atlas)unlink(j->atlas);g_free(j->atlas);g_free(j->source);g_free(j);}
-static gpointer profile_media_worker(gpointer data){struct profile_media_job*j=data;j->atlas=profile_media_create(j->source);g_atomic_int_set(&j->done,1);profile_media_drop(j);g_atomic_int_set(&profile_media_workers,0);return NULL;}
+static void profile_media_drop(struct profile_media_job*j){if(!j||!g_atomic_int_dec_and_test(&j->refs))return;if(j->atlas&&j->dirfd>=0){struct stat st;if(!fstatat(j->dirfd,j->base,&st,AT_SYMLINK_NOFOLLOW)&&S_ISREG(st.st_mode)&&st.st_dev==j->device&&st.st_ino==j->inode)unlinkat(j->dirfd,j->base,0);}if(j->dirfd>=0)close(j->dirfd);g_free(j->atlas);g_free(j->base);g_free(j->source);g_free(j);}
+static gpointer profile_media_worker(gpointer data){struct profile_media_job*j=data;profile_media_create(j);g_atomic_int_set(&j->done,1);profile_media_drop(j);g_atomic_int_set(&profile_media_workers,0);return NULL;}
 static struct profile_media_job*profile_media_start(const char*path){
  if(!path||!*path||strlen(path)>255||!g_path_is_absolute(path)||!g_utf8_validate(path,-1,NULL))return NULL;
  if(!g_atomic_int_compare_and_exchange(&profile_media_workers,0,1))return NULL;
- struct profile_media_job*j=g_new0(struct profile_media_job,1);j->refs=2;j->source=g_strdup(path);GThread*t=g_thread_try_new("avatar-import",profile_media_worker,j,NULL);
+ struct profile_media_job*j=g_new0(struct profile_media_job,1);j->refs=2;j->dirfd=-1;j->source=g_strdup(path);GThread*t=g_thread_try_new("avatar-import",profile_media_worker,j,NULL);
  if(!t){profile_media_drop(j);profile_media_drop(j);g_atomic_int_set(&profile_media_workers,0);return NULL;}g_thread_unref(t);return j;
 }
 static bool profile_media_ready(struct profile_media_job*j){return j&&g_atomic_int_get(&j->done);}
 static int profile_media_commit(struct profile_media_job*j){
- if(!profile_media_ready(j)||!j->atlas)return -1;int rc=cfg_set_profile_animation(j->atlas,j->source);if(!rc)g_clear_pointer(&j->atlas,g_free);return rc;
+ if(!profile_media_ready(j)||!j->atlas)return -1;
+ char*dir=NULL;int current=cfg_profile_avatar_storage(0,&dir);struct stat original,now,file;bool ok=current>=0&&!fstat(j->dirfd,&original)&&!fstat(current,&now)&&original.st_dev==now.st_dev&&original.st_ino==now.st_ino&&!fstatat(current,j->base,&file,AT_SYMLINK_NOFOLLOW)&&S_ISREG(file.st_mode)&&file.st_uid==getuid()&&!(file.st_mode&0077)&&file.st_dev==j->device&&file.st_ino==j->inode;
+ if(current>=0)close(current);g_free(dir);if(!ok)return -1;
+ int rc=cfg_set_profile_animation(j->atlas,j->source);if(!rc)g_clear_pointer(&j->atlas,g_free);return rc;
 }

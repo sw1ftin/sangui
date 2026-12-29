@@ -94,6 +94,7 @@ priv extern service ShmHost {
     fn home_folder_end(h:u64) = "sangui_shm_home_folder_end"
     fn home_profile_name(h:u64,mut out:[u8])->i32 = "sangui_shm_home_profile_name"
     fn home_avatar(h:u64,x:i32,y:i32,size:i32) = "sangui_shm_home_avatar"
+    fn profile_wait_fixture(kind:i32,path:[u8])->i32 = "sangui_shm_profile_wait_fixture"
     fn home_power_mask(h:u64)->i32 = "sangui_shm_home_power_mask"
     fn profile_settings(h:u64) = "sangui_shm_profile_settings"
     fn home_place_icon(h:u64,i:i32,x:i32,y:i32,size:i32) = "sangui_shm_home_place_icon"
