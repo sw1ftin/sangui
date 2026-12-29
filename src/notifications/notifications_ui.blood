@@ -3,14 +3,11 @@ namespace sangui
 priv const NOTICE_WIDTH:i32=400
 priv const NOTICE_CENTER_HEIGHT:i32=490
 priv const NOTICE_TOAST_HEIGHT:i32=142
-priv const NOTICE_ROWS:i32=3
 priv const NOTICE_ROW_HEIGHT:i32=132
-priv fn notice_rows(height:i32)->i32 {std.num.max(0,std.num.min(NOTICE_ROWS,(height-68-34+8)/NOTICE_ROW_HEIGHT))}
-priv fn notice_page_rows(count:u64,page:i32,rows:i32)->i32 {
-    let last=if count==0||rows<=0 {0} else {(count.to_i32()-1)/rows}
-    std.num.max(0,std.num.min(last,page))
-}
-priv fn notice_page(count:u64,page:i32)->i32 {notice_page_rows(count,page,NOTICE_ROWS)}
+priv const NOTICE_LIST_TOP:i32=68
+priv fn notice_content(count:u64)->i32 {std.num.max(0,count.to_i32()*NOTICE_ROW_HEIGHT-8)}
+priv fn notice_viewport(height:i32)->i32 {std.num.max(0,height-NOTICE_LIST_TOP-8)}
+priv fn notice_offset(count:u64,height:i32,offset:i32)->i32 {list_scroll_clamp(offset.to_f64(),notice_content(count),notice_viewport(height)).to_i32()}
 priv fn notice_header_rect(w:i32,which:i32)->Rect {Rect{x:w-82+which*36,y:13,w:30,h:30}}
 priv fn notice_action_rect(w:i32,y:i32,i:i32)->Rect {
     let bw=(w-48)/2
@@ -25,9 +22,7 @@ priv fn notice_card_hit(w:i32,y:i32,x:i32,py:i32)->i32 {
     if hit(Rect{x:14,y:y+26,w:w-28,h:48},x,py) {return 6}
     0
 }
-priv fn notice_card_index(s:NoticeState,page:i32,row:i32,rows:i32)->i32 {
-    s.items.len().to_i32()-1-notice_page_rows(s.items.len(),page,rows)*rows-row
-}
+priv fn notice_card_index(s:NoticeState,row:i32)->i32 {s.items.len().to_i32()-1-row}
 priv fn notice_fit(h:u64,value:str,width:i32,size:i32,bold:i32)->str needs {ShmHost} {
     let end=value.floor_char_boundary(std.num.min(value.len(),200u64))
     let short=value[0..end].clone()
@@ -113,7 +108,7 @@ priv fn notice_card(h:u64,n:Notice,w:i32,y:i32,muted_app:bool) needs {ShmHost} {
     let j=0u64
     while n.active&&j<n.actions.len() {if n.actions[j].key=="default" {ShmHost.cursor_region(h,14,y+26,w-28,48,CURSOR_HAND);break};j=j+1}
 }
-priv fn notice_center_draw(h:u64,s:NoticeState,page:i32)->i32 needs {ShmHost} {
+priv fn notice_center_draw(h:u64,s:NoticeState,pixel:i32)->i32 needs {ShmHost} {
     let ready=ShmHost.begin(h)
     if ready<=0 {return ready}
     let w=ShmHost.width(h)
@@ -138,29 +133,24 @@ priv fn notice_center_draw(h:u64,s:NoticeState,page:i32)->i32 needs {ShmHost} {
     }
     ShmHost.rect(h,12,62,w-24,1,ShmHost.color(6))
     if s.items.len()==0 {notice_bell(h,w/2-9,ht/2-32,muted);notice_text(h,"No notifications",w/2-67,ht/2,w/2,24,14,1,fg)}
-    else if notice_rows(ht)==0 {notice_text(h,"More vertical space is needed to show history.",16,75,w-32,32,12,0,muted)}
     else {
-        let rows=notice_rows(ht);let row=0i32
-        while row<rows {
-            let index=notice_card_index(s,page,row,rows)
-            if index>=0 {notice_card(h,s.items[index.to_u64()],w,68+row*NOTICE_ROW_HEIGHT,notice_muted(s,s.items[index.to_u64()].app_key))}
+        let viewport=notice_viewport(ht);let content=notice_content(s.items.len());let offset=notice_offset(s.items.len(),ht,pixel)
+        ShmHost.cc_cursor_clip_rect(h,0,NOTICE_LIST_TOP,w,viewport);ShmHost.editor_clip(h,0,NOTICE_LIST_TOP,w,viewport)
+        let row=offset/NOTICE_ROW_HEIGHT
+        while row<s.items.len().to_i32() {
+            let y=NOTICE_LIST_TOP+row*NOTICE_ROW_HEIGHT-offset
+            if y>=NOTICE_LIST_TOP+viewport {break}
+            let index=notice_card_index(s,row)
+            if index>=0 {notice_card(h,s.items[index.to_u64()],w,y,notice_muted(s,s.items[index.to_u64()].app_key))}
             row=row+1
         }
-        let p=notice_page_rows(s.items.len(),page,rows)
-        let last=notice_page_rows(s.items.len(),100,rows)
-        if last>0 {
-            if p>0 {notice_page_button(h,Rect{x:12,y:ht-31,w:32,h:28},13)}
-            ShmHost.home_center(h,std.bytes.of_str("${p+1} / ${last+1}"),w/2-35,ht-30,70,28,11,5)
-            if p<last {notice_page_button(h,Rect{x:w-44,y:ht-31,w:32,h:28},11)}
+        ShmHost.editor_restore(h);ShmHost.cc_cursor_clip(h,0,0)
+        if viewport>0&&content>viewport {
+            let th=std.num.max(12,viewport*viewport/content);let ty=NOTICE_LIST_TOP+(viewport-th)*offset/(content-viewport)
+            ShmHost.paint_round(h,w-6,ty,3,th,2,muted)
         }
     }
     if ShmHost.present(h)<0 {-1} else {1}
-}
-priv fn notice_page_button(h:u64,r:Rect,glyph:i32) needs {ShmHost} {
-    notice_hover_surface(h,r,ShmHost.color(1))
-    if ShmHost.semantic_icon(h,std.bytes.of_str(if glyph==13 {"chevron-left"} else {"chevron-right"}),r.x+(r.w-18)/2,r.y+(r.h-18)/2,18,ShmHost.color(4))==0 {ShmHost.home_vector(h,glyph,r.x+(r.w-18)/2,r.y+(r.h-18)/2,4)}
-    ShmHost.control_tip(h,r.x,r.y,r.w,r.h,std.bytes.of_str(if glyph==13 {"Previous page"} else {"Next page"}))
-    ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)
 }
 priv fn notice_card_target(n:Notice,w:i32,y:i32,x:i32,py:i32)->i32 {
     let target=notice_card_hit(w,y,x,py)
@@ -172,22 +162,16 @@ priv fn notice_card_target(n:Notice,w:i32,y:i32,x:i32,py:i32)->i32 {
     0
 }
 // All action IDs describe exactly the visible actionable target at press and release.
-priv fn notice_center_target(s:NoticeState,page:i32,w:i32,ht:i32,x:i32,y:i32)->i32 {
+priv fn notice_center_target(s:NoticeState,pixel:i32,w:i32,ht:i32,x:i32,y:i32)->i32 {
+    if s.locked {return 0}
     if hit(notice_header_rect(w,0),x,y) {return 1}
     if s.items.len()>0&&hit(notice_header_rect(w,1),x,y) {return 2}
-    let rows=notice_rows(ht);if rows==0 {return 0}
-    let p=notice_page_rows(s.items.len(),page,rows)
-    if p>0&&hit(Rect{x:12,y:ht-31,w:32,h:28},x,y) {return 3}
-    if p<notice_page_rows(s.items.len(),100,rows)&&hit(Rect{x:w-44,y:ht-31,w:32,h:28},x,y) {return 4}
-    if y>=68&&y<68+rows*NOTICE_ROW_HEIGHT {
-        let row=(y-68)/NOTICE_ROW_HEIGHT
-        let index=notice_card_index(s,p,row,rows)
-        if index>=0 {
-            let target=notice_card_target(s.items[index.to_u64()],w,68+row*NOTICE_ROW_HEIGHT,x,y)
-            if target>0 {return 10+row*8+target}
-        }
-    }
-    0
+    if y<NOTICE_LIST_TOP||y>=NOTICE_LIST_TOP+notice_viewport(ht) {return 0}
+    let offset=notice_offset(s.items.len(),ht,pixel);let row=(y-NOTICE_LIST_TOP+offset)/NOTICE_ROW_HEIGHT
+    let index=notice_card_index(s,row)
+    if index<0 {return 0}
+    let target=notice_card_target(s.items[index.to_u64()],w,NOTICE_LIST_TOP+row*NOTICE_ROW_HEIGHT-offset,x,y)
+    if target>0 {10+row*8+target} else {0}
 }
 priv fn notice_card_click(mut s:NoticeState,id:u32,target:i32) {
     let idx=notice_find(s,id)
@@ -203,19 +187,16 @@ priv fn notice_card_click(mut s:NoticeState,id:u32,target:i32) {
         }
     }
 }
-priv fn notice_center_click(mut s:NoticeState,page:i32,w:i32,ht:i32,x:i32,y:i32,revision:u64)->i32 {
-    let rows=notice_rows(ht)
-    if s.locked||s.revision!=revision {return notice_page_rows(s.items.len(),page,rows)}
-    let target=notice_center_target(s,page,w,ht,x,y)
+priv fn notice_center_click(mut s:NoticeState,pixel:i32,w:i32,ht:i32,x:i32,y:i32,revision:u64)->i32 {
+    if s.locked||s.revision!=revision {return notice_offset(s.items.len(),ht,pixel)}
+    let target=notice_center_target(s,pixel,w,ht,x,y)
     if target==1 {notice_dnd(mut s,!s.dnd)}
     else if target==2 {notice_clear(mut s)}
-    else if target==3 {return notice_page_rows(s.items.len(),page-1,rows)}
-    else if target==4 {return notice_page_rows(s.items.len(),page+1,rows)}
     else if target>=11 {
-        let index=notice_card_index(s,page,(target-10)/8,rows)
+        let index=notice_card_index(s,(target-10)/8)
         if index>=0 {notice_card_click(mut s,s.items[index.to_u64()].id,(target-10)%8)}
     }
-    notice_page_rows(s.items.len(),page,rows)
+    notice_offset(s.items.len(),ht,pixel)
 }
 priv fn notice_toast_draw(h:u64,s:NoticeState,id:u32)->i32 needs {ShmHost} {
     let ready=ShmHost.begin(h)
@@ -276,4 +257,20 @@ priv fn notice_preview_motion(path:str,stage:str)->u8 needs {ShmHost} {
     defer ShmHost.close(h)
     if notice_stack_draw(h,s,stack)!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
     0u8
+}
+
+// Offline renderer fixture; no session bus or notification history access.
+priv fn notice_history_preview(path:str,w:i32,ht:i32,scale:i32,pixel:i32)->u8 needs {ShmHost} {
+    if w<220||w>600||ht<180||ht>650||scale<1||scale>2||pixel<0 {return 2u8}
+    let s=notice_state();notice_lock(mut s,false)
+    let titles=["Build completed","Archive downloaded","Review ready","Calendar reminder","Music paused","Package update available"]
+    let bodies=["Sangui compiled successfully. All tests passed.","Project archive is ready in Downloads.","Three changes are ready for a second look.","Planning session starts in 15 minutes.","Your playback is paused.","An update is available when you are ready."]
+    let apps=["Developer tools","Files","Code review","Calendar","Music","System"]
+    for i in 0..6u64 {
+        let n=notice_fixture(":1.10",0,titles[i].clone(),0);n.app=apps[i].clone();n.body=bodies[i].clone();n.app_key="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        n.actions.push(NoticeAction{key:"default",label:"Open"});let _=notice_add(mut s,n,100u64+i)
+    }
+    let h=ShmHost.preview_scaled(w,ht,scale);if h==0 {return 2u8};defer ShmHost.close(h)
+    if notice_center_draw(h,s,pixel)!=1 {return 2u8}
+    if ShmHost.save(h,std.bytes.of_str(path))==0 {0u8} else {2u8}
 }

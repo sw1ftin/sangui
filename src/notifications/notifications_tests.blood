@@ -119,17 +119,25 @@ test "notification center targets ignore empty space and unavailable actions" {
     assert notice_center_target(s,0,400,490,382,477)==0
 }
 
-test "notification pages clamp after history mutation" {
-    assert notice_page(0,8)==0
-    assert notice_page(32,99)==10
-    assert notice_page(7,2)==2
-    assert notice_page(7,-1)==0
-    assert notice_rows(490)==3
-    assert notice_rows(372)==2
-    assert notice_rows(244)==1
-    assert notice_rows(180)==0
-    assert notice_page_rows(5,9,1)==4
-    assert notice_page_rows(5,9,0)==0
+test "notification history is continuous, clipped and reaches its final card" {
+    assert notice_viewport(490)==414
+    assert notice_content(0)==0
+    assert notice_offset(32,490,99999)==3802
+    assert notice_offset(5,180,-20)==0
+    let s=notice_test_unlocked()
+    let _=notice_add(mut s,notice_fixture(":1.10",0,"First",0),100u64)
+    let _=notice_add(mut s,notice_fixture(":1.11",0,"Second",0),101u64)
+    let _=notice_add(mut s,notice_fixture(":1.12",0,"Third",0),102u64)
+    let _=notice_add(mut s,notice_fixture(":1.13",0,"Fourth",0),103u64)
+    assert notice_center_target(s,31,400,490,372,45)==0
+    assert notice_center_target(s,31,400,490,372,68)==0
+    assert notice_center_target(s,31,400,490,372,173)==19
+    assert notice_center_target(s,31,400,490,372,482)==0
+    let pos=list_position_at(0)
+    assert list_position_move(mut pos,notice_content(s.items.len()),notice_viewport(490),37,100,100)&&pos.active
+    assert list_position_tick(mut pos,notice_content(s.items.len()),notice_viewport(490),150,100)&&pos.pixel>0&&pos.pixel<37
+    assert list_position_move(mut pos,notice_content(s.items.len()),notice_viewport(490),15,150,0)&&!pos.active
+    assert list_position_tick(mut pos,notice_content(1),notice_viewport(490),250,100)&&pos.pixel==0
 }
 
 

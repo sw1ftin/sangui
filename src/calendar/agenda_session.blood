@@ -31,13 +31,16 @@ priv fn agenda_session_apply(mut session:AgendaSession,a:AgendaHit,month:WidgetM
             session.notice="Could not save. No changes were made."
             return true
         }
+        let wanted=if a.kind==AGENDA_HIT_SAVE {if session.view.edit_id==0 {session.loaded.state.next_id-1} else {session.view.edit_id}} else if a.kind==AGENDA_HIT_TOGGLE {a.id} else {0u32}
         if a.kind==AGENDA_HIT_SAVE {
-            let id=if session.view.edit_id==0 {session.loaded.state.next_id-1} else {session.view.edit_id}
+            let id=wanted
             let i=agenda_find(session.loaded.state,id)
             if i>=0&&!agenda_occurs(session.loaded.state.items[i.to_u64()],session.view.selected) {session.view.selected=session.view.edit_date}
         }
         agenda_reset_edit(mut session.view);session.view.confirm_id=0;session.notice="";session.saved_time=""
-        session.view.offset=agenda_offset(session.view.offset,agenda_day(session.loaded.state,session.view.selected).len().to_i32(),rows)
+        let ids=agenda_day(session.loaded.state,session.view.selected);let count=ids.len().to_i32()
+        session.view.scroll.current=list_scroll_clamp(session.view.scroll.current,agenda_scroll_clip(count),rows*36);session.view.scroll.target=session.view.scroll.current;session.view.scroll.from=session.view.scroll.current;session.view.scroll.active=false;session.view.scroll.focus=std.num.min(session.view.scroll.focus,count-1)
+        if wanted!=0 {for i in 0..ids.len() {if ids[i]==wanted {let _=agenda_scroll_reveal(mut session.view.scroll,i.to_i32(),count,rows*36);break}}}
         return true
     }
     let changed=agenda_view_step(mut session.view,a,month,agenda_day(session.loaded.state,session.view.selected).len().to_i32(),rows)

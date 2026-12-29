@@ -1,0 +1,23 @@
+namespace sangui
+
+test "calendar list scroll uses capped wheel, direct trackpad, and no active idle" {
+    let s=agenda_scroll()
+    assert agenda_scroll_step(mut s,100000.0,900,180,0,180,false)&&s.target==480.0&&s.current==0.0&&s.active
+    assert agenda_scroll_tick(mut s,900,180,90)&&s.current==420.0&&s.active
+    assert agenda_scroll_tick(mut s,900,180,180)&&s.current==480.0&&!s.active
+    assert !agenda_scroll_tick(mut s,900,180,300)
+    assert agenda_scroll_step(mut s,2.25,900,180,320,180,true)&&s.current==482.25&&!s.active
+    assert agenda_scroll_step(mut s,-10.0,900,180,330,0,false)&&s.current==472.25&&!s.active
+}
+
+test "calendar keyboard reveal cancels scrolling and preserves exact row visibility" {
+    let s=agenda_scroll()
+    assert agenda_scroll_reveal(mut s,20,25,180)&&s.focus==20&&s.current==574.0
+    assert !agenda_scroll_reveal(mut s,19,25,180)&&s.focus==19
+    assert agenda_scroll_reveal(mut s,0,25,180)&&s.current==0.0&&!s.active
+}
+
+test "calendar wheel event carries signed raw subpixel value" {
+    let positive=(6u64<<32)|(576u64<<40);let negative=(5u64<<32)|((0x800000u64-576u64)<<40)
+    assert agenda_scroll_raw(positive)==2.25&&agenda_scroll_raw(negative)== -2.25
+}

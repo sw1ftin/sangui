@@ -8,22 +8,28 @@ priv fn popup_text(h:u64,kind:i32,i:i32)->str needs {ShmHost} {
 priv fn popup_separator(h:u64,y:i32) needs {ShmHost} {ShmHost.paint_round(h,16,y,ShmHost.width(h)-32,1,0,ShmHost.color(6))}
 priv fn paint_tray_menu(h:u64) needs {ShmHost} {
     let s:[i32;8]=[0;8];ShmHost.popup_state(h,4,mut s)
-    let n=s[0];let w=ShmHost.width(h);let ht=ShmHost.height(h);let i=s[1];let y=6i32
+    let n=s[0];let w=ShmHost.width(h);let ht=ShmHost.height(h);let i=0i32;let y=6-s[1];let viewport=std.num.max(0,ht-12)
     let fg=ShmHost.color(4);let muted=ShmHost.color(5)
-    while i<n&&i<s[1]+12 {
+    ShmHost.editor_clip(h,4,6,w-8,viewport)
+    while i<n {
         let flags=ShmHost.popup_tray_row(i);let separator=(flags&1)!=0;let row=if separator {8} else {26}
-        if y+row>ht-6 {break}
-        if separator {ShmHost.paint_round(h,12,y+3,w-24,1,0,ShmHost.color(6))}
-        else {
-            let enabled=(flags&2)!=0;let toggle=(flags>>3)-1
-            if enabled&&(i==s[2]||panel_hot(h,6,y,w-12,row)) {ShmHost.paint_round(h,6,y,w-12,row,12,ShmHost.color(7))}
-            if toggle>=0 {ShmHost.paint_outline(h,12,y+6,13,13,6,13,muted);if toggle!=0 {ShmHost.popup_mark(h,0,14,y+8,fg)}}
-            paint_fit(h,popup_text(h,4,i),Rect{x:34,y:y,w:w-57,h:row},13,0,if enabled {fg} else {muted})
-            if (flags&4)!=0 {ShmHost.popup_mark(h,1,w-20,y+row/2,muted)}
+        if y>=ht-6 {break}
+        if y+row>6 {
+            if separator {ShmHost.paint_round(h,12,y+3,w-24,1,0,ShmHost.color(6))}
+            else {
+                let enabled=(flags&2)!=0;let toggle=(flags>>3)-1
+                let top=std.num.max(y,6);let bottom=std.num.min(y+row,ht-6)
+                if enabled&&(i==s[2]||panel_hot(h,6,top,w-12,bottom-top)) {ShmHost.paint_round(h,6,y,w-12,row,12,ShmHost.color(7))}
+                if toggle>=0 {ShmHost.paint_outline(h,12,y+6,13,13,6,13,muted);if toggle!=0 {ShmHost.popup_mark(h,0,14,y+8,fg)}}
+                paint_fit(h,popup_text(h,4,i),Rect{x:34,y:y,w:w-57,h:row},13,0,if enabled {fg} else {muted})
+                if (flags&4)!=0 {ShmHost.popup_mark(h,1,w-20,y+row/2,muted)}
+            }
         }
         y=y+row;i=i+1
     }
+    ShmHost.editor_restore(h)
     if n==0 {panel_center(h,"No actions available",Rect{x:8,y:0,w:w-16,h:ht},12,0,muted)}
+    if viewport>0&&s[3]>viewport {let th=std.num.max(12,viewport*viewport/s[3]);let ty=6+(viewport-th)*s[1]/(s[3]-viewport);ShmHost.paint_round(h,w-4,ty,2,th,1,muted)}
 }
 priv fn paint_screenshot_menu(h:u64) needs {ShmHost} {
     let s:[i32;8]=[0;8];ShmHost.popup_state(h,5,mut s)
@@ -42,23 +48,28 @@ priv fn paint_screenshot_menu(h:u64) needs {ShmHost} {
 }
 priv fn paint_tray_overflow(h:u64) needs {ShmHost} {
     let s:[i32;8]=[0;8];ShmHost.popup_state(h,6,mut s)
-    let n=s[0];let w=ShmHost.width(h);let ht=ShmHost.height(h);let cols=std.num.max(1,(w-16)/32);let rows=(ht-16)/32
+    let n=s[0];let w=ShmHost.width(h);let ht=ShmHost.height(h);let cols=std.num.max(1,(w-16)/32);let viewport=std.num.max(0,ht-16)
     if n==0 {panel_center(h,"No hidden icons",Rect{x:4,y:0,w:w-8,h:ht},12,0,ShmHost.color(5));return}
     let source=s[1];let target=s[2];let scroll=s[3];let slot=if target>=0&&target<n {target} else {source}
-    let j=0i32;while j<rows*cols&&j+scroll<n {
-        let i=j+scroll;let bx=8+j%cols*32;let by=8+j/cols*32
-        let dest=task_drag_slot(i,source,slot)-scroll
-        let gx=8+dest%cols*32;let gy=8+dest/cols*32
+    let i=scroll/32*cols
+    ShmHost.editor_clip(h,8,8,w-16,viewport)
+    while i<n {
+        let bx=8+i%cols*32;let by=8+i/cols*32-scroll;if by>=ht-8 {break}
+        let dest=task_drag_slot(i,source,slot)
+        let gx=8+dest%cols*32;let gy=8+dest/cols*32-scroll
         let pos:[i32;2]=[0;2];ShmHost.popup_tray_position(h,i,bx,by,gx,gy,if source>=0 {1} else {0},mut pos)
-        let x=pos[0];let y=pos[1]
-        if source<0&&panel_hot(h,bx,by,32,32) {ShmHost.paint_round(h,x+1,y+1,30,30,12,ShmHost.color(7))}
+        let x=pos[0];let y=pos[1];let top=std.num.max(8,by);let bottom=std.num.min(ht-8,by+32)
+        if source<0&&panel_hot(h,bx,top,32,bottom-top) {ShmHost.paint_round(h,x+1,y+1,30,30,12,ShmHost.color(7))}
         if (s[5]&2)!=0&&i==s[4] {ShmHost.paint_outline(h,x+1,y+1,30,30,12,13,ShmHost.color(4))}
         if i==source {ShmHost.paint_group(h,-1)}
         ShmHost.popup_icon(h,1,i,x+7,y+7,18)
         if i==source {ShmHost.paint_group(h,22)}
-        j=j+1
+        i=i+1
     }
-    if source>=0&&slot>=scroll&&slot<scroll+rows*cols {let k=slot-scroll;ShmHost.paint_outline(h,9+k%cols*32,9+k/cols*32,30,30,12,12,ShmHost.color(5))}
+    if source>=0&&slot>=0 {let y=8+slot/cols*32-scroll;if y<ht-8&&y+32>8 {ShmHost.paint_outline(h,9+slot%cols*32,y+1,30,30,12,12,ShmHost.color(5))}}
+    ShmHost.editor_restore(h)
+    let content=(n+cols-1)/cols*32
+    if viewport>0&&content>viewport {let th=std.num.max(12,viewport*viewport/content);let y=8+(viewport-th)*scroll/(content-viewport);ShmHost.paint_round(h,w-4,y,2,th,1,ShmHost.color(5))}
     if source>=0&&(s[5]&1)!=0 {ShmHost.paint_round(h,s[6]-12,s[7]-12,24,24,12,ShmHost.color(2));ShmHost.popup_icon(h,1,source,s[6]-9,s[7]-9,18)}
 }
 priv fn paint_task_menu(h:u64) needs {ShmHost} {

@@ -340,7 +340,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                     else if mode==CC_POPUP&&(cc_advanced==2||cc_advanced==3) {pulse_control_draw(menu,menu_parent,cc_kind,cc_advanced,cc_state,mut pulse_ui,mut conn,cc_failed)}
                     else if mode==CC_POPUP&&cc_advanced==4 {brightness_live_draw(menu,menu_parent,mut brightness_ui)}
                     else if mode==CC_POPUP {cc_draw(menu,cc_state,cc_kind,cc_failed)}
-                    else if mode==WIDGET_CAL_MODE&&agenda.active {agenda_draw_popup(menu,agenda,calendar,date,clock_cfg_text(calendar_instance,0),ShmHost.clock_cfg_flag(calendar_instance,0)!=0)}
+                    else if mode==WIDGET_CAL_MODE&&agenda.active {let _=agenda_runtime_scroll_tick(menu,mut agenda);agenda_draw_popup(menu,agenda,calendar,date,clock_cfg_text(calendar_instance,0),ShmHost.clock_cfg_flag(calendar_instance,0)!=0)}
                     else if mode==WIDGET_CAL_MODE {widget_draw_calendar_locale(menu,calendar,date,clock_cfg_text(calendar_instance,0))}
                     else if mode==WIDGET_RESOURCE_MODE {widget_draw_resources(menu,resources)}
                     else if mode==WIDGET_MEDIA_MODE {widget_draw_media(menu,media_status,media_title,media_artist)}

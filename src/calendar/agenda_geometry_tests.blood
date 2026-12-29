@@ -5,9 +5,9 @@ test "agenda wide layout keeps calendar untouched and bounds five visible rows" 
     assert g.calendar==Rect{x:0,y:0,w:300,h:304}
     assert g.list==Rect{x:300,y:0,w:280,h:304}
     assert g.rows==5
-    assert agenda_row_rect(g,0)==Rect{x:312,y:54,w:256,h:34}
-    assert agenda_row_rect(g,4)==Rect{x:312,y:198,w:256,h:34}
-    assert agenda_row_rect(g,5).w==0
+    assert agenda_pixel_row(g,0,0.0)==Rect{x:312,y:54,w:250,h:34}
+    assert agenda_pixel_row(g,4,0.0)==Rect{x:312,y:198,w:250,h:34}
+    assert agenda_pixel_row(g,1,18.0).y==72
     assert g.add_event.x>=g.list.x&&g.add_task.x+g.add_task.w<=580
     assert g.add_event.y+g.add_event.h<=304
 }
@@ -67,10 +67,10 @@ test "agenda delete confirmation gates all other mutations and preserves stable 
 }
 
 test "agenda pagination clamps after removal or reduced geometry" {
-    assert agenda_offset(10,12,5)==7
-    assert agenda_offset(8,3,5)==0
-    assert agenda_offset(-1,20,5)==0
-    assert agenda_offset(4,20,0)==0
+    assert list_scroll_clamp(360.0,12*36,5*36)==252.0
+    assert list_scroll_clamp(288.0,3*36,5*36)==0.0
+    assert list_scroll_clamp(-36.0,20*36,5*36)==0.0
+    assert list_scroll_clamp(144.0,20*36,0)==0.0
 }
 
 test "agenda add editor isolates explicit save and cancellation from row actions" {

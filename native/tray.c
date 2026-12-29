@@ -330,7 +330,7 @@ int tray_menu_submenu(int i){return i>=0&&i<nmenu&&menu_rows[i].submenu;}
 int tray_menu_toggle(int i){return i>=0&&i<nmenu?menu_rows[i].toggle:-1;}
 int tray_menu_separator(int i){return i>=0&&i<nmenu&&menu_rows[i].separator;}
 int tray_menu_select(int i){
- if(i<0||i>=nmenu||!menu_rows[i].enabled)return 0;
+ if(!bus||!menu_service||!menu_path||i<0||i>=nmenu||!menu_rows[i].enabled)return 0;
  int id=menu_rows[i].id;
  if(menu_rows[i].submenu&&depth<7){if(load_menu(id)){menu_stack[++depth]=id;return 0;}return 0;}
  g_dbus_connection_call(bus,menu_service,menu_path,MENU_IFACE,"Event",g_variant_new("(isvu)",id,"clicked",g_variant_new_int32(0),(guint32)(g_get_monotonic_time()/1000)),NULL,G_DBUS_CALL_FLAGS_NONE,1000,NULL,NULL,NULL);
@@ -363,6 +363,9 @@ void tray_menu_preview(void){
  nmenu=7;
 }
 
+void tray_menu_preview_count(int count){
+ tray_menu_close();nmenu=CLAMP(count,0,32);for(int i=0;i<nmenu;i++){menu_rows[i].id=i+1;menu_rows[i].separator=i%5==4;menu_rows[i].enabled=!menu_rows[i].separator&&i%7!=6;menu_rows[i].submenu=i%9==8;menu_rows[i].toggle=i%6==2?1:-1;menu_rows[i].label=menu_rows[i].separator?g_strdup(""):g_strdup_printf("Fixture menu action %02d",i+1);}
+}
 void tray_overflow_preview(void){
  tray_close();previewing=true;
  const char*names[]={"Blender","Chromium","GIMP","Mousepad","FreeCAD","Htop","Inkscape","KiCad","VLC","Audacity"};
@@ -371,6 +374,6 @@ void tray_overflow_preview(void){
 }
 
 void tray_overflow_preview_count(int n){
- tray_overflow_preview();n=CLAMP(n,0,7);if(n==7)items[3].preview_group=1;
- for(int i=4+n;i<10;i++)items[i].preview_group=0;
+ tray_overflow_preview();n=CLAMP(n,0,28);if(n<=7){if(n==7)items[3].preview_group=1;for(int i=4+n;i<10;i++)items[i].preview_group=0;return;}
+ for(int i=10;i<4+n;i++){items[i].token=++item_token;items[i].service=g_strdup("org.example.Preview");items[i].path=g_strdup_printf("/Preview/%d",i);items[i].title=g_strdup_printf("Fixture status icon %d",i);items[i].stable=g_strdup(items[i].title);items[i].icon=g_strdup(items[4+i%6].icon);items[i].status=g_strdup("Active");items[i].preview_group=1;}count=4+n;
 }

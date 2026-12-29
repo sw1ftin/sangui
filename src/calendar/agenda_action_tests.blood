@@ -33,5 +33,5 @@ test "agenda view navigation and edit cancellation never mutate records" {
     assert !agenda_view_step(mut view,AgendaHit{kind:AGENDA_HIT_DAY,id:0,day:29},WidgetMonth{year:2026,month:12},0,5)&&view.selected==d
     assert agenda_view_step(mut view,agenda_hit_kind(AGENDA_HIT_CANCEL),WidgetMonth{year:2026,month:12},0,5)&&view.edit_kind==0
     assert agenda_view_step(mut view,AgendaHit{kind:AGENDA_HIT_DAY,id:0,day:29},WidgetMonth{year:2026,month:12},0,5)&&view.selected.day==29
-    assert agenda_view_step(mut view,agenda_hit_kind(AGENDA_HIT_NEXT),WidgetMonth{year:2026,month:12},12,5)&&view.offset==5
+    assert agenda_view_step(mut view,agenda_hit_kind(AGENDA_HIT_NEXT),WidgetMonth{year:2026,month:12},12,5)&&view.scroll.current==36.0
 }
