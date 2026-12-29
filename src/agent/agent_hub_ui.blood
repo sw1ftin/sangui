@@ -335,7 +335,7 @@ I can run the focused fixture before changing code.";s.tool="Check parser tests 
     if view>=7&&view<=10 {
         f.view=if view==7 {2} else if view==8 {3} else if view==9 {4} else {0};f.list_scroll=list_position_at(pixel)
         if view==8 {s.model_values=[];s.model_names=[];for i in 0..40i32 {s.model_values.push("local/model-${i}");s.model_names.push("Local / Fixture model ${i}")}}
-        if view==9 {s.sessions=[];s.session_titles=[];s.session_cwds=[];for i in 0..30i32 {agent_session_append(mut s,"session-${i}","Fixture project ${i}",f.cwd.clone())};s.next_cursor="fixture-cursor"}
+        if view==9 {s.sessions=[];s.session_titles=[];s.session_cwds=[];for i in 0..30i32 {agent_session_append(mut s,"session-${i}","Fixture project ${i}","/home/demo/projects/atlas")};s.next_cursor="fixture-cursor"}
         if view==10 {s.reply="";for i in 0..40i32 {s.reply="${s.reply}Fixture conversation line ${i}\n"};f.chat_scroll=list_position_at(pixel);f.chat_follow=false}
     }
     if draw_agent_hub(h,s,mut f,0)!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8};0u8
