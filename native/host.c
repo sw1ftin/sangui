@@ -317,6 +317,8 @@ static bool session_owner(struct host*s){return s&&(panel_probe_host?s==panel_pr
 static struct host*clipboard_owner(struct host*parent){return panel_probe_host?panel_probe_host:parent;}
 static const char*surface_connector(struct host*s){
  if(!s)return NULL;
+ // Keyboard-launch runner surfaces have no panel parent and own their target.
+ if(s->mode==2)for(int i=0;i<OUTPUT_COUNT;i++)if(s->outputs[i].wl&&s->outputs[i].entered&&s->outputs[i].connector[0])return s->outputs[i].connector;
  if(s->mode!=0){if(s->mode==3||s->mode==7||s->mode==9||(s->mode>=70&&s->mode!=72&&s->mode!=82&&s->mode!=83))return NULL;s=s->popup_parent;}
  if(!s)return NULL;
  for(int i=0;i<OUTPUT_COUNT;i++)if(s->outputs[i].wl&&s->outputs[i].entered&&s->outputs[i].connector[0])return s->outputs[i].connector;
@@ -1669,9 +1671,11 @@ static uint64_t open_layer_for(int32_t height,int mode,struct host*parent,int le
     }
     struct wl_output *target=NULL;
     if(output_id){
+      // Resolve the target only AFTER output events have been dispatched.
+      // A global_remove in this roundtrip invalidates the prior proxy.
+      if(wl_display_roundtrip(s->display)<0){destroy(s);return 0;}
       for(int i=0;i<OUTPUT_COUNT;i++)if(s->outputs[i].wl&&s->outputs[i].name==output_id){target=s->outputs[i].wl;s->outputs[i].entered=true;break;}
       if(!target){destroy(s);return 0;}
-      if(wl_display_roundtrip(s->display)<0){destroy(s);return 0;}
       recompute_scale(s);
     }
     if(connector){
@@ -1681,15 +1685,21 @@ static uint64_t open_layer_for(int32_t height,int mode,struct host*parent,int le
       recompute_scale(s);
     }
     if(!output_id&&!connector&&parent){
-      bool known=false;
-      for(int i=0;i<OUTPUT_COUNT&&!target;i++)if(parent->outputs[i].wl&&parent->outputs[i].entered){
-        known=true;for(int j=0;j<OUTPUT_COUNT;j++)if(s->outputs[j].wl&&s->outputs[j].name==parent->outputs[i].name){target=s->outputs[j].wl;s->outputs[j].entered=true;break;}
+      bool known=false;uint32_t preferred_id=0;
+      for(int i=0;i<OUTPUT_COUNT&&!preferred_id;i++)if(parent->outputs[i].wl&&parent->outputs[i].entered){
+        known=true;for(int j=0;j<OUTPUT_COUNT;j++)if(s->outputs[j].wl&&s->outputs[j].name==parent->outputs[i].name){preferred_id=s->outputs[j].name;break;}
+      }
+      if(preferred_id){
+        if(wl_display_roundtrip(s->display)<0){destroy(s);return 0;}
+        for(int j=0;j<OUTPUT_COUNT;j++)if(s->outputs[j].wl&&s->outputs[j].name==preferred_id){target=s->outputs[j].wl;s->outputs[j].entered=true;break;}
+        recompute_scale(s);
       }
       if(known&&!target&&mode!=81){destroy(s);return 0;}
-      if(target){if(wl_display_roundtrip(s->display)<0){destroy(s);return 0;}recompute_scale(s);}
     }
     if(notice_mode(s)){
+      uint32_t previous_id=0;for(int i=0;i<OUTPUT_COUNT;i++)if(target&&s->outputs[i].wl==target){previous_id=s->outputs[i].name;break;}
       if(wl_display_roundtrip(s->display)<0){destroy(s);return 0;}
+      target=NULL;for(int i=0;i<OUTPUT_COUNT;i++)if(previous_id&&s->outputs[i].wl&&s->outputs[i].name==previous_id){target=s->outputs[i].wl;break;}
       char*connector=s->mode==81?cfg_notification_output():NULL;
       target=notice_output_choose(s,target,connector);
       g_free(connector);

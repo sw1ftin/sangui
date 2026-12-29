@@ -5,9 +5,9 @@ from pathlib import Path
 import os,socket,subprocess,sys,tempfile,time,threading,struct
 
 class Display(Server):
-    def __init__(self,conn,target):
+    def __init__(self,conn,target,drop_sync=4):
         super().__init__(conn)
-        self.target=target;self.scale=2 if target==6 else 1
+        self.target=target;self.drop_sync=drop_sync;self.scale=2 if target==6 else 1
         self.globals[-1]=(5,"wl_output",4)
         self.globals.extend([(6,"wl_output",4),(7,"zxdg_output_manager_v1",2)])
         self.outputs={};self.registry=None;self.syncs=0
@@ -16,7 +16,7 @@ class Display(Server):
         if kind=="display" and op==1:self.registry=v[0]
         if kind=="display" and op==0 and self.target is None:
             self.syncs+=1
-            if self.syncs==4:self.send(self.registry,1,words(6))
+            if self.syncs==self.drop_sync:self.send(self.registry,1,words(6))
         if kind=="registry" and op==0:
             iface,after=read_string(p,4);version,new=struct.unpack_from("=II",p,after)
             if iface=="wl_output":
@@ -50,11 +50,11 @@ class Display(Server):
 def main():
     binary=Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory() as d:
-        pairs=[socket.socketpair() for _ in range(3)]
+        pairs=[socket.socketpair() for _ in range(4)]
         env=dict(os.environ,XDG_CONFIG_HOME=d);env.pop("WAYLAND_SOCKET",None)
         fds=tuple(a.fileno() for a,b in pairs)
         proc=subprocess.Popen([binary,*map(str,fds)],env=env,pass_fds=fds,stderr=subprocess.PIPE,stdout=subprocess.PIPE)
-        servers=[Display(pairs[0][1],None),Display(pairs[1][1],6),Display(pairs[2][1],5)]
+        servers=[Display(pairs[0][1],None),Display(pairs[1][1],6),Display(pairs[2][1],5),Display(pairs[3][1],None,drop_sync=2)]
         for a,b in pairs:a.close()
         errors=[]
         def serve(s):
@@ -74,7 +74,7 @@ def main():
             assert proc.returncode==0,(out,err,errors)
             for t in workers:t.join(timeout=1)
             assert not errors,errors
-            assert not servers[0].frames and all(len(s.frames)==1 for s in servers[1:])
+            assert not servers[0].frames and not servers[3].frames and all(len(s.frames)==1 for s in servers[1:3])
             print(out.decode().strip())
         finally:
             if proc.poll() is None:proc.kill();proc.wait()
