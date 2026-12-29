@@ -6,7 +6,7 @@
 /* Stable internal page IDs shared with the existing controls and CLI routing. */
 enum { SG_PANEL=0, SG_THEMES, SG_LEGACY, SG_LANGUAGE, SG_TRAY, SG_PLUGINS,
  SG_TRANSPARENCY, SG_WALLPAPER, SG_LOCK, SG_SCREENSHOT, SG_PROFILE, SG_DISPLAYS,
- SG_STYLE, SG_PANEL_BEHAVIOR, SG_LAUNCHER, SG_SERVICES, SG_PLACES, SG_VIDEO, SG_ICONS, SG_UPDATES, SG_APP_ICONS, SG_NOTIFICATIONS, SG_IDLE, SG_CLOCK, SG_AUTOSTART=25, SG_DEFAULT_APPS=26, SG_INPUT=27, SG_NIGHT=28, SG_PHYSICAL_DISPLAYS=34 };
+ SG_STYLE, SG_PANEL_BEHAVIOR, SG_LAUNCHER, SG_SERVICES, SG_PLACES, SG_VIDEO, SG_ICONS, SG_UPDATES, SG_APP_ICONS, SG_NOTIFICATIONS, SG_IDLE, SG_CLOCK, SG_AUTOSTART=25, SG_DEFAULT_APPS=26, SG_INPUT=27, SG_NIGHT=28, SG_PHYSICAL_DISPLAYS=34, SG_GOOGLE_CALENDAR=35 };
 enum { SG_PROFILE_GROUP, SG_APPEARANCE_GROUP, SG_PANEL_GROUP, SG_LAUNCHER_GROUP,
  SG_TOOLS_GROUP, SG_SECURITY_GROUP, SG_DISPLAY_GROUP, SG_DEVICES_GROUP };
 struct sg_group {const char*name;int pages[6];};
@@ -15,7 +15,7 @@ static const struct sg_group sg_groups[]={
  {"Appearance",{SG_THEMES,SG_STYLE,SG_TRANSPARENCY,SG_WALLPAPER,SG_ICONS,SG_APP_ICONS}},
  {"Panel",{SG_PANEL,SG_PANEL_BEHAVIOR,SG_LANGUAGE,SG_TRAY,SG_DISPLAYS,SG_CLOCK}},
  {"Launcher",{SG_LAUNCHER,SG_PLACES,SG_AUTOSTART,SG_DEFAULT_APPS,-1}},
- {"Tools & Services",{SG_SERVICES,SG_NOTIFICATIONS,SG_SCREENSHOT,SG_UPDATES,SG_INPUT,-1}},
+ {"Tools & Services",{SG_SERVICES,SG_NOTIFICATIONS,SG_SCREENSHOT,SG_UPDATES,SG_INPUT,SG_GOOGLE_CALENDAR}},
  {"Security & Plugins",{SG_LOCK,SG_IDLE,SG_PLUGINS,-1}},
  {"Displays",{SG_PHYSICAL_DISPLAYS,-1}},
  {"Network & Devices",{SG_NIGHT,-1}},
@@ -46,6 +46,7 @@ static const struct sg_page sg_pages[]={
  [SG_NOTIFICATIONS]={SG_TOOLS_GROUP,"Notification placement","Choose position and spacing for notifications","Notices"},
  [SG_IDLE]={SG_SECURITY_GROUP,"Idle manager","Automatic lock, display power and sleep","Idle manager"},
  [SG_CLOCK]={SG_PANEL_GROUP,"Clock","Date, time and locale for each clock","Clock"},
+ [SG_GOOGLE_CALENDAR]={SG_TOOLS_GROUP,"Google Calendar & Tasks","Optional read-only Google account connection","Google sync"},
  [SG_INPUT]={SG_TOOLS_GROUP,"Input devices","Inspect connected keyboard, mouse and touchpad settings","Input devices"},
  [SG_PHYSICAL_DISPLAYS]={SG_DISPLAY_GROUP,"Displays","Physical monitor arrangement, modes and scale","Monitors"},
  [SG_AUTOSTART]={SG_LAUNCHER_GROUP,"Startup apps","Choose which applications start at desktop login","Startup"},
@@ -172,6 +173,7 @@ static const struct sg_item sg_items[]={
  {SG_NIGHT,1,"Color temperature","warm kelvin night light"},
  {SG_NIGHT,2,"Night Light start","schedule local time evening"},
  {SG_NIGHT,3,"Night Light end","schedule local time morning"},
+ {SG_GOOGLE_CALENDAR,0,"Google Calendar & Tasks","google calendar tasks sync account OAuth"},
 };
 static inline int settings_search_page(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].page:-1;}
 static inline int settings_search_row(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].row:-1;}

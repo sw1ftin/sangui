@@ -27,7 +27,7 @@ int google_calendar_settings_scope(GoogleCalendarSettings*s,int scope){
  GoogleCalendarConfig next=s->config;next.scopes=scope;return save(s,&next);
 }
 static int start(GoogleCalendarSettings*s,GoogleJobRequest*r){
- if(!s->ops.capability(s->context)){s->status=GOOGLE_PROVIDER_UNAVAILABLE;return -1;}
+ if(r->kind!=GOOGLE_JOB_DISCONNECT&&!s->ops.capability(s->context)){s->status=GOOGLE_PROVIDER_UNAVAILABLE;return -1;}
  uint64_t id=s->ops.start(s->context,r);if(!id){s->status=GOOGLE_PROVIDER_ERROR;return -1;}
  s->job=id;s->kind=r->kind;s->status=GOOGLE_PROVIDER_OK;s->cancelled=false;return 0;
 }

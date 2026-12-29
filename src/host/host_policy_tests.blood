@@ -154,3 +154,9 @@ test "panel designer computes insertion and displaced tiles from the same hit sn
     assert host_designer_drop(hits,240,0,-1,false,760,120,0).kind==5
     assert host_designer_drop(hits,240,0,-1,false,710,450,10001).kind==6
 }
+
+ test "Google Calendar settings has matching row hitboxes and painted composition" {
+    assert host_page_painted(35)&&host_settings_total(35,false,0,0)==6
+    for i in 0..6i32 {assert host_settings_body(35,false,130+i*56)==i}
+    assert host_settings_body(35,false,470)==-1
+}
