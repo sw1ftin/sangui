@@ -177,7 +177,7 @@ static const struct sg_item sg_items[]={
  {SG_NIGHT,1,"Color temperature","warm kelvin night light"},
  {SG_NIGHT,2,"Night Light start","schedule local time evening"},
  {SG_NIGHT,3,"Night Light end","schedule local time morning"},
- {SG_NETWORK,0,"Network connections","wifi wi-fi ethernet wired wireless connect internet scan"},
+ {SG_NETWORK,0,"Wi-Fi and Ethernet","wifi wi-fi ethernet wired wireless connect internet scan"},
  {SG_BLUETOOTH,0,"Bluetooth devices","bluetooth radio pairing headphones mouse scan"},
  {SG_SOUND,0,"Sound and volume","audio mixer output input microphone applications speaker volume mute"},
  {SG_BRIGHTNESS,0,"Display brightness","brightness keyboard backlight ddc monitor light"},

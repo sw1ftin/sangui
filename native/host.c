@@ -2132,7 +2132,7 @@ int32_t sangui_shm_begin(uint64_t h) {
     if (!s->configured) return 0;
     if(s->mode==7&&s->display&&s->frame_callback){s->shot_frame_waiting=true;return 0;}
     if(s->mode==81&&s->notice_frames&&s->display&&s->frame_callback)return 0;
-    if((s->mode==83||s->mode==DESKTOP_EDITOR_MODE)&&s->cc_frames&&s->display&&s->frame_callback)return 0;
+    if((cc_input_active(s)||s->mode==DESKTOP_EDITOR_MODE)&&s->cc_frames&&s->display&&s->frame_callback)return 0;
     if (s->cr) return -1;
     int w = s->width * s->scale, height = s->height * s->scale;
     struct buffer *b = NULL;
@@ -3168,7 +3168,7 @@ int32_t sangui_shm_cc_drag_state(uint64_t h,int32_t*out,uint64_t len){
 }
 void sangui_shm_cc_motion_frames(uint64_t h,int32_t active){struct host*s=host(h);if(s)s->cc_frames=active!=0;}
 int32_t sangui_shm_cc_scroll_pixels(uint64_t h){struct host*s=host(h);if(!cc_input_active(s))return 0;int n=(int)lround(s->cc_scroll_pixels);s->cc_scroll_pixels-=n;s->cc_scroll_horizontal=0;s->cc_scroll=0;return n;}
-int32_t sangui_shm_cc_scroll_desk(uint64_t h){struct host*s=host(h);if(!cc_input_active(s))return 0;double v=fabs(s->cc_scroll_horizontal)>fabs(s->cc_scroll_pixels)?s->cc_scroll_horizontal:s->cc_scroll_pixels;int n=(int)lround(v);s->cc_scroll_horizontal=s->cc_scroll_pixels=0;s->cc_scroll=0;return n;}
+int32_t sangui_shm_cc_scroll_desk(uint64_t h){struct host*s=host(h);if(!cc_input_active(s))return 0;bool horizontal=fabs(s->cc_scroll_horizontal)>fabs(s->cc_scroll_pixels);double*chosen=horizontal?&s->cc_scroll_horizontal:&s->cc_scroll_pixels;int n=(int)lround(*chosen);*chosen-=n;if(horizontal)s->cc_scroll_pixels=0;else s->cc_scroll_horizontal=0;s->cc_scroll=0;return n;}
 int32_t sangui_shm_cc_night_state(void){
  int status=panel_probe_host?night_gamma_status(panel_probe_host->night):-1,mode=cfg_night_value(0);
  if(status<0||mode<0)return -1;if(!mode||(status==0&&mode==1))return 0;if(status==2)return mode==2?2:1;if(status==3)return 4;if(mode==2&&status==0)return 3;return -1;
@@ -3438,7 +3438,7 @@ static void sg_chevron(cairo_t*cr,int x,int y,bool down,uint32_t fg){
  cairo_move_to(cr,x-4,y+(down?-2:2));cairo_line_to(cr,x,y+(down?2:-2));cairo_line_to(cr,x+4,y+(down?-2:2));cairo_stroke(cr);
 }
 static void sg_group_icon(struct host*s,int group,int x,int y,uint32_t fg){
- cairo_t*cr=s->cr;const char*roles[]={"profile","settings","window","search","list","lock"};if(group>=0&&group<(int)G_N_ELEMENTS(roles)&&semantic_live_draw(cr,roles[group],x,y,18,fg))return;color(cr,fg);cairo_save(cr);cairo_translate(cr,x,y);cairo_set_line_width(cr,1.6);cairo_set_line_join(cr,CAIRO_LINE_JOIN_ROUND);cairo_set_line_cap(cr,CAIRO_LINE_CAP_ROUND);
+ cairo_t*cr=s->cr;const char*roles[]={"profile","settings","window","search","list","lock"};if(group>=0&&group<(int)G_N_ELEMENTS(roles)&&semantic_live_draw(cr,roles[group],x,y,18,fg))return;if(group==SG_DEVICES_GROUP&&semantic_live_draw(cr,"wifi",x,y,18,fg))return;color(cr,fg);cairo_save(cr);cairo_translate(cr,x,y);cairo_set_line_width(cr,1.6);cairo_set_line_join(cr,CAIRO_LINE_JOIN_ROUND);cairo_set_line_cap(cr,CAIRO_LINE_CAP_ROUND);
  if(group==SG_PROFILE_GROUP){cairo_arc(cr,9,5,3,0,6.283185307);cairo_stroke(cr);cairo_arc(cr,9,16,6,3.141592654,6.283185307);cairo_stroke(cr);}
  else if(group==SG_APPEARANCE_GROUP){ui_sliders(cr,0,0,fg);}
  else if(group==SG_PANEL_GROUP){cairo_rectangle(cr,1.5,2,15,12);cairo_stroke(cr);cairo_move_to(cr,2,5.5);cairo_line_to(cr,16,5.5);cairo_move_to(cr,9,14);cairo_line_to(cr,9,17);cairo_move_to(cr,5,17);cairo_line_to(cr,13,17);cairo_stroke(cr);}
