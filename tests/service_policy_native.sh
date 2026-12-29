@@ -11,7 +11,7 @@ CC=${CC:-cc}
 flags='-std=c17 -Wall -Wextra -Werror -Wno-misleading-indentation -I native'
 libs='-lm -pthread -ldl'
 gio=$(pkg-config --cflags --libs gio-unix-2.0)
-img=$(pkg-config --cflags --libs gio-unix-2.0 cairo gdk-pixbuf-2.0)
+img=$(pkg-config --cflags --libs gio-unix-2.0 cairo gdk-pixbuf-2.0 freetype2 fontconfig)
 json=$(pkg-config --cflags --libs json-c)
 clip=$(pkg-config --cflags --libs glib-2.0 wayland-client cairo)
 clip_sources='clipboard/native/history.c clipboard/native/wayland.c clipboard/native/thumbnail.c clipboard/native/ext-data-control-v1-protocol.c'
@@ -31,6 +31,8 @@ lib="$work/policy.a"
 "$work/app-theme-writer"
 run clock-locale tests/clock_locale_test.c native/clock_locale.c $gio
 run clock-config tests/clock_config_test.c native/config.c native/icons.c $img
+run typography-config tests/typography_config_test.c native/config.c native/icons.c $img
+run typography-native tests/typeface_native_test.c native/typeface.c native/ui.c $img
 run idle-engine tests/idle_engine_test.c native/idle_engine.c
 "$CC" $flags tests/idle_notifier_test.c native/idle_engine.c native/ext-idle-notify-v1-protocol.c $(pkg-config --cflags --libs gio-unix-2.0 wayland-client) "$lib" $libs -o "$work/idle-notifier"
 python3 tests/mock_idle_notifier.py "$work/idle-notifier"
@@ -71,13 +73,14 @@ for name in bus mutes privacy; do run "notice-$name" "tests/notifications_${name
 run notice-peer tests/notifications_peer_test.c $gio
 run tray tests/tray_test.c native/config.c native/icons.c $img
 run desktop-config tests/desktop_widgets_config_test.c native/config.c $img
-run mixer-settings tests/mixer_settings_test.c native/config.c native/settings_controls.c native/icons.c $img
-run night-settings tests/night_settings_test.c native/config.c native/settings_controls.c native/icons.c $img
+run opacity-presets tests/opacity_presets_test.c native/config.c native/settings_controls.c native/icons.c native/typeface.c $img
+run mixer-settings tests/mixer_settings_test.c native/config.c native/settings_controls.c native/icons.c native/typeface.c $img
+run night-settings tests/night_settings_test.c native/config.c native/settings_controls.c native/icons.c native/typeface.c $img
 sh tests/build_blood_test_abi.sh "$work/night.a" "$root/src/controls/night_policy.blood"
 "$CC" $flags tests/night_gamma_test.c native/night_gamma.c native/wlr-gamma-control-unstable-v1-protocol.c "$work/night.a" $(pkg-config --cflags --libs wayland-client) $libs -o "$work/night-gamma"
 python3 tests/mock_night_gamma.py "$work/night-gamma"
-run idle-settings tests/idle_settings_test.c native/config.c native/settings_controls.c native/icons.c $img
-run app-icons tests/app_icon_theme_test.c native/config.c native/icons.c native/settings_controls.c $img
+run idle-settings tests/idle_settings_test.c native/config.c native/settings_controls.c native/icons.c native/typeface.c $img
+run app-icons tests/app_icon_theme_test.c native/config.c native/icons.c native/settings_controls.c native/typeface.c $img
 "$work/app-icons" --no-mime
 run notice-output -ffunction-sections -fdata-sections -Wl,--gc-sections -Wno-unused-function tests/notice_output_test.c $img $json $clip
 sh tests/brightness_native.sh
@@ -91,12 +94,14 @@ run semantic-icons tests/semantic_icons_test.c native/semantic_icons.c $(pkg-con
 run semantic-live tests/semantic_icons_live_test.c native/semantic_icons.c native/semantic_icons_live.c $(pkg-config --cflags --libs glib-2.0 cairo)
 lib="$work/semantic-ui.a"
 sh tests/build_blood_test_abi.sh "$lib" --semantic
-run semantic-settings tests/semantic_icons_settings_test.c native/semantic_icons.c native/semantic_icons_live.c native/semantic_icons_settings.c native/ui.c $(pkg-config --cflags --libs glib-2.0 cairo)
+run semantic-settings tests/semantic_icons_settings_test.c native/semantic_icons.c native/semantic_icons_live.c native/semantic_icons_settings.c native/ui.c native/typeface.c $(pkg-config --cflags --libs glib-2.0 cairo freetype2 fontconfig)
 lib="$work/policy.a"
 run agent-profile tests/agent_profiles_test.c native/agent_hub.c $(pkg-config --cflags --libs glib-2.0 json-c)
 lib="$work/clock-host.a"
 sh tests/build_blood_test_abi.sh "$lib" --host
 run app-preferences-ui -Wno-unused-function tests/app_preferences_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
+run quick-settings -Wno-unused-function tests/quick_settings_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
+run typography-settings -Wno-unused-function tests/typography_settings_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
 run clock-settings -Wno-unused-function tests/clock_settings_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
 run desktop-output-lifecycle -Wno-unused-function tests/desktop_output_lifecycle_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
 lib="$work/policy.a"

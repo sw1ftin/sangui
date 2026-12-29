@@ -10,7 +10,7 @@ test "network layout distinguishes observed wired primary from connected Wi-Fi" 
     let off=network_layout(0,0,false,1,1,-1,1920,1080)
     assert off.hero==1&&off.capacity==0&&!off.overflow
 }
-test "connection popup grows to actual contents and pages only after bounded work area" {
+test "connection popup grows to actual contents and scrolls only after bounded work area" {
     let one=network_layout(0,1,false,-1,-1,-1,1920,1080)
     let two=network_layout(0,2,false,-1,-1,-1,1920,1080)
     let five=network_layout(0,5,false,-1,-1,-1,1920,1080)
@@ -25,7 +25,9 @@ test "connection hero and rows preserve original backend row index" {
     let hero=network_hero_action_rect(l);let r=network_row_rect(l,0)
     assert network_hit(0,l,0,20,hero.x+1,hero.y+1)==ConnHit{op:0,row:0}
     assert network_hit(0,l,0,20,r.x+1,r.y+1)==ConnHit{op:0,row:1}
-    assert network_hit(0,l,1,20,r.x+1,r.y+1).row==1+l.capacity
+    assert network_hit(0,l,l.row_h,20,r.x+1,r.y+1).row==2
+    assert network_hit(0,l,l.row_h-1,20,r.x+1,r.y+1).row==2
+    assert network_hit(0,l,13,20,r.x+1,r.y-1).op==-1
     assert network_gesture(0,l,0,20,[hero.x+1,hero.y+1,r.x+1,r.y+1]).op==-1
     let e=network_layout(0,20,true,1,1,0,1920,1080);let w=network_hero_rect(e)
     assert network_hit(0,e,0,20,w.x+1,w.y+1).op==-1
@@ -54,10 +56,11 @@ test "pulse controls select by explicit variant never surface height" {
     assert cc_control_variant(CC_BATTERY,false,false)==3
     assert pulse_geometry_ready(324,300,324,300)&&!pulse_geometry_ready(324,300,324,280)
 }
-test "network keyboard navigates original backend row index across pages" {
+test "network keyboard navigates original backend row index and reveals continuously" {
     let l=network_layout(0,20,true,-1,-1,1,320,280);let u=conn_new()
     for i in 0..8i32 {let _=pulse_network_key(mut u,l,20,3)}
-    assert u.focus==5&&u.page==network_page(l,20,(5-l.first)/l.capacity)
+    assert u.focus==5&&u.scroll.pixel>0
+    let focused=network_scroll_rect(l,u.focus-l.first,u.scroll.pixel);assert focused.y>=l.list_y&&focused.y+focused.h<=l.list_y+network_viewport(l)
     assert pulse_network_key(mut u,l,20,1)==ConnHit{op:0,row:5}
 }
 test "power keyboard skips unadvertised profile" {
@@ -88,4 +91,13 @@ test "pulse resize requests next configure only after successful current frame p
     assert !pulse_resize_should_request(size,324,240,-1)
     assert pulse_resize_should_request(size,324,240,1)
     assert !pulse_resize_should_request(size,324,320,1)
+}
+
+test "network continuous motion accumulates wheel input and settles on logical pixels" {
+    let l=network_layout(0,20,false,-1,-1,-1,1920,1080);let c=conn_new()
+    network_scroll_move(mut c,l,20,27,100,100);assert c.scroll.active&&c.scroll.pixel==0&&c.scroll.target==27
+    network_scroll_tick(mut c,l,20,150,100);assert c.scroll.pixel>0&&c.scroll.pixel<27
+    network_scroll_move(mut c,l,20,27,150,100);assert c.scroll.target==54
+    network_scroll_tick(mut c,l,20,250,100);assert c.scroll.pixel==54&&!c.scroll.active
+    network_scroll_move(mut c,l,20,-999,250,0);assert c.scroll.pixel==0&&!c.scroll.active
 }

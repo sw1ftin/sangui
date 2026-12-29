@@ -71,7 +71,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            clang lld build-essential pkg-config libwayland-dev libcairo2-dev \
+            clang lld build-essential pkg-config libwayland-dev libcairo2-dev libfreetype-dev libfontconfig1-dev \
             libxkbcommon-dev libglib2.0-dev libjson-c-dev libgdk-pixbuf-2.0-dev \
             libpam0g-dev librsvg2-common fonts-dejavu-core fonts-dejavu-mono \
             hicolor-icon-theme python3-pil shared-mime-info
