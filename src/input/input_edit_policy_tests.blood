@@ -1,0 +1,94 @@
+namespace sangui
+
+test "input edit policy enables only bounded observed reversible types" {
+    assert input_edit_valid(0,-100)&&input_edit_valid(0,100)
+    assert !input_edit_valid(0,101)&&!input_edit_valid(0,-101)
+    assert input_edit_valid(1,0)&&input_edit_valid(1,1)&&!input_edit_valid(1,2)
+    assert input_edit_valid(3,0)&&input_edit_valid(3,1)&&!input_edit_valid(3,-1)
+    assert input_edit_valid(6,10)&&input_edit_valid(6,500)&&!input_edit_valid(6,0)
+    assert !input_edit_valid(8,0)&&!input_edit_valid(-1,0)
+    assert input_edit_valid(9,1)&&input_edit_valid(9,100)&&!input_edit_valid(9,0)
+    assert input_edit_valid(10,100)&&input_edit_valid(10,2000)&&!input_edit_valid(10,0)
+}
+
+test "input edit requires matching fresh observation and explicit capability" {
+    assert input_edit_preflight(true,true,17u64,17u64,0,20,20,30)==INPUT_EDIT_READY
+    assert input_edit_preflight(false,true,17u64,17u64,0,20,20,30)==INPUT_EDIT_UNAVAILABLE
+    assert input_edit_preflight(true,false,17u64,17u64,0,20,20,30)==INPUT_EDIT_UNAVAILABLE
+    assert input_edit_preflight(true,true,17u64,18u64,0,20,20,30)==INPUT_EDIT_STALE
+    assert input_edit_preflight(true,true,0u64,0u64,0,20,20,30)==INPUT_EDIT_STALE
+    assert input_edit_preflight(true,true,17u64,17u64,0,20,21,30)==INPUT_EDIT_STALE
+    assert input_edit_preflight(true,true,17u64,17u64,0,20,20,20)==INPUT_EDIT_NO_CHANGE
+    assert input_edit_preflight(true,true,17u64,17u64,8,1,1,2)==INPUT_EDIT_UNAVAILABLE
+}
+
+test "input edit reports only exact acknowledged and observed changes" {
+    assert input_edit_result(true,true,17u64,17u64,0,30,30)==INPUT_EDIT_OBSERVED
+    assert input_edit_result(false,true,17u64,17u64,0,30,30)==INPUT_EDIT_UNKNOWN
+    assert input_edit_result(true,false,17u64,17u64,0,30,30)==INPUT_EDIT_UNKNOWN
+    assert input_edit_result(true,true,17u64,18u64,0,30,30)==INPUT_EDIT_UNKNOWN
+    assert input_edit_result(true,true,17u64,17u64,0,30,20)==INPUT_EDIT_UNKNOWN
+    assert input_edit_result(true,true,17u64,17u64,8,30,30)==INPUT_EDIT_UNKNOWN
+}
+
+test "input undo requires prior verified result and current applied value" {
+    assert input_edit_undo(INPUT_EDIT_OBSERVED,true,true,17u64,17u64,0,20,30,30)==INPUT_EDIT_READY
+    assert input_edit_undo(INPUT_EDIT_UNKNOWN,true,true,17u64,17u64,0,20,30,30)==INPUT_EDIT_UNAVAILABLE
+    assert input_edit_undo(INPUT_EDIT_OBSERVED,true,true,17u64,17u64,0,20,30,31)==INPUT_EDIT_STALE
+    assert input_edit_undo(INPUT_EDIT_OBSERVED,true,true,17u64,18u64,0,20,30,30)==INPUT_EDIT_STALE
+}
+
+// Synthetic transport deliberately has no native service or mutation entrypoint.
+@derive(Copy)
+priv struct InputEditMock {
+    capable:bool,
+    known:bool,
+    session:u64,
+    observed:i32,
+    ack:bool,
+    after_known:bool,
+    after_session:u64,
+    after:i32,
+}
+@derive(Copy)
+priv struct InputEditMockRun { result:i32,reads:i32,writes:i32 }
+priv fn input_edit_mock_run(mock:InputEditMock,session:u64,id:i32,old:i32,target:i32)->InputEditMockRun {
+    let pre=input_edit_preflight(mock.capable,mock.known,session,mock.session,id,old,mock.observed,target)
+    if pre!=INPUT_EDIT_READY {return InputEditMockRun{result:pre,reads:1,writes:0}}
+    // One explicit synthetic write, followed by one observation. Never retry.
+    let result=input_edit_result(mock.ack,mock.after_known,session,mock.after_session,id,target,mock.after)
+    InputEditMockRun{result:result,reads:2,writes:1}
+}
+
+test "input edit mock does not write on stale or unknown preflight" {
+    let mock=InputEditMock{capable:true,known:true,session:17u64,observed:20,ack:true,after_known:true,after_session:17u64,after:30}
+    let stale=input_edit_mock_run(mock,17u64,0,21,30)
+    assert stale.result==INPUT_EDIT_STALE&&stale.writes==0&&stale.reads==1
+    let no_change=input_edit_mock_run(mock,17u64,0,20,20)
+    assert no_change.result==INPUT_EDIT_NO_CHANGE&&no_change.writes==0
+    let invalid=input_edit_mock_run(mock,17u64,8,20,30)
+    assert invalid.result==INPUT_EDIT_UNAVAILABLE&&invalid.writes==0
+    let changed_session=input_edit_mock_run(mock,18u64,0,20,30)
+    assert changed_session.result==INPUT_EDIT_STALE&&changed_session.writes==0
+    mock.known=false
+    let unknown=input_edit_mock_run(mock,17u64,0,20,30)
+    assert unknown.result==INPUT_EDIT_UNAVAILABLE&&unknown.writes==0
+}
+
+test "input edit mock observes success but never retries missing or late acknowledgement" {
+    let mock=InputEditMock{capable:true,known:true,session:17u64,observed:20,ack:true,after_known:true,after_session:17u64,after:30}
+    let ok=input_edit_mock_run(mock,17u64,0,20,30)
+    assert ok.result==INPUT_EDIT_OBSERVED&&ok.writes==1&&ok.reads==2
+    mock.ack=false
+    let late=input_edit_mock_run(mock,17u64,0,20,30)
+    assert late.result==INPUT_EDIT_UNKNOWN&&late.writes==1&&late.reads==2
+    mock.ack=true;mock.after=20
+    let unchanged=input_edit_mock_run(mock,17u64,0,20,30)
+    assert unchanged.result==INPUT_EDIT_UNKNOWN&&unchanged.writes==1&&unchanged.reads==2
+    mock.after_known=false
+    let missing=input_edit_mock_run(mock,17u64,0,20,30)
+    assert missing.result==INPUT_EDIT_UNKNOWN&&missing.writes==1&&missing.reads==2
+    mock.after_known=true;mock.after_session=18u64;mock.after=30
+    let restarted=input_edit_mock_run(mock,17u64,0,20,30)
+    assert restarted.result==INPUT_EDIT_UNKNOWN&&restarted.writes==1&&restarted.reads==2
+}

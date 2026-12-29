@@ -1,46 +1,5 @@
 namespace sangui
 priv const INPUT_MODE:i32=220
-priv struct InputRow {label:str,value:str,heading:bool}
-priv fn input_row(label:str,value:str)->InputRow {InputRow{label:label.clone(),value:value.clone(),heading:false}}
-priv fn input_heading(label:str)->InputRow {InputRow{label:label.clone(),value:"",heading:true}}
-priv fn input_indices(tab:i32)->Vec<i32> needs {InputHost} {
-    let out:Vec<i32>=[]
-    let kind=if tab==0 {1} else if tab==2 {2} else {0}
-    let i=0i32
-    while i<std.num.min(96,InputHost.count()) {
-        if InputHost.number(i,0)==kind {out.push(i)}
-        i=i+1
-    }
-    out
-}
-priv fn input_selected(indices:[i32],cursor:i32)->i32 {if cursor>=0&&cursor<indices.len().to_i32() {indices[cursor.to_u64()]} else {-1}}
-priv fn input_rows(tab:i32,index:i32)->Vec<InputRow> needs {InputHost} {
-    let out:Vec<InputRow>=[]
-    if tab!=1 {
-        out.push(input_heading("Device report"))
-        if index<0 {out.push(input_row("Connected devices","None reported"))}
-        else {
-            if tab==0 {
-                let speed=input_text(index,5);let scroll=input_text(index,6)
-                out.push(input_row("Reported default speed",if speed=="" {"Unavailable"} else {speed}))
-                out.push(input_row("Scroll factor override",if scroll=="-1" {"None reported"} else if scroll=="" {"Unavailable"} else {scroll}))
-            }else {
-                let active=input_text(index,4);let index_label=input_layout_index(InputHost.number(index,3))
-                out.push(input_row("Active keymap",if active=="" {"Unavailable"} else {"${active} · ${index_label}"}))
-                let list=input_text(index,1);out.push(input_row("Configured device layouts",if list=="" {"Unavailable"} else {list}))
-                let variant=input_text(index,2);if variant!="" {out.push(input_row("Variants",variant))}
-                let opts=input_text(index,3);if opts!="" {out.push(input_row("XKB options",opts))}
-            }
-            out.push(input_row("Enabled state",input_bool_display(InputHost.number(index,1))))
-        }
-    }
-    let head=if tab==0 {"Global pointer settings"} else if tab==1 {"Global touchpad settings"} else {"Global keyboard settings"}
-    out.push(input_heading(head))
-    let first=if tab==0 {0i32} else if tab==1 {3i32} else {8i32}
-    let last=if tab==0 {3i32} else if tab==1 {8i32} else {11i32}
-    for id in first..last {out.push(input_row(input_option_label(id),input_option_text(id)))}
-    out
-}
 priv fn input_tab_rect(w:i32,index:i32)->Rect {
     let span=std.num.max(1,(w-32)/3)
     Rect{x:16+index*span,y:59,w:span-3,h:31}
