@@ -2,6 +2,8 @@
 #include "plugin_settings.h"
 #include "config.h"
 #include "ui.h"
+#include "list_scroll.h"
+#include <math.h>
 #include <glib.h>
 #include <glib/gstdio.h>
 #include <json-c/json.h>
@@ -18,13 +20,13 @@
 
 #define MAX_ROWS 32
 #define MAX_WIRE 65536
-enum {PS_REFRESH=30000,PS_IMPORT,PS_BACK,PS_CONFIRM,PS_ENABLE,PS_DISABLE,PS_DELETE,PS_PREVIEW,PS_PREV,PS_NEXT,PS_PIN,PS_ACTIONS,PS_ROW=30100,PS_CAP=30200,PS_ITEM=30300};
+enum {PS_REFRESH=30000,PS_IMPORT,PS_BACK,PS_CONFIRM,PS_ENABLE,PS_DISABLE,PS_DELETE,PS_PREVIEW,PS_PIN=30010,PS_ACTIONS,PS_ROW=30100,PS_CAP=30200,PS_ITEM=30300};
 enum Op {OP_NONE,OP_LIST,OP_INSPECT,OP_IMPORT,OP_ENABLE,OP_DISABLE,OP_DELETE,OP_PREVIEW,OP_PIN,OP_COMMANDS,OP_MENU,OP_COMMAND,OP_PANEL_CLICK};
 enum Review {REVIEW_NONE,REVIEW_IMPORT,REVIEW_ENABLE,REVIEW_DELETE,REVIEW_ACTIONS};
 static const char *roles[]={"panel.widget","menu.items","commands","quick-run"};
 static const char *role_names[]={"Panel widget · render and click","Menu items · bounded plain labels","Commands · local plugin interaction","Quick Run · explicit query only"};
 struct Row {char id[33],name[129],mh[65],ah[65];unsigned caps,grants;bool enabled;};
-struct PluginSettings {struct Row rows[MAX_ROWS],candidate;int count,selected,offset;bool available,fixture,changed;enum Review review;unsigned chosen;char path[4096],notice[256],preview[257],priorhash[65];struct {char id[33],label[129];} items[8];int item_count;bool command_items;int px,py,pressed;double hover_progress;bool inside;GPid pid;int fd;enum Op op;gint64 deadline;GByteArray *wire;};
+struct PluginSettings {struct Row rows[MAX_ROWS],candidate;int count,selected,painted_offset,painted_height;double scroll,scroll_from,scroll_target;uint64_t scroll_started;bool scroll_active,painted_list;bool available,fixture,changed;enum Review review;unsigned chosen;char path[4096],notice[256],preview[257],priorhash[65];struct {char id[33],label[129];} items[8];int item_count;bool command_items;int px,py,pressed;double hover_progress;bool inside;GPid pid;int fd;enum Op op;gint64 deadline;GByteArray *wire;};
 static bool word(const char*s){size_t n=s?strlen(s):0;if(!n||n>32||s[0]<'a'||s[0]>'z')return false;return strspn(s,"abcdefghijklmnopqrstuvwxyz0123456789_-")==n;}
 static bool hash(const char*s){return s&&strlen(s)==64&&strspn(s,"0123456789abcdef")==64;}
 static bool safe(const char*s,size_t n){if(!s||strlen(s)>n||!g_utf8_validate(s,-1,NULL))return false;for(const char*p=s;*p;p=g_utf8_next_char(p)){gunichar c=g_utf8_get_char(p);if(g_unichar_iscntrl(c)||g_unichar_type(c)==G_UNICODE_FORMAT)return false;}return true;}
@@ -53,7 +55,7 @@ static bool launch(PluginSettings*s,enum Op op,const char*const args[]){
  g_byte_array_set_size(s->wire,0);g_strlcpy(s->notice,"Working…",sizeof s->notice);return true;
 }
 static void refresh(PluginSettings*s){if(s->fixture)return;char*r=managed_root(false);if(!r)return;
- if(!g_file_test(r,G_FILE_TEST_IS_DIR)){s->count=0;s->available=false;g_strlcpy(s->notice,"Import a trusted local Blood build to begin.",sizeof s->notice);g_free(r);return;}
+ if(!g_file_test(r,G_FILE_TEST_IS_DIR)){s->count=0;s->painted_list=false;s->scroll=s->scroll_from=s->scroll_target=0;s->scroll_active=false;s->available=false;g_strlcpy(s->notice,"Import a trusted local Blood build to begin.",sizeof s->notice);g_free(r);return;}
  const char*a[]={"list-json",r,NULL};launch(s,OP_LIST,a);g_free(r);}
 PluginSettings *plugin_settings_new(bool fixture){PluginSettings*s=g_new0(PluginSettings,1);s->fd=-1;s->selected=-1;s->fixture=fixture;s->wire=g_byte_array_new();if(fixture){s->count=1;g_strlcpy(s->rows[0].id,"hello",33);g_strlcpy(s->rows[0].name,"Hello panel",129);memset(s->rows[0].mh,'a',64);memset(s->rows[0].ah,'b',64);s->rows[0].caps=1;s->selected=0;g_strlcpy(s->notice,"Preview fixture · sandbox unavailable",256);}else refresh(s);return s;}
 void plugin_settings_free(PluginSettings*s){if(s){stop(s,true);g_byte_array_unref(s->wire);g_free(s);}}
@@ -65,7 +67,8 @@ static bool finish(PluginSettings*s,enum Op op,bool ok){
  if(ok&&op==OP_LIST){json_object*a=field(j,"rows",json_type_array),*av=field(j,"available",json_type_boolean);struct Row temp[MAX_ROWS]={0};
    ok=a&&av&&json_object_object_length(j)==2&&json_object_array_length(a)<=MAX_ROWS;
    int count=ok?(int)json_object_array_length(a):0;for(int i=0;ok&&i<count;i++){ok=row(json_object_array_get_idx(a,i),&temp[i]);for(int k=0;k<i;k++)if(!strcmp(temp[k].id,temp[i].id))ok=false;}
-   if(ok){for(int i=0;i<s->count;i++){bool found=false;for(int k=0;k<count;k++)if(!strcmp(temp[k].id,s->rows[i].id)&&temp[k].enabled&&(temp[k].grants&1u)&&!strcmp(temp[k].mh,s->rows[i].mh)&&!strcmp(temp[k].ah,s->rows[i].ah))found=true;if(!found){cfg_sdk_plugin_revoke(s->rows[i].id);s->changed=true;}}char old[33]={0};if(s->selected>=0&&s->selected<s->count)g_strlcpy(old,s->rows[s->selected].id,33);memcpy(s->rows,temp,sizeof temp);s->count=count;s->selected=-1;s->offset=0;s->available=json_object_get_boolean(av);for(int i=0;i<count;i++)if(!strcmp(old,s->rows[i].id))s->selected=i;if(s->selected<0&&count)s->selected=0;}
+   if(ok){for(int i=0;i<s->count;i++){bool found=false;for(int k=0;k<count;k++)if(!strcmp(temp[k].id,s->rows[i].id)&&temp[k].enabled&&(temp[k].grants&1u)&&!strcmp(temp[k].mh,s->rows[i].mh)&&!strcmp(temp[k].ah,s->rows[i].ah))found=true;if(!found){cfg_sdk_plugin_revoke(s->rows[i].id);s->changed=true;}}char old[33]={0};if(s->selected>=0&&s->selected<s->count)g_strlcpy(old,s->rows[s->selected].id,33);char anchor[33]={0};int previous=(int)s->scroll/42;if(s->scroll>0&&previous>=0&&previous<s->count)g_strlcpy(anchor,s->rows[previous].id,sizeof anchor);memcpy(s->rows,temp,sizeof temp);s->count=count;s->selected=-1;s->painted_list=false;
+     for(int i=0;i<count;i++)if(anchor[0]&&!strcmp(anchor,s->rows[i].id)){double shift=(i-previous)*42.;s->scroll+=shift;s->scroll_from+=shift;s->scroll_target+=shift;break;}s->available=json_object_get_boolean(av);for(int i=0;i<count;i++)if(!strcmp(old,s->rows[i].id))s->selected=i;if(s->selected<0&&count)s->selected=0;}
  }else if(ok&&op==OP_INSPECT){memset(&s->candidate,0,sizeof s->candidate);ok=row(j,&s->candidate)&&!s->candidate.enabled;if(ok)s->review=REVIEW_IMPORT;
  }else if(ok&&(op==OP_PREVIEW||op==OP_PIN||op==OP_PANEL_CLICK||op==OP_COMMAND)){const char*t=strfield(j,"text"),*kind=strfield(j,"kind"),*id=strfield(j,"id");
    ok=kind&&id&&!strcmp(kind,op==OP_COMMAND?"command.result":"panel.widget")&&s->selected>=0&&s->selected<s->count&&!strcmp(id,s->rows[s->selected].id)&&safe(t,256);
@@ -79,7 +82,7 @@ static bool finish(PluginSettings*s,enum Op op,bool ok){
 
  }
  json_object_put(j);
- if(op==OP_LIST&&!ok){s->count=0;s->selected=-1;s->available=false;}
+ if(op==OP_LIST&&!ok){s->count=0;s->selected=-1;s->available=false;s->painted_list=false;s->scroll=s->scroll_from=s->scroll_target=0;s->scroll_active=false;}
  if(!ok){g_strlcpy(s->notice,error,sizeof s->notice);s->review=REVIEW_NONE;if(op==OP_PANEL_CLICK&&s->selected>=0&&s->selected<s->count){cfg_sdk_plugin_revoke(s->rows[s->selected].id);s->changed=true;}}else g_strlcpy(s->notice,op==OP_INSPECT?"Review this exact manifest and artifact before importing.":op==OP_PREVIEW?"Sandboxed widget preview.":"",sizeof s->notice);
  stop(s,false);
  if(ok&&(op==OP_IMPORT||op==OP_ENABLE||op==OP_DISABLE||op==OP_DELETE)){if(op==OP_DISABLE||op==OP_DELETE||op==OP_ENABLE){if(s->selected>=0&&s->selected<s->count)cfg_sdk_plugin_revoke(s->rows[s->selected].id);s->changed=true;}s->review=REVIEW_NONE;s->preview[0]=0;refresh(s);}
@@ -101,16 +104,35 @@ void plugin_settings_selected(PluginSettings*s,const char*manifest){
  char*base=g_path_get_basename(manifest),*dir=g_path_get_dirname(manifest);if(strcmp(base,"manifest.json")){g_strlcpy(s->notice,"Select manifest.json from your reviewed built plugin.",256);}else{g_strlcpy(s->path,dir,sizeof s->path);const char*a[]={"inspect-json",s->path,NULL};launch(s,OP_INSPECT,a);}g_free(base);g_free(dir);
 }
 static bool rect(int x,int y,int rx,int ry,int w,int h){return x>=rx&&x<rx+w&&y>=ry&&y<ry+h;}
-static int visible(int h){int n=(h-365)/42;return CLAMP(n,1,5);}
+static int list_viewport(int h){return MAX(0,h-362);}
+static int list_content(PluginSettings*s){return s->count*42;}
+bool plugin_settings_animating(PluginSettings*s){return s&&s->scroll_active&&!s->review&&!s->pid;}
+bool plugin_settings_scroll_tick(PluginSettings*s,int h,uint64_t now,int duration){
+ if(!s)return false;double old=s->scroll;int content=list_content(s),viewport=list_viewport(h);
+ s->scroll=sangui_shm_list_scroll_clamp(s->scroll,content,viewport);s->scroll_target=sangui_shm_list_scroll_clamp(s->scroll_target,content,viewport);
+ if(s->scroll_active){uint64_t age=now>=s->scroll_started?now-s->scroll_started:0;s->scroll=sangui_shm_list_scroll_sample(s->scroll_from,s->scroll_target,age,duration,content,viewport);if(duration<=0||age>=(uint64_t)duration||s->scroll==s->scroll_target)s->scroll_active=false;}
+ if(s->scroll!=old)s->painted_list=false;return s->scroll!=old;
+}
+bool plugin_settings_scroll_area(PluginSettings*s,int x,int y,int h){return s&&!s->review&&!s->pid&&list_content(s)>list_viewport(h)&&rect(x,y,20,164,560,list_viewport(h));}
+bool plugin_settings_scroll(PluginSettings*s,int h,double delta,uint64_t now,int duration,bool direct){
+ if(!s||s->review||s->pid||!delta)return false;plugin_settings_scroll_tick(s,h,now,duration);int content=list_content(s),viewport=list_viewport(h);
+ double next=sangui_shm_list_scroll_target(s->scroll,s->scroll_target,delta,content,viewport,direct||duration<=0);
+ if(direct||duration<=0){bool moved=next!=s->scroll||s->scroll_active;s->scroll=s->scroll_from=s->scroll_target=next;s->scroll_active=false;if(moved)s->painted_list=false;return moved;}
+ if(next==s->scroll_target)return false;s->scroll_from=s->scroll;s->scroll_target=next;s->scroll_started=now;s->scroll_active=next!=s->scroll;s->painted_list=false;return true;
+}
+bool plugin_settings_move(PluginSettings*s,int h,int delta){
+ if(!s||s->review||s->pid||!s->count)return false;int selected=CLAMP(s->selected+delta,0,s->count-1);
+ double next=sangui_shm_list_scroll_reveal(s->scroll,selected*42,(selected+1)*42,list_content(s),list_viewport(h));
+ if(selected!=s->selected)s->preview[0]=0;s->selected=selected;s->scroll=s->scroll_from=s->scroll_target=next;s->scroll_active=false;s->painted_list=false;return true;
+}
 int plugin_settings_hit(PluginSettings*s,int x,int y,int h){
  if(!s||s->pid)return -1;
  if(s->review==REVIEW_ACTIONS){if(rect(x,y,20,h-105,170,34))return PS_BACK;if(s->command_items)for(int i=0;i<s->item_count;i++)if(rect(x,y,20,164+i*36,560,32))return PS_ITEM+i;return -1;}
  if(s->review){if(rect(x,y,20,h-105,170,34))return PS_BACK;if((s->review!=REVIEW_ENABLE||(s->chosen&&s->available))&&rect(x,y,392,h-105,188,34))return PS_CONFIRM;
    if(s->review==REVIEW_ENABLE)for(int i=0;i<4;i++)if((s->candidate.caps&(1u<<i))&&rect(x,y,20,280+i*32,560,28))return PS_CAP+i;return -1;}
+ if(!s->painted_list||s->painted_height!=h)return -1;
  if(rect(x,y,20,116,124,32))return PS_IMPORT;if(rect(x,y,452,116,128,32))return PS_REFRESH;
- int rows=visible(h);for(int i=0;i<rows&&i+s->offset<s->count;i++)if(rect(x,y,20,164+i*42,560,38))return PS_ROW+i+s->offset;
- int y0=164+rows*42;
- if(s->offset>0&&rect(x,y,20,y0,80,28))return PS_PREV;if(s->offset+rows<s->count&&rect(x,y,108,y0,80,28))return PS_NEXT;
+ if(y>=164&&y<164+list_viewport(h)&&s->painted_list&&s->painted_height==h&&!s->scroll_active){int row=(y-164+s->painted_offset)/42;if(row>=0&&row<s->count&&rect(x,y,20,164+row*42-s->painted_offset,560,38))return PS_ROW+row;}
  if(s->selected>=0&&s->selected<s->count){int yy=h-146;struct Row*r=&s->rows[s->selected];if((r->grants||s->available)&&rect(x,y,20,yy,130,32))return r->grants?PS_DISABLE:PS_ENABLE;
    if(r->enabled&&s->available&&(r->grants&1u)){if(rect(x,y,154,yy,106,32))return PS_PREVIEW;if(rect(x,y,266,yy,94,32))return PS_PIN;}
    if(r->enabled&&s->available&&(r->grants&6u)&&rect(x,y,366,yy,88,32))return PS_ACTIONS;if(rect(x,y,460,yy,120,32))return PS_DELETE;}
@@ -121,8 +143,6 @@ int plugin_settings_click(PluginSettings*s,int target){
  if(target>=PS_ROW&&target<PS_ROW+s->count){s->selected=target-PS_ROW;s->preview[0]=0;return 1;}
  if(target==PS_IMPORT)return 2;
  if(target==PS_REFRESH){refresh(s);return 1;}
- if(target==PS_PREV){s->offset=MAX(0,s->offset-1);return 1;}
- if(target==PS_NEXT){s->offset=MIN(MAX(0,s->count-1),s->offset+1);return 1;}
  if(target==PS_BACK){s->review=REVIEW_NONE;s->chosen=0;return 1;}
  if(target>=PS_CAP&&target<PS_CAP+4&&s->review==REVIEW_ENABLE){unsigned bit=1u<<(target-PS_CAP);if(s->candidate.caps&bit)s->chosen^=bit;return 1;}
  struct Row*r=s->selected>=0&&s->selected<s->count?&s->rows[s->selected]:NULL;
@@ -160,9 +180,11 @@ void plugin_settings_draw(PluginSettings*s,cairo_t*c,int h){
  }else{
    button(s,c,"Import local",20,116,124,32,!s->pid,true);button(s,c,"Refresh",452,116,128,32,!s->pid,false);
    ui_text_fit(c,s->available?"Sandbox verified":"Sandbox unavailable · all plugins OFF",154,116,288,32,12,0,muted);
-   int rows=visible(h);for(int i=0;i<rows&&i+s->offset<s->count;i++){struct Row*r=&s->rows[i+s->offset];int y=164+i*42;ui_fill(c,20,y,560,38,7,i+s->offset==s->selected?cfg_color(C_SELECTED):card);ui_text_fit(c,r->name,34,y,420,38,14,1,fg);ui_text(c,r->enabled?"ON":"OFF",520,y,38,12,0,muted);}
+   int viewport=list_viewport(h),content=list_content(s);s->painted_offset=(int)lround(sangui_shm_list_scroll_clamp(s->scroll,content,viewport));s->painted_height=h;s->painted_list=true;
+   cairo_save(c);cairo_rectangle(c,20,164,560,viewport);cairo_clip(c);
+   for(int i=s->painted_offset/42;i<s->count;i++){struct Row*r=&s->rows[i];int y=164+i*42-s->painted_offset;if(y>=164+viewport)break;ui_fill(c,20,y,560,38,7,i==s->selected?cfg_color(C_SELECTED):card);ui_text_fit(c,r->name,34,y,420,38,14,1,fg);ui_text(c,r->enabled?"ON":"OFF",520,y,38,12,0,muted);}
    if(!s->count)ui_text_fit(c,"No local Blood plugins installed.",20,164,560,36,13,0,muted);
-   int y0=164+rows*42;if(s->count>rows){button(s,c,"Prev",20,y0,80,28,s->offset>0,false);button(s,c,"Next",108,y0,80,28,s->offset+rows<s->count,false);}
+   cairo_restore(c);if(content>viewport&&viewport>0){int thumb=MAX(12,viewport*viewport/content);int y=164+(viewport-thumb)*s->painted_offset/(content-viewport);ui_fill(c,584,y,3,thumb,2,muted);}
    if(s->selected>=0&&s->selected<s->count){struct Row*r=&s->rows[s->selected];int y=h-190;ui_text_fit(c,r->id,20,y,560,22,12,1,fg);char role[160]="Permissions: ";for(int i=0;i<4;i++)if(r->caps&(1u<<i)){g_strlcat(role,roles[i],sizeof role);g_strlcat(role,(r->grants&(1u<<i))?" (allowed)  ":"  ",sizeof role);}ui_text_fit(c,role,20,y+22,560,22,11,0,muted);
      button(s,c,r->grants?"Disable":"Enable",20,h-146,130,32,!s->pid&&(s->available||r->grants),true);button(s,c,"Preview",154,h-146,106,32,!s->pid&&r->enabled&&(r->grants&1u)&&s->available,false);button(s,c,"Pin widget",266,h-146,94,32,!s->pid&&r->enabled&&(r->grants&1u)&&s->available,false);button(s,c,"Actions",366,h-146,88,32,!s->pid&&r->enabled&&(r->grants&6u)&&s->available,false);button(s,c,"Remove",460,h-146,120,32,!s->pid,false);
      if(*s->preview)ui_text_fit(c,s->preview,20,h-108,560,24,13,0,fg);

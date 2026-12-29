@@ -36,8 +36,10 @@ closed if files differ from their recorded hashes.
 The existing source installer and manually copied archive do not establish
 that receipt. Their updates remain manual; downloading a verified archive
 never changes the installation. After a successful explicit apply, the
-existing process remains running and Settings requests a manual restart.
+existing process remains running. Settings offers **Restart Sangui** when the newly installed executable matches the verified archive SHA-256. The explicit action closes the current shell surfaces and replaces the same process using its verified executable descriptor; if it cannot proceed, Settings tells you to verify and restart manually. It does not reboot the computer.
 No silent sudo, shell commands or package-manager changes.
+
+The changelog shows bounded plain-text notes and release dates, with an installed-version badge and continuous scrolling. The last successful public release metadata remains available offline; cached metadata cannot enable a download.
 
 Native offline fixtures use inert bytes only:
 ```sh

@@ -15,5 +15,6 @@ int main(int argc,char **argv){
  for(int i=0;i<500&&updates_busy();i++)g_usleep(20000);
  assert(updates_status()==UPDATE_APPLIED);
  assert(!updates_apply());updates_check();assert(updates_status()==UPDATE_APPLIED);
+ assert(!sangui_shm_update_request(4,NULL,0)&&!sangui_shm_update_restart_pending()); /* inert non-ELF fixture is never executed */
  puts("PASS: exact official local receipt, wrong digest refusal, explicit apply of inert fixture and no reapply/restart");
 }
