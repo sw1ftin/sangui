@@ -20,3 +20,14 @@ test "actual settings search rank preserves frozen ordered IDs" {
         }
     }
 }
+
+test "native connection scroll preserves clipped hit geometry and rejects stale drag" {
+    provide {std.sys.SystemEnv,std.sys.SystemFs,std.sys.SystemProcess} {
+        let binary=std.sys.Env.var("SANGUI_TEST_BINARY").get()?
+        let tmp=std.r#test.TempDir.with_prefix("sangui-network-scroll")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root=tmp.join(".")?
+        let env:Vec<str>=["HOME=${root}","XDG_CONFIG_HOME=${root}/config","XDG_STATE_HOME=${root}","XDG_DATA_HOME=${root}","XDG_RUNTIME_DIR=${root}"]
+        let _=fixture_run(binary,["--pulse-network-scroll-fixture"],env)?
+    }
+}

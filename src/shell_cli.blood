@@ -56,6 +56,8 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
     if args.len()==1&&args[0]=="--brightness-gesture-fixture" {return brightness_gesture_fixture()}
     if args.len()==6&&args[0]=="--preview-brightness" {return brightness_preview(args[5],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])))}
     if args.len()==1&&args[0]=="--pulse-gesture-fixture" {return pulse_gesture_fixture()}
+    if args.len()==1&&args[0]=="--pulse-network-scroll-fixture" {return pulse_network_scroll_fixture()}
+    if args.len()==7&&args[0]=="--preview-pulse-network-scroll" {return pulse_network_preview_at(args[6],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])),ShmHost.parse_int(std.bytes.of_str(args[5])))}
     if args.len()==6&&args[0]=="--preview-pulse-network" {return pulse_network_preview(args[5],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])))}
     if args.len()==6&&args[0]=="--preview-pulse-power" {return pulse_power_preview(args[5],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])))}
     if args.len()==3&&args[0]=="--preview-connections" {return conn_preview(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))}

@@ -26,11 +26,11 @@ priv fn network_layout(kind:i32,items:i32,connected:bool,wired:i32,wired_primary
     let list_y=section_y+if compact&&kind==0 {34} else {30}
     let row_h=if compact {36} else {44}
     let remaining=count-first
-    let full=std.num.max(0,(max_h-list_y-8)/row_h)
-    let overflow=remaining>full
-    let capacity=std.num.min(remaining,if overflow {std.num.max(0,(max_h-list_y-36)/row_h)} else {full})
-    if remaining>0&&capacity<=0 {return network_empty()}
-    let h=std.num.min(max_h,list_y+if remaining==0 {32} else {capacity*row_h+8+if overflow {28} else {0}})
+    let viewport=std.num.max(0,max_h-list_y-8)
+    let overflow=remaining*row_h>viewport
+    let capacity=std.num.min(remaining,(viewport+row_h-1)/row_h+1)
+    if remaining>0&&viewport<=0 {return network_empty()}
+    let h=std.num.min(max_h,list_y+if remaining==0 {32} else {remaining*row_h+8})
     NetworkLayout{w:w,h:h,hero:hero,hero_row:hero_row,hero_h:hero_h,secondary_wired:secondary,secondary_y:secondary_y,secondary_h:secondary_h,
         radio_y:radio_y,section_y:section_y,list_y:list_y,row_h:row_h,first:first,capacity:capacity,overflow:overflow,compact:compact}
 }
@@ -45,29 +45,26 @@ priv fn network_scan_rect(kind:i32,l:NetworkLayout)->Rect {
     Rect{x:if kind==0&&l.compact {l.w-158} else {l.w-100},y:l.section_y+1,w:if kind==0&&l.compact {78} else {86},h:26}
 }
 priv fn network_refresh_rect(kind:i32,l:NetworkLayout)->Rect {Rect{x:if kind==1 {l.w-112} else {l.w-44},y:8,w:32,h:32}}
+priv fn network_viewport(l:NetworkLayout)->i32 {std.num.max(0,l.h-l.list_y-8)}
+priv fn network_content(l:NetworkLayout,count:i32)->i32 {std.num.max(0,count-l.first)*l.row_h}
+priv fn network_offset(l:NetworkLayout,count:i32,offset:i32)->i32 {list_scroll_clamp(offset.to_f64(),network_content(l,count),network_viewport(l)).to_i32()}
 priv fn network_row_rect(l:NetworkLayout,i:i32)->Rect {
-    if i<0||i>=l.capacity {return Rect{x:0,y:0,w:0,h:0}}
+    if i<0||l.row_h<=0 {return Rect{x:0,y:0,w:0,h:0}}
     Rect{x:14,y:l.list_y+i*l.row_h,w:l.w-28,h:l.row_h-2}
 }
-priv fn pulse_rect_hit(r:Rect,x:i32,y:i32)->bool {r.w>0&&r.h>0&&x>=r.x&&x<r.x+r.w&&y>=r.y&&y<r.y+r.h}
-priv fn network_page(l:NetworkLayout,count:i32,page:i32)->i32 {
-    if l.capacity<=0 {0} else {std.num.max(0,std.num.min(std.num.max(0,(count-l.first-1)/l.capacity),page))}
+priv fn network_scroll_rect(l:NetworkLayout,i:i32,offset:i32)->Rect {
+    let r=network_row_rect(l,i);Rect{x:r.x,y:r.y-offset,w:r.w,h:r.h}
 }
-priv fn network_hit(kind:i32,l:NetworkLayout,page:i32,count:i32,x:i32,y:i32)->ConnHit {
+priv fn pulse_rect_hit(r:Rect,x:i32,y:i32)->bool {r.w>0&&r.h>0&&x>=r.x&&x<r.x+r.w&&y>=r.y&&y<r.y+r.h}
+priv fn network_hit(kind:i32,l:NetworkLayout,offset:i32,count:i32,x:i32,y:i32)->ConnHit {
     if l.w<=0||l.h<=0||x<0||x>=l.w||y<0||y>=l.h {return conn_none()}
     if pulse_rect_hit(network_hero_action_rect(l),x,y)&&l.hero_row>=0&&l.hero_row<count {return ConnHit{op:0,row:l.hero_row}}
     if pulse_rect_hit(network_radio_rect(kind,l),x,y) {return ConnHit{op:5,row:-1}}
     if pulse_rect_hit(network_scan_rect(kind,l),x,y) {return ConnHit{op:1,row:-1}}
     if pulse_rect_hit(network_refresh_rect(kind,l),x,y) {return ConnHit{op:2,row:-1}}
-    let p=network_page(l,count,page)
-    if l.overflow&&y>=l.h-28&&y<l.h-4 {
-        if x>=l.w-88&&x<l.w-48&&p>0 {return ConnHit{op:3,row:-1}}
-        if x>=l.w-44&&l.first+(p+1)*l.capacity<count {return ConnHit{op:4,row:-1}}
-    }
-    for i in 0..l.capacity {
-        let row=l.first+p*l.capacity+i
-        if row<count&&pulse_rect_hit(network_row_rect(l,i),x,y) {return ConnHit{op:0,row:row}}
-    }
+    if y<l.list_y||y>=l.list_y+network_viewport(l)||l.row_h<=0 {return conn_none()}
+    let o=network_offset(l,count,offset);let i=(y-l.list_y+o)/l.row_h;let row=l.first+i
+    if row<count&&pulse_rect_hit(network_scroll_rect(l,i,o),x,y) {return ConnHit{op:0,row:row}}
     conn_none()
 }
 priv fn network_gesture(kind:i32,l:NetworkLayout,page:i32,count:i32,xy:[i32;4])->ConnHit {

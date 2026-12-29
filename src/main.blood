@@ -398,16 +398,15 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                             let ready=pulse_ui.ready&&pulse_ui.painted==CcHost.revision()&&pulse_ui.conn_painted==CcHost.conn_revision()
                             if ready&&(me&4)!=0 {
                                 let xy:[i32;4]=[0;4]
-                                if ShmHost.cc_pointer(menu,mut xy)!=0 {hit=network_gesture(if cc_kind==CC_WIFI {0} else {1},layout,conn.page,count,xy)}
+                                if ShmHost.cc_pointer(menu,mut xy)!=0 {hit=network_gesture(if cc_kind==CC_WIFI {0} else {1},layout,conn.scroll,count,xy)}
                             }
                             if ready&&(me&8)!=0 {let a:[i32;6]=[0;6];ShmHost.popup_input(menu,mut a);hit=pulse_network_key(mut conn,layout,count,a[0]);menu_dirty=true}
                             if hit.op==5 {
                                 let radio=if cc_kind==CC_WIFI {conn_net().radio} else {cc_state[cc_kind.to_u64()]}
                                 if radio>=0 {cc_failed=CcHost.action(cc_kind,1-radio)!=0;menu_dirty=true;dirty=true}
-                            } else if hit.op==3||hit.op==4 {conn.page=network_page(layout,count,conn.page+if hit.op==3 {-1} else {1});conn.focus=-1;menu_dirty=true}
-                            else if conn_apply(mut conn,hit) {menu_dirty=true}
-                            let scroll=ShmHost.cc_scroll(menu)
-                            if ready&&scroll!=0&&layout.overflow {let page=network_page(layout,count,conn.page+scroll);if page!=conn.page {conn.page=page;conn.focus=-1;menu_dirty=true}}
+                            } else if conn_apply(mut conn,hit) {menu_dirty=true}
+                            let scroll=ShmHost.cc_scroll_pixels(menu)
+                            if ready&&scroll!=0&&layout.overflow {network_scroll_move(mut conn,layout,count,scroll,ShmHost.now_ms(),network_scroll_duration());conn.focus=-1;menu_dirty=true}
                         } else if cc_advanced==3 {
                             let request=CcAction{field:-1,value:-1}
                             let ready=pulse_ui.ready&&pulse_ui.painted==CcHost.revision()

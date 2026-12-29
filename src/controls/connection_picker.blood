@@ -5,8 +5,8 @@ priv const CONN_ROWS:i32=4
 @derive(Copy,Eq)
 priv struct ConnHit {op:i32,row:i32}
 @derive(Copy,Eq)
-priv struct ConnUi {page:i32,focus:i32,painted:u32}
-priv fn conn_new()->ConnUi {ConnUi{page:0,focus:-3,painted:0}}
+priv struct ConnUi {page:i32,focus:i32,painted:u32,scroll:i32,scroll_from:i32,scroll_target:i32,scroll_at:u64,scroll_active:bool}
+priv fn conn_new()->ConnUi {ConnUi{page:0,focus:-3,painted:0,scroll:0,scroll_from:0,scroll_target:0,scroll_at:0,scroll_active:false}}
 priv fn conn_none()->ConnHit {ConnHit{op:-1,row:-1}}
 priv fn conn_page(count:i32,page:i32)->i32 {std.num.max(0,std.num.min(std.num.max(0,(count-1)/CONN_ROWS),page))}
 priv fn conn_focus(count:i32,candidate:i32)->i32 {std.num.max(-3,std.num.min(std.num.max(-1,count-1),candidate))}
