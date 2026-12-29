@@ -92,8 +92,9 @@ priv fn widget_draw_media_bar(h:u64,status:i32,title:str,artist:str,x:i32,w:i32,
     if icon_only||w<60 {widget_media_art(h,x+(w-art_size)/2,6,art_size,status);return}
     widget_media_art(h,x+3,6,art_size,status)
     let label=if title!="" {title}else{"Playing"}
-    if artist!="" {widget_label(h,label,x+36,2,w-38,19,12,1,ShmHost.color(4));widget_label(h,artist,x+36,21,w-38,15,10,0,ShmHost.color(5))}
-    else {widget_label(h,label,x+36,0,w-38,40,12,1,ShmHost.color(4))}
+    let tx=x+WIDGET_MEDIA_TEXT_X;let tw=w-WIDGET_MEDIA_TEXT_X-WIDGET_MEDIA_TEXT_END
+    if artist!="" {widget_label(h,label,tx,2,tw,19,12,1,ShmHost.color(4));widget_label(h,artist,tx,21,tw,15,10,0,ShmHost.color(5))}
+    else {widget_label(h,label,tx,0,tw,40,12,1,ShmHost.color(4))}
 }
 priv fn widget_draw_clock(h:u64,dt:std.time.DateTime,show:bool,format:i32,x:i32,w:i32) needs {ShmHost} {
     widget_draw_clock_label(h,clock_label(dt),dt,show,format,x,w)
