@@ -11,6 +11,10 @@ test "chooser kinds and file extensions preserve portal filter policy" {
     assert chooser_extension_match(3,std.bytes.of_str("/tmp/folder.with.dot"))
     assert chooser_extension_count(2)==7
     assert chooser_extension_count(9)==5
+    assert chooser_extension_count(7)==8
+    assert chooser_extension_match(7,std.bytes.of_str("avatar.GIF"))
+    assert chooser_extension_match(7,std.bytes.of_str("avatar.webm"))
+    assert !chooser_extension_match(7,std.bytes.of_str("avatar.gif.exe"))
 }
 test "chooser portal requests reject invalid syntax before GIO decoding" {
     assert chooser_token(std.bytes.of_str("sangui_1_A"))

@@ -21,7 +21,8 @@ optdepends=('grim: screenshot capture'
             'ddcutil: optional external DDC/CI monitor brightness control'
             'xdg-utils: open web links and files'
             'xdg-desktop-portal: system file chooser with an appropriate portal backend'
-            'mpvpaper: optional video wallpapers')
+            'mpvpaper: optional video wallpapers'
+            'ffmpeg: optional local animated avatar import')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
 sha256sums=('@SOURCE_SHA256@')
 

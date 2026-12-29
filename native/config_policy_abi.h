@@ -11,6 +11,8 @@ int32_t sangui_shm_cfg_motion_style(int32_t,int32_t);
 int32_t sangui_shm_cfg_motion_default(int32_t);
 int32_t sangui_shm_cfg_motion_duration(int32_t);
 int32_t sangui_shm_cfg_motion_read_duration(int32_t,int32_t);
+int32_t sangui_shm_cfg_avatar_frame(uint64_t,int32_t);
+int32_t sangui_shm_cfg_avatar_delay(uint64_t);
 int32_t sangui_shm_cfg_image_allowed(const uint8_t*,uint64_t,int32_t);
 int32_t sangui_shm_cfg_widget_decode(const uint8_t*,uint64_t,int32_t*,uint64_t,int32_t*,uint64_t,uint8_t*,uint64_t);
 int32_t sangui_shm_cfg_widget_encode(const int32_t*,uint64_t,const int32_t*,uint64_t,const uint8_t*,uint64_t,uint8_t*,uint64_t);

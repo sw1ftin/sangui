@@ -340,3 +340,12 @@ priv fn config_idle_read(index:i32,present:i32,value:i32)->i32 {
 priv fn config_idle_write(index:i32,value:i32)->i32 {
     if index<0||index>6||value<0||value>86400||index==0&&value>1 {-1} else {value}
 }
+
+@c_fn("sangui_shm_cfg_avatar_frame")
+priv fn config_avatar_frame(now:u64,motion:i32)->i32 {
+    if motion==0 {0} else {(((now%2000)*12)/1000).to_i32()}
+}
+@c_fn("sangui_shm_cfg_avatar_delay")
+priv fn config_avatar_delay(now:u64)->i32 {
+    ((1000-((now%2000)*12)%1000+11)/12).to_i32()
+}

@@ -215,3 +215,16 @@ test "idle manager requires explicit opt-in and bounded profile values" {
     assert config_idle_write(1,86400)==86400
     assert config_idle_write(1,86401)==-1
 }
+
+test "avatar animation loops at twelve frames and schedules exact next frame only" {
+    assert config_avatar_frame(0,1)==0
+    assert config_avatar_frame(83,1)==0
+    assert config_avatar_frame(84,1)==1
+    assert config_avatar_frame(1999,1)==23
+    assert config_avatar_frame(2000,1)==0
+    assert config_avatar_frame(999,0)==0
+    assert config_avatar_delay(0)==84
+    assert config_avatar_delay(83)==1
+    assert config_avatar_delay(84)==83
+    assert config_avatar_delay(1999)==1
+}

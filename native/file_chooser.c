@@ -63,7 +63,7 @@ GVariant *file_chooser_options(int kind,const char *token,const char *current){
             char *pattern=g_strdup_printf("*.%s",(const char*)ext),*upper=g_ascii_strup(pattern,-1);
             g_variant_builder_add(&patterns,"(us)",0,pattern);g_variant_builder_add(&patterns,"(us)",0,upper);g_free(pattern);g_free(upper);
         }
-        const char *label=kind==FILE_CHOOSE_VIDEO?"Videos":kind==FILE_CHOOSE_PLUGIN?"Plugin manifests":kind==FILE_CHOOSE_PNG||kind==FILE_CHOOSE_SAVE_PNG?"PNG images":"Images";
+        const char *label=kind==FILE_CHOOSE_VIDEO?"Videos":kind==FILE_CHOOSE_AVATAR?"Images and videos":kind==FILE_CHOOSE_PLUGIN?"Plugin manifests":kind==FILE_CHOOSE_PNG||kind==FILE_CHOOSE_SAVE_PNG?"PNG images":"Images";
         g_variant_builder_add(&filters,"(s@a(us))",label,g_variant_builder_end(&patterns));
         g_variant_builder_add(&opts,"{sv}","filters",g_variant_builder_end(&filters));
     }

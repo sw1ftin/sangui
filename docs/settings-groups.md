@@ -42,8 +42,8 @@ route, not a second visible navigation category.
 | Optional display name, avatar and lock greeting | Profile | Appearance-only preview, editable values, separate explicit lock opt-in |
 | Start Places enable, reorder, edit custom shortcut, remove, restore built-ins, add local directory | Launcher / Places | Enable first, then independently ordered shortcuts; removal never deletes a file |
 
-Profile uses exactly `[profile]` keys `display_name`, `avatar_path`, and
-`lock_greeting`. Defaults are empty/empty/off. Display names have at most
+Profile uses `[profile]` keys `display_name`, `avatar_path`, and
+`lock_greeting`, with optional `avatar_animated` and `avatar_source` for imported media. Defaults are empty/empty/off. Display names have at most
 64 Unicode characters and 128 UTF-8 bytes, without control or format
 characters. Avatar images are explicitly selected local regular PNG/JPEG
 files (maximum 8 MiB and 2048×2048 pixels), checked on a bounded descriptor
@@ -89,3 +89,5 @@ request. Navigation or closing Settings cancels the request and ignores any
 late response. A portal failure is displayed explicitly and leaves the
 existing value unchanged. Other application surfaces use the same common
 chooser contract.
+
+Animated avatars accept local GIF, MP4/MOV and WebM/MKV up to 8 MiB. An explicit import needs optional FFmpeg and creates a silent 96-pixel, 12 fps loop of the first two seconds. The shell and lockscreen render only the bounded local PNG atlas; Reduced/Off motion uses the first frame and hidden avatars do not redraw. Choose a PNG/JPEG or clear the avatar to remove the imported loop.

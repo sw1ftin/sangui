@@ -13,6 +13,9 @@ unsigned char *cfg_profile_avatar_bytes(gsize *len);
 int cfg_profile_greeting(void);
 int cfg_set_profile_name(const char *name);
 int cfg_set_profile_avatar(const char *path);
+int cfg_profile_avatar_animation(void);
+char *cfg_profile_avatar_source(void);
+int cfg_set_profile_animation(const char *path,const char *source);
 int cfg_set_profile_greeting(int enabled);
 int cfg_file_picker_provider(void); /* 0 portal (default), 1 Sangui */
 int cfg_set_file_picker_provider(int provider);

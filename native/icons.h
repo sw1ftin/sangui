@@ -10,5 +10,6 @@ void icons_invalidate_file(const char*path);
 GIcon *icon_override(const char *id);
 void background_clear(void);
 int profile_avatar_draw(cairo_t*cr,int x,int y,int size);
+int profile_avatar_draw_frame(cairo_t*cr,int x,int y,int size,unsigned frame);
 void profile_avatar_clear(void);
 #endif

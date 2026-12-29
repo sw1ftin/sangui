@@ -35,6 +35,9 @@ with tempfile.TemporaryDirectory() as work:
  jpg=render('jpg',profile('Fixture',jpeg));assert green(jpg)>200
  invalid=render('corrupt',profile('Fixture',corrupt));assert green(invalid)==0 and not equal(welcome,invalid)
  for i,path in enumerate([huge,huge_jpeg,symlink,big,fifo,'https://invalid.example/avatar.png','relative.png']):assert equal(invalid,render(f'fallback-{i}',profile('Fixture',path))),path
+ atlas=root/'atlas.png';tiles=Image.new('RGB',(576,384),(212,13,37));tiles.paste((13,212,37),(0,0,96,96));tiles.save(atlas)
+ assert green(render('animated-poster',profile('Fixture',atlas)+'avatar_animated=true\n'))>200
+ assert equal(invalid,render('wrong-atlas',profile('Fixture',avatar)+'avatar_animated=true\n'))
  assert green(render('avatar-only',profile('',avatar)))>200
  assert green(render('2x-narrow',profile('Fixture',avatar),240,320,2))>100
  render('tiny-long-name',profile('x'*64,avatar),120,180,1)

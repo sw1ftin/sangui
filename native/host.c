@@ -23,6 +23,7 @@ extern int32_t sangui_shm_night_target(int32_t,int32_t,int32_t,int32_t,int32_t);
 #pragma weak recorder_close
 #include "control.h"
 #include "config.h"
+#include "config_policy_abi.h"
 #include "clock_locale.h"
 #include "app_preferences.h"
 #include "media_widget.h"
@@ -126,6 +127,7 @@ extern int cfg_start_place_remove(const char*) __attribute__((weak));
 #include <sys/stat.h>
 #include <dirent.h>
 #include <unistd.h>
+#include "profile_media.inc"
 
 /* The protocol and pixel operations live here; Blood owns the panel model,
  * layout, colors, button hit-testing, clock and event loop. No GPU runtime. */
@@ -154,6 +156,7 @@ struct control_rect {int x,y,w,h,role;};
 struct control_feedback {struct control_rect rect;double from,to;uint64_t at;int duration;};
 struct drag_visual {uint64_t id,at;int fx,fy,tx,ty;bool seen;};
 struct host {
+    uint64_t avatar_due;struct profile_media_job *avatar_job;
     struct night_gamma *night;uint32_t night_revision;
     struct wl_display *display;
     struct wl_registry *registry;
@@ -677,6 +680,11 @@ static int settings_picker_kind(int code){
  case SET_VIDEO_FILE:return FILE_CHOOSE_VIDEO;case SET_CAPTURE_DIRECTORY:case SET_RUNNER_FILE_ROOT:case 76:return FILE_CHOOSE_DIRECTORY;case 300:return FILE_CHOOSE_PLUGIN;case 77:return FILE_CHOOSE_ICON;
  default:return 0;}
 }
+static int profile_avatar_begin(struct host*s,const char*path){
+ profile_media_drop(s->avatar_job);s->avatar_job=NULL;
+ if(cfg_set_profile_avatar(path)==0){profile_avatar_clear();return 0;}
+ s->avatar_job=profile_media_start(path);return s->avatar_job?0:-1;
+}
 static bool settings_picker_begin(struct host*s,int code){
  int kind=settings_picker_kind(code);if(!kind)return false;
  if(s->settings_chooser){snprintf(s->notice,sizeof s->notice,"A file chooser is already open.");s->pending|=REDRAW;return false;}
@@ -685,7 +693,7 @@ static bool settings_picker_begin(struct host*s,int code){
    snprintf(s->notice,sizeof s->notice,"%s",native?"Sangui file picker unavailable in this build. Choose System file dialog or type a path.":"System file dialog unavailable. Choose Sangui file picker or type a path.");s->pending|=REDRAW;return false;
  }
  char*current=NULL;const char*title="Choose local image";
- if(code==SET_PROFILE_AVATAR){current=cfg_profile_avatar();title="Choose avatar image";}
+ if(code==SET_PROFILE_AVATAR){current=cfg_profile_avatar_source();title="Choose avatar image or video";}
  else if(code==SET_BG){current=cfg_background_path();title="Choose menu background";}
  else if(code==SET_WALLPAPER){current=cfg_wallpaper_path();title="Choose wallpaper";}
  else if(code==SET_VIDEO_FILE||code==SET_VIDEO_POSTER){current=cfg_video_path(cfg_video_selected(),code==SET_VIDEO_POSTER);title=code==SET_VIDEO_FILE?"Choose video wallpaper":"Choose video poster";}
@@ -706,7 +714,7 @@ static int settings_picker_finish(struct host*s){
  const char*path=state==2?file_chooser_path(s->settings_chooser):NULL;
  if(state==2&&path&&strlen(path)<=4095&&g_path_is_absolute(path)&&g_utf8_validate(path,-1,NULL)&&settings_page(s)==s->settings_chooser_page){
    if(code==300&&s->settings_tab==SG_PLUGINS&&s->plugin_settings){plugin_settings_selected(s->plugin_settings,path);rc=0;}
-   else if(code==SET_PROFILE_AVATAR){rc=cfg_set_profile_avatar(path);if(!rc)profile_avatar_clear();}
+   else if(code==SET_PROFILE_AVATAR){rc=profile_avatar_begin(s,path);}
    else if(code==SET_BG)rc=cfg_set_background_path(path);
    else if(code==SET_WALLPAPER)rc=cfg_set_wallpaper_path(path);
    else if(code>=200&&code<200+semantic_icons_count()&&s->settings_tab==SG_ICONS){rc=semantic_live_import(semantic_icons_role(code-200),path)?0:-1;if(!rc)config_revision++;}
@@ -720,7 +728,8 @@ static int settings_picker_finish(struct host*s){
    }
  }
  file_chooser_free(s->settings_chooser);s->settings_chooser=NULL;s->settings_native_down=false;paste_cancel(s);
- if(state==2&&rc)snprintf(s->notice,sizeof s->notice,"Selection not applied: invalid path, unsupported image, or setting changed.");
+ if(state==2&&rc)snprintf(s->notice,sizeof s->notice,"%s",code==SET_PROFILE_AVATAR?"Choose local PNG/JPEG/GIF/MP4/WebM (≤8 MiB); animation needs FFmpeg.":"Selection not applied: invalid path, unsupported image, or setting changed.");
+ else if(code==SET_PROFILE_AVATAR&&s->avatar_job)snprintf(s->notice,sizeof s->notice,"Importing avatar…");
  else if(state==4||state==5)snprintf(s->notice,sizeof s->notice,"File chooser unavailable or failed. You can type a path or change chooser preference.");
  else s->notice[0]=0;
  s->pending|=REDRAW;return 1;
@@ -1719,6 +1728,7 @@ static void local_provider_clear(struct host*s){
  s->local_provider_kind=s->local_provider_count=0;s->local_window_painted_valid=false;
 }
 static void destroy(struct host *s) {
+    if(s){profile_media_drop(s->avatar_job);s->avatar_job=NULL;}
     if(s&&s->recording_process&&recorder_close){recorder_close(s->recording_process);s->recording_process=NULL;}
     if (!s) return;
     embedded_display_guard_close(s);local_provider_clear(s);g_clear_pointer(&s->local_file_root,g_free);g_clear_pointer(&s->local_file_names,g_ptr_array_unref);
@@ -2131,6 +2141,13 @@ static int update_timeout(struct host*s,int timeout){
  if(now-s->update_frame>=80){s->update_frame=now;s->pending|=REDRAW;}
  return timeout<0||timeout>80?80:timeout;
 }
+static int avatar_timeout(struct host*s,int timeout){
+ if(s->avatar_job){if(profile_media_ready(s->avatar_job)){int rc=profile_media_commit(s->avatar_job);profile_media_drop(s->avatar_job);s->avatar_job=NULL;if(!rc){profile_avatar_clear();s->notice[0]=0;config_revision++;}else snprintf(s->notice,sizeof s->notice,"Avatar import failed. Choose local media ≤8 MiB; animation needs FFmpeg.");s->pending|=REDRAW;}else if(timeout<0||timeout>40)timeout=40;}
+ if(!s->avatar_due)return timeout;
+ if(cfg_animation_scheme()>=2||(s->mode==3&&(s->settings_tab!=SG_PROFILE||settings_content_hidden(s)))||s->launcher_closing){s->avatar_due=0;return timeout;}
+ uint64_t now=millis();if(now>=s->avatar_due){s->avatar_due=0;s->pending|=REDRAW;return 0;}
+ int delay=(int)(s->avatar_due-now);return timeout<0||timeout>delay?delay:timeout;
+}
 static int32_t host_poll(uint64_t h,uint64_t acp,int32_t timeout) {
     struct host *s = host(h);
     if(s->embedded_guard_owner&&(s->mode!=3||s->settings_tab!=SG_PHYSICAL_DISPLAYS||settings_content_hidden(s)))embedded_display_guard_close(s);
@@ -2151,7 +2168,7 @@ static int32_t host_poll(uint64_t h,uint64_t acp,int32_t timeout) {
       if(ipc_events()||window_preview_ready())s->pending|=REDRAW;
       if(!ipc_overview_supported())return CLOSED;
     }
-    timeout=update_timeout(s,timeout);
+    timeout=avatar_timeout(s,update_timeout(s,timeout));
     if (!s->pending) {
         struct pollfd fds[40] = {{ .fd = wl_display_get_fd(s->display), .events = POLLIN }};
         struct pollfd*fd=&fds[0];int nf=1;if(acp)nf+=acp_poll_prepare(acp,&fds[1],&timeout);
@@ -2182,7 +2199,7 @@ static int32_t host_poll(uint64_t h,uint64_t acp,int32_t timeout) {
     if(s->settings_chooser&&file_chooser_state&&file_chooser_state(s->settings_chooser)!=FILE_CHOOSE_PENDING)s->pending|=REDRAW;
     if(session_owner(s))clipboard_sync(s);
     clipboard_thumbnail_step(s);
-    caret_tick(s);embedded_display_guard_tick(s);update_timeout(s,timeout);
+    caret_tick(s);embedded_display_guard_tick(s);update_timeout(s,timeout);avatar_timeout(s,timeout);
     if(s->mode==85){
       if(ipc_events()||window_preview_ready())s->pending|=REDRAW;
       if(!ipc_overview_supported())s->pending|=CLOSED;
@@ -2226,7 +2243,7 @@ int32_t sangui_shm_begin(uint64_t h) {
     s->drawing = b;
     s->cr = cairo_create(b->image);
     if (cairo_status(s->cr) != CAIRO_STATUS_SUCCESS) { cairo_destroy(s->cr); s->cr = NULL; s->drawing = NULL; return -1; }
-    cairo_scale(s->cr, s->scale, s->scale);s->cursor_hit_count=0;s->control_tip_seen=false;s->drag_visual_frames=false;for(int i=0;i<64;i++)s->drag_visuals[i].seen=false;opening_step(s);
+    cairo_scale(s->cr, s->scale, s->scale);s->avatar_due=0;s->cursor_hit_count=0;s->control_tip_seen=false;s->drag_visual_frames=false;for(int i=0;i<64;i++)s->drag_visuals[i].seen=false;opening_step(s);
     if(s->mode==3&&s->settings_tab==SG_ICONS)semantic_live_prepare_preview(s->scale);else semantic_live_prepare(s->scale);
     return 1;
 }
@@ -2893,7 +2910,14 @@ void sangui_shm_home_place_icon(uint64_t h,int32_t i,int32_t x,int32_t y,int32_t
 static void home_profile_load(struct host*s){if(s->home_profile_name)return;s->home_profile_name=cfg_profile_name();if(!s->home_profile_name||!*s->home_profile_name){g_free(s->home_profile_name);s->home_profile_name=g_strdup(s->display?g_get_user_name():"Profile");}}
 int32_t sangui_shm_home_profile_name(uint64_t h,uint8_t*out,uint64_t cap){struct host*s=host(h);home_profile_load(s);return home_raw(out,cap,s->home_profile_name);}
 int32_t sangui_shm_home_profile_width(uint64_t h){struct host*s=host(h);home_profile_load(s);if(s->cr)s->home_profile_width=CLAMP((int)ceil(ui_width(s->cr,s->home_profile_name,12,0))+39,36,124);return s->home_profile_width?s->home_profile_width:76;}
-void sangui_shm_home_avatar(uint64_t h,int32_t x,int32_t y,int32_t size){struct host*s=host(h);if(!profile_avatar_draw(s->cr,x,y,size)){ui_fill(s->cr,x,y,size,size,size/2.,cfg_color(C_CARD));sangui_shm_home_vector(h,3,x+(size-18)/2,y+(size-18)/2,C_TEXT);}}
+static int profile_avatar_paint(struct host*s,int x,int y,int size){
+ uint64_t now=millis();bool motion=s->display&&cfg_animation_scheme()<2&&!s->launcher_closing;
+ unsigned frame=(unsigned)sangui_shm_cfg_avatar_frame(now,motion);
+ int drawn=profile_avatar_draw_frame(s->cr,x,y,size,frame);
+ if(drawn==2&&motion)s->avatar_due=now+(unsigned)sangui_shm_cfg_avatar_delay(now);
+ return drawn;
+}
+void sangui_shm_home_avatar(uint64_t h,int32_t x,int32_t y,int32_t size){struct host*s=host(h);if(!profile_avatar_paint(s,x,y,size)){ui_fill(s->cr,x,y,size,size,size/2.,cfg_color(C_CARD));sangui_shm_home_vector(h,3,x+(size-18)/2,y+(size-18)/2,C_TEXT);}}
 int32_t sangui_shm_home_power_mask(uint64_t h){struct host*s=host(h);if(s->home_power_mask)return s->home_power_mask;if(!s->display)return 30;int mask=1;if(cfg_lock_setting(8))mask|=1<<1;const char*session=g_getenv("XDG_SESSION_ID");GDBusConnection*bus=g_bus_get_sync(G_BUS_TYPE_SYSTEM,NULL,NULL);if(bus){if(session&&*session)mask|=1<<2;const char*methods[]={"CanPowerOff","CanReboot"};for(int i=0;i<2;i++){GVariant*r=g_dbus_connection_call_sync(bus,"org.freedesktop.login1","/org/freedesktop/login1","org.freedesktop.login1.Manager",methods[i],NULL,G_VARIANT_TYPE("(s)"),G_DBUS_CALL_FLAGS_NONE,450,NULL,NULL);if(r){const char*v;g_variant_get(r,"(&s)",&v);if(!strcmp(v,"yes")||!strcmp(v,"challenge"))mask|=1<<(3+i);g_variant_unref(r);}}g_object_unref(bus);}s->home_power_mask=mask;return mask;}
 void sangui_shm_profile_settings(uint64_t h){struct host*s=host(h);s->settings_tab=10;s->settings_scroll=0;s->selected=0;s->pending|=REDRAW;}
 void sangui_shm_home_drag_reset(uint64_t h){struct host*s=host(h);if(!s->home_drag_armed)s->home_drag_count=0;else if(s->home_drag_revision!=config_revision||s->home_drag_width!=s->width||s->home_drag_height!=s->height){s->home_drag_suppress=true;home_drag_cancel(s);s->home_drag_count=0;}home_drag_visual(s);}
@@ -3460,7 +3484,7 @@ int32_t sangui_shm_setting_state(uint64_t h,int32_t code,int32_t row,int32_t x,i
  out[0]=setting_value(code,setting_widget(s,code));out[1]=(enabled?1:0)|(hot?2:0)|(hot&&s->settings_press_active&&s->settings_pressed==22000+code?4:0)|(s->setting_dropdown==code?8:0)|(s->setting_edit==code?16:0)|(s->selected==row?32:0);return 1;
 }
 int32_t sangui_shm_setting_string(int32_t code,int32_t value,int32_t kind,uint8_t*out,uint64_t cap){
- char*t=kind==0?(code==SET_VIDEO_OUTPUT&&!cfg_video_output_count()?g_strdup("No named output"):setting_option_label(code,value)):kind==1?g_strdup(setting_unit(code)):code==SET_PROFILE_NAME?cfg_profile_name():code==SET_PROFILE_AVATAR?cfg_profile_avatar():code==SET_VIDEO_FILE||code==SET_VIDEO_POSTER?cfg_video_path(cfg_video_selected(),code==SET_VIDEO_POSTER):code==SET_THEME_BORDER?cfg_theme_border_text():code==SET_RUNNER_FILE_ROOT?cfg_runner_file_root():code==SET_CLOCK_LOCALE||code==SET_CLOCK_CUSTOM?cfg_clock_text(value,code==SET_CLOCK_CUSTOM):cfg_screenshot_directory();
+ char*t=kind==0?(code==SET_VIDEO_OUTPUT&&!cfg_video_output_count()?g_strdup("No named output"):setting_option_label(code,value)):kind==1?g_strdup(setting_unit(code)):code==SET_PROFILE_NAME?cfg_profile_name():code==SET_PROFILE_AVATAR?cfg_profile_avatar_source():code==SET_VIDEO_FILE||code==SET_VIDEO_POSTER?cfg_video_path(cfg_video_selected(),code==SET_VIDEO_POSTER):code==SET_THEME_BORDER?cfg_theme_border_text():code==SET_RUNNER_FILE_ROOT?cfg_runner_file_root():code==SET_CLOCK_LOCALE||code==SET_CLOCK_CUSTOM?cfg_clock_text(value,code==SET_CLOCK_CUSTOM):cfg_screenshot_directory();
  size_t n=t?strlen(t):0;if(n>cap||!g_utf8_validate(t?t:"",n,NULL))n=0;if(n)memcpy(out,t,n);g_free(t);return (int32_t)n;
 }
 void sangui_shm_paint_fit(uint64_t h,const uint8_t*t,uint64_t n,int32_t x,int32_t y,int32_t w,int32_t height,int32_t size,int32_t bold,uint32_t fg){
@@ -3554,7 +3578,7 @@ static void draw_settings_nav(struct host*s){
 }
 void sangui_shm_host_dynamic_icon(uint64_t h,int32_t kind,int32_t index,int32_t x,int32_t y,uint32_t fg){
  struct host*s=host(h);cairo_t*cr=s->cr;
- if(kind==0){if(!profile_avatar_draw(cr,x,y,72))sg_group_icon(s,SG_PROFILE_GROUP,x+27,y+27,fg);return;}
+ if(kind==0){if(!profile_avatar_paint(s,x,y,72))sg_group_icon(s,SG_PROFILE_GROUP,x+27,y+27,fg);return;}
  if(kind==1){if(index<0||index>=s->settings_place_count)return;const char*id=s->settings_place_ids[index];char*icon=cfg_start_place_icon(id);
    GIcon*g=icon&&*icon?(g_path_is_absolute(icon)?NULL:g_themed_icon_new(icon)):NULL;
    if(!g||!icon_draw(cr,g,x,y,22)){color(cr,fg);cairo_set_line_width(cr,1.5);cairo_rectangle(cr,x+1,y+4,19,12);cairo_stroke(cr);cairo_rectangle(cr,x+1,y+1,8,3);cairo_fill(cr);}if(g)g_object_unref(g);g_free(icon);return;
@@ -3705,7 +3729,7 @@ static int setting_apply(struct host*s,int code,int value,int persist){
 }
 static void setting_edit_begin(struct host*s,int code){
  s->setting_edit=code;s->input_shift=0;
- if(code==SET_PROFILE_NAME||code==SET_PROFILE_AVATAR){char*p=code==SET_PROFILE_NAME?cfg_profile_name():cfg_profile_avatar();snprintf(s->edit_value,sizeof s->edit_value,"%s",p);g_free(p);}
+ if(code==SET_PROFILE_NAME||code==SET_PROFILE_AVATAR){char*p=code==SET_PROFILE_NAME?cfg_profile_name():cfg_profile_avatar_source();snprintf(s->edit_value,sizeof s->edit_value,"%s",p);g_free(p);}
  else if(code==SET_CAPTURE_DIRECTORY||code==SET_VIDEO_FILE||code==SET_VIDEO_POSTER){char*p=code==SET_CAPTURE_DIRECTORY?cfg_screenshot_directory():cfg_video_path(cfg_video_selected(),code==SET_VIDEO_POSTER);snprintf(s->edit_value,sizeof s->edit_value,"%s",p?p:"");g_free(p);}
  else if(code==SET_RUNNER_FILE_ROOT){char*p=cfg_runner_file_root();g_strlcpy(s->edit_value,p?p:"",sizeof s->edit_value);g_free(p);}
  else if(code==SET_THEME_BORDER){char*p=cfg_theme_border_text();g_strlcpy(s->edit_value,p,sizeof s->edit_value);g_free(p);}
@@ -3722,7 +3746,7 @@ static int setting_edit_commit(struct host*s){
    if(strlen(s->edit_value)<cap){g_strlcpy(buf,s->edit_value,cap);result=1;}
  }
  else if(code==SET_PROFILE_NAME)result=cfg_set_profile_name(s->edit_value)==0;
- else if(code==SET_PROFILE_AVATAR)result=cfg_set_profile_avatar(s->edit_value)==0;
+ else if(code==SET_PROFILE_AVATAR)result=profile_avatar_begin(s,s->edit_value)==0;
  else if(code==SET_THEME_BORDER)result=cfg_set_theme_border(s->edit_value)==0;
  else if(code==SET_CLOCK_LOCALE||code==SET_CLOCK_CUSTOM){result=cfg_set_clock_text(clock_settings_target(s),code==SET_CLOCK_CUSTOM,s->edit_value)==0;if(result&&code==SET_CLOCK_LOCALE)clock_locale_clear();}
  else if(code==SET_CAPTURE_DIRECTORY)result=cfg_set_screenshot_directory(s->edit_value)==0?1:0;
@@ -3730,7 +3754,7 @@ static int setting_edit_commit(struct host*s){
  else if(code==SET_VIDEO_FILE||code==SET_VIDEO_POSTER)result=cfg_video_set_path(cfg_video_selected(),code==SET_VIDEO_POSTER,s->edit_value)==0?1:0;
  else if(code==SET_NIGHT_START||code==SET_NIGHT_END){int t=cfg_night_parse_time(s->edit_value);if(t>=0)result=setting_apply(s,code,t,1);}
  else {char*end=NULL;errno=0;long v=strtol(s->edit_value,&end,10);if(end!=s->edit_value&&!*end&&!errno&&v>=-1000000&&v<=1000000)result=setting_apply(s,code,(int)v,1);}
- if(result){if(code==SET_PROFILE_AVATAR)profile_avatar_clear();s->setting_edit=0;s->setting_visual=true;s->notice[0]=0;}else if(code==SET_NIGHT_START||code==SET_NIGHT_END)snprintf(s->notice,sizeof s->notice,"Use local time HH:MM (00:00–23:59).");else if(code==SET_THEME_BORDER)snprintf(s->notice,sizeof s->notice,"Use #RRGGBB or leave blank for theme color.");else if(code==SET_CLOCK_LOCALE)snprintf(s->notice,sizeof s->notice,"Use en, ru, system or an installed locale name; blank inherits.");else if(code==SET_CLOCK_CUSTOM)snprintf(s->notice,sizeof s->notice,"Use date tokens (%%d %%m %%Y %%b %%B %%A), up to 64 bytes.");else if(code==SET_PROFILE_NAME||code==SET_PROFILE_AVATAR)snprintf(s->notice,sizeof s->notice,"%s",code==SET_PROFILE_NAME?"Use a display name up to 64 characters, without control characters.":"Choose a local PNG/JPEG (≤8 MiB / 2048 px) or leave blank.");else snprintf(s->notice,sizeof s->notice,"Enter a valid %s, or Esc to cancel.",code==SET_CAPTURE_DIRECTORY||code==SET_RUNNER_FILE_ROOT||code==SET_VIDEO_FILE||code==SET_VIDEO_POSTER?"absolute local path":"number");
+ if(result){if(code==SET_PROFILE_AVATAR)profile_avatar_clear();s->setting_edit=0;s->setting_visual=true;if(code==SET_PROFILE_AVATAR&&s->avatar_job)snprintf(s->notice,sizeof s->notice,"Importing avatar…");else s->notice[0]=0;}else if(code==SET_NIGHT_START||code==SET_NIGHT_END)snprintf(s->notice,sizeof s->notice,"Use local time HH:MM (00:00–23:59).");else if(code==SET_THEME_BORDER)snprintf(s->notice,sizeof s->notice,"Use #RRGGBB or leave blank for theme color.");else if(code==SET_CLOCK_LOCALE)snprintf(s->notice,sizeof s->notice,"Use en, ru, system or an installed locale name; blank inherits.");else if(code==SET_CLOCK_CUSTOM)snprintf(s->notice,sizeof s->notice,"Use date tokens (%%d %%m %%Y %%b %%B %%A), up to 64 bytes.");else if(code==SET_PROFILE_NAME||code==SET_PROFILE_AVATAR)snprintf(s->notice,sizeof s->notice,"%s",code==SET_PROFILE_NAME?"Use a display name up to 64 characters, without control characters.":"Choose local PNG/JPEG/GIF/MP4/WebM (≤8 MiB); animation needs FFmpeg.");else snprintf(s->notice,sizeof s->notice,"Enter a valid %s, or Esc to cancel.",code==SET_CAPTURE_DIRECTORY||code==SET_RUNNER_FILE_ROOT||code==SET_VIDEO_FILE||code==SET_VIDEO_POSTER?"absolute local path":"number");
  s->pending|=REDRAW;return result;
 }
 static int setting_activate(struct host*s,struct setting_hit*r,int x,bool key){

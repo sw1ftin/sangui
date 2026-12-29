@@ -200,9 +200,31 @@ static int profile_set_string(const char*k,const char*value){
  int r=cfg_save();if(r){if(before)g_key_file_set_string(key,"profile",k,before);else g_key_file_remove_key(key,"profile",k,NULL);}g_free(before);return r;
 }
 int cfg_set_profile_name(const char*name){return profile_name_valid(name)?profile_set_string("display_name",name):-1;}
+int cfg_profile_avatar_animation(void){return key&&g_key_file_get_boolean(key,"profile","avatar_animated",NULL);}
+char *cfg_profile_avatar_source(void){
+ char*p=key&&cfg_profile_avatar_animation()?g_key_file_get_string(key,"profile","avatar_source",NULL):NULL;
+ if(profile_avatar_path_valid(p))return p;g_free(p);return cfg_profile_avatar();
+}
+static void profile_remove_import(const char*path){
+ if(!path||!*path)return;char*dir=g_build_filename(g_get_user_config_dir(),"sangui","avatars",NULL);char*parent=g_path_get_dirname(path),*base=g_path_get_basename(path);struct stat st;
+ if(!strcmp(dir,parent)&&g_str_has_prefix(base,"avatar-motion-")&&g_str_has_suffix(base,".png")&&strlen(base)==24&&!lstat(path,&st)&&S_ISREG(st.st_mode)&&st.st_uid==getuid())unlink(path);
+ g_free(dir);g_free(parent);g_free(base);
+}
+static int profile_set_avatar(const char*path,const char*source,bool motion){
+ if(!key||!path)return -1;const char*names[]={"avatar_path","avatar_animated","avatar_source"};char*old[3];for(int i=0;i<3;i++)old[i]=g_key_file_get_value(key,"profile",names[i],NULL);
+ if(*path)g_key_file_set_string(key,"profile",names[0],path);else g_key_file_remove_key(key,"profile",names[0],NULL);
+ if(motion){g_key_file_set_boolean(key,"profile",names[1],true);g_key_file_set_string(key,"profile",names[2],source);}else {g_key_file_remove_key(key,"profile",names[1],NULL);g_key_file_remove_key(key,"profile",names[2],NULL);}
+ int r=cfg_save();if(r){for(int i=0;i<3;i++){if(old[i])g_key_file_set_value(key,"profile",names[i],old[i]);else g_key_file_remove_key(key,"profile",names[i],NULL);}}
+ for(int i=0;i<3;i++)g_free(old[i]);return r;
+}
 int cfg_set_profile_avatar(const char*path){
  if(!path)return -1;if(*path){unsigned char*data=profile_avatar_read(path,NULL);if(!data)return -1;g_free(data);}
- return profile_set_string("avatar_path",path);
+ char*previous=cfg_profile_avatar_animation()?cfg_profile_avatar():NULL;int r=profile_set_avatar(path,NULL,false);if(!r&&previous&&strcmp(previous,path))profile_remove_import(previous);g_free(previous);return r;
+}
+int cfg_set_profile_animation(const char*path,const char*source){
+ if(!profile_avatar_path_valid(source))return -1;gsize len=0;unsigned char*data=profile_avatar_read(path,&len);
+ const unsigned char dimensions[]={0,0,2,64,0,0,1,128};bool ok=data&&len>=24&&data[0]==0x89&&!memcmp(data+16,dimensions,8);g_free(data);if(!ok)return -1;
+ char*previous=cfg_profile_avatar_animation()?cfg_profile_avatar():NULL;int r=profile_set_avatar(path,source,true);if(!r&&previous&&strcmp(previous,path))profile_remove_import(previous);g_free(previous);return r;
 }
 int cfg_set_profile_greeting(int enabled){
  if(!key||(enabled!=0&&enabled!=1))return -1;bool had=g_key_file_has_key(key,"profile","lock_greeting",NULL),old=cfg_profile_greeting();
