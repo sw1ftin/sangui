@@ -1,6 +1,7 @@
 """Private mock compositor; actual lock UI, activity and fixture-only auth."""
 import os
 import hashlib
+import ctypes
 import struct
 import zlib
 import pathlib
@@ -43,8 +44,13 @@ def scenario(exe, root, motion, output=None):
         start=len(server.frames)
         server.until(lambda:not field(primary) and not field(secondary))
         if motion:
-            # Capture full transition after the clock reaches the final frame.
-            server.until(lambda:len(server.frames)>start+8)
+            # Require the actual final native-rendered footer at each scale;
+            # a noisy host can miss intermediate frames, not the terminal UI.
+            refs={surface:preview_footer(exe,root,(640,480),True,server.scales[surface]) for surface in (primary,secondary)}
+            def terminal(surface):
+                scale=server.scales[surface]
+                return crop_hash(last(surface)[2],0,640*scale*4,280*scale,440*scale,80*scale,20*scale)==refs[surface]
+            server.until(lambda:terminal(primary) and terminal(secondary))
         assert not server.unlocks
         if output is not None:
             from PIL import Image
@@ -93,13 +99,35 @@ def scenario(exe, root, motion, output=None):
         server.close();a.close()
 
 
+def crop_hash(data, offset, stride, x, y, w, h):
+    digest=hashlib.sha256()
+    for row in range(y,y+h):
+        pixels=data[offset+row*stride+x*4:offset+row*stride+(x+w)*4]
+        for k in range(3):digest.update(pixels[k::4])
+    return digest.digest()
+
+
+def preview_footer(exe,root,size,hidden,scale=1):
+    path=root/'reference.png';env=dict(os.environ,XDG_CONFIG_HOME=str(root),XDG_RUNTIME_DIR=str(root))
+    env.pop('WAYLAND_SOCKET',None);env.pop('WAYLAND_DISPLAY',None)
+    w,h=size;subprocess.run([exe,'--preview',str(w),str(h),str(scale),'idle-hidden' if hidden else 'idle',path],env=env,check=True)
+    cairo=ctypes.CDLL('libcairo.so.2');load=cairo.cairo_image_surface_create_from_png;load.argtypes=[ctypes.c_char_p];load.restype=ctypes.c_void_p
+    surface=load(os.fsencode(path));status=cairo.cairo_surface_status;status.argtypes=[ctypes.c_void_p];assert status(surface)==0
+    get_stride=cairo.cairo_image_surface_get_stride;get_stride.argtypes=[ctypes.c_void_p]
+    get_data=cairo.cairo_image_surface_get_data;get_data.argtypes=[ctypes.c_void_p];get_data.restype=ctypes.c_void_p
+    flush=cairo.cairo_surface_flush;flush.argtypes=[ctypes.c_void_p];flush(surface)
+    stride=get_stride(surface);data=ctypes.string_at(get_data(surface),stride*h*scale)
+    destroy=cairo.cairo_surface_destroy;destroy.argtypes=[ctypes.c_void_p];destroy(surface)
+    return crop_hash(data,0,stride,(w//2-40)*scale,(h-40)*scale,80*scale,20*scale)
+
+
 class PacedSession(Session):
     """Pace callback events after real buffer commits; count unique content."""
     def __init__(self, conn, hz, size):
         super().__init__(conn, activity=True)
         self.period=1/hz;self.epoch=time.monotonic();self.size=size
         self.callbacks={};self.releases={};self.awaiting={}
-        self.commits=[];self.buffer_ids=set();self.field=False;self.corner=None;self.latest=None
+        self.commits=[];self.buffer_ids=set();self.field=False;self.corner=None;self.latest=None;self.footer=None;self.event_log=[]
     def request(self, oid, op, payload):
         kind=self.objects[oid]
         if kind=='lock' and op==1:
@@ -128,7 +156,8 @@ class PacedSession(Session):
             # Filtering the intentionally uniform wallpaper can round edge and
             # center by 1. Detect the actual contrasting form, not that rounding.
             self.field=max(abs(a-b) for a,b in zip(sample,current))>8
-            hash_value=digest.digest();now=time.monotonic();self.frames.append((oid,ident,hash_value));self.commits.append((now,hash_value));self.buffer_ids.add(ident)
+            self.footer=crop_hash(m,offset,stride,w//2-40,h-40,80,20)
+            hash_value=digest.digest();now=time.monotonic();self.event_log.append((round(now-self.epoch,3),self.field,self.footer.hex()[:8],hash_value.hex()[:8]));self.frames.append((oid,ident,hash_value));self.commits.append((now,hash_value));self.buffer_ids.add(ident)
             tick=self.epoch+(int((now-self.epoch)/self.period)+1)*self.period
             if oid in self.awaiting:self.callbacks[self.awaiting.pop(oid)]=tick
             self.releases[ident]=tick+self.period*.5;return
@@ -162,6 +191,7 @@ def cadence(exe,root,hz,size=(640,480),wallpaper=False):
         photo.write_bytes(b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',800,480,8,2,0,0,0))+chunk(b'IDAT',zlib.compress((b'\0'+b'\xff'*2400)*480))+chunk(b'IEND',b''))
         conf=f'[wallpaper]\nselected={photo}\nauto_palette=false\n[lockscreen]\nbackground=wallpaper\nblur=5\ndim=58\nidle_delay_ms=1000\nmotion=true\n'
     (root/'sangui/config.ini').write_text(conf)
+    footer={hidden:preview_footer(exe,root,size,hidden) for hidden in (False,True)}
     a,b=socket.socketpair();env=dict(os.environ,WAYLAND_SOCKET=str(b.fileno()),XDG_CONFIG_HOME=str(root),XDG_RUNTIME_DIR=str(root))
     env.pop('WAYLAND_DISPLAY',None);env.pop('DBUS_SESSION_BUS_ADDRESS',None)
     proc=subprocess.Popen([exe,'--lock'],env=env,pass_fds=(b.fileno(),),stderr=subprocess.PIPE);b.close()
@@ -181,11 +211,11 @@ def cadence(exe,root,hz,size=(640,480),wallpaper=False):
             deadline=time.monotonic()+.85
             while time.monotonic()<deadline:
                 drain(.05)
-                if field()==wanted and not server.callbacks and not server.awaiting and not server.releases and time.monotonic()-server.commits[-1][0]>=.05:return
-            raise AssertionError(('animation did not settle',wanted,field(),len(server.commits),server.requested_frames))
+                if field()==wanted and server.footer==footer[not wanted] and not server.callbacks and not server.awaiting and not server.releases and time.monotonic()-server.commits[-1][0]>=.05:return
+            raise AssertionError(('animation did not settle',wanted,field(),server.footer.hex()[:8],footer[not wanted].hex()[:8],server.event_log[-8:]))
         def stable_idle(message):
             before=len(server.commits);minute=int(time.time()//60);drain(.12)
-            if minute==int(time.time()//60):assert len(server.commits)==before,message
+            if minute==int(time.time()//60):assert len(server.commits)==before,(message,server.event_log[-8:],footer[True].hex()[:8])
         drain(.12);stable_minute=int(time.time()//60);visible=server.full_rgb_hash()
         first=len(server.commits);callbacks=server.requested_frames
         server.until(lambda:not field());settle(False)
