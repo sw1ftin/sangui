@@ -46,13 +46,19 @@ priv fn home_places_live(h:u64)->Vec<HomePlace> needs {ShmHost} {
     for i in 0..n {let b:[u8;128]=[0;128];let count=ShmHost.home_place_label(h,i,mut b);rows.push(HomePlace{label:std.text.from_utf8_lossy(b[0..std.num.max(0,count).to_u64()])})}
     rows
 }
+priv fn home_live_extent(h:u64,c:HomeConfig,apps:Vec<HomeApp>,history:Vec<HomeUse>)->i32 needs {ShmHost} {
+    let view=ShmHost.home_view(h);let w=ShmHost.width(h);let height=ShmHost.height(h)
+    if view==HOME_PLACES {return std.num.max(0,home_places_live(h).len().to_i32()*42-(height-66))}
+    if view==HOME_POWER_VIEW||ShmHost.home_state(h,1)!=0 {return 0}
+    home_scroll_max(c,apps,history,view,w,height)
+}
 priv fn home_live_cells(h:u64,c:HomeConfig,apps:Vec<HomeApp>,history:Vec<HomeUse>)->Vec<HomeCell> needs {ShmHost} {
     let w=ShmHost.width(h);let height=ShmHost.height(h)
     let pending=ShmHost.home_state(h,1)
     let view=ShmHost.home_view(h)
     let raw_offset=ShmHost.home_state(h,0)
     let places=home_places_live(h)
-    let max_scroll=if view==HOME_PLACES {std.num.max(0,places.len().to_i32()-std.num.max(1,(height-100)/42))*42} else {home_scroll_max(c,apps,history,view,w,height)}
+    let max_scroll=home_live_extent(h,c,apps,history)
     let offset=std.num.min(raw_offset,max_scroll)
     if raw_offset!=offset {ShmHost.home_set_state(h,0,offset)}
     if pending!=0 {home_confirmation(w,height,pending)}
@@ -69,12 +75,15 @@ priv fn home_focus_cells(cells:Vec<HomeCell>)->Vec<i32> {
     indices
 }
 priv fn home_draw_live_cell(h:u64,c:HomeCell,selected:bool,live:bool) needs {ShmHost} {
-    let r=c.rect;let kind=c.action.kind
-    let hover=ShmHost.home_hover(h,r.x,r.y,r.w,r.h)
+    let r=c.rect;let kind=c.action.kind;let hit_rect=home_hit_rect(c)
+    let clipped=c.clip_bottom>c.clip_top
+    if clipped {ShmHost.start_clip(h,0,c.clip_top,ShmHost.width(h),c.clip_bottom-c.clip_top)}
+    defer {if clipped {ShmHost.start_unclip(h)}}
+    let hover=ShmHost.home_hover(h,hit_rect.x,hit_rect.y,hit_rect.w,hit_rect.h)
     let fg=ShmHost.color(4);let muted=ShmHost.color(5)
     if kind==HOME_SECTION {home_label(h,c.label,r,12,1,muted);return}
     if kind==HOME_NONE {home_label(h,c.label,r,12,0,muted);return}
-    if kind!=HOME_DISABLED {ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)}
+    if kind!=HOME_DISABLED {ShmHost.cursor_region(h,hit_rect.x,hit_rect.y,hit_rect.w,hit_rect.h,CURSOR_HAND)}
     if kind==HOME_SEARCH {ShmHost.home_round(h,r.x,r.y,r.w,r.h,11,2,0);ShmHost.home_vector(h,2,r.x+10,r.y+10,5);home_label(h,c.label,Rect{x:r.x+36,y:r.y,w:r.w-44,h:r.h},13,0,muted)}
     else if kind==HOME_LAUNCH&&r.h>=64 {
         if live {ShmHost.home_icon(h,c.action.index,r.x+(r.w-36)/2,r.y+5,36)} else {ShmHost.home_vector(h,9,r.x+(r.w-18)/2,r.y+13,5)}
@@ -124,6 +133,7 @@ priv fn home_render_live(h:u64)->i32 needs {ShmHost} {
     let ready=ShmHost.begin(h);if ready<=0 {return ready}
     let w=ShmHost.width(h);let ht=ShmHost.height(h)
     let apps=home_catalog_live(h);let c=home_live_config(h);let history=home_history_live(h,c,apps)
+    let extent=home_live_extent(h,c,apps,history);ShmHost.home_scroll_sample(h,extent)
     let cells=home_live_cells(h,c,apps,history)
     let choices=home_focus_cells(cells)
     let focus=ShmHost.home_state(h,2)
@@ -170,7 +180,7 @@ priv fn home_render_live(h:u64)->i32 needs {ShmHost} {
                 let focus_pos=0i32
                 for j in 0..choices.len() {if choices[j]==i.to_i32() {focus_pos=j.to_i32()+1}}
                 let item=cell.action.index
-                ShmHost.home_drag_register(h,item,r.x,r.y,r.w,r.h,focus_pos)
+                let visible=home_hit_rect(cell);if visible.h==r.h {ShmHost.home_drag_register(h,item,r.x,r.y,r.w,r.h,focus_pos)}
                 let state=ShmHost.home_drag_offset(h,item,0)
                 if state==1 {if destination<0||intent>0||destination==drag {ShmHost.home_round(h,r.x,r.y,r.w,r.h,9,6,1)}}
                 else {
@@ -191,10 +201,16 @@ priv fn home_render_live(h:u64)->i32 needs {ShmHost} {
             ShmHost.home_center(h,std.bytes.of_str(label),16,52,w-32,24,12,4)
         }
     }
+    if pending==0&&extent>0&&folder_anim==0 {
+        let x=w-5;let top=if view==0 {58}else{54};let viewport=if view==0 {ht-100}else{ht-66}
+        if view>=1000 {let l=home_folder_layout(apps,view,w,ht);x=l.panel.x+l.panel.w-5;top=l.panel.y+46;viewport=std.num.min(l.rows*l.row,l.panel.h-54)}
+        let thumb=std.num.max(18,viewport*viewport/(viewport+extent));let y=top+(viewport-thumb)*ShmHost.home_state(h,0)/extent
+        ShmHost.home_round(h,x,top,2,viewport,1,6,0);ShmHost.home_round(h,x,y,2,thumb,1,5,0)
+    }
     if pending==0&&ShmHost.home_view(h)==0 {ShmHost.rect(h,16,ht-40,w-32,1,ShmHost.color(6))}
     if pending==0&&view!=HOME_POWER_VIEW&&view<1000&&folder_anim==0 {
         for i in 0..cells.len() {
-            let cell=cells[i];let r=cell.rect
+            let cell=cells[i];let r=home_hit_rect(cell)
             if (cell.action.kind==HOME_SESSION||cell.action.kind==HOME_PLACE||cell.action.kind==HOME_POWER||cell.action.kind==HOME_SETTINGS||cell.action.kind==HOME_BROWSE&&cell.rect.w<=40)&&(ShmHost.home_tip(h,r.x,r.y,r.w,r.h)!=0||i.to_i32()==selected) {
                 let tw=std.num.min(w-24,ShmHost.text_width(h,std.bytes.of_str(cell.label),12,0)+24)
                 let x=std.num.max(12,std.num.min(w-12-tw,r.x+(r.w-tw)/2));let y=if r.y<50 {r.y+r.h+4} else {std.num.max(52,r.y-27)}
@@ -226,6 +242,12 @@ priv fn home_event_live(h:u64,event:i32)->i32 needs {ShmHost} {
     } else {
         let key=ShmHost.home_state(h,3);let old=ShmHost.home_state(h,2)
         if key==2||key==3 {
+            let view=ShmHost.home_view(h);let offset=ShmHost.home_state(h,0);let extent=home_live_extent(h,c,apps,history)
+            if view>0&&extent>0&&ShmHost.home_state(h,1)==0 {
+                let step=if view>=1000 {home_folder_layout(apps,view,ShmHost.width(h),ShmHost.height(h)).row}else if view==HOME_PREFS {38}else{42}
+                if key==2&&old<=2&&offset>0 {ShmHost.home_set_state(h,0,offset-step);ShmHost.home_set_state(h,2,2);return 3}
+                if key==3&&old>=choices.len().to_i32()&&offset<extent {ShmHost.home_set_state(h,0,offset+step);return 3}
+            }
             let next=if key==2 {std.num.max(1,old-1)} else {std.num.min(choices.len().to_i32(),old+1)}
             ShmHost.home_set_state(h,2,next);return 3
         }

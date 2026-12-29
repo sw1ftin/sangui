@@ -52,6 +52,13 @@ def main():
             assert (w, h) == (520 * scale, 465 * scale)
             green = sum(row.count(bytes((24, 223, 99))) for row in rows)
             assert green >= 100 * scale * scale, 'native application icon missing'
+        for scale in (1,2):
+            before,after=root/f'home-list-before-{scale}.png',root/f'home-list-after-{scale}.png'
+            subprocess.run([binary,'--home-scroll-fixture',str(scale),before,after],env=env,check=True)
+            w,h,a=load_png(before);w2,h2,b=load_png(after)
+            assert (w,h)==(w2,h2)==(320*scale,200*scale)
+            assert a[:54*scale]==b[:54*scale], 'scroll must not move or overpaint header'
+            assert a[54*scale:]!=b[54*scale:], 'native wheel should move list immediately, not jump page'
         # Headless inspection must not mutate even a malformed/hidden history row.
         assert hist.read_text() == original
         (config / 'start-home.ini').write_text('sections=apps,places\nhistory=off\n')
