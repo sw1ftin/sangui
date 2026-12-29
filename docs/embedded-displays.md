@@ -18,7 +18,14 @@ refresh. No custom modes or guessed capabilities.
 Content and option lists scroll continuously through a bounded logical pixel
 offset, not pagination. Native pointer/wheel input and keyboard focus use the
 same logical rectangles. Navigation or closing cancels an unsubmitted draft.
-The separately reviewed display guardian will own any live explicit Apply,
-15-second confirmation/revert, and independent restoration attempt on UI loss.
-This checkpoint introduces no live display mutation. No compositor config file
-is rewritten; persistent generated includes require a separate explicit choice.
+
+Edits are staged until you choose **Apply**. On a supported compositor, Apply
+tests the layout and can change the live outputs. Choose **Keep** before the
+15-second deadline, which starts before the layout is applied. If you choose
+**Revert**, leave Settings without confirming, or let the deadline expire, the
+guardian attempts to restore the previous layout. Restoration is not guaranteed
+if a monitor disconnects or the compositor or guardian crashes.
+
+After the transaction ends, choose **Refresh** before editing again. Keep does
+not write a compositor config file. See [display configuration safety](display-transactions.md)
+for supported edits and rollback limits.
