@@ -212,7 +212,7 @@ priv fn pulse_network_scroll_fixture()->u8 needs {ShmHost} {
     if pulse_network_draw(h,l,0,u,rows.view_of(),net,1,2,false,false,true)!=1 {return 3u8};ShmHost.cc_render_token(h,1)
     let r=network_scroll_rect(l,1,u.scroll);let xy:[i32;4]=[0;4]
     ShmHost.cc_gesture_fixture(h,1,r.x+10,r.y+10);ShmHost.cc_gesture_fixture(h,2,r.x+10,r.y+10)
-    if ShmHost.cc_pointer(h,mut xy)==0||network_gesture(0,l,u.scroll,20,xy)!=ConnHit{op:0,row:1} {return 4u8}
+    if ShmHost.cc_pointer(h,mut xy)==0||network_gesture(0,l,u.scroll,20,xy)!=(ConnHit{op:0,row:1}) {return 4u8}
     ShmHost.cc_gesture_fixture(h,1,24,l.list_y-1);ShmHost.cc_gesture_fixture(h,2,24,l.list_y-1)
     if ShmHost.cc_pointer(h,mut xy)!=0 {return 5u8}
     ShmHost.cc_gesture_fixture(h,1,r.x+10,r.y+10);u.scroll=network_offset(l,20,9999)
@@ -220,5 +220,5 @@ priv fn pulse_network_scroll_fixture()->u8 needs {ShmHost} {
     ShmHost.cc_gesture_fixture(h,2,r.x+10,r.y+10);if ShmHost.cc_pointer(h,mut xy)!=0 {return 7u8}
     let tail=network_scroll_rect(l,19,u.scroll)
     ShmHost.cc_gesture_fixture(h,1,tail.x+10,tail.y+10);ShmHost.cc_gesture_fixture(h,2,tail.x+10,tail.y+10)
-    if ShmHost.cc_pointer(h,mut xy)==0||network_gesture(0,l,u.scroll,20,xy)!=ConnHit{op:0,row:19} {return 8u8};0u8
+    if ShmHost.cc_pointer(h,mut xy)==0||network_gesture(0,l,u.scroll,20,xy)!=(ConnHit{op:0,row:19}) {return 8u8};0u8
 }
