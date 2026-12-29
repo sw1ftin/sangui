@@ -352,6 +352,15 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
         if draw_menu(preview, pm) != 1 || ShmHost.save(preview, std.bytes.of_str(args[1])) != 0 { return 2u8 }
         return 0u8
     }
+    if args.len()==4&&args[0]=="--runner-scroll-fixture" {
+        let p=ShmHost.preview_scaled(RUNNER_WIDTH,runner_envelope(600),ShmHost.parse_int(std.bytes.of_str(args[1])))
+        if p==0 {return 2u8};defer ShmHost.close(p)
+        ShmHost.mode(p,2);ShmHost.query(p,std.bytes.of_str("scrollapp"));refresh_app_catalog(p)
+        ShmHost.runner_set_capacity(p,7);ShmHost.runner_frame(p,runner_envelope(600),0)
+        if draw_menu(p,2)!=1||ShmHost.save(p,std.bytes.of_str(args[2]))!=0||ShmHost.runner_scroll_fixture(p,0)==0 {return 2u8}
+        if draw_menu(p,2)!=1||ShmHost.runner_scroll_fixture(p,1)==0||ShmHost.save(p,std.bytes.of_str(args[3]))!=0||ShmHost.runner_scroll_fixture(p,2)==0 {return 2u8}
+        return 0u8
+    }
     if args.len()==4&&(args[0]=="--preview-runner-context"||args[0]=="--preview-runner-aliases") {
         let p=ShmHost.preview_scaled(RUNNER_WIDTH,runner_envelope(600),ShmHost.parse_int(std.bytes.of_str(args[1])))
         if p==0 {return 2u8}

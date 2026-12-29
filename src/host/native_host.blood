@@ -379,6 +379,7 @@ priv extern service ShmHost {
     fn runner_row(h:u64,i:i32,y:i32,height:i32) = "sangui_shm_runner_row"
     fn runner_capacity(h:u64)->i32 = "sangui_shm_runner_capacity"
     fn runner_set_capacity(h:u64,n:i32) = "sangui_shm_runner_set_capacity"
+    fn runner_scroll_fixture(h:u64,phase:i32)->i32 = "sangui_shm_runner_scroll_fixture"
     fn runner_offset(h:u64)->i32 = "sangui_shm_runner_offset"
     fn runner_context(h:u64) = "sangui_shm_runner_context"
     fn preview_runner_aliases(h:u64) = "sangui_shm_preview_runner_aliases"

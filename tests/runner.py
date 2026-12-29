@@ -37,4 +37,15 @@ with tempfile.TemporaryDirectory() as d:
             # Foreground pixels extend past the list's painted material without changing the layer size.
             cy=140 if bottom else 220
             assert ctx.getpixel((400*scale,cy*scale))[3]==255
+    for i in range(12):
+        (apps/f"scrollapp-{i}.desktop").write_text(f"[Desktop Entry]\nType=Application\nName=ScrollApp {i:02}\nExec=/bin/true\n")
+    for position in ("center","bottom","top"):
+        (cfg/"config.ini").write_text("[runner]\nposition="+position+"\n")
+        for scale in (1,2):
+            a,b=root/"scroll-before.png",root/"scroll-after.png"
+            subprocess.run([binary,"--runner-scroll-fixture",str(scale),a,b],env=env,check=True)
+            before=Image.open(a).convert("RGBA");after=Image.open(b).convert("RGBA")
+            field=(0,302*scale,580*scale,362*scale) if position=="bottom" else (0,0,580*scale,60*scale)
+            assert ImageChops.difference(before.crop(field),after.crop(field)).convert("RGB").getbbox() is None
+            assert ImageChops.difference(before,after).convert("RGB").getbbox() is not None
 print("PASS: actual input-only runner, same field pixels during 120ms reveal, centered, top and bottom, 1×/2×")
