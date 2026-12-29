@@ -32,7 +32,7 @@ static gboolean credential_token(const char *s,size_t limit,const char *extra){
  if(!s)return FALSE;size_t n=strlen(s);if(!n||n>limit)return FALSE;
  for(size_t i=0;i<n;i++)if(!g_ascii_isalnum(s[i])&&!strchr(extra,s[i]))return FALSE;return TRUE;
 }
-static gboolean valid_scope(int s){return s>0&&(s&15)==s&&(s&3)&&(!(s&4)||(s&1))&&(!(s&8)||(s&2));}
+static gboolean valid_scope(int s){return s>=1&&s<=3;}
 static gboolean credentials_pack(const GoogleOAuthClient *c,const char *refresh,int scopes,GoogleSecret *packed){
  if(!c||!valid_scope(scopes)||!credential_token(c->id,256,"-._")||!g_str_has_suffix(c->id,".apps.googleusercontent.com")||
     !credential_token(c->secret,512,"-._~+/=")||!credential_token(refresh,4096,"-._~+/="))return FALSE;
@@ -117,7 +117,7 @@ static int provider_read_with(const GoogleProviderOps *ops,gboolean enabled,gboo
  int provider=operation<=GOOGLE_HTTP_EVENTS?1:2;
  if(list?(!sources||rows||source||cursor||min||max):(!rows||sources||!source))return outcome(result,GOOGLE_PROVIDER_ERROR,0);
  if(provider_cancelled(cancel))return outcome(result,GOOGLE_PROVIDER_CANCELLED,0);
- if(!(session->token.scopes&provider))return outcome(result,GOOGLE_PROVIDER_REAUTHORIZE,0);
+ if(!valid_scope(session->token.scopes)||!(session->token.scopes&provider))return outcome(result,GOOGLE_PROVIDER_REAUTHORIZE,0);
  if(session->expires_at<=g_get_monotonic_time()+15*G_USEC_PER_SEC||!session->token.access[0])return outcome(result,GOOGLE_PROVIDER_NEEDS_TOKEN,0);
  if(!ops->http_available()||!ops->get)return outcome(result,GOOGLE_PROVIDER_UNAVAILABLE,0);
  GoogleHttpResponse response={0};uint32_t retry=0;int status=GOOGLE_PROVIDER_ERROR;

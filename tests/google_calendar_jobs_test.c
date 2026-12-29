@@ -61,7 +61,7 @@ int main(void){
  GoogleJobs*j=jobs_new_with(&ops);assert(j);GoogleJobRequest q={0};GoogleJobInfo info={0};
  q.kind=GOOGLE_JOB_EVENTS;q.scopes=1;strcpy(q.connection,"00112233445566778899aabbccddeeff");strcpy(q.source,"fixture");
  assert(!google_jobs_start(j,&q)&&!reads&&!refreshes);
- q.enabled=TRUE;q.demand=TRUE;uint64_t id=google_jobs_start(j,&q);assert(id);wait_done(j,id,&info);assert(info.status==0&&info.count==1&&reads==1&&refreshes==1);
+ q.enabled=TRUE;q.demand=TRUE;for(int mask=4;mask<=15;mask++){q.scopes=mask;assert(!google_jobs_start(j,&q)&&!reads&&!refreshes);}q.scopes=1;uint64_t id=google_jobs_start(j,&q);assert(id);wait_done(j,id,&info);assert(info.status==0&&info.count==1&&reads==1&&refreshes==1);
  char out[64];assert(google_jobs_text(j,id,0,GOOGLE_JOB_TITLE,out,sizeof out)==(int)strlen("Inert event")&&!strcmp(out,"Inert event"));
  assert(google_jobs_text(j,id,-1,GOOGLE_JOB_CURSOR,out,sizeof out)==(int)strlen("fixture-cursor")&&!strcmp(out,"fixture-cursor"));
  int64_t facts[8];assert(google_jobs_facts(j,id,0,facts,8)==0&&facts[0]==1&&facts[2]>facts[1]);
@@ -72,7 +72,7 @@ int main(void){
  char *root=g_dir_make_tmp("sangui-google-client-XXXXXX",NULL);assert(root);char *file=g_build_filename(root,"client.json",NULL),*link=g_build_filename(root,"link.json",NULL);
  assert(g_file_set_contents(file,"{\"installed\":{\"client_id\":\"123-fixture.apps.googleusercontent.com\",\"client_secret\":\"inert-secret\"}}",-1,NULL));assert(!symlink(file,link));
  q.kind=GOOGLE_JOB_CONNECT;q.explicit_action=FALSE;g_strlcpy(q.client_file,file,sizeof q.client_file);assert(!google_jobs_start(j,&q)&&!connects);
- q.explicit_action=TRUE;g_strlcpy(q.client_file,link,sizeof q.client_file);id=google_jobs_start(j,&q);assert(id);wait_done(j,id,&info);assert(info.status==GOOGLE_PROVIDER_ERROR&&!connects);assert(!google_jobs_consume(j,id));
+ q.explicit_action=TRUE;for(int mask=4;mask<=15;mask++){q.scopes=mask;assert(!google_jobs_start(j,&q)&&!connects);}q.scopes=1;g_strlcpy(q.client_file,link,sizeof q.client_file);id=google_jobs_start(j,&q);assert(id);wait_done(j,id,&info);assert(info.status==GOOGLE_PROVIDER_ERROR&&!connects);assert(!google_jobs_consume(j,id));
  g_strlcpy(q.client_file,file,sizeof q.client_file);id=google_jobs_start(j,&q);assert(id);wait_done(j,id,&info);assert(info.status==0&&connects==1&&info.scopes==1);assert(!google_jobs_consume(j,id));
  assert(!unlink(link)&&!unlink(file)&&!rmdir(root));g_free(link);g_free(file);g_free(root);
  q.kind=GOOGLE_JOB_DISCONNECT;q.demand=FALSE;q.explicit_action=FALSE;assert(!google_jobs_start(j,&q));q.explicit_action=TRUE;id=google_jobs_start(j,&q);assert(id);wait_done(j,id,&info);assert(info.status==0);assert(!google_jobs_consume(j,id));

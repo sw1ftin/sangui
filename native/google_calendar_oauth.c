@@ -6,9 +6,7 @@
 
 #define OAUTH_LIMIT 32768u
 #define SCOPE_CALENDAR "https://www.googleapis.com/auth/calendar.readonly"
-#define SCOPE_CALENDAR_WRITE "https://www.googleapis.com/auth/calendar.events"
 #define SCOPE_TASKS "https://www.googleapis.com/auth/tasks.readonly"
-#define SCOPE_TASKS_WRITE "https://www.googleapis.com/auth/tasks"
 
 static void oauth_wipe(void *p,size_t n){volatile uint8_t *q=p;while(n--)*q++=0;}
 void google_oauth_client_clear(GoogleOAuthClient *c){if(c)oauth_wipe(c,sizeof *c);}
@@ -22,7 +20,7 @@ static gboolean client_valid(const GoogleOAuthClient *c){
  return c&&ascii_token(c->id,1,256,"-._")&&g_str_has_suffix(c->id,".apps.googleusercontent.com")&&ascii_token(c->secret,1,512,"-._~+/=");
 }
 static gboolean scopes_valid(int scopes){
- return scopes>0&&(scopes&15)==scopes&&(scopes&3)&&(!(scopes&4)||(scopes&1))&&(!(scopes&8)||(scopes&2));
+ return scopes>=1&&scopes<=3;
 }
 static json_object *oauth_object(const uint8_t *body,size_t length){
  if(!body||!length||length>OAUTH_LIMIT||memchr(body,0,length)||!g_utf8_validate((const gchar*)body,(gssize)length,NULL))return NULL;
@@ -77,8 +75,7 @@ char *google_oauth_auth_url(const GoogleOAuthClient *client,const GoogleOAuthAtt
  char *challenge=google_oauth_challenge(attempt->verifier);if(!challenge)return NULL;
  char *redirect=redirect_uri(attempt->port);GString *scopes=g_string_new(NULL);
  if(attempt->scopes&1)scope_add(scopes,SCOPE_CALENDAR);
- if(attempt->scopes&4)scope_add(scopes,SCOPE_CALENDAR_WRITE);
- if(attempt->scopes&2)scope_add(scopes,(attempt->scopes&8)?SCOPE_TASKS_WRITE:SCOPE_TASKS);
+ if(attempt->scopes&2)scope_add(scopes,SCOPE_TASKS);
  GString *url=g_string_new("https://accounts.google.com/o/oauth2/v2/auth?");
  param(url,"client_id",client->id);param(url,"redirect_uri",redirect);param(url,"response_type","code");param(url,"scope",scopes->str);
  param(url,"access_type","offline");param(url,"prompt","consent");param(url,"state",attempt->state);param(url,"code_challenge",challenge);param(url,"code_challenge_method","S256");
@@ -89,7 +86,7 @@ static gboolean fixed_equal(const char *a,const char *b,size_t length){
 }
 static void wipe_str(char *s){if(s){oauth_wipe(s,strlen(s));g_free(s);}}
 int google_oauth_callback(GoogleOAuthAttempt *attempt,const char *target){
- if(!attempt||attempt->consumed||!attempt->state[0]||!target||strlen(target)>8192||!g_str_has_prefix(target,"/?")||strchr(target,'#'))return -1;
+ if(!attempt||attempt->consumed||!scopes_valid(attempt->scopes)||!attempt->state[0]||!target||strlen(target)>8192||!g_str_has_prefix(target,"/?")||strchr(target,'#'))return -1;
  char *state=NULL,*code=NULL,*error=NULL;gboolean valid=TRUE;
  const char *p=target+2;
  while(*p&&valid){const char *end=strchr(p,'&');if(!end)end=p+strlen(p);const char *eq=memchr(p,'=',(size_t)(end-p));
@@ -115,7 +112,7 @@ static int finish_form(GString *s,GoogleSecret *form){
 }
 int google_oauth_code_form(const GoogleOAuthClient *client,const GoogleOAuthAttempt *attempt,GoogleSecret *form){
  if(!form)return -1;google_secret_clear_value(form);
- if(!client_valid(client)||!attempt||!attempt->consumed||attempt->port<1024||!ascii_token(attempt->code,1,4096,"-._~+/=")||!ascii_token(attempt->verifier,43,43,"-_"))return -1;
+ if(!client_valid(client)||!attempt||!attempt->consumed||!scopes_valid(attempt->scopes)||attempt->port<1024||!ascii_token(attempt->code,1,4096,"-._~+/=")||!ascii_token(attempt->verifier,43,43,"-_"))return -1;
  GString *s=g_string_new(NULL);char *redirect=redirect_uri(attempt->port);
  param(s,"grant_type","authorization_code");param(s,"client_id",client->id);param(s,"client_secret",client->secret);param(s,"redirect_uri",redirect);param(s,"code",attempt->code);param(s,"code_verifier",attempt->verifier);g_free(redirect);return finish_form(s,form);
 }
@@ -128,15 +125,13 @@ static int scope_parse(const char *scope){
  if(!scope||!*scope||strlen(scope)>4096)return 0;char **parts=g_strsplit(scope," ",-1);int result=0;
  for(size_t i=0;parts[i];i++){
   if(!strcmp(parts[i],SCOPE_CALENDAR))result|=1;
-  else if(!strcmp(parts[i],SCOPE_CALENDAR_WRITE))result|=4;
   else if(!strcmp(parts[i],SCOPE_TASKS))result|=2;
-  else if(!strcmp(parts[i],SCOPE_TASKS_WRITE))result|=2|8;
   else if(*parts[i]){result=0;break;}
  }
  g_strfreev(parts);return scopes_valid(result)?result:0;
 }
 int google_oauth_token_parse(const uint8_t *body,size_t length,int requested,int previous,gboolean initial,GoogleOAuthToken *token){
- if(!token)return -1;google_oauth_token_clear(token);if(!scopes_valid(requested))return -1;
+ if(!token)return -1;google_oauth_token_clear(token);if(!scopes_valid(requested)||(!initial&&!scopes_valid(previous)))return -1;
  json_object *obj=oauth_object(body,length),*expires=NULL,*error=NULL;const char *access=NULL,*refresh=NULL,*type=NULL,*scope=NULL;
  if(!obj)return -1;
  gboolean ok=!json_object_object_get_ex(obj,"error",&error)&&oauth_string(obj,"access_token",&access,TRUE)&&oauth_string(obj,"refresh_token",&refresh,initial)&&

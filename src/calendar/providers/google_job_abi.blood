@@ -26,11 +26,11 @@ priv fn google_job_identity(s:str)->bool {
     true
 }
 priv fn google_job_payload(r:GoogleJobRequest)->Vec<u8> {
-    if r.kind<1||r.kind>6||!google_job_identity(r.connection)||r.scopes<0||(r.scopes&15)!=r.scopes||
+    if r.kind<1||r.kind>6||!google_job_identity(r.connection)||r.scopes<0||r.scopes>3||
        !remote_text_valid(r.source,512,true)||!remote_text_valid(r.page,2048,true)||!remote_text_valid(r.cursor,2048,true)||
        !remote_text_valid(r.min,64,true)||!remote_text_valid(r.max,64,true)||!remote_text_valid(r.client_file,4095,true) {return []}
     if r.kind==2 {if !r.explicit_action {return []}}
-    else if !r.enabled {return []}
+    else if !r.enabled||r.scopes==0 {return []}
     else if r.kind==1 {if !r.explicit_action||!r.client_file.starts_with("/")||(r.scopes&3)==0 {return []}}
     else {
         if !r.demand||r.client_file!=""||r.unlock&&!r.explicit_action||r.scopes&(if r.kind>=5 {2} else {1})==0 {return []}
@@ -54,7 +54,7 @@ priv struct GoogleJobInfo {valid:bool,phase:i32,kind:i32,status:i32,count:i32,sc
 priv fn google_job_invalid()->GoogleJobInfo {GoogleJobInfo{valid:false,phase:0,kind:0,status:0,count:0,scopes:0,retry:0}}
 priv fn google_job_info(h:u64,id:u64)->GoogleJobInfo needs {GoogleJobsHost} {
     let raw=Vec.filled<i32>(6,0)
-    if h==0||id==0||GoogleJobsHost.info(h,id,mut raw.view_of_mut())!=0||raw[0]<1||raw[0]>2||raw[1]<1||raw[1]>6||raw[2]<0||raw[2]>9||raw[3]<0||raw[3]>500||raw[4]<0||(raw[4]&15)!=raw[4]||raw[5]<0 {return google_job_invalid()}
+    if h==0||id==0||GoogleJobsHost.info(h,id,mut raw.view_of_mut())!=0||raw[0]<1||raw[0]>2||raw[1]<1||raw[1]>6||raw[2]<0||raw[2]>9||raw[3]<0||raw[3]>500||raw[4]<0||raw[4]>3||raw[5]<0 {return google_job_invalid()}
     GoogleJobInfo{valid:true,phase:raw[0],kind:raw[1],status:raw[2],count:raw[3],scopes:raw[4],retry:raw[5].to_u64()}
 }
 priv struct GoogleJobText {valid:bool,text:str}

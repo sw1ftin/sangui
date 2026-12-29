@@ -3,8 +3,6 @@
 #include "google_calendar_secret.h"
 #define GOOGLE_OAUTH_CALENDAR_READ 1
 #define GOOGLE_OAUTH_TASKS_READ 2
-#define GOOGLE_OAUTH_CALENDAR_WRITE 4
-#define GOOGLE_OAUTH_TASKS_WRITE 8
 typedef struct {char id[257],secret[513];} GoogleOAuthClient;
 typedef struct {char state[44],verifier[44],code[4097];uint16_t port;int scopes;gboolean consumed;} GoogleOAuthAttempt;
 typedef struct {char access[4097],refresh[4097];int scopes;uint32_t expires;} GoogleOAuthToken;

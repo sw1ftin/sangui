@@ -40,8 +40,8 @@ static gboolean request_valid(const GoogleJobRequest *r){
  !memchr(r->source,0,sizeof r->source)||!memchr(r->page,0,sizeof r->page)||!memchr(r->cursor,0,sizeof r->cursor)||
  !memchr(r->min,0,sizeof r->min)||!memchr(r->max,0,sizeof r->max)||!memchr(r->client_file,0,sizeof r->client_file))return FALSE;
  if(r->kind==GOOGLE_JOB_DISCONNECT)return r->explicit_action;
- if(!r->enabled)return FALSE;
- if(r->kind==GOOGLE_JOB_CONNECT)return r->explicit_action&&r->client_file[0]=='/'&&r->scopes>0&&(r->scopes&15)==r->scopes&&(r->scopes&3);
+ if(!r->enabled||r->scopes<1||r->scopes>3)return FALSE;
+ if(r->kind==GOOGLE_JOB_CONNECT)return r->explicit_action&&r->client_file[0]=='/';
  if(!r->demand||r->client_file[0])return FALSE;
  gboolean tasks=r->kind==GOOGLE_JOB_TASK_LISTS||r->kind==GOOGLE_JOB_TASKS;
  gboolean list=r->kind==GOOGLE_JOB_CALENDARS||r->kind==GOOGLE_JOB_TASK_LISTS;
@@ -73,7 +73,7 @@ static gpointer run_job(gpointer data){
  }else{
   int op=r->kind-GOOGLE_JOB_CALENDARS+GOOGLE_HTTP_CALENDAR_LIST;
   int scope=op<=GOOGLE_HTTP_EVENTS?1:2;
-  if(strcmp(j->session.connection,r->connection)||j->session.expires_at<=g_get_monotonic_time()+15*G_USEC_PER_SEC||!j->session.token.access[0]){
+  if(strcmp(j->session.connection,r->connection)||j->session.expires_at<=g_get_monotonic_time()+15*G_USEC_PER_SEC||!j->session.token.access[0]||j->session.token.scopes<1||j->session.token.scopes>3||!(j->session.token.scopes&scope)){
    j->ops.refresh(TRUE,r->connection,scope,r->unlock,w->cancel,&j->session,&result);
   }else result.status=GOOGLE_PROVIDER_OK;
   if(result.status==GOOGLE_PROVIDER_OK){
