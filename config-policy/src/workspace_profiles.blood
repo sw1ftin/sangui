@@ -129,7 +129,7 @@ pub fn workspace_preset(kind:i32)->Option<WorkspaceAppearance> {
     let _=widget_live_change(mut p,0,0,0,2,"workspaces",0)
     let _=widget_live_change(mut p,0,1,0,2,"start",0)
     let _=widget_live_change(mut p,0,1,0,2,"tasks",0)
-    if kind==0 {let _=widget_live_change(mut p,0,2,0,2,"media",0)}
+    if kind==0 {let _=widget_live_change(mut p,0,2,0,2,"media",1)}
     if kind==1 {let _=widget_live_change(mut p,0,2,0,2,"gpu",0)}
     if kind==2 {let _=widget_live_change(mut p,0,2,0,2,"network",0);let _=widget_live_change(mut p,0,2,0,2,"control-center",0)}
     let _=widget_live_change(mut p,0,2,0,2,"tray",0)
@@ -153,7 +153,7 @@ priv fn workspace_write_bytes(value:str,mut out:[u8])->i32 {
     let bytes=std.bytes.of_str(value);if bytes.len()>out.len() {return -1}
     for i in 0..bytes.len() {out[i]=bytes[i]};bytes.len().to_i32()
 }
-@c_fn("sangui_shm_workspace_action")
+@c_fn("sangui_shm_cfg_workspace_action")
 priv fn workspace_action(raw:[u8],panel:[u8],wall:[u8],padding:i32,gap:i32,dnd:i32,action:i32,target:i32,mut out:[u8],mut apply_panel:[u8],mut apply_wall:[u8],mut meta:[i32])->i32 {
     if raw.len()>524288||panel.len()>16384||wall.len()>4095||meta.len()<8||(dnd!=0&&dnd!=1) {return -1}
     if workspace_decode(std.text.from_utf8_lossy(raw)) is .Some(state) {
@@ -182,7 +182,7 @@ priv fn workspace_action(raw:[u8],panel:[u8],wall:[u8],padding:i32,gap:i32,dnd:i
     }
     -1
 }
-@c_fn("sangui_shm_workspace_meta")
+@c_fn("sangui_shm_cfg_workspace_meta")
 priv fn workspace_meta(raw:[u8],selection:i32,mut meta:[i32])->i32 {
     if meta.len()<19 {return 0}
     if workspace_decode(std.text.from_utf8_lossy(raw)) is .Some(state) {

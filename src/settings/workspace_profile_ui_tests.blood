@@ -2,23 +2,23 @@ namespace sangui
 
 test "profile selection preview is local and actions are gated" {
     let v=workspace_ui(600,680,3,0,1,1)
-    assert v.visible==3&&v.selected==1&&v.active==1
-    assert workspace_ui_hit(v,30,160)==101
-    assert workspace_ui_hit(v,30,214)==102
-    assert workspace_ui_hit(v,v.apply_x+5,v.apply_y+5)==0
-    assert workspace_ui_hit(v,v.delete_x+5,v.actions_y+5)==0
+    assert v.selected==1&&v.active==1
+    assert workspace_ui_hit(v,30,198)==101
+    assert workspace_ui_hit(v,30,242)==102
+    assert workspace_ui_hit(v,v.apply_x+v.action_w+12,v.actions_y+5)==0
+    assert workspace_ui_hit(v,v.clone_x+5,v.actions_y+5)==3
     let preview=workspace_ui(600,680,3,0,2,1)
-    assert workspace_ui_hit(preview,preview.apply_x+5,preview.apply_y+5)==1
-    assert workspace_ui_hit(preview,preview.delete_x+5,preview.actions_y+5)==4
+    assert workspace_ui_hit(preview,preview.apply_x+preview.action_w+12,preview.actions_y+5)==1
 }
 
-test "profile list scrolling fits narrow settings without overlapping footer" {
+test "profile list scroll uses bounded continuous pixels and clips the footer" {
     let v=workspace_ui(600,430,16,15,16,1)
-    assert v.visible>0&&v.scroll+v.visible==16
-    assert v.list_y+v.visible*54<=v.create_y
-    assert v.actions_y+32<=v.apply_y
-    assert v.apply_y+38<=430
-    assert workspace_ui_hit(v,30,v.list_y+10)==100+v.scroll+1
+    assert v.scroll==15&&v.list_y+v.list_h<v.actions_y
+    assert workspace_ui_hit(v,30,v.list_y+1)==101
+    assert workspace_ui_hit(v,30,v.list_y+35)==102
+    assert workspace_ui_scroll(600,430,16,15,5)==20
+    assert workspace_ui_hit(v,30,v.list_y+v.list_h)==0
+    assert v.actions_y+38<=430
 }
 
 test "profile preview includes actual live widget types in every preset" {
@@ -31,9 +31,9 @@ test "profile preview includes actual live widget types in every preset" {
 
 test "empty workspace profile list offers explicit presets without implicit apply" {
     let v=workspace_ui(600,680,0,0,0,0)
-    assert workspace_ui_hit(v,30,160)==6
-    assert workspace_ui_hit(v,30,214)==7
-    assert workspace_ui_hit(v,30,268)==8
-    assert workspace_ui_hit(v,v.apply_x+5,v.apply_y+5)==0
-    assert workspace_ui_hit(v,30,v.create_y+5)==5
+    assert workspace_ui_hit(v,30,150)==6
+    assert workspace_ui_hit(v,30+v.preset_w+8,150)==7
+    assert workspace_ui_hit(v,30+2*(v.preset_w+8),150)==8
+    assert workspace_ui_hit(v,v.apply_x+v.action_w+12,v.actions_y+5)==0
+    assert workspace_ui_hit(v,30+3*(v.preset_w+8),150)==5
 }

@@ -33,7 +33,7 @@ int cfg_workspace_action(int action,int id,int dnd,int out[2]){
  struct wi_snapshot current={0};wi_snapshot_write(&current);int panel_len=sangui_shm_cfg_widget_encode(current.meta,3,current.fields,64*7,current.kinds,64*80,panel,sizeof panel);if(panel_len<=0||panel_len>16384)goto done;
  const char*wall=cfg_wallpaper_name();size_t wall_len=strlen(wall);if(wall_len>4095||((action==1||action==5)&&!workspace_wallpaper_valid(wall)))goto done;
  next=g_try_malloc0(WORKSPACE_STATE_LIMIT+1);if(!next)goto done;
- int n=sangui_shm_workspace_action((const uint8_t*)state,strlen(state),panel,panel_len,(const uint8_t*)wall,wall_len,cfg_padding(),cfg_gap(),dnd,action,id,next,WORKSPACE_STATE_LIMIT,apply_panel,16384,apply_wall,4095,meta,8);
+ int n=sangui_shm_cfg_workspace_action((const uint8_t*)state,strlen(state),panel,panel_len,(const uint8_t*)wall,wall_len,cfg_padding(),cfg_gap(),dnd,action,id,next,WORKSPACE_STATE_LIMIT,apply_panel,16384,apply_wall,4095,meta,8);
  if(n<=0||n>(int)WORKSPACE_STATE_LIMIT||meta[0]<=0)goto done;if(!meta[1]){out[0]=meta[0];result=1;goto done;}
  if(meta[2]&&(meta[6]<=0||meta[6]>16384||meta[7]<=0||meta[7]>4095||!workspace_panel_apply(fresh,apply_panel,meta[6],meta[3],meta[4],(const char*)apply_wall)))goto done;
  g_key_file_set_string(fresh,"workspace-profiles","state-v1",(const char*)next);gsize len=0;encoded=g_key_file_to_data(fresh,&len,NULL);if(!encoded||len>WORKSPACE_CONFIG_LIMIT||g_mkdir_with_parents(root,0700)<0)goto done;

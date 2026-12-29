@@ -375,6 +375,8 @@ priv extern service ShmHost {
     fn preview_settings_search(h:u64,q:[u8]) = "sangui_shm_preview_settings_search"
     fn settings_profile(h:u64) = "sangui_shm_settings_profile"
     fn settings(h: u64) = "sangui_shm_settings"
+    fn workspace_intent(h:u64,mut out:[i32])->i32="sangui_shm_workspace_intent"
+    fn workspace_execute(h:u64,action:i32,id:i32,dnd:i32,mut out:[i32])->i32="sangui_shm_workspace_execute"
     fn settings_event(h: u64, event: i32) -> i32 = "sangui_shm_settings_event"
     fn tray_open() = "sangui_shm_tray_open"
     fn tray_overflow_event(h: u64, event: i32) -> i32 = "sangui_shm_tray_overflow_event"

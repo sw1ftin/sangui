@@ -501,6 +501,13 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                     settings_search_prepare(settings)
                     let device_event=device_live_event(settings,se,mut device_ui,cc_state,conn_owner)
                     let result=if device_event.consumed {0} else {ShmHost.settings_event(settings,se)}
+                    let profile_intent:[i32;2]=[0;2]
+                    if ShmHost.workspace_intent(settings,mut profile_intent)!=0 {
+                        let profile_result:[i32;2]=[0;2]
+                        let rc=ShmHost.workspace_execute(settings,profile_intent[0],profile_intent[1],if notifications.state.dnd {1}else{0},mut profile_result)
+                        if rc==2 {notice_dnd(mut notifications.state,profile_result[1]!=0);plan_dirty=true;retry_panels=true;refresh_palette();dirty=true;menu_dirty=true}
+                        settings_dirty=true
+                    }
                     if device_event.changed {settings_dirty=true;dirty=true;menu_dirty=true}
                     ShmHost.clip_sync(probe)
                     if result == 1 { plan_dirty=true;retry_panels=true;refresh_palette(); let _export=export_target_themes(mut app_theme_state); dirty = true; settings_dirty = true; menu_dirty=true }

@@ -6,12 +6,12 @@
 /* Stable internal page IDs shared with the existing controls and CLI routing. */
 enum { SG_PANEL=0, SG_THEMES, SG_LEGACY, SG_LANGUAGE, SG_TRAY, SG_PLUGINS,
  SG_TRANSPARENCY, SG_WALLPAPER, SG_LOCK, SG_SCREENSHOT, SG_PROFILE, SG_DISPLAYS,
- SG_STYLE, SG_PANEL_BEHAVIOR, SG_LAUNCHER, SG_SERVICES, SG_PLACES, SG_VIDEO, SG_ICONS, SG_UPDATES, SG_APP_ICONS, SG_NOTIFICATIONS, SG_IDLE, SG_CLOCK, SG_AUTOSTART=25, SG_DEFAULT_APPS=26, SG_INPUT=27, SG_NIGHT=28, SG_PHYSICAL_DISPLAYS=34, SG_NETWORK=40, SG_BLUETOOTH=41, SG_SOUND=42, SG_BRIGHTNESS=43, SG_POWER=44 };
+ SG_STYLE, SG_PANEL_BEHAVIOR, SG_LAUNCHER, SG_SERVICES, SG_PLACES, SG_VIDEO, SG_ICONS, SG_UPDATES, SG_APP_ICONS, SG_NOTIFICATIONS, SG_IDLE, SG_CLOCK, SG_AUTOSTART=25, SG_DEFAULT_APPS=26, SG_INPUT=27, SG_NIGHT=28, SG_PHYSICAL_DISPLAYS=34, SG_NETWORK=40, SG_BLUETOOTH=41, SG_SOUND=42, SG_BRIGHTNESS=43, SG_POWER=44, SG_WORKSPACE_PROFILES=46 };
 enum { SG_PROFILE_GROUP, SG_APPEARANCE_GROUP, SG_PANEL_GROUP, SG_LAUNCHER_GROUP,
  SG_TOOLS_GROUP, SG_SECURITY_GROUP, SG_DISPLAY_GROUP, SG_DEVICES_GROUP };
 struct sg_group {const char*name;int pages[6];};
 static const struct sg_group sg_groups[]={
- {"Profile",{SG_PROFILE,-1}},
+ {"Profile",{SG_PROFILE,SG_WORKSPACE_PROFILES,-1}},
  {"Appearance",{SG_THEMES,SG_STYLE,SG_TRANSPARENCY,SG_WALLPAPER,SG_ICONS,SG_APP_ICONS}},
  {"Panel",{SG_PANEL,SG_PANEL_BEHAVIOR,SG_LANGUAGE,SG_TRAY,SG_DISPLAYS,SG_CLOCK}},
  {"Launcher",{SG_LAUNCHER,SG_PLACES,SG_AUTOSTART,SG_DEFAULT_APPS,-1}},
@@ -33,6 +33,7 @@ static const struct sg_page sg_pages[]={
  [SG_LOCK]={SG_SECURITY_GROUP,"Lock screen","Configure the optional native secure locker","Lock screen"},
  [SG_SCREENSHOT]={SG_TOOLS_GROUP,"Screenshots","Capture, annotate and export preferences","Screenshots"},
  [SG_PROFILE]={SG_PROFILE_GROUP,"Your profile","Optional local appearance. Never changes your login or authentication.","Profile"},
+ [SG_WORKSPACE_PROFILES]={SG_PROFILE_GROUP,"Workspace profiles","Manually switch panel layout, wallpaper and Do Not Disturb","Workspaces"},
  [SG_DISPLAYS]={SG_PANEL_GROUP,"Displays","Choose which outputs host the panel","Displays"},
  [SG_STYLE]={SG_APPEARANCE_GROUP,"Visual style","Typeface, scale, background and motion","Style"},
  [SG_PANEL_BEHAVIOR]={SG_PANEL_GROUP,"Panel behavior","Dock layout and interaction","Behavior"},
@@ -65,6 +66,7 @@ static inline int settings_group_page(int group,int index){return index>=0&&inde
 struct sg_item{int page,row;const char*label,*keywords;};
 /* Rows map to the real action/slot row, not a second copy of state. */
 static const struct sg_item sg_items[]={
+ {SG_WORKSPACE_PROFILES,0,"Workspace profiles","save clone apply work gaming laptop layout wallpaper do not disturb"},
  {SG_PROFILE,0,"Display name","profile nickname name greeting"},
  {SG_PROFILE,1,"Avatar","profile local photo image"},
  {SG_PROFILE,2,"Lock greeting","profile welcome lockscreen"},

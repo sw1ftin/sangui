@@ -1,31 +1,17 @@
 # Workspace profiles
 
-Profiles group Sangui's panel layout, panel spacing, wallpaper selection and notification DND. They do not represent Linux users or compositor workspaces.
+Workspace profiles are manual Sangui presentation snapshots: panel widget layout, padding/gap, the global wallpaper selection, and notification Do Not Disturb. They are separate from Linux users, compositor workspaces and the appearance identity profile.
 
-The model is stored independently of the appearance identity profile and global service settings. It supports explicit create-from-current, clone, rename, edit, delete and switch. Work, Gaming and Laptop presets are optional starting points, not defaults silently applied to an existing installation. Gaming has DND and a compact panel; Work includes media; Laptop includes network and controls.
+Open Settings → Profile → Workspaces. Work, Gaming and Laptop create or select optional presets; they do not activate anything. **Save current** creates a saved snapshot, **Clone** copies the selected saved snapshot, and **Apply profile** is the only action that changes the active presentation. Names are unique and generated for new snapshots. Selection alone never writes configuration. The active profile's current presentation is captured when switching away, so layout edits made in normal Settings are retained. The currently active profile cannot be reapplied.
 
-## Persistence contract
+## Persistence and scope
 
-The versioned, bounded `[workspace-profiles] state-v1` value contains stable numeric IDs, unique names, an active ID and only allowlisted presentation fields. The panel payload reuses the active widget schema and removes its transient undo state. Plugin widgets are refused in snapshots; profiles cannot select external code or enable any service.
+The versioned, bounded `[workspace-profiles] state-v1` value contains stable numeric IDs, unique names, an active ID and only allowlisted presentation fields. The panel payload reuses the active widget schema and removes transient undo state. Profile names and payloads are validated in Blood, and native application validates supported local wallpaper and widget types again.
 
-The later native integration must read and validate an entire candidate before mutation:
+Native operations compare the observed presentation/profile state against a fresh configuration snapshot, preserve unrelated keys from that disk snapshot, then recheck the file immediately before one consistent, durable replacement. Invalid or stale configuration, unsupported widgets, invalid local wallpaper, malformed data or failed storage leaves the profile and live presentation unchanged. This check is not a lock against an unrelated editor that writes after the final comparison. Final-component symlinks and non-regular configuration files are rejected.
 
-1. Capture the canonical current panel and appearance, without changing global service preferences.
-2. Prepare a switch, preserving the previous profile's current presentation when switching to another profile. The pure Blood operation never mutates its input.
-3. Validate a selected local wallpaper using the existing native local-image checks. Missing, invalid or symlink paths must fail without modifying state.
-4. Save the new profile state and selected presentation values in one atomic configuration replacement. Validate that the source configuration did not change since preparation; never overwrite unrelated manual edits.
-5. Apply the committed panel, wallpaper and DND to the live shell only after successful storage. A failed write must leave configuration and runtime untouched.
+No profile action changes clipboard settings, notification daemon enablement, credentials, agent providers, plugin permission, power settings, compositor configuration or wallpaper-management consent. DND is applied only to the current shell notification session after the explicit successful switch. Existing per-output wallpaper/video preferences and palette settings remain independent; an output-specific selection can take precedence over the global wallpaper in a profile. Plugin and Weather widgets are refused in snapshots to avoid switching external-code/provider demand. There is no automatic profile activation, app launch, or background task.
 
-Do not change clipboard recording, notification daemon enablement, agent providers, credentials, plugin permissions, power profiles, wallpaper-management opt-in, theme export or compositor configuration. DND is a presentation preference only and must not enable notifications. Preserve original configuration on malformed or unsupported data; never rewrite it on startup. A profile containing a plugin widget cannot be applied or captured until the user removes that widget from the explicit profile layout. Delete an active profile only after selecting another.
+## Verification
 
-## Settings design preview
-
-The isolated native renderer presents saved profiles and optional presets, distinguishes selection from the applied profile, previews the actual model's panel zones, wallpaper, spacing and DND, and returns explicit action intents. A selected active profile cannot be deleted or reapplied; selecting a row does not apply or persist it. The Add profile form will offer create-from-current and the three optional presets, with a unique editable name. Active layout edits will use existing Sangui settings and be captured on an explicit switch; editing an inactive profile and confirmations for destructive actions belong to subsequent integration.
-
-The fixture feeds synthetic profiles generated by the production Blood model to the actual Blood renderer and Sangui Cairo paint primitives. It renders 1×, 2× and compact views without loading or changing a user configuration:
-
-```sh
-sh tests/workspace_profiles_ui.sh work.png gaming.png laptop.png empty.png
-```
-
-This branch is an isolated model and native-rendered settings design checkpoint. Runtime Settings navigation, mutation forms and transactional native persistence wiring are not enabled in the shell yet.
+The native transaction fixture tests explicit save/preset/clone/apply, live DND intent, preservation of unrelated manual edits, and refusal of stale or malformed configuration. A separate native Settings fixture exercises the actual rendered page and action targets at standard and compact HiDPI sizes. All fixtures use disposable local configuration only. No account or network is accessed.
