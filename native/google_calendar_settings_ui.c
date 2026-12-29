@@ -6,6 +6,9 @@
 #include <string.h>
 struct GoogleSettingsUi {GoogleCalendarSettings settings;GoogleJobs*jobs;char client[4096];int capability;uint64_t catalog_generation;bool catalog_loading;int catalog_status,staged;GPtrArray*options[2],*stage[2];};
 static GoogleSettingsUi *current;
+static const char*saved_source(GoogleSettingsUi*u,int i){return i?u->settings.config.tasks:u->settings.config.calendar;}
+static bool missing_source(GoogleSettingsUi*u,int i){const char*saved=saved_source(u,i);return *saved&&google_source_option_index(u->options[i],saved)<0;}
+static const char*option_id(GoogleSettingsUi*u,int i,int value){if(value<0)return NULL;if(missing_source(u,i)){if(value==1)return NULL;if(value>1)value--;}return google_source_option_id(u->options[i],value);}
 static void clear_catalog(GoogleSettingsUi*u){
  for(int i=0;i<2;i++){g_clear_pointer(&u->options[i],g_ptr_array_unref);g_clear_pointer(&u->stage[i],g_ptr_array_unref);}
  u->catalog_loading=false;u->staged=0;u->catalog_status=0;
@@ -28,10 +31,12 @@ int google_settings_ui_state(GoogleSettingsUi*u,int32_t out[7]){
  if(!u||!out)return -1;GoogleCalendarSettings*s=&u->settings;
  out[0]=s->ready;out[1]=u->capability;out[2]=s->config.enabled;out[3]=s->config.connected;out[4]=u->catalog_loading?3:s->kind;out[5]=u->catalog_status?u->catalog_status:s->status;out[6]=!!u->client[0];return 0;
 }
+static const int scope_choices[]={1,2,3,5,10,15,7,11};
+static int scope_index(int scope){for(int i=0;i<8;i++)if(scope_choices[i]==scope)return i;return 2;}
 int google_settings_ui_value(GoogleSettingsUi*u,int code){
  if(!u)return 0;GoogleCalendarSettings*s=&u->settings;
- if(code==396||code==397){int index=code-396;const char*id=index?s->config.tasks:s->config.calendar;int value=google_source_option_index(u->options[index],id);return value<0?0:value;}
- return code==390?s->config.enabled:code==391?(s->config.scopes==1?0:s->config.scopes==2?1:2):0;
+ if(code==396||code==397){int index=code-396;const char*id=saved_source(u,index);int value=google_source_option_index(u->options[index],id);return value<0?1:value;}
+ return code==390?s->config.enabled:code==391?scope_index(s->config.scopes):0;
 }
 bool google_settings_ui_enabled(GoogleSettingsUi*u,int code){
  if(!u||!u->settings.ready)return false;GoogleCalendarSettings*s=&u->settings;
@@ -49,9 +54,9 @@ bool google_settings_ui_enabled(GoogleSettingsUi*u,int code){
 int google_settings_ui_action(GoogleSettingsUi*u,int code,int value){
  if(!google_settings_ui_enabled(u,code))return -1;GoogleCalendarSettings*s=&u->settings;
  if(code==390){int rc=google_calendar_settings_enable(s,value);if(!rc&&!value){memset(u->client,0,sizeof u->client);clear_catalog(u);}return rc;}
- if(code==391)return google_calendar_settings_scope(s,value+1);
+ if(code==391)return value>=0&&value<8?google_calendar_settings_scope(s,scope_choices[value]):-1;
  if(code==398){if(u->catalog_generation==UINT64_MAX)return -1;for(int i=0;i<2;i++)g_clear_pointer(&u->stage[i],g_ptr_array_unref);u->catalog_generation++;u->catalog_loading=true;u->catalog_status=0;u->staged=0;return 0;}
- if(code==396||code==397){int index=code-396;const char*id=google_source_option_id(u->options[index],value);if(!id)return -1;GoogleCalendarConfig next=s->config;g_strlcpy(index?next.tasks:next.calendar,id,513);if(cfg_google_calendar_write(&next))return -1;s->config=next;return 0;}
+ if(code==396||code==397){int index=code-396;const char*id=option_id(u,index,value);if(!id)return -1;GoogleCalendarConfig next=s->config;g_strlcpy(index?next.tasks:next.calendar,id,513);if(cfg_google_calendar_write(&next))return -1;s->config=next;return 0;}
  if(code==393){int rc=google_calendar_settings_connect(s,u->client);memset(u->client,0,sizeof u->client);return rc;}
  if(code==394){memset(u->client,0,sizeof u->client);clear_catalog(u);return google_calendar_settings_disconnect(s);}
  if(code==395){google_calendar_settings_cancel(s);return 0;}
@@ -72,14 +77,15 @@ int google_settings_ui_catalog_commit(GoogleSettingsUi*u,uint64_t generation,int
 }
 void google_settings_ui_catalog_finish(GoogleSettingsUi*u,uint64_t generation,int status){
  if(!u||!generation||generation!=google_settings_ui_demand(u))return;
- if(!status&&u->staged==u->settings.config.scopes){for(int i=0;i<2;i++){g_clear_pointer(&u->options[i],g_ptr_array_unref);u->options[i]=u->stage[i];u->stage[i]=NULL;}}
+ if(!status&&u->staged==(u->settings.config.scopes&3)){for(int i=0;i<2;i++){g_clear_pointer(&u->options[i],g_ptr_array_unref);u->options[i]=u->stage[i];u->stage[i]=NULL;}}
  else {for(int i=0;i<2;i++)g_clear_pointer(&u->stage[i],g_ptr_array_unref);if(!status)status=7;}
  u->catalog_loading=false;u->catalog_status=status;u->staged=0;
 }
-int google_settings_ui_options(int code){if(!current||code<396||code>397)return 0;GPtrArray*a=current->options[code-396];return a?1+(int)a->len:1;}
+int google_settings_ui_options(int code){if(!current||code<396||code>397)return 0;GPtrArray*a=current->options[code-396];return 1+(a?(int)a->len:0)+(missing_source(current,code-396)?1:0);}
 const char *google_settings_ui_label(int code,int index){
  if(!current||code<396||code>397)return "";int i=code-396;GPtrArray*a=current->options[i];
- const char*saved=i?current->settings.config.tasks:current->settings.config.calendar;
- if(index==0&&*saved&&google_source_option_index(a,saved)<0)return "Saved source · refresh to change";
+ if(missing_source(current,i)){if(index==1)return a?"Saved source unavailable":"Saved source · refresh to verify";if(index>1)index--;}
  const char*label=google_source_option_label(a,index);return label?label:"";
 }
+
+bool google_settings_ui_option_enabled(int code,int index){return current&&code>=396&&code<=397&&google_settings_ui_enabled(current,code)&&option_id(current,code-396,index)!=NULL;}

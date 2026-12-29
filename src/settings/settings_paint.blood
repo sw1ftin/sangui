@@ -70,10 +70,10 @@ priv fn paint_setting_popup(h:u64,r:Rect) needs {ShmHost} {
     }
     if count==0 {paint_fit(h,"No matching themes",Rect{x:x+12,y:y+header+4,w:w-24,h:28},12,0,ShmHost.color(5))}
     let j=0i32;while j<rows&&j+offset<count {
-        let i=j+offset;let option=ShmHost.setting_popup_option(h,i);let yy=y+4+header+j*28
-        if i==selected||panel_hot(h,x+4,yy,w-8,28) {ShmHost.paint_round(h,x+4,yy,w-8,28,10,ShmHost.color(7))}
-        paint_fit(h,setting_text_value(code,option,0),Rect{x:x+12,y:yy,w:w-36,h:28},13,0,ShmHost.color(4))
-        if option==current {ShmHost.setting_mark(h,2,x,yy,w,28,ShmHost.color(3))}
+        let i=j+offset;let option=ShmHost.setting_popup_option(h,i);let yy=y+4+header+j*28;let enabled=ShmHost.setting_option_enabled(code,option)!=0
+        if enabled&&(i==selected||panel_hot(h,x+4,yy,w-8,28)) {ShmHost.paint_round(h,x+4,yy,w-8,28,10,ShmHost.color(7))}
+        paint_fit(h,setting_text_value(code,option,0),Rect{x:x+12,y:yy,w:w-36,h:28},13,0,ShmHost.color(if enabled {4} else {5}))
+        if option==current {ShmHost.setting_mark(h,2,x,yy,w,28,ShmHost.color(if enabled {3} else {5}))}
         j=j+1
     }
     if count>rows {let th=std.num.max(10,(ht-12-header)*rows/count);let ty=y+6+header+(ht-12-header-th)*offset/std.num.max(1,count-rows);ShmHost.paint_round(h,x+w-5,ty,2,th,2,ShmHost.color(5))}

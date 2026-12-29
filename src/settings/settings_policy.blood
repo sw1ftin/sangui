@@ -44,7 +44,8 @@ priv fn setting_option_set_count(set:SettingOptionSet)->i32 {
         .NoOptions => 0,
         .WidgetClock => 12,
         .WidgetMedia|.MotionScheme => 4,
-        .Zones|.Positions|.Align|.ClockFormat|.WidgetLanguage|.NightMode|.GoogleScope => 3,
+        .Zones|.Positions|.Align|.ClockFormat|.WidgetLanguage|.NightMode => 3,
+        .GoogleScope => 8,
         _ => 2
     }
 }
@@ -75,7 +76,7 @@ priv fn setting_fixed_label(code:i32,option:i32)->str {
         .MixerLayout => ["Mixing desk","Channel rack"][i].clone(),
         .LockOutput => ["Mirror on all","Primary only"][i].clone(),
         .LockSecondary => ["Clock & wallpaper","Wallpaper only"][i].clone(),
-        .GoogleScope => ["Calendar only","Tasks only","Calendar and Tasks"][i].clone(),
+        .GoogleScope => ["Calendar · read","Tasks · read","Both · read","Calendar · edit","Tasks · edit","Both · edit","Calendar edit / Tasks read","Calendar read / Tasks edit"][i].clone(),
         .NightMode => ["Off","Manual","Schedule"][i].clone(),
         .NoOptions => ""
     }

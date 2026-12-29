@@ -23,7 +23,7 @@ int google_calendar_settings_enable(GoogleCalendarSettings*s,int enabled){
  return 0;
 }
 int google_calendar_settings_scope(GoogleCalendarSettings*s,int scope){
- if(!s||!s->ready||s->job||s->config.connection[0]||scope<1||scope>3)return -1;
+ if(!s||!s->ready||s->job||s->config.connection[0]||!google_calendar_scopes_valid(scope))return -1;
  GoogleCalendarConfig next=s->config;next.scopes=scope;return save(s,&next);
 }
 static int start(GoogleCalendarSettings*s,GoogleJobRequest*r){

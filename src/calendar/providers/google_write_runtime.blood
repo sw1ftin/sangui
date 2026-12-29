@@ -1,12 +1,12 @@
 namespace sangui
 
-priv struct GoogleWriteDraft {operation:i32,kind:i32,id:str,revision:str,title:str,start:str,end:str,completed:bool,creation_id:str}
+priv struct GoogleWriteDraft {operation:i32,kind:i32,fields:i32,id:str,revision:str,title:str,start:str,end:str,completed:bool,creation_id:str}
 priv struct GoogleWritePending {job:u64,operation:i32,provider:i32,source:RemoteSource,generation:u64,identity:str,status:i32}
 priv fn google_write_payload(source:RemoteSource,draft:GoogleWriteDraft)->Vec<u8> {
     if !remote_source_valid(source)||!google_job_identity(source.connection)||draft.operation<1||draft.operation>3||!remote_text_valid(draft.id,512,true)||!remote_text_valid(draft.revision,512,true)||!remote_text_valid(draft.title,256,true)||!remote_text_valid(draft.start,64,true)||!remote_text_valid(draft.end,64,true) {return []}
     if draft.operation==1&&source.provider==1&&!google_job_identity(draft.creation_id)||draft.operation!=1&&draft.creation_id!=""||source.provider==2&&draft.creation_id!="" {return []}
-    if draft.operation==3&&(draft.kind!=0||draft.title!=""||draft.start!=""||draft.end!=""||draft.completed) {return []}
-    if draft.operation!=3&&!remote_title_valid(draft.title) {return []}
+    if draft.operation==3&&(draft.fields!=0||draft.kind!=0||draft.title!=""||draft.start!=""||draft.end!=""||draft.completed) {return []}
+    if draft.operation!=3 {let allowed=if source.provider==1 {3} else {7};if draft.fields<=0||(draft.fields&allowed)!=draft.fields||draft.operation==1&&draft.fields!=allowed||((draft.fields&1)!=0&&!remote_title_valid(draft.title))||((draft.fields&1)==0&&draft.title!="")||((draft.fields&2)==0&&(draft.start!=""||draft.end!=""))||((draft.fields&4)==0&&draft.completed) {return []}}
     let data:Vec<u8>=[]
     for value in [source.connection.clone(),source.source.clone(),draft.id.clone(),draft.revision.clone(),draft.title.clone(),draft.start.clone(),draft.end.clone(),draft.creation_id.clone(),if source.provider==1 {"1"} else {"2"}] {
         for b in std.bytes.of_str(value) {data.push(b)};data.push(0u8)
@@ -24,7 +24,7 @@ priv fn google_write_begin(h:u64,gate:RemoteGate,current:RemoteSnapshot,draft:Go
     if plan!=1 {p.status=if plan==2 {10} else {1};return p}
     let data=google_write_payload(current.source,draft)
     if data.len()==0||h==0 {return p}
-    p.job=GoogleJobsHost.mutation_start(h,gate.scopes,31,draft.operation,draft.kind,if draft.completed {1} else {0},data.view_of())
+    p.job=GoogleJobsHost.mutation_start(h,gate.scopes,31,draft.operation,draft.kind,if draft.completed {1} else {0},draft.fields,data.view_of())
     if p.job!=0 {p.status=0};p
 }
 priv fn google_write_poll(h:u64,mut pending:GoogleWritePending)->i32 needs {GoogleJobsHost} {

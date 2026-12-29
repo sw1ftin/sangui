@@ -20,8 +20,9 @@ priv fn remote_enable(mut gate:RemoteGate,enabled:bool) {
 priv fn remote_invalidate(mut gate:RemoteGate) {
     gate.generation=gate.generation+1;gate.inflight=false;gate.last_success=0;gate.retry_at=0;gate.status=if gate.authorized {1} else {0}
 }
+priv fn remote_scopes_valid(scopes:i32)->bool {scopes>0&&(scopes&15)==scopes&&(scopes&3)!=0&&((scopes&4)==0||(scopes&1)!=0)&&((scopes&8)==0||(scopes&2)!=0)}
 priv fn remote_authorize(mut gate:RemoteGate,generation:u64,scopes:i32)->bool {
-    if !gate.enabled||gate.inflight||generation!=gate.generation||scopes<0||(scopes&15)!=scopes||(scopes&3)==0 {return false}
+    if !gate.enabled||gate.inflight||generation!=gate.generation||!remote_scopes_valid(scopes) {return false}
     gate.scopes=scopes;gate.authorized=true;gate.status=1
     true
 }

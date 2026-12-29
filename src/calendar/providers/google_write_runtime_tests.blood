@@ -2,7 +2,7 @@ namespace sangui
 
 test "Google write payload is bounded and retains explicit source identity" {
     let source=RemoteSource{provider:1,connection:"00112233445566778899aabbccddeeff",source:"fixture"}
-    let d=GoogleWriteDraft{operation:1,kind:1,id:"",revision:"",title:"Meeting",start:"2026-12-28",end:"2026-12-29",completed:false,creation_id:"00112233445566778899aabbccddeeff"}
+    let d=GoogleWriteDraft{operation:1,kind:1,fields:3,id:"",revision:"",title:"Meeting",start:"2026-12-28",end:"2026-12-29",completed:false,creation_id:"00112233445566778899aabbccddeeff"}
     let payload=google_write_payload(source,d)
     assert payload.len()>80&&payload[payload.len()-2]==49&&payload[payload.len()-1]==0
     d.creation_id="invalid";assert google_write_payload(source,d).len()==0

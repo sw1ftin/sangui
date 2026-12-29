@@ -31,6 +31,13 @@ int main(void){
  fail=1;assert(google_settings_ui_action(u,396,2)<0&&!config.calendar[0]);fail=0;
  assert(!google_settings_ui_action(u,396,2)&&!strcmp(config.calendar,"b")&&google_settings_ui_value(u,396)==2&&saves==1);
  assert(!google_settings_ui_action(u,397,1)&&!strcmp(config.tasks,"x"));
+ assert(!google_settings_ui_action(u,398,1));uint64_t missing=google_settings_ui_demand(u);
+ static const uint8_t absent[]="a\0Personal";assert(!google_settings_ui_catalog_commit(u,missing,1,absent,sizeof absent));assert(!google_settings_ui_catalog_commit(u,missing,2,tasks,sizeof tasks));google_settings_ui_catalog_finish(u,missing,0);
+ int before=saves;assert(google_settings_ui_value(u,396)==1&&google_settings_ui_options(396)==3);
+ assert(!strcmp(google_settings_ui_label(396,0),"Automatic")&&!strcmp(google_settings_ui_label(396,1),"Saved source unavailable"));
+ assert(!google_settings_ui_option_enabled(396,1)&&google_settings_ui_option_enabled(396,0)&&google_settings_ui_option_enabled(396,2));
+ assert(google_settings_ui_action(u,396,1)<0&&saves==before&&!strcmp(config.calendar,"b"));
+ assert(!google_settings_ui_action(u,396,0)&&!config.calendar[0]&&saves==before+1);
  assert(!google_settings_ui_action(u,398,1));uint64_t later=google_settings_ui_demand(u);assert(later!=generation);
  assert(!google_settings_ui_action(u,390,0)&&!config.enabled&&!google_settings_ui_demand(u));
  assert(google_settings_ui_catalog_commit(u,later,1,calendar,sizeof calendar)<0&&!google_settings_ui_enabled(u,396));

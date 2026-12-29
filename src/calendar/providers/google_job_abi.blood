@@ -7,7 +7,7 @@ priv extern service GoogleJobsHost {
     fn close(h:u64) = "sangui_shm_google_jobs_close"
     fn forget(h:u64) = "sangui_shm_google_jobs_forget"
     fn start(h:u64,kind:i32,scopes:i32,flags:i32,data:[u8])->u64 = "sangui_shm_google_job_start"
-    fn mutation_start(h:u64,scopes:i32,flags:i32,operation:i32,kind:i32,completed:i32,data:[u8])->u64 = "sangui_shm_google_mutation_start"
+    fn mutation_start(h:u64,scopes:i32,flags:i32,operation:i32,kind:i32,completed:i32,fields:i32,data:[u8])->u64 = "sangui_shm_google_mutation_start"
     fn info(h:u64,id:u64,mut out:[i32])->i32 = "sangui_shm_google_job_info"
     fn cancel(h:u64,id:u64) = "sangui_shm_google_job_cancel"
     fn consume(h:u64,id:u64)->i32 = "sangui_shm_google_job_consume"

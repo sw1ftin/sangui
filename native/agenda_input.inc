@@ -20,5 +20,5 @@ void sangui_shm_agenda_edit_entry(uint64_t h,int32_t field,int32_t x,int32_t y,i
  struct host*s=host(h);if(!s||s->mode!=74||!s->cr||!s->editor_entry_active||field<0||field>1||w<20||height<20)return;
  bool active=s->edit_field==field;ui_fill(s->cr,x,y,w,height,6,cfg_color(C_CARD));
  if(active)ui_outline(s->cr,x+.5,y+.5,w-1,height-1,6,1,cfg_color(C_ACCENT));
- draw_input(s,field,0,x+8,y,w-16,height,13,false,hint==2?"YYYY-MM-DD":field?"HH:MM or HH:MM - HH:MM":"Title",active);
+ draw_input(s,field,0,x+8,y,w-16,height,13,false,hint==2?"YYYY-MM-DD":hint==3?"Date or local date/time range":field?"HH:MM or HH:MM - HH:MM":"Title",active);
 }

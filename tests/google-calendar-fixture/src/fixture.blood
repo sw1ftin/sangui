@@ -76,7 +76,7 @@ priv fn google_fixture_write(h:u64)->i32 needs {GoogleJobsHost,GoogleFixtureHost
     let current=remote_snapshot(source);current.complete=true;current.generation=9
     current.rows.push(RemoteEntry{id:"event",revision:"\"etag\"",title:"Meeting",series:"",parent:"",updated:0,kind:REMOTE_ALL_DAY,start:700000,end:700001,original_kind:0,original_start:0,completed:false,deleted:false,editable:true})
     let gate=remote_gate();gate.enabled=true;gate.authorized=true;gate.generation=9;gate.scopes=5;gate.status=1
-    let draft=GoogleWriteDraft{operation:2,kind:1,id:"event",revision:"wrong",title:"Changed",start:"2026-12-28",end:"2026-12-29",completed:false,creation_id:""}
+    let draft=GoogleWriteDraft{operation:2,kind:1,fields:3,id:"event",revision:"wrong",title:"Changed",start:"2026-12-28",end:"2026-12-29",completed:false,creation_id:""}
     let catalog=google_catalog(source.connection,1);catalog.complete=true;catalog.generation=9;catalog.rows.push(GoogleCatalogEntry{id:"fixture",label:"Personal",readable:true,writable:true,primary:true})
     let wrong=google_catalog(source.connection,1);wrong.complete=true;wrong.generation=9;wrong.rows.push(GoogleCatalogEntry{id:"other",label:"Other",readable:true,writable:true,primary:true})
     let blocked=google_write_begin(h,gate,current,draft,true,wrong);if blocked.job!=0 {return 6}
@@ -94,3 +94,44 @@ priv fn google_fixture_write(h:u64)->i32 needs {GoogleJobsHost,GoogleFixtureHost
 }
 @c_fn("sangui_google_write_fixture")
 priv fn google_write_fixture_abi(h:u64)->i32 {provide { GoogleJobsHost,GoogleFixtureHost } { google_fixture_write(h) }}
+
+priv fn google_fixture_editor()->i32 needs {GoogleJobsHost,GooglePopupHost,GoogleEditorHost,GoogleFixtureHost} {
+    let source=RemoteSource{provider:1,connection:"00112233445566778899aabbccddeeff",source:"fixture"}
+    let r=google_popup_runtime();r.config=GooglePopupConfig{valid:true,enabled:true,connected:true,scopes:5,connection:source.connection.clone(),calendar:"fixture",tasks:""};r.generation=9;r.calendar=remote_snapshot(source);r.calendar.complete=true;r.calendar.generation=9
+    r.calendar.rows.push(RemoteEntry{id:"event",revision:"\"etag\"",title:"Meeting",series:"",parent:"",updated:0,kind:1,start:739978,end:739979,original_kind:0,original_start:0,completed:false,deleted:false,editable:true})
+    let catalog=google_catalog(source.connection,1);catalog.complete=true;catalog.generation=9;catalog.rows.push(GoogleCatalogEntry{id:"fixture",label:"Personal",readable:true,writable:true,primary:true});r.calendar_catalog=catalog.clone()
+    let day=AgendaDate{year:2026,month:12,day:28};let e=google_editor_begin(r,1,2,"event","\"etag\"",day);if e.phase!=2 {return 1}
+    let w=google_editor_write();let title=e.title.clone();let schedule=e.schedule.clone();if !google_editor_submit(mut w,mut e,r,title,schedule)||w.jobs!=0 {return 2}
+    e=google_editor_begin(r,1,2,"event","\"etag\"",day);e.generation=8;let unchanged=e.schedule.clone();if google_editor_submit(mut w,mut e,r,"Changed",unchanged)||w.jobs!=0 {return 3}
+    e=google_editor_begin(r,1,2,"event","\"etag\"",day);let unchanged2=e.schedule.clone();if !google_editor_submit(mut w,mut e,r,"Changed",unchanged2)||w.jobs==0 {return 4}
+    for _ in 0..400 {if google_editor_tick(mut w,r.config) {break};GoogleFixtureHost.wait()}
+    if w.jobs!=0||!w.notice.contains("Changed remotely")||!w.review||w.changed_fields!=1 {google_editor_close(mut w);return 5}
+    r.calendar.rows[0].revision="\"latest\"";r.calendar.rows[0].title="Remote changed";r.calendar.rows[0].start=739979;r.calendar.rows[0].end=739980
+    let review=google_editor_review(w,r);if !review.review_apply||review.title!="Changed"||review.review_title!="Remote changed" {return 6}
+    w.pending.status=11;if google_editor_review(w,r).review_apply {return 15};w.pending.status=10
+    let rebased=google_editor_rebase(w,r,day);if rebased.phase!=2||rebased.row.revision!="\"latest\""||rebased.title!="Remote changed"||w.jobs!=0 {return 7}
+    let timed=google_editor_schedule(1,"2026-12-28 10:45 / 2026-12-28 11:30");if !timed.valid||timed.kind!=2||timed.start!="2026-12-28T10:45:00Z" {return 8}
+    let all_day=google_editor_schedule(1,"2026-12-28 / 2026-12-30");if !all_day.valid||all_day.end!="2026-12-31"||google_editor_schedule(1,"2026-02-30").valid {return 9}
+    let task=google_editor_schedule(2,"2026-12-28");if !task.valid||task.start!="2026-12-28"||!google_editor_schedule(2,"").valid {return 10}
+    e=google_editor_begin(r,1,1,"","",day);if !google_editor_submit(mut w,mut e,r,"New event","2026-12-28")||w.jobs==0 {return 11}
+    for _ in 0..400 {if google_editor_tick(mut w,r.config) {break};GoogleFixtureHost.wait()}
+    if w.jobs!=0||w.pending.status!=10 {google_editor_close(mut w);return 12}
+    e=google_editor_begin(r,1,3,"event","\"latest\"",day);if e.phase!=3||!google_editor_submit(mut w,mut e,r,"","")||w.jobs==0 {return 13}
+    for _ in 0..400 {if google_editor_tick(mut w,r.config) {break};GoogleFixtureHost.wait()}
+    if w.jobs!=0||w.pending.status!=10 {google_editor_close(mut w);return 14}
+    let task_source=RemoteSource{provider:2,connection:source.connection.clone(),source:"fixture"};r.config.scopes=10;r.config.calendar="";r.config.tasks="fixture";r.tasks=remote_snapshot(task_source);r.tasks.complete=true;r.tasks.generation=9
+    r.tasks.rows.push(RemoteEntry{id:"task",revision:"\"task-etag\"",title:"Read notes",series:"",parent:"",updated:0,kind:3,start:739978,end:0,original_kind:0,original_start:0,completed:false,deleted:false,editable:true})
+    let tasks=google_catalog(task_source.connection,2);tasks.complete=true;tasks.generation=9;tasks.rows.push(GoogleCatalogEntry{id:"fixture",label:"Tasks",readable:true,writable:true,primary:false});r.tasks_catalog=tasks.clone()
+    e=google_editor_begin(r,2,2,"task","\"task-etag\"",day);e.completed=true;let task_title=e.title.clone();let task_date=e.schedule.clone();if !google_editor_submit(mut w,mut e,r,task_title,task_date)||w.changed_fields!=4 {return 16}
+    for _ in 0..400 {if google_editor_tick(mut w,r.config) {break};GoogleFixtureHost.wait()}
+    if w.jobs!=0||w.pending.status!=10 {google_editor_close(mut w);return 17}
+    e=google_editor_begin(r,2,1,"","",day);if !google_editor_submit(mut w,mut e,r,"New task","")||w.jobs==0 {return 18}
+    for _ in 0..400 {if google_editor_tick(mut w,r.config) {break};GoogleFixtureHost.wait()}
+    if w.jobs!=0||w.pending.status!=10 {google_editor_close(mut w);return 19}
+    e=google_editor_begin(r,2,3,"task","\"task-etag\"",day);if !google_editor_submit(mut w,mut e,r,"","")||w.jobs==0 {return 20}
+    for _ in 0..400 {if google_editor_tick(mut w,r.config) {break};GoogleFixtureHost.wait()}
+    if w.jobs!=0||w.pending.status!=10 {google_editor_close(mut w);return 21}
+    0
+}
+@c_fn("sangui_google_editor_fixture")
+priv fn google_editor_fixture_abi()->i32 {provide {GoogleJobsHost,GooglePopupHost,GoogleEditorHost,GoogleFixtureHost} {google_fixture_editor()}}

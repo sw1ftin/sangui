@@ -36,10 +36,10 @@ int32_t sangui_shm_google_job_facts(uint64_t h,uint64_t id,int32_t row,int64_t*o
  if(!h||count!=8)return -1;return google_jobs_facts(jobs(h),id,row,out,count);
 }
 
-uint64_t sangui_shm_google_mutation_start(uint64_t h,int32_t scopes,int32_t flags,int32_t operation,int32_t kind,int32_t completed,const uint8_t*data,uint64_t length){
- if(!h||!data||!length||length>4096||flags<0||(flags&31)!=flags||completed<0||completed>1)return 0;
+uint64_t sangui_shm_google_mutation_start(uint64_t h,int32_t scopes,int32_t flags,int32_t operation,int32_t kind,int32_t completed,int32_t fields,const uint8_t*data,uint64_t length){
+ if(!h||!data||!length||length>4096||flags<0||(flags&31)!=flags||completed<0||completed>1||fields<0||fields>7)return 0;
  GoogleJobRequest r={.kind=GOOGLE_JOB_WRITE,.scopes=scopes,.enabled=!!(flags&1),.demand=!!(flags&2),.explicit_action=!!(flags&4),.unlock=!!(flags&8)};
- GoogleMutation*m=&r.mutation;m->scopes=scopes;m->enabled=r.enabled;m->confirmed=r.explicit_action;m->writable=!!(flags&16);m->operation=operation;m->kind=kind;m->completed=completed;
+ GoogleMutation*m=&r.mutation;m->scopes=scopes;m->enabled=r.enabled;m->confirmed=r.explicit_action;m->writable=!!(flags&16);m->operation=operation;m->kind=kind;m->completed=completed;m->fields=fields;
  size_t at=0;if(!field(data,length,&at,r.connection,sizeof r.connection)||!field(data,length,&at,m->source,sizeof m->source)||!field(data,length,&at,m->id,sizeof m->id)||!field(data,length,&at,m->revision,sizeof m->revision)||!field(data,length,&at,m->title,sizeof m->title)||!field(data,length,&at,m->start,sizeof m->start)||!field(data,length,&at,m->end,sizeof m->end)||!field(data,length,&at,m->creation_id,sizeof m->creation_id)||at>=length)return 0;
  if(length-at!=2||data[at+1]!=0||(data[at]!='1'&&data[at]!='2'))return 0;m->provider=data[at]-'0';return google_jobs_start(jobs(h),&r);
 }

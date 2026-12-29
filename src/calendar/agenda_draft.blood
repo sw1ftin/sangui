@@ -35,7 +35,8 @@ priv fn agenda_parse_range(text:str)->AgendaTimeRange {
 }
 priv fn agenda_iso_date(d:AgendaDate)->str {
     if !agenda_date_valid(d) {return ""}
-    "${clock_year4(d.year)}-${widget_pad(d.month)}-${widget_pad(d.day)}"
+    let year=if d.year<10 {"000${d.year}"} else if d.year<100 {"00${d.year}"} else if d.year<1000 {"0${d.year}"} else {"${d.year}"}
+    "${year}-${widget_pad(d.month)}-${widget_pad(d.day)}"
 }
 priv fn agenda_parse_date_input(text:str)->AgendaDate {
     let bad=AgendaDate{year:0,month:0,day:0}

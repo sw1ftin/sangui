@@ -6,7 +6,7 @@ void google_http_response_clear(GoogleHttpResponse*r){(void)r;}
 static int fake(const GoogleMutation*m,const char*t,GCancellable*c,GoogleHttpResponse*r){assert(m->confirmed&&!strcmp(t,"inert-token")&&!g_cancellable_is_cancelled(c));writes++;r->status=reply;return transport;}
 int main(void){
  GoogleProviderSession s={.connection="00112233445566778899aabbccddeeff",.token={.scopes=5,.access="inert-token"},.expires_at=0};s.expires_at=g_get_monotonic_time()+G_USEC_PER_SEC*60;
- GoogleMutation m={.provider=1,.operation=2,.scopes=5,.kind=1,.enabled=TRUE,.writable=TRUE,.source="source",.id="event",.revision="\"etag\"",.title="Meeting",.start="2026-12-28",.end="2026-12-29"};
+ GoogleMutation m={.provider=1,.operation=2,.scopes=5,.kind=1,.fields=3,.enabled=TRUE,.writable=TRUE,.source="source",.id="event",.revision="\"etag\"",.title="Meeting",.start="2026-12-28",.end="2026-12-29"};
  GoogleProviderResult r;GCancellable*c=g_cancellable_new();
  assert(google_provider_write_with(s.connection,&s,&m,c,&r,fake)==GOOGLE_PROVIDER_DISABLED&&!writes);
  m.confirmed=TRUE;s.token.scopes=1;assert(google_provider_write_with(s.connection,&s,&m,c,&r,fake)==GOOGLE_PROVIDER_REAUTHORIZE&&!writes);s.token.scopes=5;

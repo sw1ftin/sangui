@@ -1,0 +1,100 @@
+namespace sangui
+
+priv fn agenda_google_add_rect(g:AgendaGeometry)->Rect {Rect{x:g.list.x+g.list.w-96,y:g.list.h-68,w:84,h:22}}
+priv fn agenda_google_title_rect(g:AgendaGeometry)->Rect {Rect{x:g.list.x+12,y:if g.list.h<280 {66} else {90},w:g.list.w-24,h:if g.list.h<280 {24} else {30}}}
+priv fn agenda_google_schedule_rect(g:AgendaGeometry)->Rect {let a=agenda_google_title_rect(g);Rect{x:a.x,y:a.y+if g.list.h<280 {42} else {48},w:a.w,h:a.h}}
+priv fn agenda_google_done_rect(g:AgendaGeometry)->Rect {let a=agenda_google_schedule_rect(g);Rect{x:a.x,y:a.y+a.h+4,w:a.w,h:if g.list.h<280 {22} else {24}}}
+priv fn agenda_google_choice_rect(g:AgendaGeometry,provider:i32)->Rect {Rect{x:g.list.x+12,y:70+(provider-1)*42,w:g.list.w-24,h:36}}
+priv fn agenda_paint_google_editor(h:u64,s:AgendaSession,g:AgendaGeometry) needs {ShmHost} {
+    let r=g.list;let e=s.remote_editor;if r.w==0 {return}
+    if r.x>0 {ShmHost.rect(h,r.x,12,1,r.h-24,ShmHost.color(6))}
+    let x=r.x+12;let width=r.w-24
+    let title=if e.phase==1 {"Add to Google"} else if e.phase==4 {"Review Google update"} else if e.phase==3 {"Delete Google item?"} else if e.operation==1 {if e.provider==1 {"New Google event"} else {"New Google task"}} else {if e.provider==1 {"Edit Google event"} else {"Edit Google task"}}
+    widget_label(h,title,x,10,width,27,17,1,ShmHost.color(4))
+    widget_label(h,if e.notice!=""&&r.h<280 {e.notice.clone()} else if e.phase==1 {"Choose a destination"} else {e.source_label.clone()},x,36,width,14,11,0,ShmHost.color(5))
+    if e.phase==1 {
+        agenda_action_button(h,agenda_google_choice_rect(g,1),"Google Calendar",s.remote_can_calendar,false)
+        agenda_action_button(h,agenda_google_choice_rect(g,2),"Google Tasks",s.remote_can_tasks,false)
+        agenda_action_button(h,g.add_event,"Cancel",true,false);return
+    }
+    if e.phase==4 {
+        let y=if r.h<280 {54} else {64}
+        widget_label(h,"Latest on Google",x,y,width,17,11,0,ShmHost.color(5))
+        widget_label(h,if e.review_title=="" {"Not available"} else {e.review_title.clone()},x,y+17,width,20,13,1,ShmHost.color(4))
+        widget_label(h,e.review_schedule,x,y+37,width,15,10,0,ShmHost.color(5))
+        widget_label(h,"Your proposed change",x,y+54,width,17,11,0,ShmHost.color(5))
+        widget_label(h,e.title,x,y+71,width,20,13,1,ShmHost.color(4))
+        widget_label(h,e.schedule,x,y+91,width,15,10,0,ShmHost.color(5))
+        if r.h>=280 {widget_label(h,e.notice,x,y+110,width,20,10,0,ShmHost.color(5))}
+        agenda_action_button(h,g.add_event,"Dismiss",true,false);agenda_action_button(h,g.add_task,if e.operation==3 {"Review delete"} else {"Use draft"},e.review_apply,e.review_apply);return
+    }
+    if e.phase==3 {
+        widget_label(h,e.title,x,70,width,28,15,1,ShmHost.color(4))
+        widget_label(h,"This removes the remote record.",x,102,width,20,12,0,ShmHost.color(5))
+        if e.notice!="" {widget_label(h,e.notice,x,132,width,22,11,0,ShmHost.color(5))}
+        agenda_action_button(h,g.add_event,"Cancel",true,false);agenda_action_button(h,g.add_task,"Delete remotely",true,true);return
+    }
+    let a=agenda_google_title_rect(g);let b=agenda_google_schedule_rect(g)
+    widget_label(h,"Title",x,a.y-18,width,18,11,0,ShmHost.color(5))
+    widget_label(h,if e.provider==2 {"Due date · optional"} else {"Date / range · local time"},x,b.y-18,width,18,11,0,ShmHost.color(5))
+    ShmHost.cursor_region(h,a.x,a.y,a.w,a.h,CURSOR_HAND);ShmHost.cursor_region(h,b.x,b.y,b.w,b.h,CURSOR_HAND);ShmHost.control_tip(h,b.x,b.y,b.w,b.h,std.bytes.of_str(if e.provider==2 {"YYYY-MM-DD; blank for no due date"} else {"YYYY-MM-DD, date / date, or YYYY-MM-DD HH:MM / YYYY-MM-DD HH:MM"}))
+    if ShmHost.agenda_edit_current(h)==0 {ShmHost.agenda_edit_entry(h,1,b.x,b.y,b.w,b.h,if e.provider==2 {2} else {3});ShmHost.agenda_edit_entry(h,0,a.x,a.y,a.w,a.h,0)} else {ShmHost.agenda_edit_entry(h,0,a.x,a.y,a.w,a.h,0);ShmHost.agenda_edit_entry(h,1,b.x,b.y,b.w,b.h,if e.provider==2 {2} else {3})}
+    if e.provider==2 {agenda_action_button(h,agenda_google_done_rect(g),if e.completed {"Completed"} else {"Incomplete"},true,e.completed)}
+    else if r.h>=280 {widget_label(h,"YYYY-MM-DD or date time / date time",x,b.y+b.h+3,width,18,10,0,ShmHost.color(5))}
+    let notice_y=if e.provider==2 {agenda_google_done_rect(g).y+25} else {b.y+b.h+22}
+    if e.notice!=""&&r.h>=280 {widget_label(h,e.notice,x,std.num.min(notice_y,r.h-65),width,18,10,0,ShmHost.color(5))}
+    agenda_action_button(h,g.add_event,"Cancel",true,false);agenda_action_button(h,g.add_task,"Save to Google",true,true)
+}
+priv fn agenda_remote_open(h:u64,mut s:AgendaSession,e:GoogleEditor) needs {ShmHost} {
+    s.remote_editor=e.clone();ShmHost.agenda_edit_active(h,1)
+    if s.remote_editor.phase==2 {agenda_entry_set(h,0,s.remote_editor.title);agenda_entry_set(h,1,s.remote_editor.schedule)} else {ShmHost.agenda_edit_choice(h,1)}
+}
+priv fn agenda_remote_close(h:u64,mut s:AgendaSession) needs {ShmHost} {s.remote_editor=google_editor_empty();ShmHost.agenda_edit_active(h,0)}
+priv fn agenda_remote_submit(h:u64,mut s:AgendaSession,mut w:GoogleEditorWrite,r:GooglePopupRuntime)->bool needs {ShmHost,GoogleEditorHost,GoogleJobsHost} {
+    let title=agenda_entry_text(h,0);let schedule=agenda_entry_text(h,1)
+    if google_editor_submit(mut w,mut s.remote_editor,r,title,schedule) {ShmHost.agenda_edit_active(h,0);s.remote_busy=w.jobs!=0;s.remote_status=w.notice.clone()}
+    true
+}
+priv fn agenda_remote_input(h:u64,mut s:AgendaSession,mut w:GoogleEditorWrite,r:GooglePopupRuntime,me:i32)->bool needs {ShmHost,GoogleEditorHost,GoogleJobsHost,GooglePopupHost} {
+    let g=agenda_geometry(ShmHost.width(h),ShmHost.height(h),s.view.compact_list)
+    if s.remote_editor.phase!=0 {
+        apply_text_input(h)
+        loop {
+            let event=ShmHost.editor_input(h);if event==0 {break};let kind=(event>>32).to_i32()
+            if kind==7 {agenda_remote_close(h,mut s);return true}
+            if kind==8&&(s.remote_editor.phase==2||s.remote_editor.phase==3) {return agenda_remote_submit(h,mut s,mut w,r)}
+            if kind==9&&s.remote_editor.phase==2 {ShmHost.agenda_edit_field(h,1-ShmHost.agenda_edit_current(h))}
+        }
+        if (me&4)!=0&&ShmHost.widget_left_click(h)!=0 {
+            let x=ShmHost.click_x(h);let y=ShmHost.click_y(h)
+            if hit(g.add_event,x,y) {if s.remote_editor.phase==4 {w.review=false;s.remote_review=false;w.notice=""};agenda_remote_close(h,mut s);return true}
+            if s.remote_editor.phase==1 {
+                for provider in 1..3i32 {if hit(agenda_google_choice_rect(g,provider),x,y)&&google_popup_can_write(r,provider) {let e=google_editor_begin(r,provider,1,"","",s.view.selected);if e.phase!=0 {agenda_remote_open(h,mut s,e)};return true}}
+            } else if s.remote_editor.phase==4&&hit(g.add_task,x,y)&&s.remote_editor.review_apply {
+                let e=google_editor_rebase(w,r,s.view.selected)
+                if e.phase!=0 {agenda_remote_open(h,mut s,e);if e.phase==2 {if (w.changed_fields&1)!=0 {agenda_entry_set(h,0,w.proposed_title)};if (w.changed_fields&2)!=0 {agenda_entry_set(h,1,w.proposed_schedule)}};w.review=false;s.remote_review=false;w.notice=""};return true
+            } else if s.remote_editor.phase!=4&&hit(g.add_task,x,y) {return agenda_remote_submit(h,mut s,mut w,r)}
+            else if s.remote_editor.phase==2 {
+                if hit(agenda_google_title_rect(g),x,y) {ShmHost.agenda_edit_field(h,0)}
+                else if hit(agenda_google_schedule_rect(g),x,y) {ShmHost.agenda_edit_field(h,1)}
+                else if s.remote_editor.provider==2&&hit(agenda_google_done_rect(g),x,y) {s.remote_editor.completed=!s.remote_editor.completed}
+            }
+        }
+        return true
+    }
+    if w.jobs!=0||s.view.edit_kind!=0||s.view.confirm_id!=0||g.list.w==0||(me&4)==0||ShmHost.widget_left_click(h)==0 {return false}
+    let x=ShmHost.click_x(h);let y=ShmHost.click_y(h)
+    if w.review&&hit(agenda_google_add_rect(g),x,y) {let e=google_editor_review(w,r);if e.phase!=0 {agenda_remote_open(h,mut s,e)};return true}
+    if (s.remote_can_calendar||s.remote_can_tasks)&&hit(agenda_google_add_rect(g),x,y) {let e=google_editor_empty();e.phase=1;w.notice="";agenda_remote_open(h,mut s,e);return true}
+    let local_count=agenda_day(s.loaded.state,s.view.selected).len().to_i32();let count=local_count+s.remote_rows.len().to_i32();let offset=agenda_offset(s.view.offset,count,g.rows)
+    for i in 0..g.rows {
+        let index=offset+i-local_count;if index<0||index>=s.remote_rows.len().to_i32() {continue}
+        let rect=agenda_row_rect(g,i);if !hit(rect,x,y) {continue};let row=s.remote_rows[index.to_u64()]
+        if !row.editable {return true}
+        let del=Rect{x:rect.x+rect.w-34,y:rect.y,w:34,h:rect.h};let operation=if row.deletable&&hit(del,x,y) {3} else {2}
+        let e=google_editor_begin(r,row.provider,operation,row.id,row.revision,s.view.selected)
+        if e.phase!=0 {w.notice="";agenda_remote_open(h,mut s,e)} else {s.remote_status="Google item changed. Reload before editing."}
+        return true
+    }
+    false
+}

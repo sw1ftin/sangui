@@ -84,9 +84,9 @@ int main(void){
  scenario=2;assert(google_http_run(&api,url,NULL,0,"inert-fixture-token",cancel,&response)==0&&response.status==429&&response.retry_after==600);google_http_response_clear(&response);
  scenario=3;assert(google_http_run(&api,"https://oauth2.googleapis.com/token",(const uint8_t*)"code=inert-fixture-x",20,NULL,cancel,&response)==0);google_http_response_clear(&response);
  assert(!fixed_origin("http://www.googleapis.com/")&&!fixed_origin("https://googleapis.com.example/")&&!fixed_origin("https://user@www.googleapis.com/")&&!fixed_origin("https://www.googleapis.com:444/")&&!fixed_origin("https://www.googleapis.com/#fragment"));
- GoogleMutation mutation={.provider=1,.operation=2,.scopes=5,.kind=1,.enabled=TRUE,.confirmed=TRUE,.writable=TRUE,.source="fixture",.id="event",.revision="\"etag\"",.title="Meeting",.start="2026-12-28",.end="2026-12-29"};
+ GoogleMutation mutation={.provider=1,.operation=2,.scopes=5,.kind=1,.fields=3,.enabled=TRUE,.confirmed=TRUE,.writable=TRUE,.source="fixture",.id="event",.revision="\"etag\"",.title="Meeting",.start="2026-12-28",.end="2026-12-29"};
  scenario=5;assert(!google_http_mutation_with(&api,&mutation,"inert-fixture-token",cancel,&response)&&response.status==412&&google_mutation_status(2,0,response.status)==2);google_http_response_clear(&response);
- mutation.operation=3;mutation.kind=0;mutation.title[0]=mutation.start[0]=mutation.end[0]=0;
+ mutation.operation=3;mutation.kind=0;mutation.fields=0;mutation.title[0]=mutation.start[0]=mutation.end[0]=0;
  scenario=6;assert(!google_http_mutation_with(&api,&mutation,"inert-fixture-token",cancel,&response)&&response.status==204);google_http_response_clear(&response);
  int before=performs;mutation.confirmed=FALSE;assert(google_http_mutation_with(&api,&mutation,"inert-fixture-token",cancel,&response)<0&&performs==before);
  assert(google_http_run(&api,url,NULL,0,"invalid\r\nheader",cancel,&response)<0&&performs==before);

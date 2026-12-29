@@ -32,21 +32,24 @@ int google_mutation_request(const GoogleMutation*m,GoogleMutationRequest*r){
   !bounded(m->title,sizeof m->title,true)||!bounded(m->start,sizeof m->start,true)||!bounded(m->end,sizeof m->end,true)||!bounded(m->creation_id,sizeof m->creation_id,true))return -1;
  if(m->operation==GOOGLE_MUTATION_CREATE){if(*m->id||*m->revision||(m->provider==1?!creation_id(m->creation_id):*m->creation_id))return -1;}
  else if(*m->creation_id||!path(m->id,sizeof m->id)||!etag(m->revision,sizeof m->revision))return -1;
- if(m->operation==GOOGLE_MUTATION_DELETE){if(*m->title||*m->start||*m->end||m->kind||m->completed)return -1;}
- else if(!*m->title||strlen(m->title)>256)return -1;
+ int allowed=m->provider==1?3:7;
+ if(m->operation==GOOGLE_MUTATION_DELETE){if(*m->title||*m->start||*m->end||m->kind||m->completed||m->fields)return -1;}
+ else if(m->fields<=0||(m->fields&allowed)!=m->fields||(m->operation==GOOGLE_MUTATION_CREATE&&m->fields!=allowed)||
+    ((m->fields&1)?(!*m->title||strlen(m->title)>256):*m->title)||(!(m->fields&2)&&(*m->start||*m->end))||(!(m->fields&4)&&m->completed))return -1;
  json_object*body=NULL;
  if(m->operation!=GOOGLE_MUTATION_DELETE){
   body=json_object_new_object();
   if(m->provider==1){
    int64_t a,b;bool all_day=m->kind==1;
-   if(m->completed||(!all_day&&m->kind!=2)||(all_day?(!date(m->start)||!date(m->end)||strcmp(m->start,m->end)>=0):(!datetime(m->start,&a)||!datetime(m->end,&b)||a>=b)))goto fail;
-   key(body,"summary",m->title);endpoint(body,"start",m->start,all_day);endpoint(body,"end",m->end,all_day);
+   if(m->kind!=1&&m->kind!=2)goto fail;
+   if(m->fields&1)key(body,"summary",m->title);
+   if(m->fields&2){if(all_day?(!date(m->start)||!date(m->end)||strcmp(m->start,m->end)>=0):(!datetime(m->start,&a)||!datetime(m->end,&b)||a>=b))goto fail;endpoint(body,"start",m->start,all_day);endpoint(body,"end",m->end,all_day);}
    if(m->operation==GOOGLE_MUTATION_CREATE)key(body,"id",m->creation_id);
   }else{
    if(m->kind!=3||*m->end||(*m->start&&!date(m->start)))goto fail;
-   key(body,"title",m->title);key(body,"status",m->completed?"completed":"needsAction");
-   if(*m->start){char due[32];g_snprintf(due,sizeof due,"%sT00:00:00Z",m->start);key(body,"due",due);}
-   else if(m->operation==GOOGLE_MUTATION_PATCH)json_object_object_add(body,"due",NULL);
+   if(m->fields&1)key(body,"title",m->title);
+   if(m->fields&4)key(body,"status",m->completed?"completed":"needsAction");
+   if(m->fields&2){if(*m->start){char due[32];g_snprintf(due,sizeof due,"%sT00:00:00Z",m->start);key(body,"due",due);}else if(m->operation==GOOGLE_MUTATION_PATCH)json_object_object_add(body,"due",NULL);}
   }
   r->body=g_strdup(json_object_to_json_string_ext(body,JSON_C_TO_STRING_PLAIN));json_object_put(body);body=NULL;
  }

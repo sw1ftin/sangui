@@ -1,6 +1,6 @@
 namespace sangui
 
-priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost, ShortcutHost, RecordingHost, AgendaHost, InputHost, DisplayHost, GoogleJobsHost, GooglePopupHost, GoogleSettingsCatalogHost } {
+priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost, ShortcutHost, RecordingHost, AgendaHost, InputHost, DisplayHost, GoogleJobsHost, GooglePopupHost, GoogleSettingsCatalogHost, GoogleEditorHost } {
     ShmHost.cfg_open()
     defer ShmHost.cfg_close()
     defer ShmHost.clock_locale_clear()
@@ -70,6 +70,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     let calendar_instance=0i32
     let agenda=agenda_session_empty(agenda_today_date(date))
     let google_popup=google_popup_runtime();defer google_popup_close(mut google_popup)
+    let google_write=google_editor_write();defer google_editor_close(mut google_write)
     let google_day=AgendaDate{year:0,month:0,day:0}
     let google_catalog_runtime=google_settings_catalog_runtime();defer google_settings_catalog_close(mut google_catalog_runtime)
     let resources=widget_resources_new()
@@ -220,7 +221,8 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             let second_wait=clock_seconds_wait(std.sys.Clock.wall().ns)
             if timeout<0||second_wait<timeout {timeout=second_wait}
         }
-        if (google_popup.stage!=0||google_catalog_runtime.jobs!=0)&&(timeout<0||timeout>80) {timeout=80}
+        if (google_popup.stage!=0||google_catalog_runtime.jobs!=0||google_write.jobs!=0)&&(timeout<0||timeout>80) {timeout=80}
+        if google_popup.stage==0&&google_popup.refresh_at>0&&agenda.active&&agenda.remote_editor.phase==0&&google_write.jobs==0 {let wall=std.sys.Clock.wall().ns/1000000000i64;let wait=std.num.max(0i64,std.num.min(120000i64,(google_popup.refresh_at-wall)*1000)).to_i32();if timeout<0||wait<timeout {timeout=wait}}
         ShmHost.wait(probe,menu,settings,wallpaper,tooltip,notice_runtime_wait(notifications,now_ms,palette_wait(palette,timeout)))
         notice_runtime_poll(mut notifications,ShmHost.now_ms())
         desktop_poll(mut desktop,media_status)
@@ -296,9 +298,11 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                 menu_dirty = true
             }
         }
-        let google_changed=google_popup_tick(mut google_popup,menu!=0&&mode==WIDGET_CAL_MODE&&agenda.active,calendar,std.sys.Clock.wall().ns/1000000000i64)
-        if agenda.active&&(google_changed||google_day!=agenda.view.selected) {
-            google_day=agenda.view.selected;agenda.remote_rows=google_popup_present(google_popup,google_day);agenda.remote_markers=google_popup_markers(google_popup,calendar);agenda.remote_status=google_popup_status(google_popup);menu_dirty=true
+        let google_write_changed=if google_write.jobs!=0 {google_editor_tick(mut google_write,google_popup_config())} else {false}
+        if google_write_changed {google_popup_close(mut google_popup)}
+        let google_changed=google_popup_tick_edit(mut google_popup,menu!=0&&mode==WIDGET_CAL_MODE&&agenda.active,calendar,std.sys.Clock.wall().ns/1000000000i64,agenda.remote_editor.phase!=0||google_write.jobs!=0)
+        if agenda.active&&(google_changed||google_write_changed||google_day!=agenda.view.selected||agenda.remote_busy!=(google_write.jobs!=0)||agenda.remote_review!=google_write.review) {
+            google_day=agenda.view.selected;agenda.remote_rows=google_popup_present(google_popup,google_day,agenda_today_date(date));agenda.remote_markers=google_popup_markers(google_popup,calendar);agenda.remote_status=if google_write.notice!="" {google_write.notice.clone()} else {google_popup_status(google_popup)};agenda.remote_can_calendar=google_popup_can_write(google_popup,1);agenda.remote_can_tasks=google_popup_can_write(google_popup,2);agenda.remote_busy=google_write.jobs!=0;agenda.remote_review=google_write.review;if agenda.remote_editor.phase==4&&google_changed {agenda.remote_editor=google_editor_review(google_write,google_popup)};menu_dirty=true
         }
         if menu!=0&&ShmHost.launcher_closing(menu)!=0 {
             h=menu_parent;ShmHost.panel_context(h)
@@ -414,7 +418,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                         0
                     }
                     else if mode==WIDGET_CAL_MODE&&agenda.active {
-                        if agenda_runtime_input(menu,mut agenda,mut calendar,date,clock_cfg_text(calendar_instance,0),me) {menu_dirty=true}
+                        if agenda.remote_editor.phase!=0 {if me!=0&&agenda_remote_input(menu,mut agenda,mut google_write,google_popup,me) {menu_dirty=true}} else if agenda_remote_input(menu,mut agenda,mut google_write,google_popup,me) {menu_dirty=true} else if agenda_runtime_input(menu,mut agenda,mut calendar,date,clock_cfg_text(calendar_instance,0),me) {menu_dirty=true}
                         0
                     }
                     else if mode>=WIDGET_CAL_MODE&&mode<=WIDGET_MEDIA_MODE {
@@ -645,5 +649,5 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost, ShortcutHost, RecordingHost, AgendaHost, InputHost, DisplayHost, GoogleJobsHost, GooglePopupHost, GoogleSettingsCatalogHost } { run() }
+    provide { std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost, ShortcutHost, RecordingHost, AgendaHost, InputHost, DisplayHost, GoogleJobsHost, GooglePopupHost, GoogleSettingsCatalogHost, GoogleEditorHost } { run() }
 }

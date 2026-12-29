@@ -4,7 +4,7 @@
 #include <stdint.h>
 enum { GOOGLE_MUTATION_CREATE=1,GOOGLE_MUTATION_PATCH,GOOGLE_MUTATION_DELETE };
 typedef struct {
- int provider,operation,scopes,kind;gboolean enabled,confirmed,writable,completed;
+ int provider,operation,scopes,kind,fields;gboolean enabled,confirmed,writable,completed;
  char source[513],id[513],revision[513],title[257],start[65],end[65],creation_id[33];
 } GoogleMutation;
 typedef struct {char *url,*body,*etag;int operation;} GoogleMutationRequest;
