@@ -23,18 +23,27 @@ int main(int argc,char**argv){
  group_capture_step(0,2,true);assert(!window_preview_busy()&&next_stream==0);group_preview.supported=true;
  for(int i=0;i<8;i++)snprintf(group_preview.addresses[i],sizeof group_preview.addresses[i],"0x%x",i+1);
  // First page has completed a real frame, but page changes before consuming it.
- group_capture_step(0,2,true);wait_ready();
+ group_capture_step(0,2,true);assert(!window_preview_busy()&&next_stream==0);
+ group_capture_presented(0,2);group_capture_step(0,2,true);wait_ready();
  group_capture_step(4,2,false);assert(!window_preview_busy()&&!sangui_shm_group_image(0)&&!sangui_shm_group_image(4));
- group_capture_step(4,2,true);wait_ready();
+ group_capture_step(4,2,true);assert(!window_preview_busy()&&next_stream==1);
+ group_capture_presented(0,2);group_capture_step(4,2,true);assert(!window_preview_busy()&&next_stream==1);
+ group_capture_presented(4,2);group_capture_step(4,2,true);wait_ready();
  group_capture_step(4,2,true);assert(center_pixel((cairo_surface_t*)(uintptr_t)sangui_shm_group_image(4))==0x3355aa);wait_ready();
  group_capture_step(4,2,true);assert(center_pixel((cairo_surface_t*)(uintptr_t)sangui_shm_group_image(5))==0xaa3355&&!window_preview_busy());
  assert(!sangui_shm_group_image(0)&&!sangui_shm_group_image(1)&&!sangui_shm_group_image(6));
  // A later page receives a failed frame; its real identity remains selectable,
  // but it has no image and no endless retry.
- group_capture_step(6,2,true);wait_ready();group_capture_step(6,2,true);wait_ready();group_capture_step(6,2,true);
+ group_capture_step(6,2,true);assert(!window_preview_busy()&&next_stream==3);
+ group_capture_presented(6,2);group_capture_step(6,2,true);wait_ready();group_capture_step(6,2,true);wait_ready();group_capture_step(6,2,true);
  assert(center_pixel((cairo_surface_t*)(uintptr_t)sangui_shm_group_image(6))==0x22bb44);
  assert(group_preview.supported&&!window_preview_busy()&&!sangui_shm_group_image(7)&&sangui_shm_group_capture_status(7)==2);
  group_capture_step(6,2,true);assert(!window_preview_busy()&&next_stream==5);
- sangui_shm_group_stop();window_preview_shutdown();
+ sangui_shm_group_stop();
+ s.hover_serial=91;strcpy(s.hover_task,"fixture");hover_result_token=91;hover_image=cairo_image_surface_create(CAIRO_FORMAT_RGB24,16,16);
+ assert(sangui_shm_hover_height()==216&&!sangui_shm_hover_refresh((uint64_t)(uintptr_t)&s,91));
+ global_remove(&s,NULL,5);assert(sangui_shm_hover_refresh((uint64_t)(uintptr_t)&s,91));
+ assert(!hover_image&&sangui_shm_hover_height()==72&&!sangui_shm_hover_refresh((uint64_t)(uintptr_t)&s,91));
+ sangui_shm_hover_cancel();window_preview_shutdown();
  puts("PASS: advertised capture capability, actual native page 2 thumbnails, stale result suppressed and failed image not fabricated or retried");
 }
