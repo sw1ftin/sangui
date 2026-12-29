@@ -26,6 +26,7 @@ run agenda-store tests/agenda_store_test.c native/agenda_store.c $gio
 "$work/app-theme-writer"
 run clock-locale tests/clock_locale_test.c native/clock_locale.c $gio
 run clock-config tests/clock_config_test.c native/config.c native/icons.c $img
+run typography-config tests/typography_config_test.c native/config.c native/icons.c $img
 run idle-engine tests/idle_engine_test.c native/idle_engine.c
 "$CC" $flags tests/idle_notifier_test.c native/idle_engine.c native/ext-idle-notify-v1-protocol.c $(pkg-config --cflags --libs gio-unix-2.0 wayland-client) "$lib" $libs -o "$work/idle-notifier"
 python3 tests/mock_idle_notifier.py "$work/idle-notifier"

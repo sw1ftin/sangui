@@ -18,6 +18,10 @@ int cfg_file_picker_provider(void); /* 0 portal (default), 1 Sangui */
 int cfg_set_file_picker_provider(int provider);
 int cfg_set_background_path(const char *path);
 int cfg_set_wallpaper_path(const char *path);
+char *cfg_font_family(void); /* owned UTF-8 family; default Geist */
+int cfg_font_scale(void); /* 90–115 percent */
+int cfg_set_font_family(const char *family);
+int cfg_set_font_scale(int scale);
 void cfg_load(void);
 void cfg_close(void);
 int cfg_save(void);

@@ -147,6 +147,28 @@ int cfg_save(void){
  g_key_file_set_integer(key,"panel","language",language);g_key_file_set_boolean(key,"panel","labels",labels);g_key_file_set_boolean(key,"appearance","motion",motion);g_key_file_set_string(key,"appearance","theme",theme);g_key_file_set_string(key,"appearance","icons",icons);g_key_file_set_string(key,"appearance","background",background);
  gsize len=0;char*data=g_key_file_to_data(key,&len,NULL);bool ok=g_file_set_contents(file,data,(gssize)len,NULL);g_free(data);return ok?0:-1;
 }
+static bool font_family_valid(const char *family){
+ if(!family||!*family||strlen(family)>128||!g_utf8_validate(family,-1,NULL))return false;
+ for(const char*p=family;*p;p=g_utf8_next_char(p))if(g_unichar_iscntrl(g_utf8_get_char(p)))return false;
+ return true;
+}
+char *cfg_font_family(void){
+ char *family=key?g_key_file_get_string(key,"appearance","font-family",NULL):NULL;
+ if(!font_family_valid(family)){g_free(family);return g_strdup("Geist");}
+ return family;
+}
+int cfg_font_scale(void){
+ if(!key)return 100;GError*error=NULL;int value=g_key_file_get_integer(key,"appearance","font-scale",&error);
+ if(error){g_error_free(error);return 100;}
+ return value>=90&&value<=115?value:100;
+}
+static int font_write(const char*k,const char*value){
+ if(!key)return -1;char*old=g_key_file_get_value(key,"appearance",k,NULL);
+ g_key_file_set_string(key,"appearance",k,value);int rc=cfg_save();
+ if(rc){if(old)g_key_file_set_value(key,"appearance",k,old);else g_key_file_remove_key(key,"appearance",k,NULL);}g_free(old);return rc;
+}
+int cfg_set_font_family(const char*family){return font_family_valid(family)?font_write("font-family",family):-1;}
+int cfg_set_font_scale(int scale){if(scale<90||scale>115)return -1;char number[4];snprintf(number,sizeof number,"%d",scale);return font_write("font-scale",number);}
 /* Presentation-only profile. The locker's PAM account is unchanged. */
 static bool profile_name_valid(const char *value){
  if(!value||strlen(value)>128||!g_utf8_validate(value,-1,NULL)||g_utf8_strlen(value,-1)>64)return false;
