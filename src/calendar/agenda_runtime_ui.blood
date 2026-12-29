@@ -13,6 +13,9 @@ priv fn agenda_entry_set(h:u64,field:i32,value:str) needs {ShmHost} {
 priv fn agenda_presented(s:AgendaSession,w:i32,height:i32)->bool {
     s.presented&&s.presented_w==w&&s.presented_h==height&&!s.view.scroll.active&&s.presented_offset==s.view.scroll.current
 }
+priv fn agenda_native_tab(h:u64,s:AgendaSession) needs {ShmHost} {
+    ShmHost.agenda_edit_tab(h,if s.view.edit_kind==AGENDA_EVENT&&s.view.edit_aux==0&&!s.view.repeat_menu {1} else {0})
+}
 priv fn agenda_runtime_hit(h:u64,mut s:AgendaSession,a:AgendaHit,m:WidgetMonth,rows:i32)->bool needs {ShmHost,AgendaHost} {
     if a.kind==AGENDA_HIT_TITLE||a.kind==AGENDA_HIT_TIME {ShmHost.agenda_edit_field(h,if a.kind==AGENDA_HIT_TIME {1} else {0});return true}
     s.presented=false
@@ -34,7 +37,7 @@ priv fn agenda_runtime_hit(h:u64,mut s:AgendaSession,a:AgendaHit,m:WidgetMonth,r
         } else {s.view.edit_until=ordinal}
         s.view.edit_aux=0;s.notice=""
         agenda_entry_set(h,1,s.saved_time);s.saved_time=""
-        ShmHost.agenda_edit_field(h,if old==AGENDA_EVENT {1} else {0})
+        ShmHost.agenda_edit_field(h,if old==AGENDA_EVENT {1} else {0});agenda_native_tab(h,s)
         return true
     }
     let title=if a.kind==AGENDA_HIT_SAVE {agenda_entry_text(h,0)} else {""}
@@ -59,6 +62,7 @@ priv fn agenda_runtime_hit(h:u64,mut s:AgendaSession,a:AgendaHit,m:WidgetMonth,r
         agenda_entry_set(h,1,s.saved_time);s.saved_time=""
         ShmHost.agenda_edit_field(h,if old==AGENDA_EVENT {1} else {0})
     }
+    agenda_native_tab(h,s)
     changed
 }
 priv fn agenda_runtime_scroll_tick(h:u64,mut s:AgendaSession)->bool needs {ShmHost} {
@@ -99,8 +103,6 @@ priv fn agenda_runtime_input(h:u64,mut s:AgendaSession,mut m:WidgetMonth,today:s
             changed=agenda_runtime_hit(h,mut s,AgendaHit{kind:AGENDA_HIT_REPEAT_VALUE,id:0,day:s.view.repeat_selected},m,g.rows)||changed
         } else if s.view.repeat_menu&&(kind==10||kind==11) {
             s.presented=false;s.view.repeat_selected=(s.view.repeat_selected+if kind==10 {4} else {1})%5;changed=true
-        } else if kind==9&&s.view.edit_kind==AGENDA_EVENT&&s.view.edit_aux==0&&!s.view.repeat_menu {
-            ShmHost.agenda_edit_field(h,1-ShmHost.agenda_edit_current(h));changed=true
         } else if kind==7||(kind==8&&agenda_presented(s,ShmHost.width(h),ShmHost.height(h))) {
             changed=agenda_runtime_hit(h,mut s,agenda_hit_kind(if kind==7 {AGENDA_HIT_CANCEL} else {AGENDA_HIT_SAVE}),m,g.rows)||changed
         } else if (kind==5||kind==6)&&s.view.edit_kind==0&&s.view.confirm_id==0&&hit(agenda_list_clip_status(g,s.remote_status!=""),((event>>16)&65535).to_i32(),(event&65535).to_i32()) {
@@ -132,7 +134,7 @@ priv fn agenda_runtime_input(h:u64,mut s:AgendaSession,mut m:WidgetMonth,today:s
 }
 priv fn agenda_draw_popup(h:u64,mut s:AgendaSession,m:WidgetMonth,today:std.time.DateTime,locale:str,twelve:bool)->i32 needs {ShmHost} {
     let ready=ShmHost.begin(h);if ready<=0 {return ready}
-    ShmHost.fill(h,ShmHost.color(1))
+    agenda_native_tab(h,s);ShmHost.fill(h,ShmHost.color(1))
     let g=agenda_geometry(ShmHost.width(h),ShmHost.height(h),s.view.compact_list)
     if g.calendar.w==0&&g.list.w==0 {s.presented=false;widget_calendar_body(h,m,today,locale);if ShmHost.present(h)<0 {return -1};return 1}
     if g.calendar.w>0 {

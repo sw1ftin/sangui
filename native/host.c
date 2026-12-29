@@ -264,7 +264,7 @@ struct host {
     int app_context,context_x,context_y,context_w,context_h,context_anchor_x,context_anchor_y,context_selection,edit_field;
     struct {int x,y,w,h,index;} alias_hits[8];int alias_hit_count;
     int input_context,input_context_x,input_context_y,input_context_w,input_context_h;
-    bool focused,caret_on,editor_entry_active,entry_focus,preview_caret_explicit,agenda_repeat_open,agenda_scroll_frames;
+    bool focused,caret_on,editor_entry_active,entry_focus,preview_caret_explicit,agenda_repeat_open,agenda_scroll_frames,agenda_tab_allowed;
     int64_t agenda_axis_value;
     uint64_t caret_deadline;
     unsigned cursor[2],anchor[2];
@@ -1951,8 +1951,10 @@ static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,
    }
    if(sym==XKB_KEY_Escape)editor_event(s,7);
    else if(sym==XKB_KEY_Return||sym==XKB_KEY_KP_Enter)editor_event(s,8);
-   else if(sym==XKB_KEY_Tab)editor_event(s,9);
-   else text_key(s,s->edit_field,sym,key,ctrl,shift);
+   else if(sym==XKB_KEY_Tab||sym==XKB_KEY_ISO_Left_Tab){
+     /* Switch the native field before accepting subsequent keys in the same Wayland dispatch. */
+     if(s->agenda_tab_allowed){s->edit_field=1-s->edit_field;s->input_shift=0;caret_reset(s);}
+   }else text_key(s,s->edit_field,sym,key,ctrl,shift);
    return;
  }
  if(s->mode==74){

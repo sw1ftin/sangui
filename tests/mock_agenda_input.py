@@ -56,10 +56,10 @@ def exercise(binary,scale,width,height):
             server.click_settle(72,day_y);server.click_settle(34,day_y) # actual Dec 29 then 28
             if width==300:server.click_settle(245,footer)
             # Actual + Event pointer, title input, Tab to explicit optional HH:MM field.
-            server.click_settle(offset+65,footer);server.type([18,47,18,49,20]);server.key(15);server.settle(.05)
-            server.type([11,10]);server.send(server.keyboard,4,words(27,1,0,0,0));server.key(39);server.send(server.keyboard,4,words(28,0,0,0,0));server.type([4,11]);server.key(28)
+            server.click_settle(offset+65,footer);server.type([18,47,18,49,20]);server.batch_keys(15,11,10);server.settle(.05) # Tab + digits in one dispatch
+            server.send(server.keyboard,4,words(27,1,0,0,0));server.key(39);server.send(server.keyboard,4,words(28,0,0,0,0));server.type([4,11]);server.key(28)
             event='1\t1\t2026\t12\t28\t570\t0\tevent\n';server.wait_file(state,'agenda-v1\t2\n'+event)
-            server.click_settle(offset+210,footer);server.type([20,24,32,24]);server.key(28)
+            server.click_settle(offset+210,footer);server.batch_keys(15,20,24,32,24);server.settle(.05);server.key(28) # Task remains single-field
             task='2\t2\t2026\t12\t28\t-1\t0\ttodo\n';server.wait_file(state,'agenda-v1\t3\n'+event+task)
             server.click(offset+30,106);done=task.replace('\t0\ttodo','\t1\ttodo');server.wait_file(state,'agenda-v1\t3\n'+event+done)
             server.click_settle(offset+(250 if width==580 else 270),70);assert state.read_text()=='agenda-v1\t3\n'+event+done
@@ -81,8 +81,8 @@ def exercise_extended(binary,scale,width,height):
         try:
             server.until_frames(1);server.focus()
             if width==300:server.click_settle(245,footer)
-            server.click_settle(offset+65,footer);server.type([18,47,18,49,20]);server.key(15);server.settle(.05)
-            server.type([11,10]);server.send(server.keyboard,4,words(27,1,0,0,0));server.key(39);server.send(server.keyboard,4,words(28,0,0,0,0));server.type([4,11]);server.key(28)
+            server.click_settle(offset+65,footer);server.type([18,47,18,49,20]);server.batch_keys(15,11,10);server.settle(.05) # Tab + digits in one dispatch
+            server.send(server.keyboard,4,words(27,1,0,0,0));server.key(39);server.send(server.keyboard,4,words(28,0,0,0,0));server.type([4,11]);server.key(28)
             old='agenda-v1\t2\n1\t1\t2026\t12\t28\t570\t0\tevent\n'
             server.wait_file(state,old)
             # Edit the existing row, not a second copy; prefill title and point time.
@@ -90,7 +90,7 @@ def exercise_extended(binary,scale,width,height):
             server.type([12,2,11]);server.send(server.keyboard,4,words(27,1,0,0,0));server.key(39);server.send(server.keyboard,4,words(28,0,0,0,0));server.type([4,11])
             server.click_settle(offset+130,controls_y);server.click_settle(offset+130,109) # Weekly
             server.click_settle(offset+230,controls_y)
-            server.type([3,11,3,8,12,11,2,12,4,2]);server.key(28);server.settle(.05)
+            server.batch_keys(15,3,11,3,8,12,11,2,12,4,2);server.settle(.05);server.key(28);server.settle(.05) # Auxiliary repeat-end date remains single-field
             server.key(28)
             until=date(2027,1,31).toordinal()
             extended=f'agenda-v2\t2\n1\t1\t2026\t12\t28\t570\t630\t2\t{until}\t0\teventx\n'

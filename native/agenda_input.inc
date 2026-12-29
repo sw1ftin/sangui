@@ -2,7 +2,7 @@
 int32_t sangui_shm_agenda_enabled(void){return cfg_agenda_enabled();}
 void sangui_shm_agenda_edit_active(uint64_t h,int32_t active){
  struct host*s=host(h);if(!s||s->mode!=74)return;
- paste_cancel(s);s->editor_entry_active=active!=0;s->agenda_repeat_open=false;s->edit_field=0;s->input_shift=0;s->input_w=0;s->input_n=0;
+ paste_cancel(s);s->editor_entry_active=active!=0;s->agenda_repeat_open=false;s->agenda_tab_allowed=false;s->edit_field=0;s->input_shift=0;s->input_w=0;s->input_n=0;
  memset(s->query,0,sizeof s->query);memset(s->edit_value,0,sizeof s->edit_value);
  s->cursor[0]=s->anchor[0]=s->cursor[1]=s->anchor[1]=0;s->edit_head=s->edit_tail=0;
  caret_reset(s);
@@ -10,6 +10,9 @@ void sangui_shm_agenda_edit_active(uint64_t h,int32_t active){
 void sangui_shm_agenda_edit_field(uint64_t h,int32_t field){
  struct host*s=host(h);if(!s||s->mode!=74||!s->editor_entry_active||field<0||field>1)return;
  if(s->edit_field!=field){paste_cancel(s);s->edit_field=field;s->input_shift=0;caret_reset(s);}
+}
+void sangui_shm_agenda_edit_tab(uint64_t h,int32_t allowed){
+ struct host*s=host(h);if(s&&s->mode==74)s->agenda_tab_allowed=s->editor_entry_active&&allowed!=0;
 }
 int32_t sangui_shm_agenda_edit_current(uint64_t h){struct host*s=host(h);return s&&s->mode==74&&s->editor_entry_active?s->edit_field:0;}
 void sangui_shm_agenda_edit_choice(uint64_t h,int32_t active){
