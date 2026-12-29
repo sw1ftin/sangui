@@ -136,7 +136,7 @@ priv fn pulse_network_draw(h:u64,l:NetworkLayout,kind:i32,ui:ConnUi,rows:[ConnRo
     let scan_r=network_scan_rect(kind,l)
     pulse_button(h,scan_r,if discovering {"Stop"} else {"Scan"},can_scan,discovering)
     if ui.focus==-2 {ShmHost.paint_outline(h,scan_r.x+1,scan_r.y+1,scan_r.w-2,scan_r.h-2,12,10,ShmHost.color(6))}
-    let count=rows.len().to_i32();let offset=network_offset(l,count,ui.scroll);let active=interactive&&(status==2||status==3)&&radio==1
+    let count=rows.len().to_i32();let offset=network_offset(l,count,ui.scroll.pixel);let active=interactive&&(status==2||status==3)&&radio==1
     let first=if l.row_h>0 {offset/l.row_h} else {0};let shown=std.num.max(0,std.num.min(l.capacity,count-l.first-first));let viewport=network_viewport(l)
     if shown==0 {
         let message=if radio<0||status==4 {if kind==0 {"Wi-Fi unavailable"} else {"Bluetooth unavailable"}} else if radio==0 {"Radio off"} else if status==1 {"Loading…"} else if kind==0 {"No cached networks"} else {"No known devices"}
@@ -196,7 +196,7 @@ priv fn pulse_network_preview_at(path:str,scenario:i32,scale:i32,work_w:i32,work
     let l=network_layout(kind,rows.len().to_i32(),connected,net.wired,net.primary,net.wifi_primary,work_w,work_h)
     if l.w<=0||l.h<=0 {return 2u8}
     let h=ShmHost.preview_scaled(l.w,l.h,scale);if h==0 {return 2u8};defer ShmHost.close(h)
-    ShmHost.mode(h,CC_POPUP);let ui=conn_new();ui.focus=-1;ui.scroll=network_offset(l,rows.len().to_i32(),offset)
+    ShmHost.mode(h,CC_POPUP);let ui=conn_new();ui.focus=-1;ui.scroll=list_position_at(network_offset(l,rows.len().to_i32(),offset))
     if pulse_network_draw(h,l,kind,ui,rows.view_of(),net,if kind==1 {1} else {net.radio},2,false,false,true)!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
     0u8
 }
@@ -208,17 +208,17 @@ priv fn pulse_network_scroll_fixture()->u8 needs {ShmHost} {
     for i in 0..20i32 {rows.push(ConnRow{label:"Network ${i+1}",strength:76,connected:0,secured:0,actionable:1,battery:-1,paired:-1,device_icon:0})}
     let net=ConnNet{wired:-1,primary:-1,speed:-1,wifi_primary:0,radio:1,iface:""}
     let l=network_layout(0,20,false,-1,-1,0,1920,1080);let h=ShmHost.preview(l.w,l.h);if h==0 {return 2u8};defer ShmHost.close(h)
-    ShmHost.mode(h,CC_POPUP);let u=conn_new();u.scroll=19
+    ShmHost.mode(h,CC_POPUP);let u=conn_new();u.scroll=list_position_at(19)
     if pulse_network_draw(h,l,0,u,rows.view_of(),net,1,2,false,false,true)!=1 {return 3u8};ShmHost.cc_render_token(h,1)
-    let r=network_scroll_rect(l,1,u.scroll);let xy:[i32;4]=[0;4]
+    let r=network_scroll_rect(l,1,u.scroll.pixel);let xy:[i32;4]=[0;4]
     ShmHost.cc_gesture_fixture(h,1,r.x+10,r.y+10);ShmHost.cc_gesture_fixture(h,2,r.x+10,r.y+10)
-    if ShmHost.cc_pointer(h,mut xy)==0||network_gesture(0,l,u.scroll,20,xy)!=(ConnHit{op:0,row:1}) {return 4u8}
+    if ShmHost.cc_pointer(h,mut xy)==0||network_gesture(0,l,u.scroll.pixel,20,xy)!=(ConnHit{op:0,row:1}) {return 4u8}
     ShmHost.cc_gesture_fixture(h,1,24,l.list_y-1);ShmHost.cc_gesture_fixture(h,2,24,l.list_y-1)
     if ShmHost.cc_pointer(h,mut xy)!=0 {return 5u8}
-    ShmHost.cc_gesture_fixture(h,1,r.x+10,r.y+10);u.scroll=network_offset(l,20,9999)
+    ShmHost.cc_gesture_fixture(h,1,r.x+10,r.y+10);u.scroll=list_position_at(network_offset(l,20,9999))
     if pulse_network_draw(h,l,0,u,rows.view_of(),net,1,2,false,false,true)!=1 {return 6u8};ShmHost.cc_render_token(h,2)
     ShmHost.cc_gesture_fixture(h,2,r.x+10,r.y+10);if ShmHost.cc_pointer(h,mut xy)!=0 {return 7u8}
-    let tail=network_scroll_rect(l,19,u.scroll)
+    let tail=network_scroll_rect(l,19,u.scroll.pixel)
     ShmHost.cc_gesture_fixture(h,1,tail.x+10,tail.y+10);ShmHost.cc_gesture_fixture(h,2,tail.x+10,tail.y+10)
-    if ShmHost.cc_pointer(h,mut xy)==0||network_gesture(0,l,u.scroll,20,xy)!=(ConnHit{op:0,row:19}) {return 8u8};0u8
+    if ShmHost.cc_pointer(h,mut xy)==0||network_gesture(0,l,u.scroll.pixel,20,xy)!=(ConnHit{op:0,row:19}) {return 8u8};0u8
 }

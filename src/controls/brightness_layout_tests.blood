@@ -27,6 +27,6 @@ test "keyboard backlight uses actual discrete raw steps without pretending perce
 test "brightness scroll filters partially visible slider input and reveals exact devices" {
     let l=brightness_layout(20,320,280);let r=brightness_scroll_slider(l,0,22)
     assert brightness_hit(l,22,20,r.x+20,49).op==-1
-    let u=brightness_ui_new();brightness_scroll_move(mut u,l,20,27,100,100);brightness_scroll_tick(mut u,l,20,150,100);assert u.scroll>0&&u.scroll<27
-    brightness_scroll_move(mut u,l,20,27,150,100);brightness_scroll_tick(mut u,l,20,250,100);assert u.scroll==54&&!u.scroll_active
+    let u=brightness_ui_new();brightness_scroll_move(mut u,l,20,27,100,100);brightness_scroll_tick(mut u,l,20,150,100);assert u.scroll.pixel>0&&u.scroll.pixel<27
+    brightness_scroll_move(mut u,l,20,27,150,100);brightness_scroll_tick(mut u,l,20,250,100);assert u.scroll.pixel==54&&!u.scroll.active
 }

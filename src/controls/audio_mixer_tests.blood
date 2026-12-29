@@ -100,8 +100,8 @@ test "mixer honors global expressive standard reduced and off schemes" {
 test "mixer scroll moves exact logical pixels across horizontal desk and vertical rack" {
     for style in 0..2i32 {
         let l=mixer_layout(0,style,20,1920,1080);let ui=mixer_new();let d=mixer_scroll_unit(l)
-        mixer_scroll_move(mut ui,l,20,d,100,100);mixer_scroll_tick(mut ui,l,20,150,100);assert ui.scroll>0&&ui.scroll<d
-        mixer_scroll_move(mut ui,l,20,d,150,100);mixer_scroll_tick(mut ui,l,20,250,100);assert ui.scroll==d*2&&!ui.scroll_active
-        let r=mixer_volume_rect(l,0);assert mixer_hit_layout(0,l,ui.scroll,20,r.x+5,r.y+5).row==2
+        mixer_scroll_move(mut ui,l,20,d,100,100);mixer_scroll_tick(mut ui,l,20,150,100);assert ui.scroll.pixel>0&&ui.scroll.pixel<d
+        mixer_scroll_move(mut ui,l,20,d,150,100);mixer_scroll_tick(mut ui,l,20,250,100);assert ui.scroll.pixel==d*2&&!ui.scroll.active
+        let r=mixer_volume_rect(l,0);assert mixer_hit_layout(0,l,ui.scroll.pixel,20,r.x+5,r.y+5).row==2
     }
 }

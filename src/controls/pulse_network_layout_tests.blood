@@ -59,8 +59,8 @@ test "pulse controls select by explicit variant never surface height" {
 test "network keyboard navigates original backend row index and reveals continuously" {
     let l=network_layout(0,20,true,-1,-1,1,320,280);let u=conn_new()
     for i in 0..8i32 {let _=pulse_network_key(mut u,l,20,3)}
-    assert u.focus==5&&u.scroll>0
-    let focused=network_scroll_rect(l,u.focus-l.first,u.scroll);assert focused.y>=l.list_y&&focused.y+focused.h<=l.list_y+network_viewport(l)
+    assert u.focus==5&&u.scroll.pixel>0
+    let focused=network_scroll_rect(l,u.focus-l.first,u.scroll.pixel);assert focused.y>=l.list_y&&focused.y+focused.h<=l.list_y+network_viewport(l)
     assert pulse_network_key(mut u,l,20,1)==ConnHit{op:0,row:5}
 }
 test "power keyboard skips unadvertised profile" {
@@ -95,9 +95,9 @@ test "pulse resize requests next configure only after successful current frame p
 
 test "network continuous motion accumulates wheel input and settles on logical pixels" {
     let l=network_layout(0,20,false,-1,-1,-1,1920,1080);let c=conn_new()
-    network_scroll_move(mut c,l,20,27,100,100);assert c.scroll_active&&c.scroll==0&&c.scroll_target==27
-    network_scroll_tick(mut c,l,20,150,100);assert c.scroll>0&&c.scroll<27
-    network_scroll_move(mut c,l,20,27,150,100);assert c.scroll_target==54
-    network_scroll_tick(mut c,l,20,250,100);assert c.scroll==54&&!c.scroll_active
-    network_scroll_move(mut c,l,20,-999,250,0);assert c.scroll==0&&!c.scroll_active
+    network_scroll_move(mut c,l,20,27,100,100);assert c.scroll.active&&c.scroll.pixel==0&&c.scroll.target==27
+    network_scroll_tick(mut c,l,20,150,100);assert c.scroll.pixel>0&&c.scroll.pixel<27
+    network_scroll_move(mut c,l,20,27,150,100);assert c.scroll.target==54
+    network_scroll_tick(mut c,l,20,250,100);assert c.scroll.pixel==54&&!c.scroll.active
+    network_scroll_move(mut c,l,20,-999,250,0);assert c.scroll.pixel==0&&!c.scroll.active
 }

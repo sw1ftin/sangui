@@ -40,17 +40,10 @@ priv fn power_transition_layout(s:[i32;12],target:PowerLayout,w:i32,h:i32)->Powe
     let compact=power_layout(cc_empty(),0,0);compact.w=w;compact.h=h;compact.profile_title=h+2;compact.profile_y=h+2;compact.caffeine_y=h+2;compact
 }
 priv fn control_list_scroll_duration()->i32 needs {ShmHost} {if ShmHost.animation_scheme()<2&&ShmHost.animation_enabled(4)!=0 {ShmHost.animation_ms(4)} else {0}}
-priv fn network_scroll_tick(mut conn:ConnUi,l:NetworkLayout,count:i32,now:u64,duration:i32) {
-    conn.scroll_target=network_offset(l,count,conn.scroll_target);conn.scroll=network_offset(l,count,conn.scroll)
-    if conn.scroll_active {conn.scroll=(list_scroll_sample(conn.scroll_from.to_f64(),conn.scroll_target.to_f64(),now-conn.scroll_at,duration,network_content(l,count),network_viewport(l))+0.5).to_i32();if conn.scroll==conn.scroll_target {conn.scroll_active=false}}
-}
-priv fn network_scroll_move(mut conn:ConnUi,l:NetworkLayout,count:i32,delta:i32,now:u64,duration:i32) {
-    let target=list_scroll_target(conn.scroll.to_f64(),conn.scroll_target.to_f64(),delta.to_f64(),network_content(l,count),network_viewport(l),duration<=0).to_i32()
-    if duration<=0 {conn.scroll=target;conn.scroll_target=target;conn.scroll_active=false}
-    else if target!=conn.scroll_target {conn.scroll_from=conn.scroll;conn.scroll_target=target;conn.scroll_at=now;conn.scroll_active=target!=conn.scroll}
-}
+priv fn network_scroll_tick(mut conn:ConnUi,l:NetworkLayout,count:i32,now:u64,duration:i32) {let _=list_position_tick(mut conn.scroll,network_content(l,count),network_viewport(l),now,duration)}
+priv fn network_scroll_move(mut conn:ConnUi,l:NetworkLayout,count:i32,delta:i32,now:u64,duration:i32) {let _=list_position_move(mut conn.scroll,network_content(l,count),network_viewport(l),delta,now,duration)}
 priv fn network_scroll_reveal(mut conn:ConnUi,l:NetworkLayout,count:i32) {
-    if conn.focus>=l.first&&l.row_h>0 {let row=(conn.focus-l.first)*l.row_h;let next=list_scroll_reveal(conn.scroll.to_f64(),row,row+l.row_h,network_content(l,count),network_viewport(l)).to_i32();conn.scroll=next;conn.scroll_target=next;conn.scroll_active=false}
+    if conn.focus>=l.first&&l.row_h>0 {let row=(conn.focus-l.first)*l.row_h;let _=list_position_reveal(mut conn.scroll,network_content(l,count),network_viewport(l),row,row+l.row_h)}
 }
 priv fn pulse_control_draw(h:u64,parent:u64,kind:i32,variant:i32,s:[i32;12],mut u:PulseControlUi,mut conn:ConnUi,failed:bool)->i32 needs {ShmHost,CcHost} {
     let w=ShmHost.width(parent);let ht=ShmHost.group_output_height(parent)-BAR_HEIGHT
@@ -60,11 +53,11 @@ priv fn pulse_control_draw(h:u64,parent:u64,kind:i32,variant:i32,s:[i32;12],mut 
         let l=pulse_network_current(k,rows.view_of(),net,w,ht)
         if l!=u.network||rev!=u.painted||cr!=u.conn_painted {u.ready=false;u.epoch=u.epoch+1;ShmHost.cc_render_token(h,0)}
         u.network=l;let count=rows.len().to_i32();network_scroll_tick(mut conn,l,count,ShmHost.now_ms(),control_list_scroll_duration());conn.focus=conn_focus(count,conn.focus)
-        let size=pulse_control_size(h,parent,l.w,l.h,mut u);if size<0 {return size};ShmHost.cc_motion_frames(h,if pulse_resize_active(u.resize)||conn.scroll_active {1} else {0})
+        let size=pulse_control_size(h,parent,l.w,l.h,mut u);if size<0 {return size};ShmHost.cc_motion_frames(h,if pulse_resize_active(u.resize)||conn.scroll.active {1} else {0})
         let visual=if size==1 {l} else {network_transition_layout(k,rows.view_of(),net,l,ShmHost.width(h),ShmHost.height(h))}
         let radio=if k==0 {net.radio} else {s[kind.to_u64()]}
         let result=pulse_network_draw(h,visual,k,conn,rows.view_of(),net,radio,CcHost.conn_status(),CcHost.conn_discovering()!=0,failed,size==1)
-        if result==1&&size==1 {u.ready=true;u.painted=rev;u.conn_painted=cr;conn.painted=cr;ShmHost.cc_render_token(h,(u.epoch<<16)|conn.scroll.to_u64()+1u64)}
+        if result==1&&size==1 {u.ready=true;u.painted=rev;u.conn_painted=cr;conn.painted=cr;ShmHost.cc_render_token(h,(u.epoch<<16)|conn.scroll.pixel.to_u64()+1u64)}
         pulse_resize_request(h,parent,u.size,result)
         return result
     }

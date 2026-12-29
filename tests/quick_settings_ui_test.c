@@ -14,9 +14,12 @@ int main(void){
  s->press_x=20;assert(!sangui_shm_cc_panel_hit(h));sangui_shm_close(h);
  h=sangui_shm_preview(324,286);assert(h);s=host(h);sangui_shm_mode(h,83);sangui_shm_cc_render_token(h,1);sangui_shm_cc_back_set(h,1);sangui_shm_cursor_region(h,10,5,32,38,POINTER_HAND);
  sangui_shm_cc_cursor_clip(h,48,230);sangui_shm_cursor_region(h,10,24,80,40,POINTER_HAND);sangui_shm_cc_cursor_clip(h,0,0);assert(s->cursor_hits[1].y==48&&s->cursor_hits[1].h==16);
+ sangui_shm_cc_cursor_clip_rect(h,14,48,296,180);sangui_shm_cursor_region(h,4,50,30,30,POINTER_HAND);sangui_shm_cc_cursor_clip(h,0,0);assert(s->cursor_hits[2].x==14&&s->cursor_hits[2].w==20);
  sangui_shm_cc_gesture_fixture(h,1,20,20);sangui_shm_cc_gesture_fixture(h,2,20,20);assert(sangui_shm_cc_back_hit(h)==1&&!sangui_shm_cc_back_hit(h));
  sangui_shm_cc_gesture_fixture(h,1,20,20);sangui_shm_cc_gesture_fixture(h,2,60,20);assert(!sangui_shm_cc_back_hit(h));
  pointer_axis(s,NULL,0,WL_POINTER_AXIS_VERTICAL_SCROLL,wl_fixed_from_int(9));assert(sangui_shm_cc_scroll_pixels(h)==27&&sangui_shm_cc_scroll_pixels(h)==0);
+ pointer_axis(s,NULL,0,WL_POINTER_AXIS_HORIZONTAL_SCROLL,wl_fixed_from_int(9));assert(sangui_shm_cc_scroll_desk(h)==27&&sangui_shm_cc_scroll_desk(h)==0);
+ pointer_axis(s,NULL,0,WL_POINTER_AXIS_HORIZONTAL_SCROLL,wl_fixed_from_int(9));assert(sangui_shm_cc_scroll_pixels(h)==0&&sangui_shm_cc_scroll_desk(h)==0);
  assert(sangui_shm_cc_night_state()==-1);sangui_shm_close(h);cfg_close();
  char*dir=g_build_filename(root,"sangui",NULL),*path=g_build_filename(dir,"config.ini",NULL);g_remove(path);g_rmdir(dir);g_rmdir(root);g_free(path);g_free(dir);g_free(root);
  g_print("PASS: native per-instance quick controls mode persistence, exact module and Back input, pixel scroll, unavailable gamma\n");
