@@ -2,16 +2,24 @@
 #include <assert.h>
 #include <glib/gstdio.h>
 static void paint(uint64_t h){assert(sangui_shm_begin(h)>0);sangui_shm_fill(h,cfg_color(C_BG));sangui_shm_settings(h);assert(!sangui_shm_present(h));}
-static void click(uint64_t h,int x,int y){struct host*s=host(h);s->click_x=settings_origin(s)+x;s->click_y=y;s->click_button=0x110;sangui_shm_settings_event(h,CLICK);}
+static void click(uint64_t h,int x,int y){struct host*s=host(h);s->click_x=settings_origin(s)+x;s->click_y=y;s->click_button=0x110;s->workspace_click_generation=workspace_painted_current(s)?s->workspace_generation:0;sangui_shm_settings_event(h,CLICK);}
 static int execute(uint64_t h,int expected,int dnd,int*id,int*applied){int in[2],out[2];assert(sangui_shm_workspace_intent(h,in,2)==1&&in[0]==expected);int rc=sangui_shm_workspace_execute(h,in[0],in[1],dnd,out,2);*id=out[0];*applied=out[1];return rc;}
 int main(int argc,char**argv){
  char*root=g_dir_make_tmp("sangui-workspace-settings-XXXXXX",NULL);assert(root);g_setenv("XDG_CONFIG_HOME",root,1);cfg_load();typography_sync();
  uint64_t h=sangui_shm_preview_scaled(900,680,1);assert(h);sangui_shm_mode(h,3);sangui_shm_preview_settings_tab(h,SG_WORKSPACE_PROFILES,0);paint(h);
- int id,applied,none[2];click(h,30,150);assert(execute(h,6,0,&id,&applied)==1&&id==1&&applied==-1);paint(h);
+ int id,applied,none[2];struct host*s=host(h);
+ /* Geometry changed without a new presentation, even if a pending click still names the old position. */
+ s->width=860;click(h,30,150);assert(!sangui_shm_workspace_intent(h,none,2));s->width=900;paint(h);
+ click(h,30,150);s->scale=2;assert(!sangui_shm_workspace_intent(h,none,2));s->scale=1;paint(h);
+ click(h,30,150);int stale[2];assert(sangui_shm_workspace_intent(h,stale,2)==1);s->height=640;assert(sangui_shm_workspace_execute(h,stale[0],stale[1],0,none,2)<0);s->height=680;paint(h);
+ s->click_x=settings_origin(s)+30;s->click_y=150;s->click_button=0x110;s->workspace_click_generation=s->workspace_generation;workspace_invalidate(s);paint(h);sangui_shm_settings_event(h,CLICK);assert(!sangui_shm_workspace_intent(h,none,2));
+ assert(sangui_shm_workspace_execute(h,6,0,0,none,2)<0);paint(h);
+ assert(sangui_shm_begin(h)>0);sangui_shm_fill(h,cfg_color(C_BG));sangui_shm_settings(h);click(h,30,150);assert(!sangui_shm_workspace_intent(h,none,2));assert(!sangui_shm_present(h));
+ click(h,30,150);assert(execute(h,6,0,&id,&applied)==1&&id==1&&applied==-1);paint(h);
  click(h,172,150);assert(execute(h,7,0,&id,&applied)==1&&id==2&&applied==-1);assert(!strcmp(cfg_wallpaper_name(),"Pulse"));paint(h);
  click(h,400,610);assert(execute(h,1,0,&id,&applied)==2&&id==2&&applied==1);assert(!strcmp(cfg_wallpaper_name(),"Pulse Angular"));paint(h);
  click(h,400,610);assert(!sangui_shm_workspace_intent(h,none,2));
- click(h,30,198);assert(!sangui_shm_workspace_intent(h,none,2)&&!strcmp(cfg_wallpaper_name(),"Pulse Angular"));paint(h);
+ workspace_key(s,2);assert(!sangui_shm_workspace_intent(h,none,2)&&!strcmp(cfg_wallpaper_name(),"Pulse Angular"));s->keycode=1;s->workspace_key_generation=s->workspace_generation;sangui_shm_settings_event(h,KEY);assert(!sangui_shm_workspace_intent(h,none,2));paint(h);
  click(h,250,610);assert(execute(h,3,1,&id,&applied)==1&&id==3&&applied==-1);paint(h);
  click(h,400,610);assert(execute(h,1,1,&id,&applied)==2&&id==3&&applied==0&&!strcmp(cfg_wallpaper_name(),"Pulse"));paint(h);
  if(argc>1)assert(!sangui_shm_save(h,(const uint8_t*)argv[1],strlen(argv[1])));sangui_shm_close(h);
