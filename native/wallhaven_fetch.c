@@ -65,3 +65,6 @@ uint8_t*wallhaven_fetch_take(struct wallhaven_fetch*f,uint64_t serial,size_t*siz
 #ifdef SANGUI_WALLHAVEN_TEST
 int wallhaven_fetch_fixture(struct wallhaven_fetch*f,uint64_t serial,const char*url,const char*exe){return begin(f,serial,url,exe,NULL,0,0,true);}
 #endif
+#ifdef SANGUI_WALLHAVEN_UI_TEST
+int wallhaven_fetch_ui_fixture(struct wallhaven_fetch*f,uint64_t serial,const char*url,const char*exe,const char*root,int width,int height){return begin(f,serial,url,exe,width>0&&height>0?root:NULL,width,height,false);}
+#endif

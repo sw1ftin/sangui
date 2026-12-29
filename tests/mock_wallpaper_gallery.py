@@ -63,7 +63,7 @@ def exercise(binary,scale,w,h,named=False):
         root=Path(d);assets=root/'assets';assets.mkdir();exe=root/'sangui';shutil.copy2(binary,exe)
         png(assets/'pulse.jpg',(192,48,32));png(assets/'pulse-angular.jpg',(28,112,208));(assets/'z.webm').write_bytes(b'local video fixture')
         cfg=root/'cfg'/'sangui'/'config.ini';cfg.parent.mkdir(parents=True);cfg.write_text('[wallpaper]\nmanaged=false\n')
-        a,b=socket.socketpair();env=dict(os.environ,HOME=d,XDG_CONFIG_HOME=str(root/'cfg'),XDG_STATE_HOME=d,XDG_DATA_HOME=d,XDG_RUNTIME_DIR=d,WAYLAND_SOCKET=str(a.fileno()))
+        a,b=socket.socketpair();env=dict(os.environ,HOME=d,XDG_CONFIG_HOME=str(root/'cfg'),XDG_STATE_HOME=d,XDG_DATA_HOME=str(root/'data'),XDG_RUNTIME_DIR=d,WAYLAND_SOCKET=str(a.fileno()))
         for k in ('WAYLAND_DISPLAY','DBUS_SESSION_BUS_ADDRESS','NIRI_SOCKET','HYPRLAND_INSTANCE_SIGNATURE'):env.pop(k,None)
         p=subprocess.Popen([str(exe),'wallpapers'],env=env,pass_fds=(a.fileno(),),stderr=subprocess.PIPE,stdout=subprocess.PIPE);a.close();g=Gallery(b,scale,w,h,named)
         try:
@@ -98,9 +98,9 @@ def exercise(binary,scale,w,h,named=False):
             if os.environ.get('SANGUI_WALLHAVEN_CAPTURES'):
                 from PIL import Image
                 _,fw,fh,stride,pixels,sc=g.frames[-1];Image.frombytes('RGB',(fw,fh),pixels,'raw','BGRX',stride,1).save(Path(os.environ['SANGUI_WALLHAVEN_CAPTURES'])/f'wallhaven-consent-{w}-{scale}.png')
-            old=len(g.frames);g.click(w//2,210);g.until_frames(old+1);g.settle(.05)
+            old=len(g.frames);g.click(w//2,h//2+68);g.until_frames(old+1);g.settle(.05)
             g.key(31);g.key(25);g.key(30);g.key(46);g.key(18);g.settle(.1)
-            assert cfg.read_bytes()==before and not (root/'sangui'/'wallpapers'/'wallhaven').exists()
+            assert cfg.read_bytes()==before and not (root/'data'/'sangui'/'wallpapers'/'wallhaven').exists()
             if os.environ.get('SANGUI_WALLHAVEN_CAPTURES'):
                 _,fw,fh,stride,pixels,sc=g.frames[-1];Image.frombytes('RGB',(fw,fh),pixels,'raw','BGRX',stride,1).save(Path(os.environ['SANGUI_WALLHAVEN_CAPTURES'])/f'wallhaven-enabled-{w}-{scale}.png')
             old=len(g.frames);g.click(w-55,26);g.until_frames(old+1);g.settle(.05)

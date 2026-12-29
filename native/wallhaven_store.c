@@ -40,7 +40,7 @@ char *wallhaven_store_image(const char*root,const char*url,const uint8_t*b,size_
  const char*name=strrchr(url,'/')+1;char*result=NULL;int d=-1,lock=-1,tmp=-1;char*id=NULL;
  if(g_mkdir_with_parents(root,0700))return NULL;int base=open(root,O_RDONLY|O_DIRECTORY|O_CLOEXEC);if(base<0)return NULL;
  int app=private_dir(base,"sangui");close(base);if(app<0)return NULL;int walls=private_dir(app,"wallpapers");close(app);if(walls<0)return NULL;d=private_dir(walls,"wallhaven");close(walls);if(d<0)return NULL;
- lock=openat(d,".lock",O_RDWR|O_CREAT|O_NOFOLLOW|O_CLOEXEC,0600);struct stat st;if(lock<0||!regular_owned(lock,&st)||flock(lock,LOCK_EX))goto out;
+ lock=openat(d,".lock",O_RDWR|O_CREAT|O_NOFOLLOW|O_CLOEXEC,0600);struct stat st;if(lock<0||!regular_owned(lock,&st)||flock(lock,LOCK_EX|LOCK_NB))goto out;
  int existing=openat(d,name,O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);if(existing>=0){bool ok=regular_owned(existing,&st)&&st.st_size==(off_t)size&&matches_bytes(existing,b,size)&&image_matches(existing,name,width,height);close(existing);if(ok)result=g_build_filename(root,"sangui","wallpapers","wallhaven",name,NULL);goto out;}
  if(errno!=ENOENT||!room(d,size))goto out;
  char *uuid=g_uuid_string_random();id=g_strdup_printf(".tmp-%s",uuid);g_free(uuid);tmp=openat(d,id,O_RDWR|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);

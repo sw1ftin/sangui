@@ -1978,7 +1978,13 @@ int32_t sangui_shm_gallery_apply(uint64_t h,uint64_t id,uint64_t stamp,int32_t t
 int32_t sangui_shm_gallery_palette(uint64_t h,uint32_t target){struct host*s=host(h);const char*output=gallery_output_target(s,target);if(!output)return -1;cfg_load();gallery_output_sync(s);if(cfg_wallpaper_gallery_palette(output))return -1;ctl_send("reload");return 0;}
 void sangui_shm_wallhaven_cancel(uint64_t h){wallhaven_fetch_cancel(host(h)->wallhaven);}
 void sangui_shm_wallhaven_reset(uint64_t h){struct host*s=host(h);if(!s->wallhaven)s->wallhaven=wallhaven_fetch_new();else wallhaven_fetch_cancel(s->wallhaven);for(int i=0;i<24;i++){if(s->wallhaven_thumbs[i].surface)cairo_surface_destroy(s->wallhaven_thumbs[i].surface);s->wallhaven_thumbs[i]=(struct wallhaven_thumb){0};}}
-int32_t sangui_shm_wallhaven_start(uint64_t h,uint64_t serial,const uint8_t*u,uint64_t n,int32_t w,int32_t ht){struct host*s=host(h);if(!s->wallhaven||!u||!n||n>1024||memchr(u,0,n))return -1;char*url=g_strndup((const char*)u,n);int rc=w>0&&ht>0?wallhaven_fetch_download(s->wallhaven,serial,url,g_get_user_data_dir(),w,ht):wallhaven_fetch_start(s->wallhaven,serial,url);g_free(url);return rc;}
+int32_t sangui_shm_wallhaven_start(uint64_t h,uint64_t serial,const uint8_t*u,uint64_t n,int32_t w,int32_t ht){struct host*s=host(h);if(!s->wallhaven||!u||!n||n>1024||memchr(u,0,n))return -1;char*url=g_strndup((const char*)u,n);int rc;
+#ifdef SANGUI_WALLHAVEN_UI_TEST
+ const char*fixture=g_getenv("SANGUI_WALLHAVEN_FIXTURE");if(!fixture||!g_path_is_absolute(fixture)){g_free(url);return -1;}rc=wallhaven_fetch_ui_fixture(s->wallhaven,serial,url,fixture,g_get_user_data_dir(),w,ht);
+#else
+ rc=w>0&&ht>0?wallhaven_fetch_download(s->wallhaven,serial,url,g_get_user_data_dir(),w,ht):wallhaven_fetch_start(s->wallhaven,serial,url);
+#endif
+ g_free(url);return rc;}
 int32_t sangui_shm_wallhaven_busy(uint64_t h){return wallhaven_fetch_busy(host(h)->wallhaven);}
 int32_t sangui_shm_wallhaven_result(uint64_t h,uint64_t serial,uint8_t*out,uint64_t cap){size_t n=0;uint8_t*b=wallhaven_fetch_take(host(h)->wallhaven,serial,&n);if(!b||n>cap){g_free(b);return -1;}memcpy(out,b,n);g_free(b);return (int32_t)n;}
 struct wallhaven_reader {const uint8_t*data;size_t left;};
