@@ -26,6 +26,7 @@ extern int32_t sangui_shm_night_target(int32_t,int32_t,int32_t,int32_t,int32_t);
 #include "clock_locale.h"
 #include "app_preferences.h"
 #include "media_widget.h"
+#include "media_art.h"
 #include "control_center.h"
 #include "settings_controls.h"
 #include "settings_policy_abi.h"
@@ -450,6 +451,8 @@ uint32_t sangui_shm_control_color(uint64_t h,int32_t x,int32_t y,int32_t w,int32
  if(!s->display&&s->inside&&s->px>=x&&s->px-x<w&&s->py>=y&&s->py-y<height)level=s->control_down?2:1;
  return level<=1?blend(base,hot,level):blend(hot,down,level-1);
 }
+int32_t sangui_shm_media_cover(uint64_t h,int32_t x,int32_t y,int32_t size){struct host*s=host(h);return s&&s->cr&&media_art_draw(s->cr,x,y,size);}
+int32_t sangui_shm_preview_media_cover(uint64_t h,const uint8_t*uri,uint64_t n){struct host*s=host(h);if(!s||s->display||!uri||!n||n>4095||memchr(uri,0,n))return 0;char*path=g_strndup((const char*)uri,n);media_art_select(path,1);g_free(path);gint64 until=g_get_monotonic_time()+2*G_TIME_SPAN_SECOND;while(media_art_pending()&&g_get_monotonic_time()<until){while(g_main_context_iteration(NULL,FALSE)){}g_usleep(1000);}return !media_art_pending();}
 void sangui_shm_control_tip(uint64_t h,int32_t x,int32_t y,int32_t w,int32_t height,const uint8_t*label,uint64_t n){
  struct host*s=host(h);struct control_rect r={x,y,w,height,POINTER_HAND};
  if(!feedback_mode(s)||s->control_down||s->settings_chooser||!s->inside||s->px<x||s->px-x>=w||s->py<y||s->py-y>=height||!label||!n||n>=sizeof s->control_tip||memchr(label,0,n)||!g_utf8_validate((const char*)label,n,NULL))return;

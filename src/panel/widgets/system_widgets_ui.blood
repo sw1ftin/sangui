@@ -49,10 +49,19 @@ priv fn widget_draw_metric(h:u64,s:WidgetResources,kind:i32,x:i32,w:i32) needs {
     widget_label(h,widget_metric_name(kind),x+4,0,split-4,40,11,1,ShmHost.color(5))
     widget_label(h,widget_metric_label(s,kind),x+split,0,w-split-3,40,12,1,ShmHost.color(4))
 }
-priv fn widget_draw_media_bar(h:u64,status:i32,title:str,x:i32,w:i32) needs {ShmHost} {
-    let label=if (status&1)!=0&&title!="" {title} else {"Media"}
-    widget_media_glyph(h,x+7,13,if (status&2)!=0 {0} else {1},ShmHost.color(3))
-    widget_label(h,label,x+25,0,w-28,40,12,1,ShmHost.color(4))
+priv fn widget_media_art(h:u64,x:i32,y:i32,size:i32,status:i32) needs {ShmHost} {
+    if ShmHost.media_cover(h,x,y,size)!=0 {return}
+    ShmHost.paint_round(h,x,y,size,size,6,ShmHost.color(2))
+    widget_media_glyph(h,x+(size-18)/2+2,y+(size-18)/2+2,if (status&2)!=0 {0} else {1},ShmHost.color(4))
+}
+priv fn widget_draw_media_bar(h:u64,status:i32,title:str,artist:str,x:i32,w:i32,icon_only:bool) needs {ShmHost} {
+    if w<24 {return}
+    let art_size=28
+    if icon_only||w<60 {widget_media_art(h,x+(w-art_size)/2,6,art_size,status);return}
+    widget_media_art(h,x+3,6,art_size,status)
+    let label=if title!="" {title}else{"Playing"}
+    if artist!="" {widget_label(h,label,x+36,2,w-38,19,12,1,ShmHost.color(4));widget_label(h,artist,x+36,21,w-38,15,10,0,ShmHost.color(5))}
+    else {widget_label(h,label,x+36,0,w-38,40,12,1,ShmHost.color(4))}
 }
 priv fn widget_draw_clock(h:u64,dt:std.time.DateTime,show:bool,format:i32,x:i32,w:i32) needs {ShmHost} {
     widget_draw_clock_label(h,clock_label(dt),dt,show,format,x,w)
@@ -171,15 +180,20 @@ priv fn widget_media_glyph(h:u64,x:i32,y:i32,k:i32,col:u32) needs {ShmHost} {
     if k<0 {ShmHost.rect(h,x-3,y,2,14,col)}
     if k==2 {ShmHost.rect(h,x+10,y,2,14,col)}
 }
+priv fn widget_media_card_header(h:u64,status:i32,title:str,artist:str) needs {ShmHost} {
+    let fg=ShmHost.color(4);let muted=ShmHost.color(5)
+    widget_media_art(h,16,16,62,status)
+    widget_label(h,if (status&2)!=0 {"Playing"} else if (status&32)!=0 {"Paused"}else{"Media"},90,12,194,18,11,1,muted)
+    widget_label(h,if title!="" {title} else {"No active player"},90,31,194,26,18,1,fg)
+    widget_label(h,artist,90,60,194,20,12,0,muted)
+ }
 priv fn widget_draw_media(h:u64,status:i32,title:str,artist:str)->i32 needs {ShmHost} {
     let ready=ShmHost.begin(h)
     if ready<=0 {return ready}
     ShmHost.fill(h,ShmHost.color(1))
     let fg=ShmHost.color(4)
     let muted=ShmHost.color(5)
-    widget_label(h,if (status&1)!=0 {if (status&2)!=0 {"Playing"} else {"Paused"}} else {"Media"},16,12,268,18,11,1,muted)
-    widget_label(h,if title!="" {title} else {"No active player"},16,31,268,26,19,1,fg)
-    widget_label(h,artist,16,60,268,20,12,0,muted)
+    widget_media_card_header(h,status,title,artist)
     ShmHost.rect(h,16,92,268,1,ShmHost.color(6))
     let i=0i32
     while i<3 {

@@ -97,3 +97,5 @@ service instances. Plugin manager/service lifetimes are not tied to placement.
 `tests/widget_instances_visual.py` cover migrated preferences, persisted undo,
 1×/2× native pointer add/move/cancel and independent clock rendering under
 narrow overflow. The fixture tests use isolated XDG configuration directories.
+
+The optional Media panel widget is hidden when no player is actively playing or holding a paused track. It subscribes to MPRIS while configured, including while hidden, so playback reappears instantly without polling. New instances show the title and artist on two lines; width follows text up to 220 logical pixels. Local PNG/JPEG artwork is decoded off the UI thread, bounded to 8 MiB inputs, 4096-pixel dimensions and one cached 192-pixel image. Remote artwork is never fetched. Click the widget for playback controls. No synthetic visualizer is displayed: MPRIS does not expose real audio samples.

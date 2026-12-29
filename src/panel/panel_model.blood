@@ -19,7 +19,7 @@ priv fn panel_natural_width(kind:i32,option:i32,d:PanelData,language_width:i32)-
     else if kind==13 {if d.labels {112} else {40}}
     else if kind>=14&&kind<=17 {72}
     else if kind==18 {116}
-    else if kind==19 {132}
+    else if kind==19 {if option==2 {40} else if option==3 {76} else {132}}
     else if kind==31 {214}
     else if kind>=100 {96}
     else {0}
@@ -32,7 +32,7 @@ priv fn panel_data()->PanelData needs {ShmHost} {
     ShmHost.panel_inputs(mut v)
     PanelData{labels:v[0]!=0,workspaces:v[1],tasks:v[2],gap:v[3],tray_visible:v[4],tray_hidden:v[5]}
 }
-priv fn panel_specs(d:PanelData,clocks:[ClockPanelValue])->Vec<PanelSpec> needs {ShmHost} {
+priv fn panel_specs(h:u64,d:PanelData,clocks:[ClockPanelValue],media:i32,title:str,artist:str)->Vec<PanelSpec> needs {ShmHost} {
     let a:Vec<PanelSpec>=[]
     let measured=0i32
     let count=ShmHost.modules()
@@ -40,7 +40,7 @@ priv fn panel_specs(d:PanelData,clocks:[ClockPanelValue])->Vec<PanelSpec> needs 
     while i<count {
         let kind=ShmHost.module_kind(i);let option=ShmHost.module_option(i)
         if kind==5&&option==0&&measured==0 {measured=ShmHost.language_width()}
-        let natural=if kind==6 {clock_panel_width(clocks,i)} else {panel_natural_width(kind,option,d,measured)}
+        let natural=if kind==6 {clock_panel_width(clocks,i)} else if kind==19 {if !widget_media_visible(media,title) {0} else {widget_media_width(option,ShmHost.text_width(h,std.bytes.of_str(title),12,1),ShmHost.text_width(h,std.bytes.of_str(artist),10,0))}} else {panel_natural_width(kind,option,d,measured)}
         let min_width=ShmHost.module_min_width(i)
         a.push(PanelSpec{index:i,kind:kind,zone:ShmHost.module_zone(i),natural:natural,width:panel_width(natural,ShmHost.module_requested(i),min_width),min_width:min_width,gap:ShmHost.module_gap(i),align:ShmHost.module_align(i),option:option})
         i=i+1

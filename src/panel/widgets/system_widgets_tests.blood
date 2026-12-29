@@ -51,3 +51,11 @@ test "resource demand is derived only from visible modules and open popup" {
     assert widget_media_demand(false,76)
     assert !widget_media_demand(false,0)
 }
+
+test "media hides stopped placeholders but retains paused current tracks" {
+    assert !widget_media_visible(0,"")&&!widget_media_visible(1,"Old track")
+    assert widget_media_visible(31,"Track")&&widget_media_visible(61,"Paused track")
+    assert !widget_media_visible(61,"")
+    assert widget_media_width(0,160,20)==196&&widget_media_width(1,320,900)==220
+    assert widget_media_width(1,30,44)==84&&widget_media_width(2,500,500)==40&&widget_media_width(3,0,0)==76
+}
