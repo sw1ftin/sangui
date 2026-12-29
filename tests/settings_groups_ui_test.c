@@ -30,6 +30,14 @@ int main(int argc,char**argv){
  click(s,display_origin+350,438);s->keycode=3;sangui_shm_settings_event(handle,KEY);s->keycode=1;
  assert(sangui_shm_settings_event(handle,KEY)==1&&s->embedded_display[2]==1);
  extern int32_t sangui_shm_display_number(int32_t,int32_t);assert(sangui_shm_display_number(1,5)==0); // draft does not mutate the snapshot
+ embedded_display_refresh(s,4);click(s,display_origin+350,384);assert(s->embedded_display[3]==2);
+ embedded_display_scroll_to(s,83.,100,false);assert(s->embedded_scroll_active&&s->embedded_display[4]==0);
+ embedded_display_scroll_tick(s,115);assert(s->embedded_display[4]>0&&s->embedded_display[4]<83);
+ embedded_display_scroll_to(s,56.,115,false);embedded_display_scroll_tick(s,10000);assert(!s->embedded_scroll_active&&s->embedded_display[4]==139);
+ embedded_display_scroll_to(s,-1000.,10001,true);assert(!s->embedded_scroll_active&&s->embedded_display[4]==0);
+ s->settings_press_active=true;s->pointer_pressed=true;pointer_axis(s,NULL,0,WL_POINTER_AXIS_VERTICAL_SCROLL,wl_fixed_from_int(9));assert(s->settings_press_cancelled);pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_RELEASED);assert(!s->settings_press_cancelled&&s->embedded_display[3]==2);
+ embedded_display_refresh(s,0);
+
 
  assert(settings_group_for_page(SG_INPUT)==SG_TOOLS_GROUP);
  uint8_t absent_page[32];assert(!sangui_shm_host_nav_meta(1,999,absent_page,sizeof absent_page));

@@ -23,6 +23,7 @@ int32_t sangui_shm_display_fixture(int32_t scenario){
     a->mode_count=4;
     a->modes[0]=(DisplayMode){2560,1600,120000,true};a->modes[1]=(DisplayMode){2560,1600,60000,false};
     a->modes[2]=(DisplayMode){1920,1200,60000,false};a->modes[3]=(DisplayMode){1600,1000,59940,false};
+    if(scenario==4){current.count=1;a->mode_count=12;for(int i=4;i<12;i++)a->modes[i]=(DisplayMode){1440-i*32,900-i*20,60000,false};}
     if(current.count==1)return 0;
     DisplayHead*b=&current.heads[1];
     snprintf(b->name,sizeof b->name,"DP-2");snprintf(b->description,sizeof b->description,"External display");

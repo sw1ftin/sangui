@@ -89,11 +89,11 @@ priv fn ed_action_abi(target:i32,height:i32,mut a:[i32])->i32 needs {DisplayHost
     }
     0
 }
-@c_fn("sangui_shm_embedded_display_scroll")
-priv fn ed_scroll_abi(delta:i32,height:i32,mut a:[i32])->i32 needs {DisplayHost} {
+@c_fn("sangui_shm_embedded_display_scroll_extent")
+priv fn ed_scroll_extent_abi(height:i32,a:[i32],viewport:i32)->i32 needs {DisplayHost} {
     if !ed_valid(a,height)||a[3]<=0 {return 0}
-    let count=ed_options(a[1],a[2],a[3]).len().to_i32();let p=ed_popup(height,a[3],count)
-    let next=std.num.max(0,std.num.min(std.num.max(0,count*36-p.h),a[4]+delta));let changed=next!=a[4];a[4]=next;if changed {1}else{0}
+    let count=ed_options(a[1],a[2],a[3]).len().to_i32()
+    if viewport!=0 {ed_popup(height,a[3],count).h}else{count*36}
 }
 @c_fn("sangui_shm_embedded_display_key")
 priv fn ed_key_abi(key:i32,height:i32,mut a:[i32])->i32 needs {DisplayHost} {
