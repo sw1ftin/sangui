@@ -15,7 +15,7 @@ int setting_value(int code,int widget){
  if(code>=SET_MOTION_MS_BASE&&code<SET_MOTION_MS_BASE+MOTION_COUNT)return cfg_animation_ms(code-SET_MOTION_MS_BASE);
  switch(code){
  case SET_PANEL_PRIMARY:return cfg_panel_primary_index();case SET_PANEL_ALL:return cfg_panel_all_outputs();
- case SET_WIDGET_MIN:return cfg_instance_min_width(widget);case SET_WIDGET_GAP:return cfg_instance_gap(widget);case SET_WIDGET_ALIGN:return cfg_instance_align(widget);case SET_WIDGET_CLOCK:case SET_WIDGET_LANGUAGE:case SET_WIDGET_METRIC:case SET_WIDGET_MEDIA:case SET_WIDGET_CONTROLS:return cfg_instance_option(widget);
+ case SET_WIDGET_MIN:return cfg_instance_min_width(widget);case SET_WIDGET_GAP:return cfg_instance_gap(widget);case SET_WIDGET_ALIGN:return cfg_instance_align(widget);case SET_WIDGET_CLOCK:case SET_WIDGET_LANGUAGE:case SET_WIDGET_METRIC:case SET_WIDGET_MEDIA:case SET_WIDGET_CONTROLS:case SET_WIDGET_RESOURCES:return cfg_instance_option(widget);
  case SET_START_ROWS:return cfg_start_grid_rows()-3;case SET_PROFILE_GREETING:return cfg_profile_greeting();case SET_LAUNCHER_GOOGLE:return cfg_runner_provider_enabled("google");
  case SET_FILE_CHOOSER:return cfg_file_picker_provider();
  case SET_FONT_FAMILY:{char*name=cfg_font_family();int i=typeface_index(name);g_free(name);return i>=0?i:1;}case SET_FONT_SCALE:return cfg_font_scale();
@@ -97,7 +97,7 @@ int setting_write(int code,int widget,int value,int persist){
  case SET_DOCK:return cfg_set_dock_zone(value);case SET_RUNNER:return cfg_set_runner_position(value);
  case SET_PADDING:return cfg_set_padding(value);case SET_GAP:return cfg_set_gap(value);case SET_DELAY:return cfg_set_preview_delay(value);
  case SET_PRESET:return cfg_set_effect_choice(value);case SET_WALLPAPER:return cfg_set_wallpaper(value);
- case SET_WIDGET_ZONE:return cfg_set_zone(widget,value);case SET_WIDGET_WIDTH:return cfg_set_widget_width(widget,value);case SET_WIDGET_MIN:return cfg_set_instance_min_width(widget,value);case SET_WIDGET_GAP:return cfg_set_instance_gap(widget,value);case SET_WIDGET_ALIGN:return cfg_set_instance_align(widget,value);case SET_WIDGET_CLOCK:case SET_WIDGET_LANGUAGE:case SET_WIDGET_METRIC:case SET_WIDGET_MEDIA:case SET_WIDGET_CONTROLS:return cfg_set_instance_option(widget,value);
+ case SET_WIDGET_ZONE:return cfg_set_zone(widget,value);case SET_WIDGET_WIDTH:return cfg_set_widget_width(widget,value);case SET_WIDGET_MIN:return cfg_set_instance_min_width(widget,value);case SET_WIDGET_GAP:return cfg_set_instance_gap(widget,value);case SET_WIDGET_ALIGN:return cfg_set_instance_align(widget,value);case SET_WIDGET_CLOCK:case SET_WIDGET_LANGUAGE:case SET_WIDGET_METRIC:case SET_WIDGET_MEDIA:case SET_WIDGET_CONTROLS:case SET_WIDGET_RESOURCES:return cfg_set_instance_option(widget,value);
  case SET_LOCK_KEYBOARD:return cfg_set_lock_setting(9,value);case SET_LOCK_IDLE_HIDE:return cfg_set_lock_setting(10,value);case SET_LOCK_IDLE_DELAY:return cfg_set_lock_setting(11,value);case SET_LOCK_OUTPUT_MODE:return cfg_set_lock_setting(12,value);case SET_LOCK_SECONDARY_OUTPUT:return cfg_set_lock_setting(13,value);case SET_COLOR_SOURCE:return cfg_set_color_source(value);case SET_CAPTURE_CURSOR:return cfg_set_screenshot_option(0,value);case SET_CAPTURE_BEHAVIOR:return cfg_set_screenshot_option(1,value);case SET_CAPTURE_COPY:return cfg_set_screenshot_option(2,value);
  }return -1;
 }
