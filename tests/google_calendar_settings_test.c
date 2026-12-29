@@ -25,7 +25,7 @@ int main(void){
  assert(google_calendar_settings_scope(&s,1)<0);assert(!google_calendar_settings_enable(&s,0)&&!stored.enabled&&stored.connected&&forgets);
  available=0;assert(!google_calendar_settings_disconnect(&s)&&starts==2&&request.kind==GOOGLE_JOB_DISCONNECT&&request.explicit_action&&!request.enabled);
  phase=2;status=0;assert(google_calendar_settings_tick(&s)==1&&!stored.connected&&!stored.connection[0]);
- available=1;assert(!google_calendar_settings_scope(&s,1)&&stored.scopes==1);
+ available=1;assert(google_calendar_settings_scope(&s,4)<0);assert(!google_calendar_settings_scope(&s,5)&&stored.scopes==5);assert(!google_calendar_settings_scope(&s,1)&&stored.scopes==1);
  assert(!google_calendar_settings_enable(&s,1)&&!google_calendar_settings_connect(&s,"/fixture/client.json")&&starts==3);
  assert(!google_calendar_settings_enable(&s,0)&&cancels==1&&!stored.enabled&&stored.connection[0]);
  phase=2;status=0;assert(google_calendar_settings_tick(&s)==1&&!stored.connected&&stored.connection[0]);

@@ -12,6 +12,7 @@ typedef struct {
  int (*refresh)(gboolean,const char*,int,gboolean,GCancellable*,GoogleProviderSession*,GoogleProviderResult*);
  int (*read)(gboolean,gboolean,const GoogleProviderSession*,int,const char*,const char*,const char*,const char*,const char*,GCancellable*,GooglePage*,GoogleSourcePage*,GoogleProviderResult*);
  int (*erase)(const char*,gboolean,GCancellable*);
+ int (*write)(const char*,const GoogleProviderSession*,const GoogleMutation*,GCancellable*,GoogleProviderResult*);
 } GoogleJobOps;
 struct GoogleJobs {
  GMutex mutex;gatomicrefcount refs;GoogleJobOps ops;gboolean disposed,forget;uint64_t id;GCancellable *cancel;
@@ -25,23 +26,29 @@ static void jobs_release(GoogleJobs *j){
  g_clear_object(&j->cancel);g_mutex_clear(&j->mutex);g_free(j);
 }
 static GoogleJobs *jobs_new_with(const GoogleJobOps *ops){
- if(!ops||!ops->connect||!ops->refresh||!ops->read||!ops->erase)return NULL;
+ if(!ops||!ops->connect||!ops->refresh||!ops->read||!ops->erase||!ops->write)return NULL;
  GoogleJobs*j=g_new0(GoogleJobs,1);g_mutex_init(&j->mutex);g_atomic_ref_count_init(&j->refs);j->ops=*ops;return j;
 }
 GoogleJobs *google_jobs_new(void){
- const GoogleJobOps ops={google_provider_connect,google_provider_refresh,google_provider_read,google_secret_erase};return jobs_new_with(&ops);
+ const GoogleJobOps ops={google_provider_connect,google_provider_refresh,google_provider_read,google_secret_erase,google_provider_write};return jobs_new_with(&ops);
 }
 static gboolean valid_connection(const char *id){
  if(!id||strlen(id)!=32)return FALSE;for(size_t i=0;i<32;i++)if(!g_ascii_isdigit(id[i])&&(id[i]<'a'||id[i]>'f'))return FALSE;return TRUE;
 }
+static gboolean valid_scope(int s){return s>0&&(s&15)==s&&(s&3)&&(!(s&4)||(s&1))&&(!(s&8)||(s&2));}
 static gboolean request_valid(const GoogleJobRequest *r){
- if(!r||r->kind<GOOGLE_JOB_CONNECT||r->kind>GOOGLE_JOB_TASKS||
+ if(!r||r->kind<GOOGLE_JOB_CONNECT||r->kind>GOOGLE_JOB_WRITE||
  !memchr(r->connection,0,sizeof r->connection)||!valid_connection(r->connection)||
  !memchr(r->source,0,sizeof r->source)||!memchr(r->page,0,sizeof r->page)||!memchr(r->cursor,0,sizeof r->cursor)||
  !memchr(r->min,0,sizeof r->min)||!memchr(r->max,0,sizeof r->max)||!memchr(r->client_file,0,sizeof r->client_file))return FALSE;
  if(r->kind==GOOGLE_JOB_DISCONNECT)return r->explicit_action;
- if(!r->enabled||r->scopes<1||r->scopes>3)return FALSE;
- if(r->kind==GOOGLE_JOB_CONNECT)return r->explicit_action&&r->client_file[0]=='/';
+ if(!r->enabled||!valid_scope(r->scopes))return FALSE;
+ if(r->kind==GOOGLE_JOB_WRITE){
+  const GoogleMutation*m=&r->mutation;GoogleMutationRequest req={0};
+  gboolean valid=r->explicit_action&&r->demand&&r->scopes==m->scopes&&m->enabled&&m->confirmed&&!r->source[0]&&!r->page[0]&&!r->cursor[0]&&!r->min[0]&&!r->max[0]&&!r->client_file[0]&&google_mutation_request(m,&req)==0;
+  google_mutation_request_clear(&req);return valid;
+ }
+ if(r->kind==GOOGLE_JOB_CONNECT)return r->explicit_action&&r->client_file[0]=='/'&&valid_scope(r->scopes);
  if(!r->demand||r->client_file[0])return FALSE;
  gboolean tasks=r->kind==GOOGLE_JOB_TASK_LISTS||r->kind==GOOGLE_JOB_TASKS;
  gboolean list=r->kind==GOOGLE_JOB_CALENDARS||r->kind==GOOGLE_JOB_TASK_LISTS;
@@ -61,7 +68,7 @@ static int read_client(const char *path,GoogleOAuthClient *client){
 }
 static const char *opt(const char *s){return s&&*s?s:NULL;}
 static gpointer run_job(gpointer data){
- Work*w=data;GoogleJobs*j=w->owner;GoogleJobRequest*r=&w->request;GoogleProviderResult result={.status=GOOGLE_PROVIDER_ERROR};GooglePage rows={0};GoogleSourcePage sources={0};
+ Work*w=data;GoogleJobs*j=w->owner;GoogleJobRequest*r=&w->request;GoogleProviderResult result={.status=GOOGLE_PROVIDER_ERROR};GooglePage rows={0};GoogleSourcePage sources={0};gboolean write_started=FALSE;
  if(g_cancellable_is_cancelled(w->cancel))result.status=GOOGLE_PROVIDER_CANCELLED;
  else if(r->kind==GOOGLE_JOB_CONNECT){
   GoogleOAuthClient client={0};
@@ -70,10 +77,16 @@ static gpointer run_job(gpointer data){
  }else if(r->kind==GOOGLE_JOB_DISCONNECT){
   int status=j->ops.erase(r->connection,TRUE,w->cancel);google_provider_session_clear(&j->session);
   result.status=status==GOOGLE_SECRET_OK||status==GOOGLE_SECRET_MISSING?GOOGLE_PROVIDER_OK:status==GOOGLE_SECRET_CANCELLED?GOOGLE_PROVIDER_CANCELLED:GOOGLE_PROVIDER_KEYRING;
+ }else if(r->kind==GOOGLE_JOB_WRITE){
+  int scope=r->mutation.provider==1?5:10;
+  if(strcmp(j->session.connection,r->connection)||j->session.expires_at<=g_get_monotonic_time()+15*G_USEC_PER_SEC||!j->session.token.access[0]||!valid_scope(j->session.token.scopes)||(j->session.token.scopes&scope)!=scope)
+   j->ops.refresh(TRUE,r->connection,scope,r->unlock,w->cancel,&j->session,&result);
+  else result.status=GOOGLE_PROVIDER_OK;
+  if(result.status==GOOGLE_PROVIDER_OK&&!g_cancellable_is_cancelled(w->cancel)){write_started=TRUE;j->ops.write(r->connection,&j->session,&r->mutation,w->cancel,&result);}
  }else{
   int op=r->kind-GOOGLE_JOB_CALENDARS+GOOGLE_HTTP_CALENDAR_LIST;
   int scope=op<=GOOGLE_HTTP_EVENTS?1:2;
-  if(strcmp(j->session.connection,r->connection)||j->session.expires_at<=g_get_monotonic_time()+15*G_USEC_PER_SEC||!j->session.token.access[0]||j->session.token.scopes<1||j->session.token.scopes>3||!(j->session.token.scopes&scope)){
+  if(strcmp(j->session.connection,r->connection)||j->session.expires_at<=g_get_monotonic_time()+15*G_USEC_PER_SEC||!j->session.token.access[0]||!valid_scope(j->session.token.scopes)||!(j->session.token.scopes&scope)){
    j->ops.refresh(TRUE,r->connection,scope,r->unlock,w->cancel,&j->session,&result);
   }else result.status=GOOGLE_PROVIDER_OK;
   if(result.status==GOOGLE_PROVIDER_OK){
@@ -84,7 +97,7 @@ static gpointer run_job(gpointer data){
  g_mutex_lock(&j->mutex);
  if(j->disposed||j->forget||g_cancellable_is_cancelled(w->cancel)){
   google_provider_session_clear(&j->session);google_page_clear(&rows);google_sources_clear(&sources);
-  result.status=GOOGLE_PROVIDER_CANCELLED;result.retry_after=0;
+  result.status=write_started?GOOGLE_PROVIDER_WRITE_UNCERTAIN:GOOGLE_PROVIDER_CANCELLED;result.retry_after=0;
  }
  j->rows=rows;j->sources=sources;j->forget=FALSE;j->info.phase=2;j->info.status=result.status;j->info.retry_after=result.retry_after;
  j->info.count=rows.rows?(int)rows.rows->len:sources.rows?(int)sources.rows->len:0;j->info.scopes=j->session.token.scopes;
@@ -126,7 +139,7 @@ static gboolean result_valid(GoogleJobs*j,uint64_t id){return id&&id==j->id&&j->
 static const char *result_text(GoogleJobs*j,int row,int field){
  if(row<0){if(field==GOOGLE_JOB_NEXT)return j->rows.rows?j->rows.next:j->sources.next;if(field==GOOGLE_JOB_CURSOR)return j->rows.cursor;return NULL;}
  if(row>=j->info.count)return NULL;
- if(j->rows.rows){GoogleRecord*r=g_ptr_array_index(j->rows.rows,row);return field==GOOGLE_JOB_ID?r->id:field==GOOGLE_JOB_REVISION?r->revision:field==GOOGLE_JOB_TITLE?r->title:field==GOOGLE_JOB_SERIES?r->series:NULL;}
+ if(j->rows.rows){GoogleRecord*r=g_ptr_array_index(j->rows.rows,row);return field==GOOGLE_JOB_ID?r->id:field==GOOGLE_JOB_REVISION?r->revision:field==GOOGLE_JOB_TITLE?r->title:field==GOOGLE_JOB_SERIES?r->series:field==GOOGLE_JOB_PARENT?r->parent:NULL;}
  if(j->sources.rows){GoogleSource*s=g_ptr_array_index(j->sources.rows,row);return field==GOOGLE_JOB_ID?s->id:field==GOOGLE_JOB_TITLE?s->label:NULL;}return NULL;
 }
 int google_jobs_text(GoogleJobs*j,uint64_t id,int row,int field,char*out,size_t cap){

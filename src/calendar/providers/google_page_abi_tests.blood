@@ -1,13 +1,13 @@
 namespace sangui
 
 test "Google native event facts reject unexpected flags and preserve series identity" {
-    let good=google_entry_from_fields(1,"row","r1","Sample","series",[1i64,100i64,102i64,7i64,1i64,100i64,4i64,0i64])
+    let good=google_entry_from_fields(1,"row","r1","Sample","series","",[1i64,100i64,102i64,7i64,1i64,100i64,4i64,0i64])
     assert good.valid&&good.entry.id=="row"&&good.entry.series=="series"&&good.entry.editable&&good.entry.original_start==100
-    assert !google_entry_from_fields(1,"row","r1","Sample","series",[1i64,100i64,102i64,7i64,1i64,100i64,12i64,0i64]).valid
-    assert !google_entry_from_fields(2,"row","r1","Sample","series",[1i64,100i64,102i64,7i64,1i64,100i64,4i64,0i64]).valid
+    assert !google_entry_from_fields(1,"row","r1","Sample","series","",[1i64,100i64,102i64,7i64,1i64,100i64,12i64,0i64]).valid
+    assert !google_entry_from_fields(2,"row","r1","Sample","series","",[1i64,100i64,102i64,7i64,1i64,100i64,4i64,0i64]).valid
 }
 test "Google native event facts preserve tombstones with no fabricated editable state" {
-    let gone=google_entry_from_fields(1,"row","","","",[0i64,0i64,0i64,7i64,0i64,0i64,2i64,0i64])
+    let gone=google_entry_from_fields(1,"row","","","","",[0i64,0i64,0i64,7i64,0i64,0i64,2i64,0i64])
     assert gone.valid&&gone.entry.deleted&&!gone.entry.editable
-    assert !google_entry_from_fields(1,"row","","","",[0i64,0i64,0i64,7i64,0i64,0i64,6i64,0i64]).valid
+    assert !google_entry_from_fields(1,"row","","","","",[0i64,0i64,0i64,7i64,0i64,0i64,6i64,0i64]).valid
 }

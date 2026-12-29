@@ -38,10 +38,12 @@ int google_settings_ui_state(GoogleSettingsUi*u,int32_t out[7]){
  if(!u||!out)return -1;ui_reconcile(u);GoogleCalendarSettings*s=&u->settings;
  out[0]=s->ready;out[1]=u->capability;out[2]=s->config.enabled;out[3]=s->config.connected;out[4]=u->catalog_loading?3:s->kind;out[5]=u->catalog_status?u->catalog_status:s->status;out[6]=!!u->client[0];return 0;
 }
+static const int scope_choices[]={1,2,3,5,10,15,7,11};
+static int scope_index(int scope){for(int i=0;i<8;i++)if(scope_choices[i]==scope)return i;return 2;}
 int google_settings_ui_value(GoogleSettingsUi*u,int code){
  if(!u)return 0;GoogleCalendarSettings*s=&u->settings;
  if(code==396||code==397){int index=code-396;const char*id=saved_source(u,index);int value=google_source_option_index(u->options[index],id);return value<0?1:value;}
- return code==390?s->config.enabled:code==391?(s->config.scopes==1?0:s->config.scopes==2?1:2):0;
+ return code==390?s->config.enabled:code==391?scope_index(s->config.scopes):0;
 }
 bool google_settings_ui_enabled(GoogleSettingsUi*u,int code){
  if(!u||!u->settings.ready)return false;GoogleCalendarSettings*s=&u->settings;
@@ -59,7 +61,7 @@ bool google_settings_ui_enabled(GoogleSettingsUi*u,int code){
 int google_settings_ui_action(GoogleSettingsUi*u,int code,int value){
  if(ui_reconcile(u)||!google_settings_ui_enabled(u,code))return -1;revision_bump(u);GoogleCalendarSettings*s=&u->settings;
  if(code==390){int rc=google_calendar_settings_enable(s,value);if(!rc&&!value){memset(u->client,0,sizeof u->client);clear_catalog(u);}return rc;}
- if(code==391)return google_calendar_settings_scope(s,value+1);
+ if(code==391)return value>=0&&value<8?google_calendar_settings_scope(s,scope_choices[value]):-1;
  if(code==398){if(u->catalog_generation==UINT64_MAX)return -1;for(int i=0;i<2;i++)g_clear_pointer(&u->stage[i],g_ptr_array_unref);u->catalog_generation++;u->catalog_loading=true;u->catalog_status=0;u->staged=0;return 0;}
  if(code==396||code==397){int index=code-396;const char*id=option_id(u,index,value);if(!id)return -1;return google_calendar_settings_source(s,index+1,id);}
  if(code==393){int rc=google_calendar_settings_connect(s,u->client);memset(u->client,0,sizeof u->client);return rc;}
@@ -83,7 +85,7 @@ int google_settings_ui_catalog_commit(GoogleSettingsUi*u,uint64_t generation,int
 }
 void google_settings_ui_catalog_finish(GoogleSettingsUi*u,uint64_t generation,int status){
  if(!u||!generation||generation!=google_settings_ui_demand(u))return;
- if(!status&&u->staged==u->settings.config.scopes){for(int i=0;i<2;i++){g_clear_pointer(&u->options[i],g_ptr_array_unref);u->options[i]=u->stage[i];u->stage[i]=NULL;}}
+ if(!status&&u->staged==(u->settings.config.scopes&3)){for(int i=0;i<2;i++){g_clear_pointer(&u->options[i],g_ptr_array_unref);u->options[i]=u->stage[i];u->stage[i]=NULL;}}
  else {for(int i=0;i<2;i++)g_clear_pointer(&u->stage[i],g_ptr_array_unref);if(!status)status=7;}
  u->catalog_loading=false;u->catalog_status=status;u->staged=0;revision_bump(u);
 }

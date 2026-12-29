@@ -79,7 +79,7 @@ static gboolean endpoint(json_object *obj,int32_t *kind,int64_t *value){
  *kind=2;return timestamp(time,zone,value);
 }
 static void record_free(gpointer p){
- GoogleRecord *r=p;if(!r)return;g_free(r->id);g_free(r->revision);g_free(r->title);g_free(r->series);g_free(r);
+ GoogleRecord *r=p;if(!r)return;g_free(r->id);g_free(r->revision);g_free(r->title);g_free(r->series);g_free(r->parent);g_free(r);
 }
 void google_page_clear(GooglePage *p){
  if(!p)return;if(p->rows)g_ptr_array_unref(p->rows);g_free(p->next);g_free(p->cursor);memset(p,0,sizeof *p);
@@ -92,7 +92,7 @@ static GoogleRecord *record_parse(json_object *obj,int provider){
     !string_field(obj,"etag",&rev,FALSE)||!string_field(obj,"status",&status,FALSE)||
     !string_field(obj,"updated",&updated,FALSE)||!bool_field(obj,"deleted",&deleted))return NULL;
  if(provider==1&&status&&!strcmp(status,"cancelled"))deleted=TRUE;
- GoogleRecord *r=g_new0(GoogleRecord,1);r->id=g_strdup(id);r->deleted=deleted;
+ GoogleRecord *r=g_new0(GoogleRecord,1);r->id=g_strdup(id);r->parent=g_strdup("");r->deleted=deleted;
  if(updated&&(!timestamp(updated,NULL,&r->updated)||r->updated<0))goto fail;
  if(deleted){r->revision=g_strdup(rev&&bounded(rev,ID_LIMIT,TRUE)?rev:"");r->title=g_strdup("");r->series=g_strdup("");return r;}
  if(!bounded(rev,ID_LIMIT,FALSE))goto fail;r->revision=g_strdup(rev);
@@ -104,12 +104,22 @@ static GoogleRecord *record_parse(json_object *obj,int provider){
       !endpoint(a,&r->kind,&r->start)||!endpoint(b,&end_kind,&r->end)||r->kind!=end_kind||r->end<=r->start)goto fail;
   gboolean have_original=json_object_object_get_ex(obj,"originalStartTime",&original);
   if(!!series!=have_original||(series&&(!bounded(series,ID_LIMIT,FALSE)||!endpoint(original,&r->original_kind,&r->original_start))))goto fail;
-  r->series=g_strdup(series?series:"");r->title=display_title(title,"Untitled event");r->editable=!event_type||!strcmp(event_type,"default");
+  json_object *organizer=NULL,*attendees=NULL,*recurrence=NULL;gboolean self=FALSE,omitted=FALSE,locked=FALSE,private_copy=FALSE;
+  gboolean have_organizer=json_object_object_get_ex(obj,"organizer",&organizer);
+  gboolean have_attendees=json_object_object_get_ex(obj,"attendees",&attendees);
+  gboolean have_recurrence=json_object_object_get_ex(obj,"recurrence",&recurrence);
+  if((have_organizer&&(!organizer||json_object_get_type(organizer)!=json_type_object||!bool_field(organizer,"self",&self)))||
+     (have_attendees&&(!attendees||json_object_get_type(attendees)!=json_type_array))||
+     (have_recurrence&&(!recurrence||json_object_get_type(recurrence)!=json_type_array))||
+     !bool_field(obj,"attendeesOmitted",&omitted)||!bool_field(obj,"locked",&locked)||!bool_field(obj,"privateCopy",&private_copy))goto fail;
+  r->series=g_strdup(series?series:"");r->title=display_title(title,"Untitled event");
+  r->editable=(!event_type||!strcmp(event_type,"default"))&&have_organizer&&self&&!series&&!have_recurrence&&!omitted&&!locked&&!private_copy&&(!have_attendees||json_object_array_length(attendees)==0);
  }else if(provider==2){
-  const char *due=NULL;int64_t ignored;
-  if(!status||(strcmp(status,"needsAction")&&strcmp(status,"completed"))||!string_field(obj,"title",&title,FALSE)||!string_field(obj,"due",&due,FALSE))goto fail;
+  const char *due=NULL,*parent=NULL;int64_t ignored;
+  if(!status||(strcmp(status,"needsAction")&&strcmp(status,"completed"))||!string_field(obj,"title",&title,FALSE)||!string_field(obj,"due",&due,FALSE)||!string_field(obj,"parent",&parent,FALSE)||(parent&&(!bounded(parent,ID_LIMIT,FALSE)||!strcmp(parent,id))))goto fail;
   json_object *assignment=NULL;gboolean assigned=json_object_object_get_ex(obj,"assignmentInfo",&assignment);
   if(assigned&&(!assignment||json_object_get_type(assignment)!=json_type_object))goto fail;
+  if(parent){g_free(r->parent);r->parent=g_strdup(parent);}
   r->kind=3;r->editable=!assigned;r->completed=!strcmp(status,"completed");r->series=g_strdup("");r->title=display_title(title,"Untitled task");
   if(due){if(!timestamp(due,NULL,&ignored))goto fail;char d[11];memcpy(d,due,10);d[10]=0;r->start=date_value(d);if(!r->start)goto fail;}
  }else goto fail;
@@ -158,7 +168,7 @@ char *google_calendar_events_url(const char *id,const char *sync,const char *pag
  char *escaped=g_uri_escape_string(id,NULL,FALSE);
  GString *url=g_string_new("https://www.googleapis.com/calendar/v3/calendars/");g_string_append(url,escaped);g_free(escaped);
  g_string_append(url,min?"/events?maxResults=250&singleEvents=true&showDeleted=false":"/events?maxResults=250&singleEvents=false&showDeleted=true");
- append_query(url,"fields","kind,items(id,etag,summary,status,updated,start,end,recurringEventId,originalStartTime,eventType),nextPageToken,nextSyncToken");
+ append_query(url,"fields","kind,items(id,etag,summary,status,updated,start,end,recurringEventId,originalStartTime,eventType,organizer(self),attendees(self),attendeesOmitted,recurrence,locked,privateCopy),nextPageToken,nextSyncToken");
  append_query(url,"syncToken",sync);append_query(url,"pageToken",page);append_query(url,"timeMin",min);append_query(url,"timeMax",max);
  return g_string_free(url,FALSE);
 }
@@ -167,7 +177,7 @@ char *google_tasks_url(const char *id,const char *page,const char *updated){
  if(updated){int64_t value;if(!timestamp(updated,NULL,&value))return NULL;}
  char *escaped=g_uri_escape_string(id,NULL,FALSE);GString *url=g_string_new("https://tasks.googleapis.com/tasks/v1/lists/");g_string_append(url,escaped);g_free(escaped);
  g_string_append(url,"/tasks?maxResults=100&showCompleted=true&showHidden=true&showDeleted=true&showAssigned=false");
- append_query(url,"fields","kind,items(id,etag,title,status,due,updated,deleted,assignmentInfo),nextPageToken");
+ append_query(url,"fields","kind,items(id,etag,title,status,due,updated,deleted,assignmentInfo,parent),nextPageToken");
  append_query(url,"pageToken",page);append_query(url,"updatedMin",updated);return g_string_free(url,FALSE);
 }
 static void source_free(gpointer p){

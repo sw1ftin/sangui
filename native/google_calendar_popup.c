@@ -1,5 +1,6 @@
 #include "google_calendar_view.h"
 #include "config.h"
+#include "google_calendar_provider.h"
 #include <string.h>
 int32_t sangui_shm_google_popup_config(int32_t *flags,uint64_t count,uint8_t*out,uint64_t cap){
  if(!flags||count<3||!out||cap>2048)return -1;memset(flags,0,3*sizeof *flags);
@@ -19,3 +20,8 @@ int32_t sangui_shm_google_popup_day(int32_t year,int32_t month,int32_t day,int64
 int32_t sangui_shm_google_popup_local(int64_t timestamp,int32_t*out,uint64_t cap){
  if(!out||cap<4)return -1;GTimeZone*z=g_time_zone_new_local();int rc=google_calendar_local_minute(z,timestamp,out);g_time_zone_unref(z);return rc;
 }
+
+int32_t sangui_shm_google_editor_utc(int32_t year,int32_t month,int32_t day,int32_t minute,uint8_t*out,uint64_t cap){
+ if(!out||cap!=65)return -1;GTimeZone*z=g_time_zone_new_local();int rc=google_calendar_local_time_utc(z,year,month,day,minute,(char*)out);g_time_zone_unref(z);return rc;
+}
+int32_t sangui_shm_google_editor_identity(uint8_t*out,uint64_t cap){if(!out||cap!=33)return -1;return google_provider_connection_id((char*)out);}

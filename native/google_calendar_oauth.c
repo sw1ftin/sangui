@@ -6,7 +6,9 @@
 
 #define OAUTH_LIMIT 32768u
 #define SCOPE_CALENDAR "https://www.googleapis.com/auth/calendar.readonly"
+#define SCOPE_CALENDAR_WRITE "https://www.googleapis.com/auth/calendar.events"
 #define SCOPE_TASKS "https://www.googleapis.com/auth/tasks.readonly"
+#define SCOPE_TASKS_WRITE "https://www.googleapis.com/auth/tasks"
 
 static void oauth_wipe(void *p,size_t n){volatile uint8_t *q=p;while(n--)*q++=0;}
 void google_oauth_client_clear(GoogleOAuthClient *c){if(c)oauth_wipe(c,sizeof *c);}
@@ -20,7 +22,7 @@ static gboolean client_valid(const GoogleOAuthClient *c){
  return c&&ascii_token(c->id,1,256,"-._")&&g_str_has_suffix(c->id,".apps.googleusercontent.com")&&ascii_token(c->secret,1,512,"-._~+/=");
 }
 static gboolean scopes_valid(int scopes){
- return scopes>=1&&scopes<=3;
+ return scopes>0&&(scopes&15)==scopes&&(scopes&3)&&(!(scopes&4)||(scopes&1))&&(!(scopes&8)||(scopes&2));
 }
 static json_object *oauth_object(const uint8_t *body,size_t length){
  if(!body||!length||length>OAUTH_LIMIT||memchr(body,0,length)||!g_utf8_validate((const gchar*)body,(gssize)length,NULL))return NULL;
@@ -75,7 +77,8 @@ char *google_oauth_auth_url(const GoogleOAuthClient *client,const GoogleOAuthAtt
  char *challenge=google_oauth_challenge(attempt->verifier);if(!challenge)return NULL;
  char *redirect=redirect_uri(attempt->port);GString *scopes=g_string_new(NULL);
  if(attempt->scopes&1)scope_add(scopes,SCOPE_CALENDAR);
- if(attempt->scopes&2)scope_add(scopes,SCOPE_TASKS);
+ if(attempt->scopes&4)scope_add(scopes,SCOPE_CALENDAR_WRITE);
+ if(attempt->scopes&2)scope_add(scopes,(attempt->scopes&8)?SCOPE_TASKS_WRITE:SCOPE_TASKS);
  GString *url=g_string_new("https://accounts.google.com/o/oauth2/v2/auth?");
  param(url,"client_id",client->id);param(url,"redirect_uri",redirect);param(url,"response_type","code");param(url,"scope",scopes->str);
  param(url,"access_type","offline");param(url,"prompt","consent");param(url,"state",attempt->state);param(url,"code_challenge",challenge);param(url,"code_challenge_method","S256");
@@ -125,7 +128,9 @@ static int scope_parse(const char *scope){
  if(!scope||!*scope||strlen(scope)>4096)return 0;char **parts=g_strsplit(scope," ",-1);int result=0;
  for(size_t i=0;parts[i];i++){
   if(!strcmp(parts[i],SCOPE_CALENDAR))result|=1;
+  else if(!strcmp(parts[i],SCOPE_CALENDAR_WRITE))result|=4;
   else if(!strcmp(parts[i],SCOPE_TASKS))result|=2;
+  else if(!strcmp(parts[i],SCOPE_TASKS_WRITE))result|=2|8;
   else if(*parts[i]){result=0;break;}
  }
  g_strfreev(parts);return scopes_valid(result)?result:0;

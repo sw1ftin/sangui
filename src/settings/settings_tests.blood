@@ -75,10 +75,10 @@ test "Physical Displays is an embedded native editor without a generic Open acti
     assert host_settings_selection(12,false,24,4,8,0,1).selected==0
     assert host_settings_nav(900,620,12,6,false,false,0,0,[12],540,146)==20600
  }
- test "Google Calendar consent page exposes only explicit read controls" {
+ test "Google Calendar consent page exposes explicit read or edit consent controls" {
     let rows=setting_slots(35,0,0,0)
     assert rows.len()==9&&rows[0].code==390&&rows[0].kind==KIND_TOGGLE
-    assert rows[1].code==391&&setting_fixed_options(391)==3&&setting_fixed_label(391,2)=="Calendar and Tasks"
+    assert rows[1].code==391&&setting_fixed_options(391)==8&&setting_fixed_label(391,2)=="Both · read"&&setting_fixed_label(391,5)=="Both · edit"
     for i in 2..6 {assert rows[i].kind==KIND_ACTION&&rows[i].code==390+i.to_i32()}
     assert rows[6].code==398&&rows[6].kind==KIND_ACTION&&rows[7].code==396&&rows[8].code==397
 }

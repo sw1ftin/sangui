@@ -4,13 +4,13 @@ priv fn sync_source(provider:i32)->RemoteSource {
     RemoteSource{provider:provider,connection:"fixture-account",source:"fixture-source"}
 }
 priv fn sync_event(id:str,revision:str,start:i64,end:i64)->RemoteEntry {
-    RemoteEntry{id:id.clone(),revision:revision.clone(),title:"Fixture event",series:"",updated:100,kind:1,start:start,end:end,original_kind:0,original_start:0,completed:false,deleted:false,editable:true}
+    RemoteEntry{id:id.clone(),revision:revision.clone(),title:"Fixture event",series:"",parent:"",updated:100,kind:1,start:start,end:end,original_kind:0,original_start:0,completed:false,deleted:false,editable:true}
 }
 priv fn sync_task(id:str,revision:str,due:i64)->RemoteEntry {
-    RemoteEntry{id:id.clone(),revision:revision.clone(),title:"Fixture task",series:"",updated:101,kind:3,start:due,end:0,original_kind:0,original_start:0,completed:false,deleted:false,editable:true}
+    RemoteEntry{id:id.clone(),revision:revision.clone(),title:"Fixture task",series:"",parent:"",updated:101,kind:3,start:due,end:0,original_kind:0,original_start:0,completed:false,deleted:false,editable:true}
 }
 priv fn sync_tombstone(id:str)->RemoteEntry {
-    RemoteEntry{id:id.clone(),revision:"",title:"",series:"",updated:102,kind:0,start:0,end:0,original_kind:0,original_start:0,completed:false,deleted:true,editable:false}
+    RemoteEntry{id:id.clone(),revision:"",title:"",series:"",parent:"",updated:102,kind:0,start:0,end:0,original_kind:0,original_start:0,completed:false,deleted:true,editable:false}
 }
 
 test "remote calendar projection preserves all-day exclusive end and actual timed intersection" {
@@ -21,7 +21,7 @@ test "remote calendar projection preserves all-day exclusive end and actual time
     assert remote_entry_visible(a,d,0,86400)
     assert remote_entry_visible(a,AgendaDate{year:2027,month:1,day:2},0,86400)
     assert !remote_entry_visible(a,AgendaDate{year:2027,month:1,day:3},0,86400)
-    let timed=RemoteEntry{id:"time",revision:"r1",title:"Across midnight",series:"",updated:100,kind:2,start:86300,end:86500,original_kind:0,original_start:0,completed:false,deleted:false,editable:true}
+    let timed=RemoteEntry{id:"time",revision:"r1",title:"Across midnight",series:"",parent:"",updated:100,kind:2,start:86300,end:86500,original_kind:0,original_start:0,completed:false,deleted:false,editable:true}
     assert remote_entry_visible(timed,d,0,86400)&&remote_entry_visible(timed,d,86400,172800)
     assert !remote_entry_visible(timed,d,86500,172800)
     let task=sync_task("task","r1",n)
@@ -73,16 +73,18 @@ test "remote provider remains off by default and rejects callbacks after disable
 test "remote mutation requires explicit write scope and matching remote revision" {
     let source=sync_source(1);let current=remote_snapshot(source)
     let b=remote_begin(current,1,false,true)
-    assert remote_accept_page(mut b,source,1,"",[sync_event("event","r1",100,101)],"","sync",100)
+    assert remote_accept_page(mut b,source,1,"",[sync_event("event","\"r1\"",100,101)],"","sync",100)
     assert remote_commit(mut current,b,1)
     let g=remote_gate();remote_enable(mut g,true)
     assert remote_authorize(mut g,g.generation,1)
-    assert remote_write_plan(g,current,"event","r1",2,true,true)==0
+    assert remote_write_plan(g,current,"event","\"r1\"",2,true,true)==0
     assert remote_authorize(mut g,g.generation,5)
-    assert remote_write_plan(g,current,"event","r1",2,false,true)==0
-    assert remote_write_plan(g,current,"event","old",2,true,true)==2
-    assert remote_write_plan(g,current,"missing","r1",3,true,true)==2
-    assert remote_write_plan(g,current,"event","r1",2,true,true)==1
+    assert remote_write_plan(g,current,"event","\"r1\"",2,false,true)==0
+    assert remote_write_plan(g,current,"event","\"old\"",2,true,true)==2
+    assert remote_write_plan(g,current,"missing","\"r1\"",3,true,true)==2
+    assert remote_write_plan(g,current,"event","\"r1\"",2,true,true)==1
+    current.rows[0].revision="W/\"weak\"";assert remote_write_plan(g,current,"event",current.rows[0].revision,2,true,true)==0
+    current.rows[0].revision="unquoted";assert remote_write_plan(g,current,"event","unquoted",2,true,true)==0
 }
 
 test "remote sync refuses older completed snapshot and foreign source without replacing cache" {
