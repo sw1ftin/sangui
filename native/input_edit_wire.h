@@ -1,10 +1,10 @@
-#ifndef SANGUI_TEST_INPUT_EDIT_WIRE_H
-#define SANGUI_TEST_INPUT_EDIT_WIRE_H
+#ifndef SANGUI_INPUT_EDIT_WIRE_H
+#define SANGUI_INPUT_EDIT_WIRE_H
 #include <stdbool.h>
 #include <stdint.h>
 #include <sys/types.h>
-/* Test-only adapter: no compositor discovery, FFI, or production link. The
- * supplied factory may return only the next private connected fixture fd;
+/* Private typed adapter: no compositor discovery or general command API. The
+ * supplied factory returns only the next private connected endpoint fd;
  * it must not block. Each fd is consumed once and closed by the adapter. */
 typedef int (*InputEditNext)(void *context);
 typedef struct {InputEditNext next;void *context;} InputEditWire;

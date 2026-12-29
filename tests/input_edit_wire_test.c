@@ -1,5 +1,5 @@
 #define _GNU_SOURCE
-#include "input_edit_wire.h"
+#include "../native/input_edit_wire.h"
 #include "../native/input_snapshot.h"
 #include <assert.h>
 #include <errno.h>

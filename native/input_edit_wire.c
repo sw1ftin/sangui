@@ -1,6 +1,6 @@
 #define _GNU_SOURCE
 #include "input_edit_wire.h"
-#include "../native/input_snapshot.h"
+#include "input_snapshot.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <glib.h>

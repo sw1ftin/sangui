@@ -49,9 +49,11 @@ run shortcuts tests/shortcuts_test.c native/shortcuts.c $json $gio
 "$CC" $flags tests/input_snapshot_test.c native/input_snapshot.c $json $gio -lm -o "$work/input-snapshot"
 "$CC" $flags tests/input_async_test.c native/input_snapshot.c $json $gio -lm -o "$work/input-async"
 "$work/input-async"
-"$CC" $flags tests/input_edit_wire_test.c tests/input_edit_wire.c native/input_snapshot.c $json $gio -lm -pthread -o "$work/input-edit-wire"
+"$CC" $flags tests/input_edit_wire_test.c native/input_edit_wire.c native/input_snapshot.c $json $gio -lm -pthread -o "$work/input-edit-wire"
 "$work/input-edit-wire"
-"$CC" $flags tests/input_edit_endpoint_test.c tests/input_edit_endpoint.c tests/input_edit_wire.c native/input_snapshot.c $json $gio -lm -pthread -o "$work/input-edit-endpoint"
+"$CC" $flags tests/input_edit_task_test.c native/input_edit_task.c $gio -o "$work/input-edit-task"
+"$work/input-edit-task"
+"$CC" $flags tests/input_edit_endpoint_test.c native/input_edit_endpoint.c native/input_edit_wire.c native/input_snapshot.c $json $gio -lm -pthread -o "$work/input-edit-endpoint"
 "$work/input-edit-endpoint"
 "$work/input-snapshot"
 run input-layout-cycle tests/input_layout_cycle_test.c native/input_layout_cycle.c native/input_snapshot.c $json $gio
