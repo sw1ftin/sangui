@@ -3,7 +3,7 @@
 Build the pinned native companion once, next to the shell binary. No runtime Python process, no plugin compiler on shell startup.
 
 ```sh
-# from Sangui checkout, with Blood 0.0.25 installed
+# from Sangui checkout, with Blood 0.0.26 installed
 (cd plugin-sdk/runtime && BLOOD_JOBS=1 blood build --release --frozen -o ../../sangui-plugin-host)
 ```
 

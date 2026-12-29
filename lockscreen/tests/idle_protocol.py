@@ -183,7 +183,43 @@ class PacedSession(Session):
                 if time.monotonic()>=deadline:raise
 
 
+class MinuteRollover(Exception):
+    """The real rendered clock changed; repeat the entire cadence case."""
+
+
+def require_minute(start, now=None):
+    if int((time.time() if now is None else now)//60) != start:
+        raise MinuteRollover()
+
+
+def stable_cadence(run):
+    # The full RGB comparison must never ignore changed pixels. A minute
+    # rollover changes real clock glyphs, so require a complete stable run.
+    for attempt in range(3):
+        try:return run()
+        except MinuteRollover:
+            if attempt==2:raise AssertionError('no stable minute for lock cadence')
+            print('lockscreen clock minute changed; repeating cadence case')
+
+
+def minute_guard_regression():
+    # Deterministic rollover just before the former baseline capture.
+    attempts=[]
+    def run():
+        attempts.append(1)
+        require_minute(10, 660 if len(attempts)==1 else 659)
+        return 'full RGB comparisons ran'
+    assert stable_cadence(run)=='full RGB comparisons ran' and len(attempts)==2
+    try:stable_cadence(lambda:require_minute(10,660))
+    except AssertionError:pass
+    else:raise AssertionError('repeated rollovers must fail, not skip comparison')
+
+
 def cadence(exe,root,hz,size=(640,480),wallpaper=False):
+    return stable_cadence(lambda:cadence_once(exe,root,hz,size,wallpaper))
+
+
+def cadence_once(exe,root,hz,size,wallpaper):
     conf='[lockscreen]\nbackground=solid\nidle_delay_ms=1000\nmotion=true\n'
     if wallpaper:
         photo=root/'cadence.png'
@@ -194,6 +230,7 @@ def cadence(exe,root,hz,size=(640,480),wallpaper=False):
     footer={hidden:preview_footer(exe,root,size,hidden) for hidden in (False,True)}
     a,b=socket.socketpair();env=dict(os.environ,WAYLAND_SOCKET=str(b.fileno()),XDG_CONFIG_HOME=str(root),XDG_RUNTIME_DIR=str(root))
     env.pop('WAYLAND_DISPLAY',None);env.pop('DBUS_SESSION_BUS_ADDRESS',None)
+    stable_minute=int(time.time()//60) # before any rendered frame can observe the wall clock
     proc=subprocess.Popen([exe,'--lock'],env=env,pass_fds=(b.fileno(),),stderr=subprocess.PIPE);b.close()
     server=PacedSession(a,hz,size)
     try:
@@ -210,13 +247,15 @@ def cadence(exe,root,hz,size=(640,480),wallpaper=False):
         def settle(wanted):
             deadline=time.monotonic()+.85
             while time.monotonic()<deadline:
-                drain(.05)
+                drain(.05);require_minute(stable_minute)
                 if field()==wanted and server.footer==footer[not wanted] and not server.callbacks and not server.awaiting and not server.releases and time.monotonic()-server.commits[-1][0]>=.05:return
             raise AssertionError(('animation did not settle',wanted,field(),server.footer.hex()[:8],footer[not wanted].hex()[:8],server.event_log[-8:]))
         def stable_idle(message):
-            before=len(server.commits);minute=int(time.time()//60);drain(.12)
-            if minute==int(time.time()//60):assert len(server.commits)==before,(message,server.event_log[-8:],footer[True].hex()[:8])
-        drain(.12);stable_minute=int(time.time()//60);visible=server.full_rgb_hash()
+            require_minute(stable_minute);before=len(server.commits);drain(.12);require_minute(stable_minute)
+            assert len(server.commits)==before,(message,server.event_log[-8:],footer[True].hex()[:8])
+        def stable_hash():
+            require_minute(stable_minute);value=server.full_rgb_hash();require_minute(stable_minute);return value
+        drain(.12);visible=stable_hash()
         first=len(server.commits);callbacks=server.requested_frames
         server.until(lambda:not field());settle(False)
         down=len({digest for _,digest in server.commits[first:]})
@@ -226,13 +265,13 @@ def cadence(exe,root,hz,size=(640,480),wallpaper=False):
         up=len({digest for _,digest in server.commits[before:]})
         assert server.requested_frames>callbacks,('wake requires compositor frames',hz,server.requested_frames-callbacks)
         stable_idle('visible screen must not redraw in idle')
-        if stable_minute==int(time.time()//60):assert server.full_rgb_hash()==visible,'reused buffer must restore every previous foreground pixel'
+        assert stable_hash()==visible,'reused buffer must restore every previous foreground pixel'
         assert down>1 and up>1 and not server.unlocks
         # Reverse the next hide while it is actually in progress.
         callbacks=server.requested_frames;server.until(lambda:server.requested_frames>callbacks)
         server.send(server.pointer,2,words(0,210*256,210*256));settle(True)
         stable_idle('reversed screen must not redraw in idle')
-        if stable_minute==int(time.time()//60):assert server.full_rgb_hash()==visible,'reverse must not leave stale foreground pixels'
+        assert stable_hash()==visible,'reverse must not leave stale foreground pixels'
         assert len(server.buffer_ids)<=2, 'per-output buffer slots are bounded'
         print(f'lockscreen motion {size[0]}x{size[1]} {hz}Hz wallpaper={wallpaper}: {down} unique hide, {up} unique reveal; idle stable; {len(server.buffer_ids)} buffers')
         return down,up
@@ -241,12 +280,16 @@ def cadence(exe,root,hz,size=(640,480),wallpaper=False):
         server.close();a.close()
 
 def avatar_motion(exe,root,reduced=False):
+    return stable_cadence(lambda:avatar_motion_once(exe,root,reduced))
+
+def avatar_motion_once(exe,root,reduced):
     from PIL import Image
     atlas=root/'avatar-atlas.png';image=Image.new('RGB',(576,384))
     for i in range(24):image.paste((255,0,0) if i%2==0 else (0,255,0),((i%6)*96,(i//6)*96,(i%6+1)*96,(i//6+1)*96))
     image.save(atlas)
     (root/'sangui/config.ini').write_text(f'[lockscreen]\nbackground=solid\nidle_delay_ms=1000\nmotion=true\n[profile]\nlock_greeting=true\navatar_path={atlas}\navatar_animated=true\n[animations]\nscheme={"reduced" if reduced else "expressive"}\n')
     a,b=socket.socketpair();env=dict(os.environ,WAYLAND_SOCKET=str(b.fileno()),XDG_CONFIG_HOME=str(root),XDG_RUNTIME_DIR=str(root));env.pop('WAYLAND_DISPLAY',None);env.pop('DBUS_SESSION_BUS_ADDRESS',None)
+    stable_minute=int(time.time()//60)
     proc=subprocess.Popen([exe,'--lock'],env=env,pass_fds=(b.fileno(),),stderr=subprocess.PIPE);b.close();server=Session(a,activity=True)
     try:
         server.until(lambda:server.lock is not None and server.frames)
@@ -264,8 +307,8 @@ def avatar_motion(exe,root,reduced=False):
             drain(.35);assert {color(f) for f in server.frames if color(f)}=={1}
         else:
             server.until(lambda:{1,2}.issubset({color(f) for f in server.frames}));assert len(server.frames)<40
-        server.until(lambda:color(server.frames[-1])==0);drain(.35);before=len(server.frames);minute=int(time.time()//60);drain(.25)
-        if minute==int(time.time()//60):assert len(server.frames)==before,'hidden animated avatar must not schedule redraws'
+        server.until(lambda:color(server.frames[-1])==0);drain(.35);require_minute(stable_minute);before=len(server.frames);drain(.25);require_minute(stable_minute)
+        assert len(server.frames)==before,'hidden animated avatar must not schedule redraws'
         assert not server.unlocks
         print('avatar motion: actual frame colors, reduced poster, no hidden redraw' if reduced else 'avatar motion: real animated atlas and no hidden redraw')
     finally:
@@ -273,6 +316,7 @@ def avatar_motion(exe,root,reduced=False):
         server.close();a.close()
 
 if __name__=='__main__':
+    minute_guard_regression()
     with tempfile.TemporaryDirectory() as d:
         root=pathlib.Path(d);(root/'sangui').mkdir()
         exe=fixture(root,pathlib.Path(sys.argv[1]).resolve())

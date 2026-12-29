@@ -666,6 +666,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         if clock_redraw_due(date,today,demand.seconds) {clock=clock_label(today);dirty=true}
         date=today
         if day_changed&&menu!=0&&mode==WIDGET_CAL_MODE {menu_dirty=true}
+        if ShmHost.update_restart_pending()!=0 {break}
     }
     desktop_close(mut desktop)
     video_slots_close(mut video)
@@ -676,9 +677,9 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     ShmHost.group_stop()
     if osd_surface!=0 {ShmHost.cc_osd_track(0);ShmHost.close(osd_surface)}
     ShmHost.hover_cancel()
-    0u8
+    if ShmHost.update_restart_pending()!=0 {75u8} else {0u8}
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost, ShortcutHost, RecordingHost, AgendaHost, InputHost, DisplayHost } { run() }
+    provide { std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost, ShortcutHost, RecordingHost, AgendaHost, InputHost, DisplayHost } { let result=run();if result==75u8 {if ShmHost.update_restart_exec()<0 {2u8}else{0u8}} else {result} }
 }

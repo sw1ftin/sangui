@@ -8,7 +8,7 @@ validated tag version for Settings, but always identifies itself as
 nonofficial/package-managed: updates remain the package manager’s responsibility,
 and the user-local update helper is neither installed nor trusted by this build.
 
-The AUR has `blood-lang` **0.0.25-1** (anomalyco Blood) as of 2026-12-28. Install
+The AUR has `blood-lang` **0.0.26-1** (anomalyco Blood) as of 2026-12-29. Install
 that build dependency first if makepkg cannot resolve it automatically. The
 similarly named `blood-bin` is an unrelated shell. `blood-lang-bin` is currently
 older and cannot satisfy the pinned compiler. Review AUR recipes before building;
@@ -34,7 +34,7 @@ separately maintained versioned compiler dependency before updating the recipe.
    Arch chroot (AUR dependencies have to be built and supplied explicitly):
 
    ```sh
-   # Set BLOOD_PKG to the reviewed, locally built blood-lang 0.0.25 package file.
+   # Set BLOOD_PKG to the reviewed, locally built blood-lang 0.0.26 package file.
    mkarchroot ~/sangui-chroot/root base-devel
    makechrootpkg -c -r ~/sangui-chroot -I "$BLOOD_PKG"
    namcap PKGBUILD sangui-0.0.1-1-x86_64.pkg.tar.zst

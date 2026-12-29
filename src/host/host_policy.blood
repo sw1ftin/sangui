@@ -180,6 +180,22 @@ priv fn host_places_hit(h:i32,form:bool,count:i32,scroll:i32,custom:u32,x:i32,y:
     if x<460&&(custom&(1u32<<i.to_u32()))!=0 {return 24100+i*4}
     -1
 }
+priv fn host_places_viewport(height:i32)->i32 {std.num.max(0,height-270)}
+priv fn host_places_pixel_hit(h:i32,form:bool,count:i32,scroll:i32,custom:u32,x:i32,y:i32)->i32 {
+    if form||y<204 {return host_places_hit(h,form,count,0,custom,x,y)}
+    if x<20||x>=574||y>=204+host_places_viewport(h) {return -1}
+    let pixel=y-204+std.num.max(0,scroll);let i=pixel/50;let rem=pixel%50
+    if i<0||i>=count||i>=12||rem>=46 {return -1}
+    if rem>=7&&rem<39 {
+        if x>=540&&x<572 {return 24100+i*4+3}
+        if x>=504&&x<536&&i+1<count {return 24100+i*4+2}
+        if x>=468&&x<500&&i>0 {return 24100+i*4+1}
+    }
+    if x<460&&(custom&(1u32<<i.to_u32()))!=0 {return 24100+i*4}
+    -1
+}
+@c_fn("sangui_shm_host_places_pixel_hit")
+priv fn host_places_pixel_hit_abi(h:i32,form:i32,count:i32,scroll:i32,custom:u32,x:i32,y:i32)->i32 {host_places_pixel_hit(h,form!=0,count,scroll,custom,x,y)}
 @c_fn("sangui_shm_host_places_hit")
 priv fn host_places_hit_abi(h:i32,form:i32,count:i32,scroll:i32,custom:u32,x:i32,y:i32)->i32 {host_places_hit(h,form!=0,count,scroll,custom,x,y)}
 

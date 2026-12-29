@@ -21,6 +21,14 @@ run() {
     "$work/$name"
 }
 run list-scroll tests/list_scroll_test.c
+# The updater tests use only inert archives, a private HOME and a synthetic child.
+"$CC" $flags tests/updates_test.c native/update_helper.c $gio $json $libs -o "$work/updates"
+"$work/updates"
+"$CC" $flags tests/update_helper_test.c $gio $libs -o "$work/update-helper"
+"$work/update-helper"
+helper_sha=$(sha256sum scripts/local-release-install.py | cut -d' ' -f1)
+"$CC" $flags -Wno-unused-function '-DSANGUI_BUILD_VERSION="v0.0.1"' -DSANGUI_BUILD_OFFICIAL_RELEASE=1 "-DSANGUI_UPDATE_HELPER_SHA256=\"$helper_sha\"" tests/updates_apply_test.c native/update_helper.c $gio $json $libs -o "$work/updates-apply"
+python3 tests/updates_apply_integration.py "$work/updates-apply"
 run system-widgets tests/system_widgets_test.c native/system_widgets.c
 run agenda-store tests/agenda_store_test.c native/agenda_store.c $gio
 lib="$work/app-preferences.a"
@@ -107,6 +115,7 @@ sh tests/build_blood_test_abi.sh "$lib" --semantic
 run semantic-settings tests/semantic_icons_settings_test.c native/semantic_icons.c native/semantic_icons_live.c native/semantic_icons_settings.c native/ui.c native/typeface.c $(pkg-config --cflags --libs glib-2.0 cairo freetype2 fontconfig)
 lib="$work/policy.a"
 run agent-profile tests/agent_profiles_test.c native/agent_hub.c $(pkg-config --cflags --libs glib-2.0 json-c)
+run plugin-settings tests/plugin_settings_test.c native/ui.c native/typeface.c $img $json
 lib="$work/clock-host.a"
 sh tests/build_blood_test_abi.sh "$lib" --host
 run agent-scroll-host -Wno-unused-function tests/agent_scroll_host_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
