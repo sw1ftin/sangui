@@ -136,6 +136,7 @@ struct drag_visual {uint64_t id,at;int fx,fy,tx,ty;bool seen;};
 struct host {
     struct wallpaper_session*gallery;
     uint64_t gallery_revision;
+    double gallery_axis; unsigned gallery_axis_source; bool gallery_axis_source_known;
     struct wl_display *display;
     struct wl_registry *registry;
     struct wl_compositor *compositor;
@@ -1229,7 +1230,7 @@ static void pointer_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t axi
    return;
  }
  if(s->mode==83&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value){s->cc_pressed=false;s->cc_click_valid=false;s->cc_scroll=CLAMP(s->cc_scroll+(value>0?1:-1),-12,12);s->pending|=REDRAW;}return;}
- if(s->mode==230&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value){int oldx=s->px;s->px=(int)CLAMP(wl_fixed_to_double(value)*3.,-2048.,2048.);if(!s->px)s->px=value>0?1:-1;editor_event(s,12);s->px=oldx;}return;}
+ if(s->mode==230&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value){if(s->pointer&&wl_proxy_get_version((struct wl_proxy*)s->pointer)>=5)s->gallery_axis=CLAMP(s->gallery_axis+wl_fixed_to_double(value),-2048.,2048.);else {int oldx=s->px;s->px=(int)CLAMP(wl_fixed_to_double(value)*3.,-2048.,2048.);if(!s->px)s->px=value>0?1:-1;editor_event(s,12);s->px=oldx;}}return;}
  if((s->mode==85||s->mode==150||s->mode==170||s->mode==210||s->mode==220)&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value)editor_event(s,value<0?5:6);return;}
  if(s->mode==7&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value&&!s->settings_chooser)editor_event(s,value<0?8:9);return;}
  if(s->app_context)return;
@@ -1252,7 +1253,14 @@ static void pointer_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t axi
  if(s->mode==4&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){s->tray_menu_offset=CLAMP(s->tray_menu_offset+(value>0?1:-1),0,MAX(0,tray_menu_count()-12));s->pending|=REDRAW;}
  if(s->mode==6&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL&&!s->pressed_tray){int cols=overflow_cols(s),rows=(s->height-2*TRAY_PAD)/TRAY_CELL,max=((tray_group_count(1)+cols-1)/cols-rows)*cols;if(max<0)max=0;s->tray_scroll[1]+=(value>0?cols:-cols);if(s->tray_scroll[1]<0)s->tray_scroll[1]=0;if(s->tray_scroll[1]>max)s->tray_scroll[1]=max;s->pending|=REDRAW;}
 }
-static const struct wl_pointer_listener pointer_listener = { .enter = pointer_enter, .leave = pointer_leave, .motion = pointer_motion, .button = pointer_button, .axis = pointer_axis };
+static void gallery_axis_source(void*d,struct wl_pointer*p,uint32_t source){(void)p;struct host*s=d;if(s->mode==230){s->gallery_axis_source=source;s->gallery_axis_source_known=true;}}
+static void gallery_axis_stop(void*d,struct wl_pointer*p,uint32_t time,uint32_t axis){(void)d;(void)p;(void)time;(void)axis;}
+static void gallery_axis_discrete(void*d,struct wl_pointer*p,uint32_t axis,int32_t discrete){(void)d;(void)p;(void)axis;(void)discrete;}
+static void gallery_axis_frame(void*d,struct wl_pointer*p){(void)p;struct host*s=d;if(s->mode!=230)return;
+ if(s->gallery_axis!=0){bool direct=s->gallery_axis_source_known&&s->gallery_axis_source==WL_POINTER_AXIS_SOURCE_FINGER;double delta=s->gallery_axis*(direct?1.:3.);int old=s->px;s->px=(int)CLAMP(delta,-2048.,2048.);if(!s->px)s->px=delta>0?1:-1;editor_event(s,direct?12:13);s->px=old;}
+ s->gallery_axis=0;s->gallery_axis_source_known=false;
+}
+static const struct wl_pointer_listener pointer_listener = { .enter = pointer_enter, .leave = pointer_leave, .motion = pointer_motion, .button = pointer_button, .axis = pointer_axis, .frame=gallery_axis_frame, .axis_source=gallery_axis_source, .axis_stop=gallery_axis_stop, .axis_discrete=gallery_axis_discrete };
 static void keymap(void *d, struct wl_keyboard *k, uint32_t format, int fd, uint32_t size) {
     (void)k; struct host *s=d;
     if (format!=WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1 || !size || size>16*1024*1024) { close(fd); return; }
@@ -1467,7 +1475,8 @@ static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,
  s->pending|=KEY|REDRAW;
 }
 static void mods(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t dep,uint32_t lat,uint32_t lock,uint32_t group){(void)k;(void)serial;struct host*s=d;if(s->keys)xkb_state_update_mask(s->keys,dep,lat,lock,0,0,group);}
-static const struct wl_keyboard_listener keyboard_listener={.keymap=keymap,.enter=key_enter,.leave=key_leave,.key=key_event,.modifiers=mods};
+static void keyboard_repeat_info(void*d,struct wl_keyboard*k,int32_t rate,int32_t delay){(void)d;(void)k;(void)rate;(void)delay;}
+static const struct wl_keyboard_listener keyboard_listener={.keymap=keymap,.enter=key_enter,.leave=key_leave,.key=key_event,.modifiers=mods,.repeat_info=keyboard_repeat_info};
 static void seat_caps(void *d, struct wl_seat *seat, uint32_t caps) {
     struct host *s = d;
     if(s==panel_probe_host||s->mode==9||s->mode==10||s->mode==84)return;
@@ -1480,7 +1489,8 @@ static void seat_caps(void *d, struct wl_seat *seat, uint32_t caps) {
         slider_cancel(s);pointer_cursor_detach(&s->pointer_cursor);wl_pointer_destroy(s->pointer); s->pointer = NULL; s->inside = false;
     }
 }
-static const struct wl_seat_listener seat_listener = { .capabilities = seat_caps };
+static void seat_label(void*d,struct wl_seat*s,const char*name){(void)d;(void)s;(void)name;}
+static const struct wl_seat_listener seat_listener = { .capabilities = seat_caps,.name=seat_label };
 static void shm_format(void *d, struct wl_shm *shm, uint32_t format) { (void)d; (void)shm; (void)format; }
 static const struct wl_shm_listener shm_listener = { .format = shm_format };
 static void global(void *d, struct wl_registry *reg, uint32_t name, const char *iface, uint32_t version) {
@@ -1503,10 +1513,10 @@ static void global(void *d, struct wl_registry *reg, uint32_t name, const char *
     } else if(!strcmp(iface,wl_data_device_manager_interface.name)&&s->menu&&paste_mode(s->mode)){
         s->paste_global=name;s->paste_version=version;
     } else if (!strcmp(iface, wl_seat_interface.name) && !s->seat) {
-        s->seat = wl_registry_bind(reg, name, &wl_seat_interface, 1);
+        s->seat = wl_registry_bind(reg, name, &wl_seat_interface, s->mode==230?MIN(version,5):1);
         s->seat_name = name;
         if (s->seat) wl_seat_add_listener(s->seat, &seat_listener, s);
-    } else if (!strcmp(iface,sangui_xdg_output_manager.name)&&(s==panel_probe_host||s->mode==0||s->mode==7||s->mode==9||s->mode==85||s->mode==150||s->mode==170||s->mode==171||s->mode==210||s->mode==220||notice_mode(s))) {
+    } else if (!strcmp(iface,sangui_xdg_output_manager.name)&&(s==panel_probe_host||s->mode==0||s->mode==7||s->mode==9||s->mode==85||s->mode==150||s->mode==170||s->mode==171||s->mode==210||s->mode==220||s->mode==230||notice_mode(s))) {
         s->output_manager=wl_registry_bind(reg,name,&sangui_xdg_output_manager,MIN(2,version));
         for(int i=0;i<OUTPUT_COUNT;i++)output_attach(s,&s->outputs[i]);
     } else if (!strcmp(iface, wl_output_interface.name)) {
@@ -1931,16 +1941,35 @@ int32_t sangui_shm_gallery_choose_finish(uint64_t h){
  int rc=root&&wallpaper_session_scan(s->gallery,root)==0?1:state==FILE_CHOOSE_CANCELLED?-1:-2;
  settings_picker_cancel(s);s->pending|=REDRAW;return rc;
 }
-int32_t sangui_shm_gallery_apply(uint64_t h,uint64_t id,uint64_t stamp,int32_t tw,int32_t th){
- struct wallpaper_session*g=host(h)->gallery;const struct wallpaper_catalog*c=wallpaper_session_catalog(g);
- if(wallpaper_thumb_state(wallpaper_session_thumbs(g),(struct wallpaper_thumb_key){id,stamp,tw,th})!=1)return -1;
+static bool gallery_output_unique(struct host*s,int i){
+ if(i<0||i>=OUTPUT_COUNT||!s->outputs[i].wl||!s->outputs[i].connector[0])return false;
+ for(int j=0;j<OUTPUT_COUNT;j++)if(i!=j&&s->outputs[j].wl&&!strcmp(s->outputs[i].connector,s->outputs[j].connector))return false;
+ return true;
+}
+static const char*gallery_output_target(struct host*s,uint32_t token){
+ if(!token)return "";for(int i=0;i<OUTPUT_COUNT;i++)if(gallery_output_unique(s,i)&&s->outputs[i].connector_token==token)return s->outputs[i].connector;
+ return NULL;
+}
+static int gallery_output_sync(struct host*s){const char*names[OUTPUT_COUNT];int n=0;for(int i=0;i<OUTPUT_COUNT;i++)if(gallery_output_unique(s,i))names[n++]=s->outputs[i].connector;cfg_video_outputs(names,n);return n;}
+int32_t sangui_shm_gallery_output_count(uint64_t h){struct host*s=host(h);int n=0;for(int i=0;i<OUTPUT_COUNT;i++)if(gallery_output_unique(s,i))n++;return n;}
+uint32_t sangui_shm_gallery_output_id(uint64_t h,int32_t at){struct host*s=host(h);for(int i=0;i<OUTPUT_COUNT;i++)if(gallery_output_unique(s,i)){if(!at--)return s->outputs[i].connector_token;}return 0;}
+int32_t sangui_shm_gallery_output_label(uint64_t h,uint32_t token,uint8_t*out,uint64_t cap){const char*t=gallery_output_target(host(h),token);if(!t)return 0;size_t n=strlen(t);if(n>cap)return 0;if(n)memcpy(out,t,n);return (int32_t)n;}
+int32_t sangui_shm_gallery_target_fit(uint64_t h,uint32_t target,int32_t kind){struct host*s=host(h);const char*output=gallery_output_target(s,target);if(!output)return 0;return kind==2&&*output?cfg_wallpaper_video_fit(output):cfg_wallpaper_output_fit(output);}
+int32_t sangui_shm_gallery_current(uint64_t h,uint32_t target,int32_t kind,uint8_t*out,uint64_t cap){struct host*s=host(h);const char*output=gallery_output_target(s,target);if(!output)return 0;gallery_output_sync(s);char*p=NULL;
+ if(kind==1){if(!*output||!cfg_video_enabled(output))p=cfg_wallpaper_output_path(output);}else if(kind==2&&*output&&cfg_video_enabled(output))p=cfg_video_path(output,0);
+ size_t n=p?strlen(p):0;if(n>cap)n=0;if(n)memcpy(out,p,n);g_free(p);return (int32_t)n;}
+int32_t sangui_shm_gallery_apply_target(uint64_t h,uint64_t id,uint64_t stamp,int32_t tw,int32_t th,uint32_t target,int32_t fit){
+ struct host*s=host(h);struct wallpaper_session*g=s->gallery;const struct wallpaper_catalog*c=wallpaper_session_catalog(g);
+ const char*output=gallery_output_target(s,target);if(!output||fit<0||fit>2)return -1;
  int fd=wallpaper_catalog_open(c,id,stamp);if(fd<0)return -1;
- char*path=NULL;for(size_t i=0;i<wallpaper_catalog_count(c);i++){const struct wallpaper_item_meta*m=wallpaper_catalog_item(c,i);if(m->id==id&&m->stamp==stamp&&m->kind==1){path=g_strdup(m->path);break;}}
- if(!path){close(fd);return -1;}
- /* Refresh disk settings first; do not overwrite unrelated settings from an old window. */
- cfg_load();int rc=cfg_set_wallpaper_path(path);g_free(path);close(fd);if(rc)return -1;
+ char*path=NULL;int kind=0;for(size_t i=0;i<wallpaper_catalog_count(c);i++){const struct wallpaper_item_meta*m=wallpaper_catalog_item(c,i);if(m->id==id&&m->stamp==stamp){kind=m->kind;path=g_strdup(m->path);break;}}
+ if(!path||((kind!=1&&kind!=2)|| (kind==1&&wallpaper_thumb_state(wallpaper_session_thumbs(g),(struct wallpaper_thumb_key){id,stamp,tw,th})!=1))){g_free(path);close(fd);return -1;}
+ /* Refresh disk settings, then reconcile actual named connectors before applying. */
+ cfg_load();gallery_output_sync(s);int rc=cfg_wallpaper_gallery_apply(output,kind,path,fit);g_free(path);close(fd);if(rc)return -1;
  int notified=ctl_send("reload")==0;return cfg_wallpaper_managed()&&notified?1:cfg_wallpaper_managed()?2:3;
 }
+int32_t sangui_shm_gallery_apply(uint64_t h,uint64_t id,uint64_t stamp,int32_t tw,int32_t th){return sangui_shm_gallery_apply_target(h,id,stamp,tw,th,0,0);}
+int32_t sangui_shm_gallery_palette(uint64_t h,uint32_t target){struct host*s=host(h);const char*output=gallery_output_target(s,target);if(!output)return -1;cfg_load();gallery_output_sync(s);if(cfg_wallpaper_gallery_palette(output))return -1;ctl_send("reload");return 0;}
 void sangui_shm_gallery_wait(uint64_t h){struct wallpaper_session*g=host(h)->gallery;while(wallpaper_session_busy(g))g_main_context_iteration(NULL,TRUE);}
 /* A fullscreen overlay would cover the system portal. Temporarily lower
  * this editor only and relinquish its exclusive keyboard while Save As waits. */
@@ -2124,7 +2153,7 @@ int32_t sangui_shm_begin(uint64_t h) {
     if (!s->configured) return 0;
     if(s->mode==7&&s->display&&s->frame_callback){s->shot_frame_waiting=true;return 0;}
     if(s->mode==81&&s->notice_frames&&s->display&&s->frame_callback)return 0;
-    if(s->mode==83&&s->cc_frames&&s->display&&s->frame_callback)return 0;
+    if((s->mode==83||s->mode==230)&&s->cc_frames&&s->display&&s->frame_callback)return 0;
     if (s->cr) return -1;
     int w = s->width * s->scale, height = s->height * s->scale;
     struct buffer *b = NULL;
