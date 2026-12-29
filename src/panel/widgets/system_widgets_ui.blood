@@ -70,12 +70,14 @@ priv fn widget_draw_resource_bar(h:u64,s:WidgetResources,option:i32,x:i32,w:i32)
     let keys:[i32;5]=[1,2,16,4,8]
     for i in 0i32..cells {
         let k=keys[i.to_u64()];let xx=x+i*size;let ww=if i==4 {w-4*size}else{size}
-        if option==2&&k!=8 {
+        if option==2 {
             widget_center(h,widget_metric_name(k),xx,1,ww,14,10,0,ShmHost.color(5))
             widget_center(h,widget_panel_value(s,k),xx,14,ww,16,11,1,ShmHost.color(4))
-            let val=widget_usage(s,k);let bar=std.num.max(1,ww-8)
-            ShmHost.paint_round(h,xx+4,32,bar,2,1,ShmHost.color(6))
-            if val>0 {ShmHost.paint_round(h,xx+4,32,std.num.max(1,bar*val/100),2,1,ShmHost.color(3))}
+            if k!=8 {
+                let val=widget_usage(s,k);let bar=std.num.max(1,ww-8)
+                ShmHost.paint_round(h,xx+4,32,bar,2,1,ShmHost.color(6))
+                if val>0 {ShmHost.paint_round(h,xx+4,32,std.num.max(1,bar*val/100),2,1,ShmHost.color(3))}
+            }
         } else {widget_draw_metric(h,s,k,xx,ww)}
     }
 }

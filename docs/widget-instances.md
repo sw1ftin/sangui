@@ -55,7 +55,7 @@ compact scrolling inspector; `widget_choice_label` enumerates dropdown choices.
 
 Clock choices preserve the six legacy modes and add four-digit/two-digit year, ISO, localized dates and a custom date. See [Clock and calendar](clock.md) for per-instance format, seconds and locale settings.
 Language: full name, EN/RU two-letter, flag. Media: title, artist and title,
-controls only, status only. Resources: CPU, memory, disk, all; individual metrics:
+controls only, status only. Resources: all readings, CPU and RAM, usage meters, icon only; individual metrics:
 percentage or value. Other types expose common properties only; plugin authors
 can add new typed, bounded option schemas later without adding shell execution.
 
