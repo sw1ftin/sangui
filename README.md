@@ -55,7 +55,7 @@ From a source checkout, install [Blood](https://github.com/anomalyco/blood#readm
 ./install.sh
 ```
 
-The installer builds with Blood 0.0.25 as your normal user. It asks before using `sudo` for system dependencies; pass `--skip-deps` if they are already installed. No compositor configuration, PAM or global installation is changed. It installs the main shell under `~/.local/bin` and desktop entries, icons and wallpapers under `${XDG_DATA_HOME:-$HOME/.local/share}` (absolute paths only). Conflicting file/directory destinations are refused; files are staged before the executable is replaced.
+The installer builds with Blood 0.0.26 as your normal user. It asks before using `sudo` for system dependencies; pass `--skip-deps` if they are already installed. No compositor configuration, PAM or global installation is changed. It installs the main shell under `~/.local/bin` and desktop entries, icons and wallpapers under `${XDG_DATA_HOME:-$HOME/.local/share}` (absolute paths only). Conflicting file/directory destinations are refused; files are staged before the executable is replaced.
 
 Arch/CachyOS remains the documented desktop target. The x86-64 source installer has passed headless `--skip-deps` checks on Ubuntu 24.04 and Fedora 44 with preinstalled dependencies, including the user-local executable and XDG resources. Ubuntu also passed the Blood and native suites; Fedora rendered a headless preview. Automatic dependency installation, Debian and other distribution releases, and real Wayland sessions on Ubuntu/Fedora have not been validated. Use a distribution with Clang 16+ and the Blood-supported CPU/glibc requirements; see [the guide](docs/guide.md).
 
@@ -65,7 +65,7 @@ Install [Blood](https://github.com/anomalyco/blood#readme), then build from sour
 
 ```sh
 sudo pacman -S --needed base-devel clang lld git wayland cairo libxkbcommon glib2 json-c gdk-pixbuf2 librsvg ttf-dejavu hicolor-icon-theme
-blood toolchain install 0.0.25
+blood toolchain install 0.0.26
 git clone https://github.com/sw1ftin/sangui.git
 cd sangui
 blood build --release -o ./sangui

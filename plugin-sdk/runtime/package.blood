@@ -2,7 +2,7 @@ Package {
     name: "plugin_host"
     version: "0.1.0"
     entry: "plugin_host.main"
-    toolchain: "0.0.25"
+    toolchain: "0.0.26"
     caps: [.Env, .Stdio]
     ffi: .Some { value: Ffi {
         symbols: ["sangui_plugin_*"]
