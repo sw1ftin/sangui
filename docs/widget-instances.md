@@ -61,7 +61,7 @@ compact scrolling inspector; `widget_choice_label` enumerates dropdown choices.
 
 Clock choices preserve the six legacy modes and add four-digit/two-digit year, ISO, localized dates and a custom date. See [Clock and calendar](clock.md) for per-instance format, seconds and locale settings.
 Language: full name, EN/RU two-letter, flag. Media: title, artist and title,
-controls only, status only. Resources: CPU, memory, disk, all; individual metrics:
+controls only, status only. Resources: all readings, CPU and RAM, usage meters, icon only; individual metrics:
 percentage or value. Other types expose common properties only; plugin authors
 can add new typed, bounded option schemas later without adding shell execution.
 
@@ -103,6 +103,10 @@ service instances. Plugin manager/service lifetimes are not tied to placement.
 `tests/widget_instances_visual.py` cover migrated preferences, persisted undo,
 1×/2× native pointer add/move/cancel and independent clock rendering under
 narrow overflow. The fixture tests use isolated XDG configuration directories.
+
+The optional **Resources** panel widget groups CPU, RAM, GPU, disk usage and network download rate in one compact module. Click it for full readings, including upload speed. Each instance can use all readings, CPU and RAM only, usage meters, or an icon-only launcher. Existing individual widgets use compact natural widths; custom width and alignment are preserved. Hidden/too narrow readings do not request their sensors. Unsupported sensors show N/A.
+
+The optional Media panel widget is hidden when no player is actively playing or holding a paused track. It subscribes to MPRIS while configured, including while hidden, so playback reappears instantly without polling. New instances show the title and artist on two lines; width follows text up to 220 logical pixels. Local PNG/JPEG artwork is decoded off the UI thread, bounded to 8 MiB inputs, 4096-pixel dimensions and one cached 192-pixel image. Remote artwork is never fetched. Click the widget for playback controls. No synthetic visualizer is displayed: MPRIS does not expose real audio samples. See the [future peak-only capability requirements](media-visualizer.md).
 
 Panel Designer uses one continuous viewport for zones, library and inspector.
 Wheel motion is eased on compositor callbacks; trackpad movement follows

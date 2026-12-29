@@ -24,6 +24,7 @@ priv fn setting_slots(tab:i32,ox:i32,delta:i32,widget:i32)->Vec<SettingSlot> {
         else if widget==5 {a.push(slot(47,KIND_SELECT,5,ox+84,552+delta,290,28))}
         else if widget>=14&&widget<=18 {a.push(slot(48,KIND_SELECT,5,ox+84,552+delta,290,28))}
         else if widget==19 {a.push(slot(49,KIND_SELECT,5,ox+84,552+delta,290,28))}
+        else if widget==20 {a.push(slot(381,KIND_SELECT,5,ox+84,552+delta,290,28))}
         if widget==CC_MODULE {a.push(slot(380,KIND_SELECT,5,ox+84,552+delta,230,28));a.push(slot(42,KIND_TOGGLE,6,ox+444,552+delta,118,28))}
     } else if tab==1 {
         a.push(slot(27,KIND_SELECT,0,x,120,260,32))

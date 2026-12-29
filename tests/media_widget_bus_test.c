@@ -5,10 +5,10 @@
 #define NAME "org.mpris.MediaPlayer2.TestSangui"
 #define PATH "/org/mpris/MediaPlayer2"
 #define PLAYER "org.mpris.MediaPlayer2.Player"
-static bool paused,called;
+static bool paused,called,stopped=true;
 static GVariant *prop(GDBusConnection *c,const gchar *sender,const gchar *path,const gchar *iface,const gchar *name,GError **error,gpointer data) {
     (void)c;(void)sender;(void)path;(void)iface;(void)error;(void)data;
-    if(!strcmp(name,"PlaybackStatus"))return g_variant_new_string(paused?"Paused":"Playing");
+    if(!strcmp(name,"PlaybackStatus"))return g_variant_new_string(stopped?"Stopped":paused?"Paused":"Playing");
     if(!strcmp(name,"Metadata")){
         GVariantBuilder b;g_variant_builder_init(&b,G_VARIANT_TYPE("a{sv}"));
         g_variant_builder_add(&b,"{sv}","xesam:title",g_variant_new_string("Fixture track"));
@@ -50,11 +50,13 @@ int main(void){
     static const GDBusInterfaceVTable table={.method_call=method,.get_property=prop};
     guint object=g_dbus_connection_register_object(bus,PATH,node->interfaces[0],&table,NULL,NULL,&err);assert(object&&!err);
     guint owner=g_bus_own_name_on_connection(bus,NAME,G_BUS_NAME_OWNER_FLAGS_NONE,NULL,NULL,NULL,NULL);
-    sangui_shm_media_enable(1);spin(31);
+    sangui_shm_media_enable(1);spin(29);
+    stopped=false;GVariantBuilder changed;g_variant_builder_init(&changed,G_VARIANT_TYPE("a{sv}"));g_variant_builder_add(&changed,"{sv}","PlaybackStatus",g_variant_new_string("Playing"));
+    g_dbus_connection_emit_signal(bus,NULL,PATH,"org.freedesktop.DBus.Properties","PropertiesChanged",g_variant_new("(sa{sv}as)",PLAYER,&changed,NULL),NULL);spin(31);
     uint8_t title[256]={0};
     assert(sangui_shm_media_info(0,title,sizeof title)==13&&!strcmp((char*)title,"Fixture track"));
     uint32_t rev=sangui_shm_media_revision();
-    sangui_shm_media_action(2);spin(29);
+    sangui_shm_media_action(2);spin(61);
     assert(called&&sangui_shm_media_revision()>rev);
     g_bus_unown_name(owner);spin(0);
     sangui_shm_media_enable(0);assert(!sangui_shm_media_active());

@@ -507,7 +507,7 @@ priv fn hp_designer_inspector(h:u64,a:[i32]) needs {HostPagePaint} {
         if on {
             hp_text(h,"Zone",34,480,28,12,0,5);hp_text(h,"Width",196,480,28,12,0,5);hp_text(h,"Min",386,480,28,12,0,5)
             hp_text(h,"Gap",34,516,28,12,0,5);hp_text(h,"Align",196,516,28,12,0,5)
-            if type==5||type==6||type>=14&&type<=19 {hp_text(h,"Mode",34,552,28,12,0,5)}
+            if type==5||type==6||type>=14&&type<=20 {hp_text(h,"Mode",34,552,28,12,0,5)}
             if type==31 {hp_text(h,"Mode",34,552,28,12,0,5);hp_text(h,"Volume OSD",326,552,28,12,0,5)}
         } else {hp_text(h,if disabled {"Already placed or panel limit reached."} else {"Drag to a zone or click Add. Each placement has its own settings."},34,484,24,12,0,5)}
     } else {
