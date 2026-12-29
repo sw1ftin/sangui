@@ -77,7 +77,7 @@ priv fn agenda_runtime_input(h:u64,mut s:AgendaSession,mut m:WidgetMonth,today:s
     }
     if (me&4)!=0&&ShmHost.widget_left_click(h)!=0 {
         let x=ShmHost.click_x(h);let y=ShmHost.click_y(h)
-        let a=agenda_hit(s.loaded.state,s.view,g,m,clock_calendar_offset(m.year,m.month,clock_locale_week_start(locale)),s.loaded.valid,x,y)
+        let a=agenda_hit_count(s.loaded.state,s.view,g,m,clock_calendar_offset(m.year,m.month,clock_locale_week_start(locale)),s.loaded.valid,x,y,s.remote_rows.len().to_i32())
         if a.kind!=AGENDA_HIT_NONE {changed=agenda_runtime_hit(h,mut s,a,m,g.rows)||changed}
         else if s.view.edit_kind==0&&s.view.confirm_id==0&&hit(g.calendar,x,y) {
             let footer=g.calendar.h-42
@@ -109,7 +109,7 @@ priv fn agenda_draw_popup(h:u64,s:AgendaSession,m:WidgetMonth,today:std.time.Dat
             if s.view.edit_kind==0&&s.view.confirm_id==0 {ShmHost.cursor_region(h,x,y,38,row_height,CURSOR_HAND)}
             let day=AgendaDate{year:m.year,month:m.month,day:d}
             if day==s.view.selected {ShmHost.paint_outline(h,x+4,y,30,row_height-1,7,10,ShmHost.color(3))}
-            if markers[d.to_u64()] {ShmHost.paint_round(h,x+17,y+row_height-4,4,3,1,ShmHost.color(if day==agenda_today_date(today) {9} else {3}))}
+            if markers[d.to_u64()]||s.remote_markers[d.to_u64()] {ShmHost.paint_round(h,x+17,y+row_height-4,4,3,1,ShmHost.color(if day==agenda_today_date(today) {9} else {3}))}
         }
         if g.list.w>0&&s.view.selected!=agenda_today_date(today)&&m==widget_month_today(today)&&s.view.edit_kind==0&&s.view.confirm_id==0 {ShmHost.cursor_region(h,16,footer,268,28,CURSOR_HAND)}
         if g.switcher.w>0&&g.list.w==0 {
@@ -121,7 +121,7 @@ priv fn agenda_draw_popup(h:u64,s:AgendaSession,m:WidgetMonth,today:std.time.Dat
     let day=s.view.selected
     let d=try {std.time.DateTime{date:std.time.parse_date("${clock_year4(day.year)}-${widget_pad(day.month)}-${widget_pad(day.day)}")?,time:today.time}} catch {std.Malformed{..}=>today}
     let names=clock_locale_resolve(d,locale).names
-    agenda_paint_list(h,s.loaded.state,s.view,g,s.loaded.valid,clock_date_label(d,9,names),s.notice,twelve,names)
+    agenda_paint_list(h,s.loaded.state,s.view,g,s.loaded.valid,clock_date_label(d,9,names),s.notice,twelve,names,s.remote_rows.view_of(),s.remote_status)
     if ShmHost.present(h)<0 {return -1}
     1
 }

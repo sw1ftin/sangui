@@ -2,6 +2,7 @@ namespace sangui
 
 priv extern service GoogleFixtureHost {
     fn wait() = "sangui_google_fixture_wait"
+    fn enable(enabled:i32) = "sangui_google_fixture_enable"
 }
 priv fn google_fixture_read(h:u64)->i32 needs {GoogleJobsHost,GoogleFixtureHost} {
     let source=RemoteSource{provider:1,connection:"00112233445566778899aabbccddeeff",source:"fixture"}
@@ -24,4 +25,31 @@ priv fn google_fixture_read(h:u64)->i32 needs {GoogleJobsHost,GoogleFixtureHost}
 @c_fn("sangui_google_read_fixture")
 priv fn google_read_fixture_abi(h:u64)->i32 {
     provide { GoogleJobsHost, GoogleFixtureHost } { google_fixture_read(h) }
+}
+
+priv fn google_fixture_popup()->i32 needs {GooglePopupHost,GoogleJobsHost,GoogleFixtureHost} {
+    let r=google_popup_runtime();let month=WidgetMonth{year:2026,month:12};let date=AgendaDate{year:2026,month:12,day:28}
+    GoogleFixtureHost.enable(0)
+    let _=google_popup_tick(mut r,true,month,100)
+    if r.jobs!=0||r.stage!=0 {return 1}
+    GoogleFixtureHost.enable(1)
+    let _=google_popup_tick(mut r,false,month,100)
+    if r.jobs!=0 {return 2}
+    for _ in 0..400 {
+        let _=google_popup_tick(mut r,true,month,100)
+        if r.stage==0&&r.calendar.complete {
+            let rows=google_popup_visible_rows(r,date)
+            if rows.len()!=1||rows[0].title!="Inert event"||rows[0].editable {return 3}
+            GoogleFixtureHost.enable(0);let _=google_popup_tick(mut r,true,month,100)
+            if r.jobs!=0||google_popup_visible_rows(r,date).len()!=0 {return 4}
+            google_popup_close(mut r);return 0
+        }
+        if r.status!=0 {return 5}
+        GoogleFixtureHost.wait()
+    }
+    google_popup_close(mut r);6
+}
+@c_fn("sangui_google_popup_fixture")
+priv fn google_popup_fixture_abi()->i32 {
+    provide { GooglePopupHost,GoogleJobsHost,GoogleFixtureHost } { google_fixture_popup() }
 }

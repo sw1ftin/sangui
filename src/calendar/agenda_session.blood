@@ -1,12 +1,12 @@
 namespace sangui
 
-priv struct AgendaSession {active:bool,loaded:AgendaLoaded,view:AgendaView,notice:str,saved_time:str}
+priv struct AgendaSession {active:bool,loaded:AgendaLoaded,view:AgendaView,notice:str,saved_time:str,remote_rows:Vec<GooglePopupRow>,remote_markers:[bool;32],remote_status:str}
 priv fn agenda_session_empty(day:AgendaDate)->AgendaSession {
-    AgendaSession{active:false,loaded:AgendaLoaded{valid:true,state:agenda_state(),snapshot:""},view:agenda_view(day),notice:"",saved_time:""}
+    AgendaSession{active:false,loaded:AgendaLoaded{valid:true,state:agenda_state(),snapshot:""},view:agenda_view(day),notice:"",saved_time:"",remote_rows:[],remote_markers:[false;32],remote_status:""}
 }
 priv fn agenda_session_open(day:AgendaDate,enabled:bool)->AgendaSession needs {AgendaHost} {
     if !enabled {return agenda_session_empty(day)}
-    AgendaSession{active:true,loaded:agenda_load_local(),view:agenda_view(day),notice:"",saved_time:""}
+    AgendaSession{active:true,loaded:agenda_load_local(),view:agenda_view(day),notice:"",saved_time:"",remote_rows:[],remote_markers:[false;32],remote_status:""}
 }
 priv fn agenda_session_close(mut session:AgendaSession,day:AgendaDate) {
     session=agenda_session_empty(day)
@@ -37,10 +37,10 @@ priv fn agenda_session_apply(mut session:AgendaSession,a:AgendaHit,month:WidgetM
             if i>=0&&!agenda_occurs(session.loaded.state.items[i.to_u64()],session.view.selected) {session.view.selected=session.view.edit_date}
         }
         agenda_reset_edit(mut session.view);session.view.confirm_id=0;session.notice="";session.saved_time=""
-        session.view.offset=agenda_offset(session.view.offset,agenda_day(session.loaded.state,session.view.selected).len().to_i32(),rows)
+        session.view.offset=agenda_offset(session.view.offset,(agenda_day(session.loaded.state,session.view.selected).len()+session.remote_rows.len()).to_i32(),rows)
         return true
     }
-    let changed=agenda_view_step(mut session.view,a,month,agenda_day(session.loaded.state,session.view.selected).len().to_i32(),rows)
+    let changed=agenda_view_step(mut session.view,a,month,(agenda_day(session.loaded.state,session.view.selected).len()+session.remote_rows.len()).to_i32(),rows)
     if changed {session.notice=""}
     changed
 }

@@ -74,7 +74,8 @@ priv fn agenda_offset(request:i32,count:i32,visible:i32)->i32 {
     if visible<=0||count<=visible {return 0}
     std.num.max(0,std.num.min(request,count-visible))
 }
-priv fn agenda_hit(s:AgendaState,v:AgendaView,g:AgendaGeometry,month:WidgetMonth,week_offset:i32,valid:bool,x:i32,y:i32)->AgendaHit {
+priv fn agenda_hit(s:AgendaState,v:AgendaView,g:AgendaGeometry,month:WidgetMonth,week_offset:i32,valid:bool,x:i32,y:i32)->AgendaHit {agenda_hit_count(s,v,g,month,week_offset,valid,x,y,0)}
+priv fn agenda_hit_count(s:AgendaState,v:AgendaView,g:AgendaGeometry,month:WidgetMonth,week_offset:i32,valid:bool,x:i32,y:i32,remote_count:i32)->AgendaHit {
     let none=agenda_hit_kind(AGENDA_HIT_NONE)
     if v.confirm_id!=0||v.edit_kind!=0 {
         if v.repeat_menu {
@@ -109,12 +110,12 @@ priv fn agenda_hit(s:AgendaState,v:AgendaView,g:AgendaGeometry,month:WidgetMonth
     let can_add=s.items.len()<AGENDA_LIMIT&&s.next_id<4294967295u32
     if can_add&&hit(g.add_event,x,y) {return agenda_hit_kind(AGENDA_HIT_ADD_EVENT)}
     if can_add&&hit(g.add_task,x,y) {return agenda_hit_kind(AGENDA_HIT_ADD_TASK)}
-    let ids=agenda_day(s,v.selected);let count=ids.len().to_i32()
+    let ids=agenda_day(s,v.selected);let count=ids.len().to_i32()+std.num.max(0,remote_count)
     let offset=agenda_offset(v.offset,count,g.rows)
     if hit(g.prev,x,y)&&offset>0 {return agenda_hit_kind(AGENDA_HIT_PREV)}
     if hit(g.next,x,y)&&offset+g.rows<count {return agenda_hit_kind(AGENDA_HIT_NEXT)}
     for i in 0..g.rows {
-        if offset+i>=count {break}
+        if offset+i>=ids.len().to_i32() {break}
         let r=agenda_row_rect(g,i);let id=ids[(offset+i).to_u64()];let index=agenda_find(s,id)
         if index<0||!hit(r,x,y) {continue}
         if hit(Rect{x:r.x+r.w-34,y:r.y,w:34,h:r.h},x,y) {return AgendaHit{kind:AGENDA_HIT_DELETE,id:id,day:0}}

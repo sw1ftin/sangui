@@ -108,3 +108,12 @@ test "agenda compact calendar remains reachable at constrained popup heights" {
         assert 85+6*row<=g.switcher.y
     }
 }
+
+ test "remote calendar rows never expose local edit or delete hit targets" {
+    let day=AgendaDate{year:2026,month:12,day:28};let state=agenda_state();let v=agenda_view(day)
+    assert agenda_add(mut state,AGENDA_EVENT,day,-1,"Local")!=0
+    let g=agenda_geometry(620,304,false);let month=WidgetMonth{year:2026,month:12};let row=agenda_row_rect(g,1)
+    assert agenda_hit_count(state,v,g,month,1,true,row.x+5,row.y+10,1).kind==AGENDA_HIT_NONE
+    assert agenda_hit_count(state,v,g,month,1,true,row.x+40,row.y+10,1).kind==AGENDA_HIT_NONE
+    assert agenda_hit_count(state,v,g,month,1,true,row.x+row.w-8,row.y+10,1).kind==AGENDA_HIT_NONE
+}

@@ -1,5 +1,11 @@
 #include "../native/google_calendar_jobs.c"
+#ifdef SANGUI_GOOGLE_BLOOD_FIXTURE
+#define sangui_shm_google_jobs_new sangui_google_fixture_unused_production_jobs
+#endif
 #include "../native/google_calendar_bridge.c"
+#ifdef SANGUI_GOOGLE_BLOOD_FIXTURE
+#undef sangui_shm_google_jobs_new
+#endif
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -7,7 +13,7 @@
 extern int32_t sangui_google_read_fixture(uint64_t h);
 void sangui_google_fixture_wait(void){g_usleep(1000);}
 #endif
-static int reads,refreshes,connects;
+static int reads,refreshes,connects,catalog_reads;
 static gint slow_read;
 static int fake_connect(gboolean action,const GoogleOAuthClient*c,const char*id,int scopes,GCancellable*cancel,GoogleProviderSession*s,GoogleProviderResult*r){
  (void)cancel;assert(action&&c&&scopes==1&&!strcmp(c->secret,"inert-secret"));connects++;g_strlcpy(s->connection,id,33);g_strlcpy(s->token.access,"inert-access",sizeof s->token.access);s->token.scopes=scopes;s->expires_at=g_get_monotonic_time()+60000000;return r->status=0;
@@ -16,13 +22,27 @@ static int fake_refresh(gboolean enabled,const char*id,int scopes,gboolean unloc
  (void)cancel;assert(enabled&&!unlock);refreshes++;g_strlcpy(s->connection,id,33);s->token.scopes=scopes;g_strlcpy(s->token.access,"inert-access",sizeof s->token.access);s->expires_at=g_get_monotonic_time()+60000000;return r->status=0;
 }
 static int fake_read(gboolean enabled,gboolean demand,const GoogleProviderSession*s,int op,const char*source,const char*page,const char*cursor,const char*min,const char*max,GCancellable*cancel,GooglePage*rows,GoogleSourcePage*sources,GoogleProviderResult*r){
- (void)page;(void)cursor;(void)min;(void)max;assert(enabled&&demand&&s->token.access[0]&&op==GOOGLE_HTTP_EVENTS&&!strcmp(source,"fixture")&&rows&&!sources);reads++;
+ (void)page;(void)cursor;(void)min;(void)max;
+ if(op==GOOGLE_HTTP_CALENDAR_LIST){assert(enabled&&demand&&s->token.access[0]&&!source&&!rows&&sources);catalog_reads++;const char *json="{\"kind\":\"calendar#calendarList\",\"items\":[{\"id\":\"fixture\",\"summary\":\"Inert calendar\",\"accessRole\":\"owner\",\"primary\":true}]}";assert(!google_sources_parse((const uint8_t*)json,strlen(json),1,sources));return r->status=0;}
+ assert(enabled&&demand&&s->token.access[0]&&op==GOOGLE_HTTP_EVENTS&&!strcmp(source,"fixture")&&rows&&!sources);reads++;
  if(g_atomic_int_get(&slow_read)){for(int i=0;i<500&&!g_cancellable_is_cancelled(cancel);i++)g_usleep(1000);}
  if(g_cancellable_is_cancelled(cancel))return r->status=GOOGLE_PROVIDER_CANCELLED;
  const char*json="{\"kind\":\"calendar#events\",\"items\":[{\"id\":\"event\",\"etag\":\"revision\",\"summary\":\"Inert event\",\"status\":\"confirmed\",\"start\":{\"date\":\"2026-12-28\"},\"end\":{\"date\":\"2026-12-29\"}}],\"nextSyncToken\":\"fixture-cursor\"}";
  assert(!google_page_parse((const uint8_t*)json,strlen(json),1,rows));return r->status=0;
 }
 static int fake_erase(const char*connection,gboolean action,GCancellable*cancel){(void)cancel;assert(strlen(connection)==32&&action);return GOOGLE_SECRET_OK;}
+#ifdef SANGUI_GOOGLE_BLOOD_FIXTURE
+extern int32_t sangui_google_popup_fixture(void);
+static int popup_enabled;
+uint64_t sangui_shm_google_jobs_new(void){GoogleJobOps ops={fake_connect,fake_refresh,fake_read,fake_erase};return (uint64_t)(uintptr_t)jobs_new_with(&ops);}
+int32_t sangui_shm_google_popup_config(int32_t *flags,uint64_t count,uint8_t*out,uint64_t cap){
+ static const uint8_t raw[]="00112233445566778899aabbccddeeff\0\0";assert(count==3&&cap>=sizeof raw);flags[0]=popup_enabled;flags[1]=1;flags[2]=1;memcpy(out,raw,sizeof raw);return sizeof raw;
+}
+int32_t sangui_shm_google_popup_month(int32_t year,int32_t month,uint8_t*out,uint64_t cap){assert(year==2026&&month==12&&cap>=130);memset(out,0,130);strcpy((char*)out,"2026-12-01T00:00:00Z");strcpy((char*)out+65,"2027-01-01T00:00:00Z");return 0;}
+int32_t sangui_shm_google_popup_day(int32_t year,int32_t month,int32_t day,int64_t*out,uint64_t cap){assert(year==2026&&month==12&&day==28&&cap>=2);out[0]=100;out[1]=200;return 0;}
+int32_t sangui_shm_google_popup_local(int64_t t,int32_t*out,uint64_t cap){(void)t;(void)out;(void)cap;return -1;}
+void sangui_google_fixture_enable(int32_t enabled){popup_enabled=enabled;}
+#endif
 static void wait_done(GoogleJobs*j,uint64_t id,GoogleJobInfo *info){
  for(int i=0;i<200;i++){assert(google_jobs_info(j,id,info)==0);if(info->phase==2)return;g_usleep(1000);}assert(!"worker did not finish");
 }
@@ -56,6 +76,7 @@ int main(void){
  assert(!sangui_shm_google_job_consume((uint64_t)(uintptr_t)j,id));
  #ifdef SANGUI_GOOGLE_BLOOD_FIXTURE
  int previous=reads;assert(sangui_google_read_fixture((uint64_t)(uintptr_t)j)==0&&reads==previous+1);puts("PASS: actual Blood read flow drives inert async native jobs and commits only complete pages");
+ previous=reads;assert(sangui_google_popup_fixture()==0&&reads==previous+1&&catalog_reads==1);puts("PASS: popup demand starts bounded catalog/event read only after explicit synthetic opt-in");
 #endif
  google_jobs_close(j);puts("PASS: actual async job transport stays idle until demand, reuses only native access token, exposes bounded nonsecret rows, and clears session explicitly");
 }
