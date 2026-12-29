@@ -32,6 +32,7 @@
 #include "semantic_icons_settings.h"
 #include "plugin_settings.h"
 #include "wallpaper_session.h"
+#include "wallhaven_fetch.h"
 /* Picker backend is provided by the shared chooser feature. Weak declarations
  * keep this scoped settings patch independently testable before integration. */
 #if __has_include("file_chooser.h")
@@ -133,7 +134,10 @@ struct output {
 struct control_rect {int x,y,w,h,role;};
 struct control_feedback {struct control_rect rect;double from,to;uint64_t at;int duration;};
 struct drag_visual {uint64_t id,at;int fx,fy,tx,ty;bool seen;};
+struct wallhaven_thumb {uint64_t key,used;cairo_surface_t*surface;};
 struct host {
+    struct wallhaven_fetch*wallhaven;uint64_t wallhaven_revision,wallhaven_used;
+    struct wallhaven_thumb wallhaven_thumbs[24];
     struct wallpaper_session*gallery;
     uint64_t gallery_revision;
     double gallery_axis; unsigned gallery_axis_source; bool gallery_axis_source_known;
@@ -385,7 +389,7 @@ int32_t sangui_shm_animation_enabled(int32_t c){return cfg_animation_enabled(c);
 int32_t sangui_shm_animation_ms(int32_t c){return cfg_animation_effective_ms(c);}
 int32_t sangui_shm_animation_scheme(void){return cfg_animation_scheme();}
 static uint32_t blend(uint32_t a,uint32_t b,double t){return sangui_shm_host_blend(a,b,t);}
-static bool feedback_mode(struct host*s){return s->mode==7||s->mode==71||s->mode==74||s->mode==76||s->mode==80||s->mode==81||s->mode==83;}
+static bool feedback_mode(struct host*s){return s->mode==7||s->mode==71||s->mode==74||s->mode==230||s->mode==76||s->mode==80||s->mode==81||s->mode==83;}
 static bool control_equal(struct control_rect a,struct control_rect b){return a.x==b.x&&a.y==b.y&&a.w==b.w&&a.h==b.h&&a.role==b.role;}
 static struct control_rect control_at(struct host*s,int x,int y){
  if(!s->inside||s->settings_chooser)return (struct control_rect){0};
@@ -981,7 +985,7 @@ static int pointer_role(struct host*s){
  if(s->mode==DESKTOP_SURFACE_MODE&&s->desktop_edit)return s->pointer_pressed?POINTER_GRABBING:POINTER_GRAB;
  int x=s->px,y=s->py;
  if(s->home_drag_active||s->task_dragged||s->tray_dragged||s->widget_dragged||s->opacity_drag)return POINTER_GRABBING;
- bool text=(s->mode==1||s->mode==2||s->mode==72)?s->app_context!=1:((s->mode==7||s->mode==71||s->mode==74)&&s->editor_entry_active)||(s->mode==3&&(s->setting_edit||s->settings_search_focus));
+ bool text=(s->mode==1||s->mode==2||s->mode==72)?s->app_context!=1:((s->mode==7||s->mode==71||s->mode==74||s->mode==230)&&s->editor_entry_active)||(s->mode==3&&(s->setting_edit||s->settings_search_focus));
  if(text&&s->input_field==(s->mode==74?s->edit_field:(s->app_context==2||(s->mode==3&&!s->settings_search_focus)))&&in_rect(x,y,s->input_x,s->input_y,s->input_w,s->input_h))return POINTER_TEXT;
  for(int i=s->cursor_hit_count-1;i>=0;i--)if(in_rect(x,y,s->cursor_hits[i].x,s->cursor_hits[i].y,s->cursor_hits[i].w,s->cursor_hits[i].h))return s->cursor_hits[i].role;
  if(s->mode==71)return POINTER_DEFAULT;
@@ -1145,7 +1149,7 @@ static void pointer_button(void *d, struct wl_pointer *p, uint32_t serial, uint3
       return;
     }
     if(s->mode==170||s->mode==171||s->mode==210||s->mode==220||s->mode==230){
-      if(button==0x110&&s->inside){s->pointer_pressed=state==WL_POINTER_BUTTON_STATE_PRESSED;editor_event(s,s->pointer_pressed?1:3);}
+      if(button==0x110&&s->inside){if(s->mode==230&&state==WL_POINTER_BUTTON_STATE_PRESSED&&s->editor_entry_active&&input_click(s,s->px,s->py)){s->pointer_pressed=false;return;}s->pointer_pressed=state==WL_POINTER_BUTTON_STATE_PRESSED;editor_event(s,s->pointer_pressed?1:3);}
       else s->pointer_pressed=false;
       return;
     }
@@ -1277,7 +1281,7 @@ static void keymap(void *d, struct wl_keyboard *k, uint32_t format, int fd, uint
 static bool caret_eligible(struct host*s){
  bool text=(!start_home_active(s)&&(s->mode==1||s->mode==2||s->mode==72)&&(s->app_context==2||(s->app_context==0&&s->entry_focus)))||(s->mode==3&&(s->setting_edit||s->settings_search_focus))||s->mode==150;
  int field=s->mode==74?s->edit_field:(s->app_context==2||(s->mode==3&&!s->settings_search_focus));
- return s->focused&&(s->mode!=72||cfg_clipboard_enabled())&&(text||((s->mode==7||s->mode==71||s->mode==74)&&s->editor_entry_active))&&s->cursor[field]==s->anchor[field];
+ return s->focused&&(s->mode!=72||cfg_clipboard_enabled())&&(text||((s->mode==7||s->mode==71||s->mode==74||s->mode==230)&&s->editor_entry_active))&&s->cursor[field]==s->anchor[field];
 }
 static void caret_reset(struct host*s){s->caret_on=true;s->caret_deadline=millis()+500;s->pending|=REDRAW;}
 static int caret_timeout(struct host*s,int timeout){
@@ -1356,13 +1360,14 @@ static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,
    return;
  }
  if(s->settings_chooser&&!settings_picker_native(s)&&s->mode!=3){if(sym==XKB_KEY_Escape){file_chooser_cancel(s->settings_chooser);s->pending|=REDRAW;}return;}
- if(s->mode==230&&!s->settings_chooser){if(sym==XKB_KEY_Escape)s->pending|=CLOSED;else if(sym==XKB_KEY_Up||sym==XKB_KEY_Page_Up)editor_event(s,5);else if(sym==XKB_KEY_Down||sym==XKB_KEY_Page_Down)editor_event(s,6);return;}
+ if(s->mode==230&&!s->settings_chooser&&!s->editor_entry_active){if(sym==XKB_KEY_Escape)s->pending|=CLOSED;else if(sym==XKB_KEY_Up||sym==XKB_KEY_Page_Up)editor_event(s,5);else if(sym==XKB_KEY_Down||sym==XKB_KEY_Page_Down)editor_event(s,6);return;}
  if(paste_key){
    int field=focused_paste_field(s);paste_cancel(s);
    if(field>=0&&paste_transport_request(s->paste,millis()))s->paste_field=field;
    return;
  }
  paste_cancel(s);
+ if(s->mode==230&&s->editor_entry_active){if(sym==XKB_KEY_Escape)editor_event(s,7);else if(sym==XKB_KEY_Return||sym==XKB_KEY_KP_Enter)editor_event(s,8);else if(sym==XKB_KEY_Up||sym==XKB_KEY_Page_Up)editor_event(s,5);else if(sym==XKB_KEY_Down||sym==XKB_KEY_Page_Down)editor_event(s,6);else text_key(s,0,sym,key,ctrl,shift);return;}
  if(s->mode==74&&s->editor_entry_active){
    if(!s->focused)return;
    if(sym==XKB_KEY_Escape)editor_event(s,7);
@@ -1600,6 +1605,7 @@ static void local_provider_clear(struct host*s){
 static void destroy(struct host *s) {
     if(s&&s->recording_process&&recorder_close){recorder_close(s->recording_process);s->recording_process=NULL;}
     if (!s) return;
+    wallhaven_fetch_free(s->wallhaven);s->wallhaven=NULL;for(int i=0;i<24;i++)if(s->wallhaven_thumbs[i].surface)cairo_surface_destroy(s->wallhaven_thumbs[i].surface);
     wallpaper_session_free(s->gallery);s->gallery=NULL;
     local_provider_clear(s);g_clear_pointer(&s->local_file_root,g_free);g_clear_pointer(&s->local_file_names,g_ptr_array_unref);
     for(int i=0;i<OUTPUT_COUNT;i++)if(panel_surfaces[i]==s)panel_surfaces[i]=NULL;
@@ -1970,6 +1976,19 @@ int32_t sangui_shm_gallery_apply_target(uint64_t h,uint64_t id,uint64_t stamp,in
 }
 int32_t sangui_shm_gallery_apply(uint64_t h,uint64_t id,uint64_t stamp,int32_t tw,int32_t th){return sangui_shm_gallery_apply_target(h,id,stamp,tw,th,0,0);}
 int32_t sangui_shm_gallery_palette(uint64_t h,uint32_t target){struct host*s=host(h);const char*output=gallery_output_target(s,target);if(!output)return -1;cfg_load();gallery_output_sync(s);if(cfg_wallpaper_gallery_palette(output))return -1;ctl_send("reload");return 0;}
+void sangui_shm_wallhaven_cancel(uint64_t h){wallhaven_fetch_cancel(host(h)->wallhaven);}
+void sangui_shm_wallhaven_reset(uint64_t h){struct host*s=host(h);if(!s->wallhaven)s->wallhaven=wallhaven_fetch_new();else wallhaven_fetch_cancel(s->wallhaven);for(int i=0;i<24;i++){if(s->wallhaven_thumbs[i].surface)cairo_surface_destroy(s->wallhaven_thumbs[i].surface);s->wallhaven_thumbs[i]=(struct wallhaven_thumb){0};}}
+int32_t sangui_shm_wallhaven_start(uint64_t h,uint64_t serial,const uint8_t*u,uint64_t n,int32_t w,int32_t ht){struct host*s=host(h);if(!s->wallhaven||!u||!n||n>1024||memchr(u,0,n))return -1;char*url=g_strndup((const char*)u,n);int rc=w>0&&ht>0?wallhaven_fetch_download(s->wallhaven,serial,url,g_get_user_data_dir(),w,ht):wallhaven_fetch_start(s->wallhaven,serial,url);g_free(url);return rc;}
+int32_t sangui_shm_wallhaven_busy(uint64_t h){return wallhaven_fetch_busy(host(h)->wallhaven);}
+int32_t sangui_shm_wallhaven_result(uint64_t h,uint64_t serial,uint8_t*out,uint64_t cap){size_t n=0;uint8_t*b=wallhaven_fetch_take(host(h)->wallhaven,serial,&n);if(!b||n>cap){g_free(b);return -1;}memcpy(out,b,n);g_free(b);return (int32_t)n;}
+struct wallhaven_reader {const uint8_t*data;size_t left;};
+static cairo_status_t wallhaven_read(void*d,unsigned char*out,unsigned int n){struct wallhaven_reader*r=d;if(n>r->left)return CAIRO_STATUS_READ_ERROR;memcpy(out,r->data,n);r->data+=n;r->left-=n;return CAIRO_STATUS_SUCCESS;}
+static struct wallhaven_thumb*wallhaven_find(struct host*s,uint64_t key){for(int i=0;i<24;i++)if(s->wallhaven_thumbs[i].key==key)return &s->wallhaven_thumbs[i];return NULL;}
+int32_t sangui_shm_wallhaven_thumb_state(uint64_t h,uint64_t key){struct host*s=host(h);struct wallhaven_thumb*t=wallhaven_find(s,key);if(!t)return 0;t->used=++s->wallhaven_used;return t->surface?1:-1;}
+int32_t sangui_shm_wallhaven_thumb_take(uint64_t h,uint64_t serial,uint64_t key){struct host*s=host(h);size_t n=0;uint8_t*b=wallhaven_fetch_take(s->wallhaven,serial,&n);cairo_surface_t*surface=NULL;if(b&&n<=1024*1024){struct wallhaven_reader reader={b,n};surface=cairo_image_surface_create_from_png_stream(wallhaven_read,&reader);if(cairo_surface_status(surface)!=CAIRO_STATUS_SUCCESS||cairo_image_surface_get_width(surface)>512||cairo_image_surface_get_height(surface)>320){cairo_surface_destroy(surface);surface=NULL;}}g_free(b);
+ struct wallhaven_thumb*t=wallhaven_find(s,key);if(!t){int oldest=0;for(int i=0;i<24;i++){if(!s->wallhaven_thumbs[i].key){oldest=i;break;}if(s->wallhaven_thumbs[i].used<s->wallhaven_thumbs[oldest].used)oldest=i;}t=&s->wallhaven_thumbs[oldest];}if(t->surface)cairo_surface_destroy(t->surface);*t=(struct wallhaven_thumb){key,++s->wallhaven_used,surface};return surface?1:-1;}
+void sangui_shm_wallhaven_thumb_draw(uint64_t h,uint64_t key,int32_t x,int32_t y,int32_t w,int32_t ht){struct host*s=host(h);struct wallhaven_thumb*t=wallhaven_find(s,key);if(!t||!t->surface||w<=0||ht<=0)return;int iw=cairo_image_surface_get_width(t->surface),ih=cairo_image_surface_get_height(t->surface);double scale=MIN((double)w/iw,(double)ht/ih);cairo_save(s->cr);cairo_rectangle(s->cr,x,y,w,ht);cairo_clip(s->cr);cairo_translate(s->cr,x+(w-iw*scale)/2,y+(ht-ih*scale)/2);cairo_scale(s->cr,scale,scale);cairo_set_source_surface(s->cr,t->surface,0,0);cairo_paint(s->cr);cairo_restore(s->cr);}
+int32_t sangui_shm_wallhaven_saved(uint64_t h,uint64_t serial,uint32_t target,int32_t fit,int32_t apply){struct host*s=host(h);size_t n=0;uint8_t*b=wallhaven_fetch_take(s->wallhaven,serial,&n);if(!b||!n||n>4095||memchr(b,0,n)){g_free(b);return -1;}char*path=g_strndup((const char*)b,n);g_free(b);int rc=1;if(apply){const char*output=gallery_output_target(s,target);if(!output||fit<0||fit>2){g_free(path);return -1;}cfg_load();gallery_output_sync(s);if(cfg_wallpaper_gallery_apply(output,1,path,fit))rc=-1;else {int notified=ctl_send("reload")==0;rc=cfg_wallpaper_managed()&&notified?1:cfg_wallpaper_managed()?2:3;}}g_free(path);return rc;}
 void sangui_shm_gallery_wait(uint64_t h){struct wallpaper_session*g=host(h)->gallery;while(wallpaper_session_busy(g))g_main_context_iteration(NULL,TRUE);}
 /* A fullscreen overlay would cover the system portal. Temporarily lower
  * this editor only and relinquish its exclusive keyboard while Save As waits. */
@@ -2110,7 +2129,7 @@ static int32_t host_poll(uint64_t h,uint64_t acp,int32_t timeout) {
           int d=ipc_fd();if(d>=0)fds[nf++]=(struct pollfd){.fd=d,.events=POLLIN};
           d=window_preview_fd();if(d>=0)fds[nf++]=(struct pollfd){.fd=d,.events=POLLIN};
         }
-        struct chooser_poll gp;chooser_poll_prepare(&gp,fds,&nf,&timeout,chooser_bus_pending()||s->mode==85||s->mode==170||s->mode==171||wallpaper_session_busy(s->gallery));
+        struct chooser_poll gp;chooser_poll_prepare(&gp,fds,&nf,&timeout,chooser_bus_pending()||s->mode==85||s->mode==170||s->mode==171||wallpaper_session_busy(s->gallery)||wallhaven_fetch_busy(s->wallhaven));
         if((plugin_settings_pending(s->plugin_settings)||plugin_panel_pending())&&(timeout<0||timeout>50))timeout=50;
         int ready = poll(fds,nf,caret_timeout(s,timeout));chooser_poll_done(&gp,fds,ready);
         if (ready < 0 && errno != EINTR) return CLOSED;
@@ -2132,6 +2151,7 @@ static int32_t host_poll(uint64_t h,uint64_t acp,int32_t timeout) {
       if(ipc_events()||window_preview_ready())s->pending|=REDRAW;
       if(!ipc_overview_supported())s->pending|=CLOSED;
     }
+    uint64_t wr=wallhaven_fetch_revision(s->wallhaven);if(wr!=s->wallhaven_revision){s->wallhaven_revision=wr;s->pending|=REDRAW;}
     uint64_t gr=wallpaper_session_revision(s->gallery);if(gr!=s->gallery_revision){s->gallery_revision=gr;s->pending|=REDRAW;}
     unsigned pending = s->pending;
     s->pending = 0;
@@ -2520,7 +2540,7 @@ void sangui_shm_agent_entry(uint64_t handle,const uint8_t*text,uint64_t n,int32_
  if(s->mode==71||!s->display)draw_input(s,0,0,x,y,w,h,13,false,"Type here…",true);
 }
 static bool input_click(struct host*s,int x,int y){
- if(!(s->mode==150||((s->mode==1||s->mode==2||s->mode==72)&&s->app_context!=1)||((s->mode==7||s->mode==71||s->mode==74)&&s->editor_entry_active)||(s->mode==3&&(s->setting_edit||s->settings_search_focus))))return false;
+ if(!(s->mode==150||((s->mode==1||s->mode==2||s->mode==72)&&s->app_context!=1)||((s->mode==7||s->mode==71||s->mode==74||s->mode==230)&&s->editor_entry_active)||(s->mode==3&&(s->setting_edit||s->settings_search_focus))))return false;
  if((s->app_context==2||(s->mode==3&&!s->settings_search_focus))&&s->input_field!=1)return false;
  if(s->mode==3&&s->settings_search_focus&&s->input_field!=0)return false;
  if(s->mode==74&&s->input_field!=s->edit_field)return false;
@@ -3998,6 +4018,7 @@ void sangui_shm_editor_text_clear(uint64_t h){struct host*s=host(h);memset(s->qu
 #include "agenda_input.inc"
 void sangui_shm_editor_text_active(uint64_t h,int32_t active){struct host*s=host(h);bool on=active!=0;if(s->editor_entry_active==on)return;paste_cancel(s);s->editor_entry_active=on;if(on)caret_reset(s);else s->pending|=REDRAW;}
 void sangui_shm_editor_entry_at(uint64_t h,int32_t x,int32_t y,int32_t w){struct host*s=host(h);if(w<=16)return;ui_fill(s->cr,x,y,w,30,6,cfg_color(C_CARD));draw_input(s,0,0,x+8,y,w-16,30,13,false,"Text · Enter to place · Esc cancels",true);}
+void sangui_shm_wallhaven_entry(uint64_t h,int32_t x,int32_t y,int32_t w){struct host*s=host(h);if(w<=16)return;ui_fill(s->cr,x,y,w,30,6,cfg_color(C_CARD));draw_input(s,0,0,x+8,y,w-16,30,13,false,"Search Wallhaven",true);}
 void sangui_shm_editor_entry(uint64_t h){struct host*s=host(h);int w=s->width-326;if(w<=0)return;ui_fill(s->cr,310,54,w,34,6,cfg_color(C_CARD));draw_input(s,0,0,318,54,w-16,34,13,false,"Text · Enter to place · Esc cancels",true);}
 int32_t sangui_shm_editor_save_as(uint64_t h,const uint8_t*path,uint64_t n){
  struct host*s=host(h);if(!s||s->mode!=7||s->display||!path||!n||n>=4096||memchr(path,0,n))return 2;

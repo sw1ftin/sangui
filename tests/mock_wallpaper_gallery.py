@@ -93,6 +93,17 @@ def exercise(binary,scale,w,h,named=False):
                 g.click(80,165);g.settle(.06);g.click(w-147,h-31)
                 g.await_condition(lambda:'file='+str(assets/'z.webm') in cfg.read_text(),'explicit live selection not persisted')
                 config.read(cfg);assert config['wallpaper-video DP-1'].getboolean('enabled');assert config.get('wallpaper-video HDMI-A-1','file',fallback='')==''
+            # Online view remains inert before explicit search; enabling and typing alone never apply or save.
+            before=cfg.read_bytes();old=len(g.frames);g.click(194 if w<420 else 235,64);g.until_frames(old+1);g.settle(.05)
+            if os.environ.get('SANGUI_WALLHAVEN_CAPTURES'):
+                from PIL import Image
+                _,fw,fh,stride,pixels,sc=g.frames[-1];Image.frombytes('RGB',(fw,fh),pixels,'raw','BGRX',stride,1).save(Path(os.environ['SANGUI_WALLHAVEN_CAPTURES'])/f'wallhaven-consent-{w}-{scale}.png')
+            old=len(g.frames);g.click(w//2,210);g.until_frames(old+1);g.settle(.05)
+            g.key(31);g.key(25);g.key(30);g.key(46);g.key(18);g.settle(.1)
+            assert cfg.read_bytes()==before and not (root/'sangui'/'wallpapers'/'wallhaven').exists()
+            if os.environ.get('SANGUI_WALLHAVEN_CAPTURES'):
+                _,fw,fh,stride,pixels,sc=g.frames[-1];Image.frombytes('RGB',(fw,fh),pixels,'raw','BGRX',stride,1).save(Path(os.environ['SANGUI_WALLHAVEN_CAPTURES'])/f'wallhaven-enabled-{w}-{scale}.png')
+            old=len(g.frames);g.click(w-55,26);g.until_frames(old+1);g.settle(.05)
             g.serial+=1;g.send(g.keyboard,3,words(g.serial,0,1,1));assert p.wait(timeout=4)==0,p.stderr.read()
         finally:
             if p.poll() is None:p.kill();p.wait()
