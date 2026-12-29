@@ -16,6 +16,21 @@ int main(int argc,char**argv){
  assert(settings_search_page(104)==SG_INPUT&&settings_search_page(105)==SG_PHYSICAL_DISPLAYS);
  assert(settings_nav_hit(s,20,84+6*48+5)==20100+SG_DISPLAY_GROUP);click(s,20,84+6*48+5);assert(s->settings_tab==SG_PHYSICAL_DISPLAYS);
  assert(!setting_apply(s,SET_DISPLAY_INSPECT,1,1));
+ // The actual Settings instance owns the draft and linked advertised dropdowns.
+ int display_origin=settings_origin(s);assert(s->embedded_display[0]==1&&s->embedded_display[1]==0&&s->embedded_display[2]==0);
+ click(s,display_origin+350,384);assert(s->embedded_display[3]==2);
+ s->keycode=3;assert(sangui_shm_settings_event(handle,KEY)==1);s->keycode=1;
+ assert(sangui_shm_settings_event(handle,KEY)==1&&s->embedded_display[2]==2&&s->embedded_display[3]==0);
+ click(s,display_origin+350,438);assert(s->embedded_display[3]==3);
+ s->keycode=3;sangui_shm_settings_event(handle,KEY);s->keycode=1;
+ assert(sangui_shm_settings_event(handle,KEY)==1&&s->embedded_display[2]==2);
+ click(s,display_origin+350,336);assert(s->embedded_display[3]==1);
+ s->keycode=3;sangui_shm_settings_event(handle,KEY);s->keycode=1;
+ assert(sangui_shm_settings_event(handle,KEY)==1&&s->embedded_display[1]==1&&s->embedded_display[2]==0);
+ click(s,display_origin+350,438);s->keycode=3;sangui_shm_settings_event(handle,KEY);s->keycode=1;
+ assert(sangui_shm_settings_event(handle,KEY)==1&&s->embedded_display[2]==1);
+ extern int32_t sangui_shm_display_number(int32_t,int32_t);assert(sangui_shm_display_number(1,5)==0); // draft does not mutate the snapshot
+
  assert(settings_group_for_page(SG_INPUT)==SG_TOOLS_GROUP);
  uint8_t absent_page[32];assert(!sangui_shm_host_nav_meta(1,999,absent_page,sizeof absent_page));
  for(int page=0;page<(int)G_N_ELEMENTS(sg_pages);page++)if(!sg_pages[page].title){assert(settings_group_for_page(page)==-1);assert(!sangui_shm_host_nav_meta(1,page,absent_page,sizeof absent_page));}

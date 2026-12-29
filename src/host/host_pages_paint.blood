@@ -142,8 +142,6 @@ priv fn hp_body(h:u64,page:i32,s:HostPageState) needs {HostPagePaint} {
         let titles=["Enable desktop widgets","Default clock","Default media controls","Default resource graphs","On all displays","Edit widget layout"]
         for j in 0..titles.len() {let row=j.to_i32()+2;hp_row(h,titles[j],"",display_settings_y(row),display_settings_height(row),row)}
         hp_fit(h,"Edit layout to add or remove cards and place them on each display.",20,536,560,18,11,0,5)
-    } else if page==34 {
-        hp_row(h,"Monitor arrangement","Resolution, refresh, scale and rotation",128,48,0)
     } else if page==27 {
         hp_row(h,"Connected devices","Keyboard, mouse and touchpad",128,48,0)
     } else if page==2 {

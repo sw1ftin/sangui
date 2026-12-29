@@ -20,13 +20,6 @@ pub fn clock_label(dt: std.time.DateTime) -> str {
 pub const BAR_HEIGHT: i32 = 40
 
 @derive(Copy, Eq)
-priv struct Rect { x: i32, y: i32, w: i32, h: i32 }
-
-priv fn hit(r: Rect, x: i32, y: i32) -> bool {
-    x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h
-}
-
-@derive(Copy, Eq)
 pub struct Zones { left: i32, center_x: i32, center: i32, right_x: i32, right: i32 }
 
 pub fn fit_zones(width: i32, l: i32, c: i32, r: i32) -> Zones {
