@@ -3961,8 +3961,11 @@ int32_t sangui_shm_profile_wait_fixture(int32_t kind,const uint8_t*path,uint64_t
  sangui_shm_preview_open(h,1000);
  if(kind==2){char name[256];if(!len||memchr(path,0,len))goto done;memcpy(name,path,len);name[len]=0;if(profile_avatar_begin(s,name)||!s->avatar_job)goto done;
    uint64_t deadline=millis()+5000;while(s->avatar_job&&millis()<deadline){sangui_shm_wait(0,h,0,0,0,1000);sangui_shm_poll(h,0);}if(s->avatar_job||!cfg_profile_avatar_animation())goto done;if(profile_wait_draw(h,true)<0)goto done;rc=0;goto done;}
- if(profile_wait_draw(h,true)<0)goto done;sangui_shm_poll(h,0);
- if(kind==0){for(int i=0;i<5;i++){uint64_t deadline=millis()+500;bool redraw=false;while(millis()<deadline){sangui_shm_wait(0,h,0,0,0,500);if(sangui_shm_poll(h,0)&REDRAW){redraw=true;break;}}if(!redraw||profile_wait_draw(h,true)<0)goto done;}}
+ if(profile_wait_draw(h,true)<0)goto done;
+ /* The first decode can finish after the timer's deadline. Retain the
+    notification just as the real shell loop retains it before repaint. */
+ bool redraw=(sangui_shm_poll(h,0)&REDRAW)!=0;
+ if(kind==0){for(int i=0;i<5;i++){uint64_t deadline=millis()+500;while(!redraw&&millis()<deadline){sangui_shm_wait(0,h,0,0,0,500);redraw=(sangui_shm_poll(h,0)&REDRAW)!=0;}if(!redraw||profile_wait_draw(h,true)<0)goto done;redraw=false;}}
  else if(s->avatar_due)goto done;
  if(profile_wait_draw(h,false)<0||s->avatar_due)goto done;sangui_shm_poll(h,0);
  {uint64_t deadline=millis()+160,now;while((now=millis())<deadline){sangui_shm_wait(0,h,0,0,0,(int)(deadline-now));if(sangui_shm_poll(h,0)&REDRAW)goto done;}}
