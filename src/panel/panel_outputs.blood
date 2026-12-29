@@ -80,6 +80,10 @@ priv fn panel_primary_handle(slots:Vec<PanelSlot>,plan:PanelPlan)->u64 {
     for s in slots {if s.handle!=0&&!s.dead {return s.handle}}
     0u64
 }
+priv fn panel_handle_key(slots:Vec<PanelSlot>,h:u64)->u32 {
+    for s in slots {if s.handle==h&&h!=0&&!s.dead {return s.key}}
+    0u32
+}
 priv fn panel_contains(slots:Vec<PanelSlot>,h:u64)->bool {
     if h==0 {return false}
     for s in slots {if s.handle==h&&!s.dead {return true}}

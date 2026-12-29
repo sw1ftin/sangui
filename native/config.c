@@ -135,7 +135,7 @@ void cfg_load(void){
    if(legacy)for(gsize i=0;i<len;i++){const char*expected=len==10&&i==8?"screenshot":old[i-(len==10&&i==9)];if(strcmp(list[i],expected))legacy=false;}
    if(legacy){g_strfreev(list);list=NULL;}
  }
- if(list){for(gsize i=0;i<len&&nm<32;i++){int id=id_for(list[i]);bool dup=false;for(int j=0;j<nm;j++)if(modules[j]==id)dup=true;if(id&&!dup)modules[nm++]=id;}g_strfreev(list);}
+ if(list){for(gsize i=0;i<len&&nm<32;i++){int id=id_for(list[i]);if(id)modules[nm++]=id;}g_strfreev(list);}
  else {int def[]={M_WORKSPACES,M_START,M_RUNNER,M_TASKS,M_WM_LAYOUT,M_LANGUAGE,M_TRAY,M_CLOCK};nm=sizeof def/sizeof def[0];memcpy(modules,def,sizeof def);}
  wi_load();theme_load();video_reload();animation_load();char*bell=g_key_file_get_string(key,"notifications","bell-side",NULL);notification_bell_left=g_strcmp0(bell,"right")!=0;g_free(bell);
 }

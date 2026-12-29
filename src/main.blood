@@ -31,6 +31,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     let primary=panel_primary_handle(panels,plan)
     let h=primary
     let menu_parent=0u64
+    let runner_menu_key=0u32
     let plan_dirty=false
     let retry_panels=false
     ShmHost.tray_open()
@@ -125,6 +126,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             if menu!=0 {ShmHost.close(menu);menu=0u64;menu_parent=0u64;menu_dirty=false}
             if tooltip!=0 {ShmHost.close(tooltip);tooltip=0u64;tooltip_dirty=false}
         }
+        if menu!=0&&mode==2&&runner_menu_key!=0&&!runner_target_present(probe,runner_menu_key) {ShmHost.close(menu);menu=0u64;menu_parent=0u64;runner_menu_key=0u32}
         if panel_removing(panels,plan,0) {
             if menu!=0&&panel_removing(panels,plan,menu_parent) {ShmHost.close(menu);menu=0u64;menu_parent=0u64}
             if tooltip!=0 {ShmHost.close(tooltip);tooltip=0u64}
@@ -253,7 +255,9 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         if control==4 {ShmHost.cfg_reload();ShmHost.clock_locale_clear();ShmHost.clip_sync(probe);notice_runtime_relocate(mut notifications);refresh_palette();let _export=export_target_themes(mut app_theme_state);dirty=true;menu_dirty=true;settings_dirty=true;plan_dirty=true;retry_panels=true}
         // A popup retains its originating monitor, while IPC commands are scoped to the clicked panel.
         let control_toggle=(control>=1&&control<=3)||control==6||control==72
-        let origin=if control_toggle {primary} else {input.clicked}
+        let runner_target=if control==2 {runner_target_live(probe)} else {runner_target_empty()}
+        let runner_panel=if runner_target.slot>=0 {let slot=panels[runner_target.slot.to_u64()];if slot.dead {0u64}else{slot.handle}}else{0u64}
+        let origin=if control==2&&runner_panel!=0 {runner_panel}else if control_toggle {primary} else {input.clicked}
         if origin!=0&&panel_contains(panels,origin)&&origin!=h {
             if tooltip!=0 {ShmHost.close(tooltip);tooltip=0u64}
             group_preview_cancel(mut group);ShmHost.group_stop();group_surface=false;group_visible=false
@@ -293,20 +297,25 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                 }
             }
         } else if (toggle >= 1 && toggle <= 6) || toggle == 8 || toggle==72 || toggle>=WIDGET_CAL_MODE&&toggle<=WIDGET_MEDIA_MODE {
-            if menu != 0 && menu_parent==h && mode == toggle && toggle != 4 && toggle != 8 && ShmHost.launcher_closing(menu)==0 {
+            let runner_key=if toggle==2 {if control==2&&runner_target.key!=0 {runner_target.key}else{panel_handle_key(panels,h)}}else{0u32}
+            let same_origin=if toggle==2 {runner_target_same(runner_menu_key,runner_key)}else{menu_parent==h}
+            if menu != 0 && same_origin && mode == toggle && toggle != 4 && toggle != 8 && ShmHost.launcher_closing(menu)==0 {
                 if ShmHost.launcher_dismiss(menu)!=0 {menu_dirty=true} else {ShmHost.close(menu);menu=0u64}
             }
             else {
                 if menu != 0 { ShmHost.close(menu) }
                 mode = toggle
                 if mode==WIDGET_CAL_MODE {calendar=widget_month_today(date);calendar_instance=ShmHost.clock_origin(h);agenda=agenda_session_open(agenda_today_date(date),ShmHost.agenda_enabled()!=0)}
-                menu = open_popup(h, mode);menu_parent=h
+                menu=if mode==2&&control==2&&runner_target.key!=0 {runner_hotkey_open(probe,runner_target)}else{open_popup(h,mode)}
+                runner_menu_key=if mode==2 {runner_key}else{0u32}
+                if menu==0&&mode==2&&control==2&&runner_target.key!=0 {menu=open_popup(h,mode);runner_menu_key=panel_handle_key(panels,h)}
+                menu_parent=h
                 if mode==2 {runner_motion=spring_state(RUNNER_FIELD.to_f64(),ShmHost.now_us());runner_to=RUNNER_FIELD}
                 menu_dirty = true
             }
         }
         if menu!=0&&ShmHost.launcher_closing(menu)!=0 {
-            h=menu_parent;ShmHost.panel_context(h)
+            h=menu_parent;ShmHost.panel_context(if mode==2 {menu}else{h})
             if menu_dirty {
                 if draw_menu(menu,mode)<0 {ShmHost.close(menu);menu=0u64}
                 menu_dirty=false
@@ -317,7 +326,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                 else if (me&2)!=0 {menu_dirty=true}
             }
         } else if menu!=0 {
-            h=menu_parent;ShmHost.panel_context(h)
+            h=menu_parent;ShmHost.panel_context(if mode==2 {menu}else{h})
             if menu_dirty {
                 if mode==2 {
                     let scheme=if ShmHost.animation_enabled(2)==0 {3} else {ShmHost.animation_scheme()}

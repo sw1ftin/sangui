@@ -33,7 +33,10 @@ for line in sys.stdin:
         else: result(id,sessionId='fixture-id')
     elif method=='session/list':
         assert m['params']['cwd']==os.getcwd()
-        if mode=='large': result(id,sessions=[{'sessionId':'fixture-id','cwd':os.getcwd(),'title':'Fixture title'}]+[{'sessionId':f'ses_{i}','cwd':os.getcwd(),'title':'Session '+str(i)+' '+('long title '*30)} for i in range(99)],nextCursor='opaque-cursor')
+        if mode=='large':
+            if m['params'].get('cursor') == 'opaque-cursor':
+                result(id,sessions=[{'sessionId':'fixture-id','cwd':'/unexpected','title':'Changed duplicate'}]+[{'sessionId':f'ses_{i}','cwd':os.getcwd(),'title':'Session '+str(i)} for i in range(99,179)],nextCursor='opaque-cursor')
+            else: result(id,sessions=[{'sessionId':'fixture-id','cwd':os.getcwd(),'title':'Fixture title'}]+[{'sessionId':f'ses_{i}','cwd':os.getcwd(),'title':'Session '+str(i)+' '+('long title '*30)} for i in range(99)],nextCursor='opaque-cursor')
         else: result(id,sessions=[{'sessionId':'fixture-id','cwd':os.getcwd(),'title':'Fixture session'}])
     elif method=='session/load':
         assert m['params']['sessionId']=='fixture-id' and m['params']['cwd']==os.getcwd() and m['params']['mcpServers']==[]

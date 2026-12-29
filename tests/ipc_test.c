@@ -172,9 +172,18 @@ static void check_keyboard_cycle_cache(void){
  snapshot.devices[0].active_index=-1;keyboard_snapshot(&snapshot);assert(!ipc_keyboard_layout_cycle_can()&&!ipc_keyboard_layout_cycle());
  close(events[1]);ipc_close();
 }
+static void check_cursor(void){
+ double x=0,y=0;
+ struct json_object*cursor=json_tokener_parse("{\"x\":-1920.5,\"y\":120}");
+ assert(cursor_coordinates(cursor,&x,&y)&&x==-1920.5&&y==120);json_object_put(cursor);
+ const char*invalid_cursor[]={"{}","{\"x\":\"3\",\"y\":2}","{\"x\":1e100,\"y\":0}","{\"x\":1,\"y\":null}"};
+ for(int i=0;i<4;i++){cursor=json_tokener_parse(invalid_cursor[i]);assert(!cursor_coordinates(cursor,&x,&y));json_object_put(cursor);}
+ assert(!ipc_cursor_position(&x,&y));
+}
 int main(int argc,char**argv){
  check_keyboard_cycle_cache();
  if(argc==2&&!strcmp(argv[1],"--keyboard-cycle"))return 0;
+ check_cursor();if(argc==2&&!strcmp(argv[1],"cursor-only"))return 0;
  {
   int pair[2];assert(socketpair(AF_UNIX,SOCK_STREAM,0,pair)==0);
   kind=2;strcpy(hyprpath,"/tmp/fixture-not-a-compositor");eventfd=pair[0];

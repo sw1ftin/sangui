@@ -25,6 +25,29 @@ priv fn runner_limit(h:u64)->i32 needs {ShmHost} {
     if ShmHost.runner_geometry(h,mut v)==0 {return 600}
     runner_limit_for(v[0],v[1],v[2],v[3])
 }
+@derive(Copy)
+priv struct RunnerTarget {slot:i32,key:u32,w:i32,h:i32}
+priv fn runner_target_empty()->RunnerTarget {RunnerTarget{slot:-1,key:0,w:0,h:0}}
+priv fn runner_target_live(probe:u64)->RunnerTarget needs {ShmHost} {
+    let slot=ShmHost.runner_target(probe)
+    if slot<0||slot>=16 {return runner_target_empty()}
+    let key=ShmHost.panel_output_key(probe,slot)
+    let size:[i32;2]=[0;2]
+    if key==0||ShmHost.runner_target_geometry(probe,slot,mut size)==0 {return runner_target_empty()}
+    RunnerTarget{slot:slot,key:key,w:size[0],h:size[1]}
+}
+priv fn runner_hotkey_open(probe:u64,target:RunnerTarget)->u64 needs {ShmHost} {
+    if target.key==0||target.w<=0||target.h<=0 {return 0u64}
+    let cfg:[i32;4]=[0;4]
+    if ShmHost.runner_geometry(probe,mut cfg)==0 {return 0u64}
+    let ht=runner_envelope(runner_limit_for(0,0,target.h,cfg[3]))
+    runner_commit(ShmHost.runner_target_open(probe,target.slot,target.key,ht,std.num.min(RUNNER_WIDTH,std.num.max(1,target.w-12))))
+}
+priv fn runner_target_present(probe:u64,key:u32)->bool needs {ShmHost} {
+    if key==0 {return false}
+    for i in 0..16i32 {if ShmHost.panel_output_key(probe,i)==key {return true}}
+    false
+}
 priv fn runner_commit(h:u64)->u64 needs {ShmHost} {
     if h==0 {return 0u64}
     let v:[i32;4]=[0;4]

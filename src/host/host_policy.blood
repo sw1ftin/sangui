@@ -405,10 +405,10 @@ priv fn host_designer_reorder(i:i32,source:i32,target:i32)->i32 {
     i
 }
 priv fn host_designer_target(hits:[i32],zone:i32,pressed:i32,id:i32,x:i32,y:i32)->HostDesignerTarget {
-    let indices:[i32;6]=[0;6];let count=0i32;let source=-1i32;let target=-1i32;let item=-1i32;let after=false
+    let indices:[i32;32]=[0;32];let count=0i32;let source=-1i32;let target=-1i32;let item=-1i32;let after=false
     for i in 0..(hits.len()/6).to_i32() {
         let j=(i*6).to_u64()
-        if hits[j+1]!=zone||count>=6 {continue}
+        if hits[j+1]!=zone||count>=32 {continue}
         indices[count.to_u64()]=i
         if hits[j]==pressed {source=count};if hits[j]==id {item=count}
         let r=host_designer_rect(hits,i)
@@ -423,7 +423,7 @@ priv fn host_designer_target(hits:[i32],zone:i32,pressed:i32,id:i32,x:i32,y:i32)
 }
 @c_fn("sangui_shm_host_designer_target")
 priv fn host_designer_target_abi(hits:[i32],zone:i32,pressed:i32,id:i32,x:i32,y:i32,mut out:[i32])->i32 {
-    if out.len()<2||hits.len()>192 {return 0}
+    if out.len()<2||hits.len()>768 {return 0}
     let r=host_designer_target(hits,zone,pressed,id,x,y)
     if !r.valid {return 0};out[0]=r.x;out[1]=r.y;1
 }
@@ -432,10 +432,16 @@ priv struct HostDesignerAction {kind:i32,id:i32,zone:i32,before:i32}
 priv fn host_designer_action(kind:i32,id:i32,zone:i32,before:i32)->HostDesignerAction {
     HostDesignerAction{kind:kind,id:id,zone:zone,before:before}
 }
-priv fn host_designer_drop(hits:[i32],ox:i32,pressed:i32,from:i32,drag:bool,x:i32,y:i32,selected:i32)->HostDesignerAction {
-    let z=host_designer_zone(ox,x,y);let hit=host_designer_hit(hits,x,y)
+priv fn host_designer_drop_layout(hits:[i32],ox:i32,pressed:i32,from:i32,drag:bool,x:i32,y:i32,selected:i32,scroll:i32,zone_height:i32,inspector_y:i32,visible:bool)->HostDesignerAction {
+    if !visible {return host_designer_action(0,0,0,0)}
+    let logical_y=y+scroll
+    let z=if x>=ox+20&&x<ox+584&&logical_y>=140&&logical_y<140+zone_height {(x-ox-20)/188} else {-1}
+    let hit=host_designer_hit(hits,x,y)
     if drag&&pressed!=0 {
-        if z<0 {return host_designer_action(0,0,0,0)}
+        if z<0 {
+            if pressed>=10000&&from>=0&&x>=ox+20&&x<ox+580&&logical_y>=140+zone_height+8 {return host_designer_action(6,pressed,0,0)}
+            return host_designer_action(0,0,0,0)
+        }
         let before=0i32
         if hit>=0 {
             let j=(hit*6).to_u64()
@@ -452,14 +458,53 @@ priv fn host_designer_drop(hits:[i32],ox:i32,pressed:i32,from:i32,drag:bool,x:i3
         return host_designer_action(0,0,0,0)
     }
     if drag&&from>=0&&z>=0&&from!=z {return host_designer_action(3,from,z,0)}
-    if hit>=0 {return host_designer_action(4,hits[(hit*6).to_u64()],0,0)}
-    if host_hit(x-ox,y,510,108,70,26) {return host_designer_action(5,0,0,0)}
-    if selected!=0&&host_hit(x-ox,y,450,442,112,28) {return host_designer_action(6,selected,0,0)}
+    if drag {return host_designer_action(0,0,0,0)}
+    if hit>=0 {
+        let at=(hit*6).to_u64();let r=host_designer_rect(hits,hit)
+        if hits[at+1]<0&&x>=r.x+r.w-26&&y>=r.y&&y<r.y+28 {return host_designer_action(7,hits[at],0,0)}
+        return host_designer_action(4,hits[at],0,0)
+    }
+    if host_hit(x-ox,logical_y,510,108,70,26) {return host_designer_action(5,0,0,0)}
+    if selected!=0&&host_hit(x-ox,logical_y,450,inspector_y+6,112,28) {return host_designer_action(6,selected,0,0)}
     host_designer_action(0,0,0,0)
+}
+priv fn host_designer_drop(hits:[i32],ox:i32,pressed:i32,from:i32,drag:bool,x:i32,y:i32,selected:i32)->HostDesignerAction {
+    host_designer_drop_layout(hits,ox,pressed,from,drag,x,y,selected,0,124,436,true)
+}
+@c_fn("sangui_shm_host_designer_drop_layout")
+priv fn host_designer_drop_layout_abi(hits:[i32],ox:i32,pressed:i32,from:i32,drag:i32,x:i32,y:i32,selected:i32,scroll:i32,zone_height:i32,inspector_y:i32,visible:i32,mut out:[i32])->i32 {
+    if hits.len()>768||out.len()<3 {return 0}
+    let a=host_designer_drop_layout(hits,ox,pressed,from,drag!=0,x,y,selected,scroll,zone_height,inspector_y,visible!=0)
+    out[0]=a.id;out[1]=a.zone;out[2]=a.before;a.kind
 }
 @c_fn("sangui_shm_host_designer_drop")
 priv fn host_designer_drop_abi(hits:[i32],ox:i32,pressed:i32,from:i32,drag:i32,x:i32,y:i32,selected:i32,mut out:[i32]) -> i32 {
     if out.len()<3||hits.len()>192 {return 0}
     let a=host_designer_drop(hits,ox,pressed,from,drag!=0,x,y,selected)
     out[0]=a.id;out[1]=a.zone;out[2]=a.before;a.kind
+}
+
+// A tile within one half-width of the visual midpoint uses the right drawer.
+priv fn agent_button_edge(x:i32,w:i32,width:i32)->i32 {
+    if width<=0||width>32768||x<0||w<=0||x>width||w>width-x {return 0}
+    if x+w/2<width/2-std.num.max(4,w/4) {1} else {0}
+}
+@c_fn("sangui_shm_agent_button_edge")
+priv fn agent_button_edge_abi(x:i32,w:i32,width:i32)->i32 {agent_button_edge(x,w,width)}
+@derive(Copy)
+priv struct DesignerMetrics {zone_height:i32,library_y:i32,inspector_y:i32,max_scroll:i32,scroll:i32}
+priv fn designer_metrics(counts:[i32],library_count:i32,height:i32,requested:i32)->DesignerMetrics {
+    let rows=2i32
+    for n in counts {rows=std.num.max(rows,(std.num.max(0,std.num.min(n,32))+2)/3)}
+    let zone_height=32+46*rows
+    let library_y=140+zone_height+42
+    let inspector_y=library_y+56*((std.num.max(0,std.num.min(library_count,128))+4)/5)+18
+    let max_scroll=std.num.max(0,inspector_y+192-std.num.max(180,height))
+    DesignerMetrics{zone_height:zone_height,library_y:library_y,inspector_y:inspector_y,max_scroll:max_scroll,scroll:std.num.max(0,std.num.min(requested,max_scroll))}
+}
+@c_fn("sangui_shm_designer_metrics")
+priv fn designer_metrics_abi(counts:[i32],library_count:i32,height:i32,requested:i32,mut out:[i32]) {
+    if out.len()<5 {return}
+    let r=designer_metrics(counts,library_count,height,requested)
+    out[0]=r.zone_height;out[1]=r.library_y;out[2]=r.inspector_y;out[3]=r.max_scroll;out[4]=r.scroll
 }

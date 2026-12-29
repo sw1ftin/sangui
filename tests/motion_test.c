@@ -140,10 +140,10 @@ static int group_scroll_protocol_fixture(void){
  uint64_t idle=millis();while(millis()-idle<180){int events=sangui_shm_poll(h,30);assert(!(events&(CLOSED|REDRAW)));assert(!s->frame_callback);}
  assert(!s->group_scroll_active);puts("PASS: live task preview wheel easing, direct finger and fractional terminal, no idle callbacks");sangui_shm_close(h);cfg_close();return 0;
 }
-static double launcher_scroll_position(struct host*s,int kind){return kind==1?s->start_scroll:kind==2?s->home_scroll_position:s->runner_scroll;}
-static bool launcher_scroll_active(struct host*s,int kind){return kind==1?s->start_scroll_active:kind==2?s->home_scroll_active:s->runner_scroll_active;}
+static double launcher_scroll_position(struct host*s,int kind){return kind==1?s->start_scroll:kind==2?s->home_scroll_position:kind==6?s->widget_scroll_position:s->runner_scroll;}
+static bool launcher_scroll_active(struct host*s,int kind){return kind==1?s->start_scroll_active:kind==2?s->home_scroll_active:kind==6?s->widget_scroll_active:s->runner_scroll_active;}
 static void launcher_scroll_paint(uint64_t h,int kind){
- struct host*s=host(h);assert(sangui_shm_begin(h)==1);if(kind==1){int32_t meta[6];sangui_shm_start_grid_meta(h,meta,6);}else if(kind==2)sangui_shm_home_scroll_sample(h,240);else runner_scroll_tick(s);
+ struct host*s=host(h);assert(sangui_shm_begin(h)==1);if(kind==1){int32_t meta[6];sangui_shm_start_grid_meta(h,meta,6);}else if(kind==2)sangui_shm_home_scroll_sample(h,240);else if(kind==6){int32_t meta[5];sangui_shm_designer_geometry(h,meta,5);}else runner_scroll_tick(s);
  int offset=(int)lround(launcher_scroll_position(s,kind));sangui_shm_fill(h,cfg_color(C_BG));sangui_shm_rect(h,10+offset,20,10,10,0xff00ff);assert(sangui_shm_present(h)==0);
 }
 static void launcher_scroll_until(uint64_t h,int kind,double wanted){
@@ -152,14 +152,15 @@ static void launcher_scroll_until(uint64_t h,int kind,double wanted){
  if(s->pending&REDRAW){s->pending&=~REDRAW;launcher_scroll_paint(h,kind);}assert(!s->frame_callback);
 }
 static int launcher_scroll_protocol_fixture(int kind,int scheme){
- assert(kind>=1&&kind<=5);cfg_load();assert(cfg_set_animation_scheme(scheme)==0&&cfg_set_animation_ms(MOTION_HOVER,140)==0);
- if(kind>=3)assert(cfg_set_runner_position(kind==4?RUNNER_BOTTOM:kind==5?RUNNER_TOP:RUNNER_CENTER)==0);
+ assert(kind>=1&&kind<=6);cfg_load();assert(cfg_set_animation_scheme(scheme)==0&&cfg_set_animation_ms(MOTION_HOVER,140)==0);
+ if(kind>=3&&kind<=5)assert(cfg_set_runner_position(kind==4?RUNNER_BOTTOM:kind==5?RUNNER_TOP:RUNNER_CENTER)==0);
  struct host parent={.width=1920,.height=40};parent.outputs[0]=(struct output){.wl=(struct wl_output*)1,.name=5,.entered=true,.scale=1,.logical_h=1080};
- uint64_t h=open_layer(132,kind>=3?2:1,&parent,720,332);assert(h);struct host*s=host(h);
- if(kind>=3)assert(sangui_shm_runner_finish(h,kind==4?ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM:kind==5?ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP:0,0,0,0));
+ uint64_t h=open_layer(kind==6?332:132,kind==6?83:kind>=3?2:1,&parent,720,kind==6?680:332);assert(h);struct host*s=host(h);
+ if(kind>=3&&kind<=5)assert(sangui_shm_runner_finish(h,kind==4?ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM:kind==5?ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP:0,0,0,0));
  assert(wl_display_roundtrip(s->display)>=0&&s->configured&&s->pointer&&wl_proxy_get_version((struct wl_proxy*)s->pointer)>=5);
  if(kind==1){s->home_view=-1;s->result_count=50;s->entry_focus=false;}
  else if(kind==2){s->home_view=0;s->home_scroll_limit=240;}
+ else if(kind==6){s->mode=3;s->settings_tab=SG_PANEL;}
  else {g_strlcpy(s->query,"fixture",sizeof s->query);s->result_count=30;s->runner_capacity=7;s->runner_visual=s->height;}
  sangui_shm_preview_open(h,1000);s->pending=0;launcher_scroll_paint(h,kind);launcher_scroll_until(h,kind,30.);assert(wl_display_roundtrip(s->display)>=0);launcher_scroll_until(h,kind,31.25);assert(wl_display_roundtrip(s->display)>=0);launcher_scroll_until(h,kind,31.625);
  uint64_t idle=millis();while(millis()-idle<180){int events=sangui_shm_poll(h,30);assert(!(events&(CLOSED|REDRAW)));assert(!s->frame_callback);}assert(!launcher_scroll_active(s,kind));
