@@ -9,7 +9,7 @@ import subprocess
 
 TAG=re.compile(r'v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})')
 SHA=re.compile(r'[0-9a-f]{40}')
-CHANGE=re.compile(r'^(feat|fix)(\([^()\r\n]+\))?!?:\s+')
+CHANGE=re.compile(r'^(feat|fix|perf)(\([^()\r\n]+\))?!?:\s+')
 WORKFLOW='.github/workflows/auto-release.yml'
 
 
@@ -127,8 +127,8 @@ def decide(repo, head, main, tag_bytes, release_bytes):
     if tag in tags or tag in releases:
         return result('Version already occupied')
     if not meaningful(repo,before,head):
-        return result('No unreleased product feat/fix after release or activation boundary')
-    return result('Unreleased product feat/fix on current main',tag,base)
+        return result('No unreleased product feat/fix/perf after release or activation boundary')
+    return result('Unreleased product feat/fix/perf on current main',tag,base)
 
 
 def main():
