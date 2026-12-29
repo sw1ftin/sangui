@@ -75,11 +75,17 @@ int main(void){
  wait_cache(p,7);assert(!thumb_find(p,h.items[0].id)&&thumb_find(p,h.items[3].id)->surface==retained);
  for(int i=1;i<=7;i++)assert(thumb_find(p,h.items[i].id)&&thumb_find(p,h.items[i].id)->surface);
  assert(!thumb_find(p,h.items[8].id)&&!thumb_find(p,h.items[9].id));
- // High-resolution wheel events accumulate; interactive scrolling changes the
- // viewport directly and preserves selected identity while it remains visible.
- uint64_t selected=clip_panel_selected_id(p);assert(!clip_panel_scroll(p,4));assert(clip_panel_scroll(p,6));
- assert(p->offset==3&&clip_panel_selected_id(p)==selected);draw(p,cr,260,1310,true);assert(p->reordering);
- draw(p,cr,260,1450,true);assert(!p->reordering);
+ // Fractional trackpad deltas move rows immediately, with clipped partial slots.
+ uint64_t selected=clip_panel_selected_id(p);assert(clip_panel_scroll(p,1.25));
+ assert(p->offset==2&&p->scroll_phase==5&&clip_panel_selected_id(p)==selected);
+ assert(!clip_panel_hit(p,100,90,1303).action);draw(p,cr,260,1310,true);
+ assert(!p->reordering&&p->slot_count==6&&p->slots[0].y==69&&p->slots[5].y==269);
+ assert(clip_panel_hit(p,100,90,1310).id==h.items[2].id);
+ assert(clip_panel_hit(p,100,272,1310).id==h.items[7].id);
+ assert(!clip_panel_hit(p,100,274,1310).action);
+ assert(p->desired_count<=CLIP_THUMB_CACHE);
+ assert(clip_panel_scroll(p,8.75));draw(p,cr,260,1320,true);
+ assert(p->offset==3&&p->scroll_phase==0&&!p->reordering&&clip_panel_selected_id(p)==selected);
  assert(clip_panel_scroll(p,-10));assert(p->offset==2&&clip_panel_selected_id(p)==selected);
  // Filtering wipes caches outside the desired set and cancels in-flight jobs.
  clip_panel_query(p,"no match",8);assert(!cache_count(p)&&!p->desired_count);

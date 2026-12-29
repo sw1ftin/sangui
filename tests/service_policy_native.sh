@@ -20,6 +20,7 @@ run() {
     "$CC" $flags "$@" "$lib" $libs -o "$work/$name"
     "$work/$name"
 }
+run list-scroll tests/list_scroll_test.c
 run system-widgets tests/system_widgets_test.c native/system_widgets.c
 run agenda-store tests/agenda_store_test.c native/agenda_store.c $gio
 lib="$work/app-preferences.a"
@@ -39,6 +40,12 @@ run shortcuts tests/shortcuts_test.c native/shortcuts.c $json $gio
 "$work/display-snapshot"
 "$CC" $flags tests/display_guardian_test.c native/display_guardian.c $(pkg-config --cflags wayland-client) -o "$work/display-guardian"
 "$work/display-guardian"
+"$CC" $flags tests/display_protocol_wire_test.c native/display_guardian.c native/display_protocol_backend.c native/display_snapshot.c native/wlr-output-management-unstable-v1-protocol.c $(pkg-config --cflags --libs wayland-client wayland-server glib-2.0) -o "$work/display-wire"
+"$work/display-wire"
+"$CC" $flags tests/display_process_test.c native/display_process.c native/display_guardian.c native/display_protocol_backend.c native/display_snapshot.c native/wlr-output-management-unstable-v1-protocol.c $(pkg-config --cflags --libs wayland-client glib-2.0) -o "$work/display-process"
+"$work/display-process"
+"$CC" $flags tests/display_bridge_test.c native/display_process.c native/display_guardian.c native/display_protocol_backend.c native/display_snapshot.c native/wlr-output-management-unstable-v1-protocol.c $(pkg-config --cflags --libs wayland-client glib-2.0) -o "$work/display-bridge"
+"$work/display-bridge"
 "$CC" $flags tests/input_snapshot_test.c native/input_snapshot.c $json $gio -lm -o "$work/input-snapshot"
 "$work/input-snapshot"
 run input-layout-cycle tests/input_layout_cycle_test.c native/input_layout_cycle.c native/input_snapshot.c $json $gio
@@ -130,3 +137,4 @@ fi
 
 # Verify opaque lock surfaces, output identity/focus and hotplug with fixture-only authentication.
 python3 lockscreen/tests/multi_output_protocol.py "$(command -v blood)"
+python3 lockscreen/tests/idle_protocol.py "$(command -v blood)"

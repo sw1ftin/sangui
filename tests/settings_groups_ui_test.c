@@ -16,6 +16,64 @@ int main(int argc,char**argv){
  assert(settings_search_page(104)==SG_INPUT&&settings_search_page(105)==SG_PHYSICAL_DISPLAYS);
  assert(settings_nav_hit(s,20,84+6*48+5)==20100+SG_DISPLAY_GROUP);click(s,20,84+6*48+5);assert(s->settings_tab==SG_PHYSICAL_DISPLAYS);
  assert(!setting_apply(s,SET_DISPLAY_INSPECT,1,1));
+ // The actual Settings instance owns the draft and linked advertised dropdowns.
+ int display_origin=settings_origin(s);assert(s->embedded_display[0]==1&&s->embedded_display[1]==0&&s->embedded_display[2]==0);
+ click(s,display_origin+350,384);assert(s->embedded_display[3]==2);
+ s->keycode=3;assert(sangui_shm_settings_event(handle,KEY)==1);s->keycode=1;
+ assert(sangui_shm_settings_event(handle,KEY)==1&&s->embedded_display[2]==2&&s->embedded_display[3]==0);
+ click(s,display_origin+350,438);assert(s->embedded_display[3]==3);
+ s->keycode=3;sangui_shm_settings_event(handle,KEY);s->keycode=1;
+ assert(sangui_shm_settings_event(handle,KEY)==1&&s->embedded_display[2]==2);
+ click(s,display_origin+350,336);assert(s->embedded_display[3]==0); /* never discard a staged mode to select another output */
+ click(s,display_origin+510,s->height-68);assert(!s->embedded_guard_owner&&s->embedded_display[19]==0); /* fixture Apply unavailable */
+ click(s,display_origin+380,s->height-68);assert(s->embedded_display[2]==0);
+ click(s,display_origin+350,336);assert(s->embedded_display[3]==1);
+ s->keycode=3;sangui_shm_settings_event(handle,KEY);s->keycode=1;
+ assert(sangui_shm_settings_event(handle,KEY)==1&&s->embedded_display[1]==1&&s->embedded_display[2]==0);
+ click(s,display_origin+350,438);s->keycode=3;sangui_shm_settings_event(handle,KEY);s->keycode=1;
+ assert(sangui_shm_settings_event(handle,KEY)==1&&s->embedded_display[2]==1);
+ click(s,display_origin+350,475);assert(s->embedded_display[3]==4&&s->embedded_display[5]==2);
+ s->keycode=3;sangui_shm_settings_event(handle,KEY);s->keycode=1;assert(sangui_shm_settings_event(handle,KEY)==1&&s->embedded_display[9]==320);
+ click(s,display_origin+350,520);assert(s->embedded_display[3]==5&&s->embedded_display[5]==0);
+ s->keycode=3;sangui_shm_settings_event(handle,KEY);s->keycode=1;assert(sangui_shm_settings_event(handle,KEY)==1&&s->embedded_display[10]==1);
+ extern int32_t sangui_shm_display_number(int32_t,int32_t);assert(sangui_shm_display_number(1,5)==0); // draft does not mutate the snapshot
+ embedded_display_refresh(s,4);click(s,display_origin+350,384);assert(s->embedded_display[3]==2);
+ embedded_display_scroll_to(s,83.,100,false);assert(s->embedded_scroll_active&&s->embedded_display[4]==0);
+ embedded_display_scroll_tick(s,115);assert(s->embedded_display[4]>0&&s->embedded_display[4]<83);
+ embedded_display_scroll_to(s,56.,115,false);embedded_display_scroll_tick(s,10000);assert(!s->embedded_scroll_active&&s->embedded_display[4]==139);
+ embedded_display_scroll_to(s,-1000.,10001,true);assert(!s->embedded_scroll_active&&s->embedded_display[4]==0);
+ s->settings_press_active=true;s->pointer_pressed=true;pointer_axis(s,NULL,0,WL_POINTER_AXIS_VERTICAL_SCROLL,wl_fixed_from_int(9));assert(s->settings_press_cancelled);pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_RELEASED);assert(!s->settings_press_cancelled&&s->embedded_display[3]==2);
+ embedded_display_refresh(s,4);click(s,display_origin+350,384);assert(s->embedded_display[3]==2);
+ s->display=(struct wl_display*)(uintptr_t)1;assert(!embedded_display_target(s,display_origin+350,200));embedded_display_mark_painted(s);
+ int hit_x=0,hit_y=0,hit=0;for(int y=130;y<s->height-40&&!hit;y+=4)for(int x=display_origin+300;x<display_origin+570;x+=4){int t=embedded_display_target(s,x,y);if(t>=1000&&t<1004){hit=t;hit_x=x;hit_y=y;break;}}
+ assert(hit);s->embedded_display[4]=72;assert(embedded_display_target(s,hit_x,hit_y)==hit);embedded_display_mark_painted(s);assert(embedded_display_target(s,hit_x,hit_y)==hit+2);
+ s->embedded_display[3]=0;assert(!embedded_display_target(s,hit_x,hit_y));s->display=NULL;
+ embedded_display_refresh(s,0);
+ s->embedded_display[19]=ED_CONFIRM;s->embedded_display[20]=5;
+ assert(!sangui_shm_embedded_display_action(11,s->height,s->embedded_display,G_N_ELEMENTS(s->embedded_display)));
+ s->embedded_display[21]=1;assert(sangui_shm_embedded_display_action(11,s->height,s->embedded_display,G_N_ELEMENTS(s->embedded_display))==5);
+ s->embedded_display[20]=0;assert(!sangui_shm_embedded_display_action(11,s->height,s->embedded_display,G_N_ELEMENTS(s->embedded_display)));
+ assert(sangui_shm_embedded_display_action(10,s->height,s->embedded_display,G_N_ELEMENTS(s->embedded_display))==4);
+ embedded_display_refresh(s,0);
+ int32_t initial_x=s->embedded_display[7],initial_y=s->embedded_display[8];
+ assert(sangui_shm_embedded_display_drag_begin(100,s->height,s->embedded_display,G_N_ELEMENTS(s->embedded_display)));
+ assert(sangui_shm_embedded_display_drag_move(25,18,s->height,s->embedded_display,G_N_ELEMENTS(s->embedded_display)));
+ s->embedded_display[18]=1;assert(!sangui_shm_embedded_display_action(11,s->height,s->embedded_display,G_N_ELEMENTS(s->embedded_display)));s->embedded_display[18]=0;
+ assert(s->embedded_display[7]!=initial_x||s->embedded_display[8]!=initial_y);
+ assert(sangui_shm_embedded_display_drag_end(0,s->embedded_display,G_N_ELEMENTS(s->embedded_display)));
+ assert(s->embedded_display[7]==initial_x&&s->embedded_display[8]==initial_y);
+ assert(sangui_shm_embedded_display_drag_begin(100,s->height,s->embedded_display,G_N_ELEMENTS(s->embedded_display)));
+ assert(sangui_shm_embedded_display_drag_move(25,18,s->height,s->embedded_display,G_N_ELEMENTS(s->embedded_display)));
+ assert(sangui_shm_embedded_display_drag_end(1,s->embedded_display,G_N_ELEMENTS(s->embedded_display)));
+ assert(sangui_shm_display_number(0,1)==initial_x&&sangui_shm_display_number(0,2)==initial_y);
+ embedded_display_refresh(s,0);
+ int px=0,py=0;for(int y=155;y<310&&!px;y+=4)for(int x=display_origin+30;x<display_origin+570;x+=4)if(embedded_display_target(s,x,y)==100){px=x;py=y;break;}
+ assert(px>0);s->px=px;s->py=py;s->inside=true;pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_PRESSED);assert(s->embedded_display[11]);
+ pointer_motion(s,NULL,0,wl_fixed_from_int(px+32),wl_fixed_from_int(py+21));assert(s->embedded_drag_moved);
+ pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_RELEASED);assert(!s->embedded_display[11]&&(s->embedded_display[7]!=initial_x||s->embedded_display[8]!=initial_y));
+ embedded_display_refresh(s,0);
+
+
  assert(settings_group_for_page(SG_INPUT)==SG_TOOLS_GROUP);
  uint8_t absent_page[32];assert(!sangui_shm_host_nav_meta(1,999,absent_page,sizeof absent_page));
  for(int page=0;page<(int)G_N_ELEMENTS(sg_pages);page++)if(!sg_pages[page].title){assert(settings_group_for_page(page)==-1);assert(!sangui_shm_host_nav_meta(1,page,absent_page,sizeof absent_page));}

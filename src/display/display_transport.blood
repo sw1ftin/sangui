@@ -9,6 +9,17 @@ priv extern service DisplayHost {
     fn mode(i:i32,m:i32,field:i32)->i32 = "sangui_shm_display_mode"
     fn open(height:i32)->u64 = "sangui_shm_display_open"
     fn resize(h:u64,height:i32) = "sangui_shm_display_resize"
+    fn edit_capable()->i32 = "sangui_shm_display_edit_capable"
+    fn edit_open()->i32 = "sangui_shm_display_edit_open"
+    fn edit_valid(head:i32,mode:i32,scale:i32,transform:i32,x:i32,y:i32)->i32 = "sangui_shm_display_edit_valid"
+    fn edit_submit(head:i32,mode:i32,scale:i32,transform:i32,x:i32,y:i32)->i32 = "sangui_shm_display_edit_submit"
+    fn edit_status()->i32 = "sangui_shm_display_edit_status"
+    fn edit_token()->u64 = "sangui_shm_display_edit_token"
+    fn edit_deadline()->u64 = "sangui_shm_display_edit_deadline"
+    fn edit_now()->u64 = "sangui_shm_display_edit_now"
+    fn edit_decide(keep:i32)->i32 = "sangui_shm_display_edit_decide"
+    fn edit_close() = "sangui_shm_display_edit_close"
+    fn guardian_child(fd:i32)->i32 = "sangui_shm_display_guardian_child"
 }
 priv fn display_text(i:i32,field:i32)->str needs {DisplayHost} {
     let b=Vec.filled<u8>(256,0)

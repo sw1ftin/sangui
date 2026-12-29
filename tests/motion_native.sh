@@ -13,6 +13,9 @@ for fixture in motion settings_groups_ui language_panel; do
     "${CC:-cc}" -std=c17 -O0 -Inative -ffunction-sections -fdata-sections -Wl,--gc-sections "tests/${fixture}_test.c" $sources "$work/host.a" $flags -lm -pthread -ldl -o "$work/$fixture"
     "$work/$fixture"
 done
+sources_without_bridge=$(printf '%s\n' "$sources" | grep -v '^native/display_bridge.c$')
+"${CC:-cc}" -std=c17 -O0 -Inative -ffunction-sections -fdata-sections -Wl,--gc-sections tests/display_host_transaction_test.c $sources_without_bridge "$work/host.a" $flags -lm -pthread -ldl -o "$work/display_host_transaction"
+"$work/display_host_transaction"
 python3 tests/mock_start_motion.py "$work/motion"
 
 python3 tests/mock_pulse_resize.py "$work/motion"

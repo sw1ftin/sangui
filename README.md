@@ -231,15 +231,11 @@ is executed and no compositor configuration is loaded or changed.
 Example manual bind (choose a free key):
 `bind = SUPER, F1, exec, sangui shortcuts`.
 
-### Physical displays (read-only)
+### Physical displays
 
-Open Settings → Displays → Monitor arrangement (or run `sangui display`) to inspect the compositor's advertised output arrangement,
-current resolution, exact refresh rate, scale, transform and available modes.
-Choose a display in the map or with the arrow controls; use Refresh (or R) for a
-fresh atomic snapshot. Disabled heads stay visible in the selector. Esc closes.
-The view requires the optional wlr-output-management Wayland protocol and
-reports unavailable when no complete snapshot can be obtained. It sends no
-configuration requests, changes no display state and writes no compositor files.
+Open Settings → Displays to see the compositor's monitor arrangement. Drag one enabled display, choose its advertised resolution and refresh rate, scale or orientation, then Apply. Keep the temporary layout within 15 seconds or the independent guardian attempts to restore the previous layout. Refresh after the result before editing again.
+
+The optional wlr-output-management protocol is required for editing; unsupported or incomplete state is shown without applying changes. No compositor configuration files are rewritten. `sangui display` remains a standalone read-only inspector. See [display safety](docs/display-transactions.md) for the transaction details.
 
 ### Input devices (read-only)
 

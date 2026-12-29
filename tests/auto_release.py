@@ -62,6 +62,16 @@ with tempfile.TemporaryDirectory() as work:
     expect(plan())
     commit('chore: tidy implementation','src/main.blood','chore')
     expect(plan())
+    commit('refactor: tidy implementation','src/main.blood','refactor')
+    expect(plan())
+    commit('ci: verify build','.github/workflows/check.yml','fixture')
+    expect(plan())
+    commit('perf(docs): optimize example','docs/example.md','fast docs')
+    expect(plan())
+    commit('perf(tests): optimize fixture','lockscreen/src/model_tests.blood','fast fixture')
+    expect(plan())
+    commit('perf(lockscreen): pace animations','lockscreen/src/main.blood','fast runtime')
+    expect(plan(),'v0.0.2')
     fix=commit('fix(tests): repair actual widget implementation','native/panel.c','fix')
     expect(plan(),'v0.0.2')
     published('v0.1.0',fix) # explicit larger release resets patch series
@@ -108,7 +118,7 @@ with tempfile.TemporaryDirectory() as work:
     expect(plan())
     commit('fix: change after activation','src/old.blood','after')
     expect(plan(),'v0.0.1')
-print('PASS: bootstrap only after activation (fast-forward or merge), product feat/fix, docs/chore skip, superseded coalescing, manual minor, collision, draft and major stop')
+print('PASS: bootstrap only after activation (fast-forward or merge), product feat/fix/perf, docs/tests/CI/chore/refactor skip, superseded coalescing, manual minor, collision, draft and major stop')
 
 # Exercise the exact shell publication guard with a fake gh executable. No
 # network access, tag creation, release, or archive payload execution occurs.

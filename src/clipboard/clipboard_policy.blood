@@ -71,15 +71,15 @@ priv fn clip_policy_inside(x:i32,y:i32,bx:i32,by:i32,w:i32,h:i32)->bool {
 }
 @c_fn("sangui_clip_policy_row_at")
 priv fn clip_policy_row_at(w:i32,x:i32,y:i32,rows:[i32])->i32 {
-    if rows.len()>5||y<CLIP_ROW_Y||y>=CLIP_LIST_BOTTOM||w<24 {return -1}
+    if rows.len()>6||y<CLIP_ROW_Y||y>=CLIP_LIST_BOTTOM||w<24 {return -1}
     let i=rows.len().to_i32()-1
     while i>=0 {if clip_policy_inside(x,y,8,rows[i.to_u64()],w-16,CLIP_ROW_H) {return i};i-=1}
     -1
 }
-// All hit identity is chosen from the same five painted logical slots.
+// All hit identity is chosen from the same painted logical slots.
 @c_fn("sangui_clip_policy_hit")
 priv fn clip_policy_hit(w:i32,x:i32,y:i32,enabled:i32,has_items:i32,moving:i32,ids:[u64],rows:[i32],pins:[i32],hot:u64,selected:u64)->i32 {
-    if w<24||ids.len()!=rows.len()||pins.len()!=rows.len()||rows.len()>5 {return 0}
+    if w<24||ids.len()!=rows.len()||pins.len()!=rows.len()||rows.len()>6 {return 0}
     if clip_policy_inside(x,y,if enabled!=0 {w-74} else {w-40},4,28,28) {return 1}
     if has_items!=0&&clip_policy_inside(x,y,w-40,4,30,28) {return 2}
     if enabled!=0&&clip_policy_inside(x,y,10,38,w-20,30) {return 3}
@@ -94,7 +94,7 @@ priv fn clip_policy_hit(w:i32,x:i32,y:i32,enabled:i32,has_items:i32,moving:i32,i
 }
 @c_fn("sangui_clip_policy_origins")
 priv fn clip_policy_origins(old:[u64],old_y:[i32],next:[u64],moving:i32,mut out:[i32])->i32 {
-    if old.len()>5||next.len()>5||old.len()!=old_y.len()||out.len()<next.len() {return -1}
+    if old.len()>6||next.len()>6||old.len()!=old_y.len()||out.len()<next.len() {return -1}
     for i in 0..next.len() {
         let y=CLIP_ROW_Y+i.to_i32()*CLIP_ROW_STEP
         let from=y

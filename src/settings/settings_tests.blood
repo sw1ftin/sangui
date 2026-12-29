@@ -57,10 +57,10 @@ test "Input inspector link points to a fixed action" {
     assert host_settings_body(27,false,128)==0&&host_settings_total(27,false,0,0)==1
 }
 
-test "Physical Displays is a dedicated fixed action" {
+test "Physical Displays is an embedded native editor without a generic Open action" {
     let output=setting_slots(34,180,0,0)
-    assert output.len()==1&&output[0].code==310&&output[0].kind==KIND_ACTION
+    assert output.len()==0
     assert host_page_painted(34)
     assert host_single_page_label(34)==""&&host_single_page_label(10)=="Local profile"
-    assert host_settings_body(34,false,128)==0&&host_settings_total(34,false,0,0)==1
+    assert host_settings_body(34,false,128)==-1&&host_settings_total(34,false,0,0)==0
 }

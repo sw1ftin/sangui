@@ -70,10 +70,10 @@ priv fn clip_paint_button(h:u64,s:ClipPaintFrame,x:i32,y:i32,w:i32,kind:i32,acti
     ClipboardHost.icon(h,x+(w-16)/2,y+6,kind,if accent {s.colors[4]} else if hot {s.colors[2]} else {s.colors[3]},opacity)
 }
 priv fn clip_paint_row(h:u64,s:ClipPaintFrame,row:i32,w:i32) needs {ClipboardHost} {
-    let data:[i32;4]=[0;4];let identity:[u64;2]=[0;2]
+    let data:[i32;5]=[0;5];let identity:[u64;2]=[0;2]
     if ClipboardHost.row_state(h,row,mut data,mut identity)==0 {return}
     let id=identity[0];let kind=data[0];let pinned=data[1]!=0;let selected=data[2]!=0
-    let y=clip_paint_y(CLIP_ROW_Y+row*CLIP_ROW_STEP,data[3],s.reordering,s.now,s.order_since,s.order_ms)
+    let y=clip_paint_y(data[4],data[3],s.reordering,s.now,s.order_since,s.order_ms)
     ClipboardHost.row_commit(h,row,id,y)
     let hot=clip_paint_amount(s.motion,s.hover_motion,clip_paint_bool(id==s.hot_id),clip_paint_bool(id==s.previous_id),s.now,s.hover_since,s.hover_ms)
     let press=clip_paint_press(s.motion,s.hover_motion,clip_paint_bool(s.down_action==100+row&&s.down_target==id),s.pressed,s.now,s.press_since,s.hover_ms)
@@ -95,7 +95,7 @@ priv fn clip_paint_row(h:u64,s:ClipPaintFrame,row:i32,w:i32) needs {ClipboardHos
 }
 @c_fn("sangui_clip_paint")
 pub fn clipboard_draw(h:u64,w:i32) needs {ClipboardHost} {
-    let f:[i32;16]=[0;16];let i:[u64;5]=[0;5];let t:[u64;7]=[0;7];let c:[u32;7]=[0;7]
+    let f:[i32;17]=[0;17];let i:[u64;5]=[0;5];let t:[u64;7]=[0;7];let c:[u32;7]=[0;7]
     if ClipboardHost.frame(h,w,mut f,mut i,mut t,mut c)==0 {return}
     let s=ClipPaintFrame{motion:f[9],hover_motion:f[10],reordering:f[11],pressed:f[12],hot_id:i[0],previous_id:i[1],hot_action:f[6],hot_target:i[2],previous_action:f[13],previous_target:i[3],down_action:f[14],down_target:i[4],now:t[0],hover_since:t[1],target_since:t[2],press_since:t[3],order_since:t[4],hover_ms:t[5].to_u32(),order_ms:t[6].to_u32(),colors:c}
     let enabled=f[0]!=0;let count=f[8];let armed=f[5]!=0
@@ -114,9 +114,9 @@ pub fn clipboard_draw(h:u64,w:i32) needs {ClipboardHost} {
         }
         if count==0 {clip_paint_text(h,if f[4]==0 {"Clipboard unavailable"} else {"No items in history"},22,74,w-44,42,13,3,0)}
     } else {clip_paint_text(h,"Enable history in Settings to use this panel.",12,52,w-24,36,12,3,0)}
-    for row in 0..std.num.max(0,std.num.min(CLIP_ROWS,count)) {clip_paint_row(h,s,row,w)}
-    let total=f[15]>>8;let offset=f[15]&255
-    if total>CLIP_ROWS {let length=CLIP_LIST_BOTTOM-CLIP_ROW_Y;let thumb=std.num.max(24,length*CLIP_ROWS/total);let pos=CLIP_ROW_Y+(length-thumb)*offset/(total-CLIP_ROWS);ClipboardHost.fill(h,w-4,CLIP_ROW_Y,2,length,1,c[5]);ClipboardHost.fill(h,w-4,pos,2,thumb,1,c[3])}
+    for row in 0..std.num.max(0,std.num.min(CLIP_ROWS+1,count)) {clip_paint_row(h,s,row,w)}
+    let total=f[15]>>8;let offset=f[16]
+    if total>CLIP_ROWS {let length=CLIP_LIST_BOTTOM-CLIP_ROW_Y;let thumb=std.num.max(24,length*CLIP_ROWS/total);let pos=CLIP_ROW_Y+(length-thumb)*offset/((total-CLIP_ROWS)*CLIP_ROW_STEP);ClipboardHost.fill(h,w-4,CLIP_ROW_Y,2,length,1,c[5]);ClipboardHost.fill(h,w-4,pos,2,thumb,1,c[3])}
     let hint=clip_paint_footer(f[0],f[8],f[5],f[6],f[7])
     if hint!="" {clip_paint_text(h,hint,12,278,w-24,16,11,3,0)}
 }

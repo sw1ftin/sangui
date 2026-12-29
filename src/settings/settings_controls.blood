@@ -71,8 +71,6 @@ priv fn setting_slots(tab:i32,ox:i32,delta:i32,widget:i32)->Vec<SettingSlot> {
         for i in 0..6i32 {let row=i+2;a.push(slot(160+i,KIND_TOGGLE,row,x,display_settings_y(row)+1,260,26))}
         a.push(slot(88,KIND_SELECT,8,x,display_settings_y(8)+3,260,26))
         a.push(slot(89,KIND_SELECT,9,x,display_settings_y(9)+3,260,26))
-    } else if tab==34 {
-        a.push(slot(310,KIND_ACTION,0,x,136,260,32))
     } else if tab==27 {
         a.push(slot(311,KIND_ACTION,0,x,136,260,32))
     } else if tab==12 {

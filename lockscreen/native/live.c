@@ -20,11 +20,11 @@
 #include <fcntl.h>
 
 struct output;
-struct frame {struct frame*next;struct output*owner;struct wl_buffer*buffer;void*memory;size_t bytes;};
+struct frame {struct frame*next;struct output*owner;struct wl_buffer*buffer;void*memory;size_t bytes;int w,h,stride,scale,photo;bool busy;uint64_t generation;LockRect foreground;};
 struct output {struct output*next;struct wl_callback*animation;uint32_t id;char name[128];struct wl_output*wl;struct wl_surface*surface;struct ext_session_lock_surface_v1*role;int w,h,scale,released;bool dirty;struct frame*frames;};
 struct seat {struct seat*next;uint32_t id;struct wl_seat*wl;struct wl_keyboard*kbd;struct wl_pointer*pointer;struct wl_touch*touch;struct wl_surface*pointer_focus;bool touch_active;struct xkb_keymap*map;struct xkb_state*xkb;struct wl_surface*focus;struct lock_keyboard_group group;bool shown,focus_synced;};
 static struct {struct wl_display*d;struct wl_registry*r;struct wl_compositor*c;struct wl_shm*shm;struct ext_session_lock_manager_v1*m;struct ext_session_lock_v1*l;
- struct output*outputs,*painting;struct seat*seats,*active;struct xkb_context*xkb;struct lock_secret secret;struct lock_auth auth;bool secret_locked,locked,finished,accepted,auth_dead,current;int state;time_t minute;int64_t error_start,idle_activity,idle_started;int idle_from,idle_target,idle_progress;} L={.auth={.tx=-1,.rx=-1,.pid=-1}};
+ struct output*outputs,*painting;struct frame*paint_frame;struct seat*seats,*active;struct xkb_context*xkb;struct lock_secret secret;struct lock_auth auth;bool secret_locked,locked,finished,accepted,auth_dead,current;int state;time_t minute;int64_t error_start,idle_activity,idle_started;int idle_from,idle_target,idle_progress;} L={.auth={.tx=-1,.rx=-1,.pid=-1}};
 int pulse_lock_setting(int);
 const char *pulse_lock_primary_output(void);
 extern uint32_t pulse_lock_output_primary(uint32_t,uint32_t,uint32_t);
@@ -49,20 +49,24 @@ static bool idle_eligible(void){return L.locked&&!L.finished&&pulse_lock_idle_el
 static int idle_elapsed(int64_t now){int64_t ms=now-L.idle_started;return ms<0?0:ms>240?240:(int)ms;}
 static void idle_update(int64_t now){
  bool eligible=idle_eligible();
+ int old_target=L.idle_target,old_progress=L.idle_progress;
  int next=pulse_lock_idle_progress(L.idle_from,L.idle_target,idle_elapsed(now),pulse_lock_setting(6));
  if(!eligible){L.idle_activity=now;L.idle_from=L.idle_target=next=0;}
  else{
    int target=now-L.idle_activity>=pulse_lock_setting(11)?1000:0;
    if(target!=L.idle_target){L.idle_from=next;L.idle_target=target;L.idle_started=now;next=pulse_lock_idle_progress(next,target,0,pulse_lock_setting(6));}
  }
- if(next!=L.idle_progress){L.idle_progress=next;dirty();}
+ L.idle_progress=next;
+ // A transition start/reversal or terminal frame wakes every output. During
+ // motion each output's own compositor frame callback determines its cadence.
+ if(old_target!=L.idle_target||(old_progress!=next&&(!eligible||next==L.idle_target)))dirty();
 }
 static void idle_activity(void){if(!L.locked||L.finished)return;L.idle_activity=monotonic();idle_update(L.idle_activity);}
 int pulse_lock_live_idle_progress(void){return L.idle_progress;}
 static int idle_timeout(int timeout,int64_t now){
  if(!idle_eligible())return timeout;
  int64_t until=L.idle_activity+pulse_lock_setting(11)-now;
- int next=L.idle_progress!=L.idle_target?16:L.idle_target==0?(until<=0?0:until>60000?60000:(int)until):-1;
+ int next=L.idle_progress!=L.idle_target?-1:L.idle_target==0?(until<=0?0:until>60000?60000:(int)until):-1;
  return next<0?timeout:timeout<0||next<timeout?next:timeout;
 }
 static void clear_secret(void){lock_secret_clear(&L.secret);}
@@ -85,7 +89,7 @@ static uint32_t primary_output(void){
 static int output_presentation(struct output*o){int mode=pulse_lock_setting(12);return mode==1?pulse_lock_output_role(mode,pulse_lock_setting(13),o&&o->id==primary_output()):0;}
 int pulse_lock_live_presentation(void){return L.painting?output_presentation(L.painting):0;}
 static void discard_frame(struct frame*f){if(f->buffer)wl_buffer_destroy(f->buffer);if(f->memory&&f->memory!=MAP_FAILED)munmap(f->memory,f->bytes);free(f);}
-static void buffer_release(void*data,struct wl_buffer*b){(void)b;struct frame*f=data;struct output*o=f->owner;struct frame**p=&o->frames;while(*p&&*p!=f)p=&(*p)->next;if(*p)*p=f->next;o->released--;discard_frame(f);}
+static void buffer_release(void*data,struct wl_buffer*b){(void)b;struct frame*f=data;if(f->busy){f->busy=false;f->owner->released--;}}
 static const struct wl_buffer_listener buffer_listener={.release=buffer_release};
 static void configure(void*data,struct ext_session_lock_surface_v1*s,uint32_t serial,uint32_t w,uint32_t h){
  struct output*o=data;ext_session_lock_surface_v1_ack_configure(s,serial);o->w=w<=8192?(int)w:0;o->h=h<=8192?(int)h:0;dirty();
@@ -196,26 +200,43 @@ int pulse_lock_live_open(void){
  L.l=ext_session_lock_manager_v1_lock(L.m);if(!L.l)return -1;
  ext_session_lock_v1_add_listener(L.l,&lock_listener,NULL);for(struct output*o=L.outputs;o;o=o->next)add_surface(o);L.minute=time(NULL)/60;return 0;
 }
+extern int32_t pulse_lock_preview_valid(int32_t,int32_t,int32_t);
+static struct frame* prepare_frame(struct output*o){
+ if(!pulse_lock_preview_valid(o->w,o->h,o->scale))return NULL;
+ int w=o->w*o->scale,h=o->h*o->scale,stride=cairo_format_stride_for_width(CAIRO_FORMAT_RGB24,w);
+ if(stride<=0)return NULL;
+ size_t bytes=(size_t)stride*(size_t)h;if(bytes>INT32_MAX)return NULL;
+ struct frame *available=NULL,**link=&o->frames;
+ while(*link){struct frame*f=*link;if(!f->busy&&(f->w!=w||f->h!=h||f->stride!=stride||f->scale!=o->scale)){*link=f->next;discard_frame(f);continue;}
+   if(!f->busy)available=f;link=&f->next;
+ }
+ if(available)return available;
+ struct frame*f=calloc(1,sizeof *f);if(!f)return NULL;f->owner=o;f->bytes=bytes;f->w=w;f->h=h;f->stride=stride;f->scale=o->scale;
+ int fd=memfd_create("pulse-lock",MFD_CLOEXEC|MFD_ALLOW_SEALING);if(fd<0){free(f);return NULL;}
+ if(ftruncate(fd,(off_t)bytes)<0){close(fd);free(f);return NULL;}
+ f->memory=mmap(NULL,bytes,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);if(f->memory==MAP_FAILED){close(fd);free(f);return NULL;}
+ struct wl_shm_pool*pool=wl_shm_create_pool(L.shm,fd,(int32_t)bytes);close(fd);if(!pool){discard_frame(f);return NULL;}
+ f->buffer=wl_shm_pool_create_buffer(pool,0,w,h,stride,WL_SHM_FORMAT_XRGB8888);wl_shm_pool_destroy(pool);if(!f->buffer){discard_frame(f);return NULL;}
+ f->next=o->frames;o->frames=f;wl_buffer_add_listener(f->buffer,&buffer_listener,f);return f;
+}
 uint64_t pulse_lock_live_next(void){
- L.painting=NULL;for(struct output*o=L.outputs;o;o=o->next)if(o->dirty&&o->role&&o->w>0&&o->h>0&&o->released<2){o->dirty=false;uint64_t h=pulse_lock_preview(o->w,o->h,o->scale);if(h){L.painting=o;return h;}}
+ L.painting=NULL;L.paint_frame=NULL;for(struct output*o=L.outputs;o;o=o->next)if(o->dirty&&o->role&&o->w>0&&o->h>0&&o->released<2){o->dirty=false;struct frame*f=prepare_frame(o);if(!f)continue;uint64_t h=pulse_lock_mapped_canvas(o->w,o->h,o->scale,f->memory,f->stride);if(h){Canvas*p=(Canvas*)(uintptr_t)h;p->previous=f->foreground;p->generation=f->generation;p->photo=f->photo;L.painting=o;L.paint_frame=f;return h;}}
  return 0;
 }
 int pulse_lock_live_elapsed(void){if(L.state!=3||!L.error_start)return 0;int64_t t=monotonic()-L.error_start;return t>1000?1000:t<0?0:(int)t;}
-static void frame_done(void*d,struct wl_callback*c,uint32_t time){(void)time;struct output*o=d;wl_callback_destroy(c);o->animation=NULL;o->dirty=true;}
+static void frame_done(void*d,struct wl_callback*c,uint32_t time){(void)time;struct output*o=d;wl_callback_destroy(c);o->animation=NULL;
+ // A final idle frame may already have been presented after another output
+ // or buffer event. An outstanding callback must not redraw it again.
+ if(L.state==3||L.idle_progress!=L.idle_target)o->dirty=true;
+}
 static const struct wl_callback_listener animation_listener={.done=frame_done};
 int pulse_lock_live_present(uint64_t canvas){
- Canvas*p=(Canvas*)(uintptr_t)canvas;struct output*o=L.painting;L.painting=NULL;if(!o||!p)return -1;
- cairo_surface_flush(p->image);int stride=cairo_image_surface_get_stride(p->image);int w=p->w*p->s,h=p->h*p->s;size_t bytes=(size_t)stride*h;
- if(bytes>INT32_MAX)return -1;
- struct frame*f=calloc(1,sizeof *f);if(!f)return -1;f->owner=o;f->bytes=bytes;
- int fd=memfd_create("pulse-lock",MFD_CLOEXEC|MFD_ALLOW_SEALING);if(fd<0){free(f);return -1;}
- if(ftruncate(fd,(off_t)bytes)<0){close(fd);free(f);return -1;}
- f->memory=mmap(NULL,bytes,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);if(f->memory==MAP_FAILED){close(fd);free(f);return -1;}
- memcpy(f->memory,cairo_image_surface_get_data(p->image),bytes);
- struct wl_shm_pool*pool=wl_shm_create_pool(L.shm,fd,(int32_t)bytes);close(fd);if(!pool){discard_frame(f);return -1;}
- f->buffer=wl_shm_pool_create_buffer(pool,0,w,h,stride,WL_SHM_FORMAT_XRGB8888);wl_shm_pool_destroy(pool);if(!f->buffer){discard_frame(f);return -1;}
- f->next=o->frames;o->frames=f;o->released++;wl_buffer_add_listener(f->buffer,&buffer_listener,f);
- wl_surface_set_buffer_scale(o->surface,p->s);wl_surface_attach(o->surface,f->buffer,0,0);wl_surface_damage_buffer(o->surface,0,0,w,h);if(L.state==3&&pulse_lock_live_elapsed()<pulse_lock_setting(7)&&!o->animation){o->animation=wl_surface_frame(o->surface);if(o->animation)wl_callback_add_listener(o->animation,&animation_listener,o);}wl_surface_commit(o->surface);if(L.active&&L.active->focus==o->surface)L.active->shown=output_presentation(o)==0&&L.active->focus_synced&&lock_group_ready(&L.active->group,L.active->xkb);return 0;
+ Canvas*p=(Canvas*)(uintptr_t)canvas;struct output*o=L.painting;struct frame*f=L.paint_frame;L.painting=NULL;L.paint_frame=NULL;if(!o||!p||!f||f->owner!=o||f->busy)return -1;
+ // Cairo rendered directly into this released (or freshly allocated) SHM slot.
+ // Do not touch it again until the compositor returns wl_buffer.release.
+ if(cairo_status(p->cr)!=CAIRO_STATUS_SUCCESS||cairo_surface_status(p->image)!=CAIRO_STATUS_SUCCESS){f->generation=0;return -1;}
+ cairo_surface_flush(p->image);f->foreground=p->foreground;f->generation=p->generation;f->photo=p->photo;int w=f->w,h=f->h;f->busy=true;o->released++;
+ wl_surface_set_buffer_scale(o->surface,p->s);wl_surface_attach(o->surface,f->buffer,0,0);wl_surface_damage_buffer(o->surface,0,0,w,h);if(((L.state==3&&pulse_lock_live_elapsed()<pulse_lock_setting(7))||(output_presentation(o)==0&&L.idle_progress!=L.idle_target))&&!o->animation){o->animation=wl_surface_frame(o->surface);if(o->animation)wl_callback_add_listener(o->animation,&animation_listener,o);}wl_surface_commit(o->surface);if(L.active&&L.active->focus==o->surface)L.active->shown=output_presentation(o)==0&&L.active->focus_synced&&lock_group_ready(&L.active->group,L.active->xkb);return 0;
 }
 int pulse_lock_live_locked(void){return L.locked;}
 int pulse_lock_live_accepted(void){return L.accepted;}
@@ -227,7 +248,13 @@ int pulse_lock_live_layout(void){return L.active&&L.active->focus&&L.active->foc
 int pulse_lock_live_time(uint8_t*out,uint64_t cap,int date){time_t now=time(NULL);struct tm t;if(!localtime_r(&now,&t)||cap<32)return 0;return (int)strftime((char*)out,(size_t)cap,date==2?"%b %d":date==1?"%A, %B %d":"%H:%M",&t);}
 int pulse_lock_live_poll(void){
  if(L.finished)return 1;
- while(wl_display_prepare_read(L.d)!=0){if(wl_display_dispatch_pending(L.d)<0)return -1;if(L.finished)return 1;}
+ while(wl_display_prepare_read(L.d)!=0){
+   if(wl_display_dispatch_pending(L.d)<0)return -1;if(L.finished)return 1;
+   // A queued frame/release can already permit drawing. Do not sleep again
+   // waiting for an event that was just consumed by dispatch_pending.
+   idle_update(monotonic());
+   for(struct output*o=L.outputs;o;o=o->next)if(o->dirty&&o->role&&o->w>0&&o->h>0&&o->released<2)return 0;
+ }
  int wr=wl_display_flush(L.d);if(wr<0&&errno!=EAGAIN){wl_display_cancel_read(L.d);return -1;}
  struct pollfd fds[2]={{.fd=wl_display_get_fd(L.d),.events=POLLIN|(wr<0?POLLOUT:0)},{.fd=L.auth_dead?-1:L.auth.rx,.events=POLLIN}};
  int timeout=pulse_lock_setting(0)||pulse_lock_setting(1)||(pulse_lock_setting(12)==1&&pulse_lock_setting(13)==0&&L.outputs&&L.outputs->next)?(60-(int)(time(NULL)%60))*1000:-1;
