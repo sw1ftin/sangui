@@ -349,7 +349,8 @@ int tray_activate_group(int hidden,int n,int button,int x,int y){
  const char*m=(command&1)?"ContextMenu":(command&2)?"SecondaryActivate":"Activate";
  if((command&4)&&i->menu&&strcmp(i->menu,"/NO_DBUSMENU")){
    tray_menu_close();menu_item_token=i->token;menu_service=g_strdup(destination);menu_path=g_strdup(i->menu);menu_stack[0]=0;
-   if(load_menu(0)){menu_subscription=g_dbus_connection_signal_subscribe(bus,menu_service,MENU_IFACE,NULL,menu_path,NULL,G_DBUS_SIGNAL_FLAGS_NONE,menu_updated,NULL,NULL);return 1;}tray_menu_close();
+   menu_subscription=g_dbus_connection_signal_subscribe(bus,menu_service,MENU_IFACE,NULL,menu_path,NULL,G_DBUS_SIGNAL_FLAGS_NONE,menu_updated,NULL,NULL);
+   if(load_menu(0))return 1;tray_menu_close();
  }
  g_dbus_connection_call(bus,destination,i->path,item_ifaces[i->iface],m,g_variant_new("(ii)",x,y),NULL,G_DBUS_CALL_FLAGS_NONE,1000,NULL,NULL,NULL);return 0;
 }

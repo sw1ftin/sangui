@@ -83,7 +83,7 @@ int main(int argc,char**argv){
  r->inside=true;r->px=r->alias_hits[1].x+3;r->py=r->alias_hits[1].y+3;assert(pointer_role(r)==POINTER_HAND);
  r->click_button=0x110;r->click_x=r->px;r->click_y=r->py;assert(app_context_event(r,CLICK)==3);
  char*alias_value=cfg_shortcut_field("org.example.App.desktop",3);assert(alias_value&&!strcmp(alias_value,"телега"));g_free(alias_value);
- r->click_x=r->context_x+16;r->click_y=r->context_y+36+3*context_field_row(r)+4;assert(app_context_event(r,CLICK)==0&&r->edit_field==3);
+ r->click_x=r->context_x+16;r->click_y=r->context_y+36+3*sangui_shm_host_context_row(r->context_h,2)+4;assert(app_context_event(r,CLICK)==0&&r->edit_field==3);
  strcpy(r->edit_value,"телега, tg, тг");r->keycode=1;assert(app_context_event(r,KEY)==3);alias_value=cfg_shortcut_field("org.example.App.desktop",3);assert(alias_value&&!strcmp(alias_value,"телега, tg, тг"));g_free(alias_value);
  sangui_shm_close(runner);
  uint64_t narrow=sangui_shm_preview(320,260);assert(narrow);struct host*nr=host(narrow);sangui_shm_mode(narrow,2);
