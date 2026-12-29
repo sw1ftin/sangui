@@ -1,0 +1,41 @@
+namespace sangui
+
+@derive(Copy)
+priv struct WorkspaceUi {
+    count:i32,scroll:i32,visible:i32,selected:i32,active:i32,
+    list_y:i32,list_w:i32,create_y:i32,actions_y:i32,
+    clone_x:i32,delete_x:i32,action_w:i32,apply_x:i32,apply_y:i32,apply_w:i32
+}
+priv fn workspace_ui(width:i32,height:i32,count:i32,offset:i32,selected:i32,active:i32)->WorkspaceUi {
+    let n=std.num.max(0,std.num.min(16,count))
+    let safe=std.num.max(430,height)
+    let create=safe-54
+    let visible=std.num.min(n,std.num.max(1,(create-158)/54))
+    let list=std.num.min(186,std.num.max(124,width/3))
+    let detail=list+32;let dw=std.num.max(220,width-detail-20)
+    let action=(dw-16)/3
+    WorkspaceUi{count:n,scroll:std.num.max(0,std.num.min(n-visible,offset)),visible:visible,
+        selected:std.num.max(0,std.num.min(n,selected)),active:std.num.max(0,std.num.min(n,active)),
+        list_y:150,list_w:list,create_y:create,actions_y:safe-100,
+        clone_x:detail+action+8,delete_x:detail+2*(action+8),action_w:action,
+        apply_x:detail,apply_y:safe-54,apply_w:dw}
+}
+priv fn wp_inside(x:i32,y:i32,l:i32,t:i32,w:i32,h:i32)->bool {x>=l&&x<l+w&&y>=t&&y<t+h}
+priv fn workspace_ui_hit(v:WorkspaceUi,x:i32,y:i32)->i32 {
+    if v.count==0 {for i in 0..3i32 {if wp_inside(x,y,20,v.list_y+i*54,v.list_w,48) {return 6+i}}}
+    for i in 0..v.visible {
+        if wp_inside(x,y,20,v.list_y+i*54,v.list_w,48) {return 101+v.scroll+i}
+    }
+    if v.count<16&&wp_inside(x,y,20,v.create_y,v.list_w,38) {return 5}
+    if v.selected==0 {return 0}
+    if v.selected!=v.active&&wp_inside(x,y,v.apply_x,v.apply_y,v.apply_w,38) {return 1}
+    if wp_inside(x,y,v.apply_x,v.actions_y,v.action_w,32) {return 2}
+    if v.count<16&&wp_inside(x,y,v.clone_x,v.actions_y,v.action_w,32) {return 3}
+    if v.selected!=v.active&&wp_inside(x,y,v.delete_x,v.actions_y,v.action_w,32) {return 4}
+    0
+}
+
+@c_fn("sangui_shm_workspace_ui_target")
+priv fn workspace_ui_target(width:i32,height:i32,count:i32,scroll:i32,selected:i32,active:i32,x:i32,y:i32)->i32 {
+    workspace_ui_hit(workspace_ui(width,height,count,scroll,selected,active),x,y)
+}

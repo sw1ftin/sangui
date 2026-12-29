@@ -14,6 +14,8 @@ int32_t sangui_shm_cfg_motion_read_duration(int32_t,int32_t);
 int32_t sangui_shm_cfg_image_allowed(const uint8_t*,uint64_t,int32_t);
 int32_t sangui_shm_cfg_widget_decode(const uint8_t*,uint64_t,int32_t*,uint64_t,int32_t*,uint64_t,uint8_t*,uint64_t);
 int32_t sangui_shm_cfg_widget_encode(const int32_t*,uint64_t,const int32_t*,uint64_t,const uint8_t*,uint64_t,uint8_t*,uint64_t);
+int32_t sangui_shm_workspace_action(const uint8_t*,uint64_t,const uint8_t*,uint64_t,const uint8_t*,uint64_t,int32_t,int32_t,int32_t,int32_t,int32_t,uint8_t*,uint64_t,uint8_t*,uint64_t,uint8_t*,uint64_t,int32_t*,uint64_t);
+int32_t sangui_shm_workspace_meta(const uint8_t*,uint64_t,int32_t,int32_t*,uint64_t);
 int32_t sangui_shm_cfg_widget_valid(const int32_t*,uint64_t,const uint8_t*,uint64_t);
 int32_t sangui_shm_cfg_widget_apply(int32_t,int32_t,int32_t,int32_t,const uint8_t*,uint64_t,int32_t,int32_t*,uint64_t,int32_t*,uint64_t,uint8_t*,uint64_t);
 enum cfg_list_op {CFG_LIST_TOGGLE,CFG_LIST_PIN_ORDER,CFG_LIST_TRAY,CFG_LIST_FORCED,CFG_LIST_FILTER,CFG_LIST_REMOVE,CFG_LIST_APPEND,CFG_LIST_STRICT};

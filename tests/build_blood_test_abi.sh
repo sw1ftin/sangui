@@ -14,7 +14,7 @@ if [ "$#" -eq 0 ] || [ "${1:-}" = --host ] || [ "${1:-}" = --chooser ] || [ "${1
   if [ "$host" = --host ] || [ "$host" = --semantic ]; then set -- "$@" "$root/src/settings/icons/semantic_settings_paint.blood"; fi
   if [ "$host" = --host ] || [ "$host" = --clipboard ]; then set -- "$@" "$root/src/clipboard/clipboard_model.blood" "$root/src/clipboard/clipboard_ui.blood"; fi
 fi
-set -- "$@" "$root/config-policy/src/config_policy.blood" "$root/config-policy/src/widget_instances.blood"
+set -- "$@" "$root/config-policy/src/config_policy.blood" "$root/config-policy/src/widget_instances.blood" "$root/config-policy/src/workspace_profiles.blood"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 mkdir "$work/src"
