@@ -48,4 +48,5 @@ with tempfile.TemporaryDirectory() as d:
             field=(0,302*scale,580*scale,362*scale) if position=="bottom" else (0,0,580*scale,60*scale)
             assert ImageChops.difference(before.crop(field),after.crop(field)).convert("RGB").getbbox() is None
             assert ImageChops.difference(before,after).convert("RGB").getbbox() is not None
+            subprocess.run([binary,"--runner-key-reveal-fixture",str(scale)],env=env,check=True)
 print("PASS: actual input-only runner, same field pixels during 120ms reveal, centered, top and bottom, 1×/2×")

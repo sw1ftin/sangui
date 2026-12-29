@@ -1,0 +1,19 @@
+namespace sangui
+
+@c_fn("sangui_shm_runner_reveal_offset")
+priv fn runner_reveal_offset(painted:i32,selected:i32,capacity:i32,total:i32)->i32 {
+    let rows=std.num.max(0,std.num.min(519,total));let view=std.num.max(1,std.num.min(7,capacity))*42
+    let max=std.num.max(0,rows*42-view);if rows==0 {return 0}
+    let offset=std.num.max(0,std.num.min(max,painted));let top=std.num.max(0,std.num.min(rows-1,selected))*42
+    if top<offset {return top}
+    if top+42>offset+view {return std.num.min(max,top+42-view)}
+    offset
+}
+test "runner keyboard reveals from the actual painted pixel, not the queued scroll target" {
+    assert runner_reveal_offset(27,1,7,18)==27
+    assert runner_reveal_offset(27,0,7,18)==0
+    assert runner_reveal_offset(27,8,7,18)==84
+    assert runner_reveal_offset(0,11,7,12)==210
+    assert runner_reveal_offset(10000,0,7,0)==0
+    assert runner_reveal_offset(-20,10000,2,4)==84
+}

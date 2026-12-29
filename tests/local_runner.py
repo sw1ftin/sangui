@@ -153,5 +153,6 @@ with tempfile.TemporaryDirectory() as tmp:
     initial=(cfg/'config.ini').read_bytes()
     assert run('--runner-setting-fixture','звук')=='System services\tAudio mixer\n'
     assert run('--runner-setting-fixture','звук','click')=='System services\tAudio mixer\n'
+    run('--runner-setting-fixture','звук','identity',code=2)
     assert (cfg/'config.ini').read_bytes()==initial
 print('PASS: prefixless safe contextual rows and exact settings navigation without config mutation')

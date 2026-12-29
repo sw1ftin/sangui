@@ -291,8 +291,9 @@ struct host {
     int runner_visual,runner_position,runner_hit_count,runner_capacity;
     double runner_scroll,runner_scroll_from,runner_scroll_target;uint64_t runner_scroll_started,runner_generation,runner_painted_gen,runner_pressed_gen,runner_click_gen;
     int runner_scroll_painted,runner_press_index,runner_click_index;bool runner_scroll_active;
+    uint64_t runner_presented_gen,runner_keyboard_gen;int runner_presented_selected,runner_presented_offset;
     int runner_output_height;bool runner_prepared;
-    struct {int index,y,h;} runner_hits[8];
+    struct runner_hit {int index,y,h,kind,setting;char identity[1024];} runner_hits[8];
     char filtered_query[256],filtered_folder[128];
     char notice[192];
     unsigned pending;
@@ -827,7 +828,18 @@ static void runner_scroll_invalidate(struct host*s){if(!++s->runner_generation)s
 static void runner_scroll_set(struct host*s,double offset,bool direct){offset=CLAMP(offset,0,runner_scroll_limit(s));if(direct||!s->display||!cfg_animation_enabled(MOTION_HOVER)){s->runner_scroll=s->runner_scroll_target=s->runner_scroll_from=offset;s->runner_scroll_active=false;}else if(fabs(offset-s->runner_scroll_target)>.01){s->runner_scroll_from=s->runner_scroll;s->runner_scroll_target=offset;s->runner_scroll_started=millis();s->runner_scroll_active=fabs(offset-s->runner_scroll)>=.5;}runner_scroll_invalidate(s);s->pending|=REDRAW;}
 static void runner_scroll_tick(struct host*s){int max=runner_scroll_limit(s);s->runner_scroll=CLAMP(s->runner_scroll,0,max);s->runner_scroll_target=CLAMP(s->runner_scroll_target,0,max);if(s->runner_scroll_active){double t=(double)(millis()-s->runner_scroll_started)/MAX(1,cfg_animation_effective_ms(MOTION_HOVER));if(t>=1||!cfg_animation_enabled(MOTION_HOVER)){s->runner_scroll=s->runner_scroll_target;s->runner_scroll_active=false;}else s->runner_scroll=CLAMP(sangui_shm_start_blood_easing(s->runner_scroll_from,s->runner_scroll_target,t),0,max);}
  int pixel=(int)lround(s->runner_scroll);if(pixel!=s->runner_scroll_painted){s->runner_scroll_painted=pixel;runner_scroll_invalidate(s);}}
-static void runner_scroll_reveal(struct host*s){int view=(s->runner_capacity>0?s->runner_capacity:7)*42;double offset=s->runner_scroll_target;int top=s->selected*42;if(top<offset)offset=top;else if(top+42>offset+view)offset=top+42-view;if(fabs(offset-s->runner_scroll_target)>.01)runner_scroll_set(s,offset,true);}
+extern int32_t sangui_shm_runner_reveal_offset(int32_t painted,int32_t selected,int32_t capacity,int32_t total);
+static void runner_scroll_reveal(struct host*s){
+ int offset=sangui_shm_runner_reveal_offset(s->runner_presented_offset,s->selected,s->runner_capacity>0?s->runner_capacity:7,runner_rows(s));
+ if(s->runner_scroll_active||fabs(offset-s->runner_scroll_target)>.01||fabs(offset-s->runner_scroll)>.01)runner_scroll_set(s,offset,true);
+ s->runner_keyboard_gen=s->runner_generation;
+}
+static int runner_keyboard_start(struct host*s,int total){
+ if(!s->runner_hit_count||strcmp(s->filtered_query,s->query)||s->runner_keyboard_gen==s->runner_generation)return s->selected;
+ if(!s->runner_scroll_active&&s->runner_presented_gen==s->runner_generation)return s->selected;
+ int first=total,last=-1;for(int j=0;j<s->runner_hit_count;j++)if(s->runner_hits[j].h>=42){first=MIN(first,s->runner_hits[j].index);last=MAX(last,s->runner_hits[j].index);}
+ return last>=first?CLAMP(s->runner_presented_selected,first,last):s->selected;
+}
 static void start_scroll_ensure(struct host*s){StartGrid g=start_layout(s);int base=s->start_scroll_active?(int)lround(s->start_scroll_target):start_scroll_pixel(s);start_scroll_set(s,start_grid_ensure(g,base,s->selected),false);}
 static void start_scroll_focus(struct host*s){StartGrid g=start_layout(s);int pixel=start_scroll_pixel(s);if(s->selected<start_grid_first(g,pixel)||s->selected>=start_grid_last(g,pixel))s->selected=start_grid_first(g,pixel);start_scroll_ensure(s);}
 static bool start_scrollbar_hit(struct host*s,int x,int y){return start_grid_scrollbar_hit(start_layout(s),x,y);}
@@ -2161,6 +2173,7 @@ static void region_rounded(struct wl_region*region,int x,int y,int w,int h,int r
  for(int j=0;j<r;j++){int dx=(int)ceil(r-sqrt(r*r-(r-j-.5)*(r-j-.5)));if(w>2*dx){wl_region_add(region,x+dx,y+j,w-2*dx,1);wl_region_add(region,x+dx,y+h-j-1,w-2*dx,1);}}
 }
 static void local_window_capture_painted(struct host*s){
+ if(s->mode==2){s->runner_presented_gen=s->runner_painted_gen;s->runner_presented_selected=s->selected;s->runner_presented_offset=s->runner_scroll_painted;}
  if(s->mode!=2||s->local_provider_kind!=4||!ipc_task_snapshot_valid()||s->local_window_revision!=ipc_task_revision()){s->local_window_painted_valid=false;return;}
  s->local_window_painted_revision=s->local_window_revision;s->local_window_painted_selected=s->selected;
  g_strlcpy(s->local_window_painted_query,s->query,sizeof s->local_window_painted_query);memset(s->local_window_painted_value,0,sizeof s->local_window_painted_value);
@@ -2264,6 +2277,19 @@ static int start_launch(struct host*s,const char*id){
 static int runner_extra_index(const struct host*s,int view){for(int i=0;i<s->runner_extra_count;i++)if(s->runner_extras[i].position==view)return i;return -1;}
 static int runner_app_index(const struct host*s,int view){for(int i=0;i<s->runner_extra_count;i++){if(s->runner_extras[i].position==view)return -1;}int app=view;for(int i=0;i<s->runner_extra_count;i++)if(s->runner_extras[i].position<view)app--;return app;}
 static int runner_app_total(const struct host*s){return s->result_count+s->runner_extra_count;}
+static bool runner_row_identity(const struct host*s,int view,int*kind,int*setting,char*out,size_t cap){
+ *kind=0;*setting=-1;out[0]=0;if(view<0||view>=runner_app_total(s)||s->provider_id[0]||s->local_provider_kind||s->query[0]=='>')return false;
+ int extra=runner_extra_index(s,view);const char*value=NULL;
+ if(extra>=0){*kind=s->runner_extras[extra].kind;*setting=s->runner_extras[extra].setting;value=s->runner_extras[extra].value;if(*kind==6&&settings_search_page(*setting)<0)return false;}
+ else{int app=runner_app_index(s,view);if(app<0||app>=s->result_count||!s->results[app])return false;*kind=7;value=g_app_info_get_id(s->results[app]);if(!value||!*value)return false;}
+ if(!value||strlen(value)>=cap)return false;g_strlcpy(out,value,cap);return true;
+}
+static bool runner_painted_identity(struct host*s,int pick,bool full){
+ if(!s->filter_valid||s->filter_revision!=config_revision||strcmp(s->filtered_query,s->query)||s->runner_presented_gen!=s->runner_generation||s->runner_painted_gen!=s->runner_generation)return false;
+ char identity[1024];int kind,setting;if(!runner_row_identity(s,pick,&kind,&setting,identity,sizeof identity))return false;
+ for(int j=0;j<s->runner_hit_count;j++){const struct runner_hit*r=&s->runner_hits[j];if(r->index==pick&&(!full||r->h>=42)&&r->kind==kind&&r->setting==setting&&!strcmp(r->identity,identity))return true;}
+ return false;
+}
 static void app_page(struct host*s){int total=s->local_provider_kind?s->local_provider_count:s->provider_id[0]?1:s->result_count+s->folder_count+s->runner_extra_count;if(s->selected>=total)s->selected=total?total-1:0;if(s->mode==1){start_scroll_clamp(s);s->offset=0;return;}if(s->mode==2){int max=runner_scroll_limit(s);s->runner_scroll=CLAMP(s->runner_scroll,0,max);s->runner_scroll_target=CLAMP(s->runner_scroll_target,0,max);s->offset=0;return;}int page=s->runner_capacity>0?s->runner_capacity:7;s->offset=(s->selected/page)*page;}
 int32_t sangui_shm_catalog_prepare(uint64_t h){
  struct host*s=host(h);
@@ -2599,7 +2625,7 @@ void sangui_shm_runner_row(uint64_t h,int32_t i,int32_t y,int32_t height){
  struct host*s=host(h);int visible=sangui_shm_runner_visible(h),field=runner_bottom(s)?s->height-60:0,cap=(s->runner_capacity>0?s->runner_capacity:7)*42,span=MIN(cap,MAX(0,visible-60)),top=runner_bottom(s)?field-span:60,bottom=top+span,w=s->width;
  if(y+height<=top||y>=bottom)return;
  bool command=s->query[0]=='>',provider=s->provider_id[0]!=0,empty=(!command&&!provider&&!runner_app_total(s))||(s->local_provider_kind&&!s->local_provider_count),selected=i==s->selected;
- if(s->runner_hit_count<8&&!empty){int k=s->runner_hit_count++;s->runner_hits[k].index=i;s->runner_hits[k].y=MAX(y,top);s->runner_hits[k].h=MIN(y+height,bottom)-MAX(y,top);}
+ if(s->runner_hit_count<8&&!empty){int k=s->runner_hit_count++;s->runner_hits[k].index=i;s->runner_hits[k].y=MAX(y,top);s->runner_hits[k].h=MIN(y+height,bottom)-MAX(y,top);if(!runner_row_identity(s,i,&s->runner_hits[k].kind,&s->runner_hits[k].setting,s->runner_hits[k].identity,sizeof s->runner_hits[k].identity))s->runner_hits[k].kind=0;}
  if(!empty&&(selected||(s->py>=top&&s->py<bottom&&hover(s,8,y,w-16,height))))ui_fill(s->cr,8,y+2,w-16,height-4,7,cfg_color(C_HOVER));
  uint32_t fg=cfg_color(C_TEXT),muted=cfg_color(C_MUTED);
  if(command){
@@ -2637,18 +2663,17 @@ void sangui_shm_preview_runner_context(uint64_t h){struct host*s=host(h);if(s->r
 void sangui_shm_preview_runner_aliases(uint64_t h){struct host*s=host(h);sangui_shm_preview_runner_context(h);if(s->app_context==1){s->app_context=2;edit_shortcut_field(s,0);context_place(s);}}
 static int runner_event(struct host*s,int event){
  int pick=-1,total=s->local_provider_kind?s->local_provider_count:s->query[0]=='>'||s->provider_id[0]?1:runner_app_total(s);
- if(event&KEY){if(s->keycode==1)pick=s->selected;else if(s->keycode==2||s->keycode==3){int delta=s->keycode==2?-1:1;if(runner_bottom(s))delta=-delta;s->selected=CLAMP(s->selected+delta,0,MAX(0,total-1));runner_scroll_reveal(s);}}
+ if(event&KEY){if(s->keycode==1)pick=s->selected;else if(s->keycode==2||s->keycode==3){int delta=s->keycode==2?-1:1;if(runner_bottom(s))delta=-delta;s->selected=CLAMP(runner_keyboard_start(s,total)+delta,0,MAX(0,total-1));runner_scroll_reveal(s);}}
  if(event&CLICK){int field_y=runner_bottom(s)?s->height-60:0;if(s->click_button==0x110&&s->click_x>=s->width-52&&s->click_x<s->width-16&&s->click_y>=field_y+18&&s->click_y<field_y+42)return 1;if(s->click_x>=8&&s->click_x<s->width-8)for(int j=0;j<s->runner_hit_count;j++)if(s->click_y>=s->runner_hits[j].y&&s->click_y<s->runner_hits[j].y+s->runner_hits[j].h){pick=s->runner_hits[j].index;break;}}
  if(pick<0||pick>=total||!s->query[0])return 0;
  if(s->display&&(event&CLICK)&&(s->runner_click_gen!=s->runner_generation||s->runner_click_index!=pick))return 0;
- if(s->provider_id[0]){if((event&KEY)||(event&CLICK&&s->click_button==0x110)){
+ if(s->provider_id[0]){if(!s->filter_valid||s->filter_revision!=config_revision||strcmp(s->filtered_query,s->query))return 0;if((event&KEY)||(event&CLICK&&s->click_button==0x110)){
    if(s->local_provider_kind==4&&!local_window_pick_valid(s,pick,(event&KEY)!=0)){s->pending|=REDRAW;return 0;}
    s->selected=pick;return 4;}return 0;}
  int extra=runner_extra_index(s,pick);
  if(extra>=0){
    if((event&CLICK)&&s->click_button!=0x110)return 0;
-   if(!s->filter_valid||s->filter_revision!=config_revision||strcmp(s->filtered_query,s->query))return 0;
-   bool painted=false;for(int j=0;j<s->runner_hit_count;j++)if(s->runner_hits[j].index==pick&&s->runner_hits[j].h>=42){painted=true;break;}if(!painted)return 0;
+   if(!runner_painted_identity(s,pick,true)){s->pending|=REDRAW;return 0;}
    s->selected=pick;int kind=s->runner_extras[extra].kind;
    if(kind==6)return settings_search_page(s->runner_extras[extra].setting)>=0?7:0;
    if(!cfg_runner_provider_enabled(local_provider_id(kind)))return 0;
@@ -2656,7 +2681,7 @@ static int runner_event(struct host*s,int event){
    bool ok=g_spawn_async(NULL,argv,NULL,G_SPAWN_SEARCH_PATH|G_SPAWN_STDOUT_TO_DEV_NULL|G_SPAWN_STDERR_TO_DEV_NULL,NULL,NULL,NULL,NULL);
    if(!ok)g_strlcpy(s->notice,"Copy unavailable · install wl-clipboard",sizeof s->notice);return ok?1:0;
  }
- if(s->query[0]!='>'){pick=runner_app_index(s,pick);if(pick<0||pick>=s->result_count)return 0;}
+ if(s->query[0]!='>'){if(!runner_painted_identity(s,pick,(event&KEY)!=0)){s->pending|=REDRAW;return 0;}pick=runner_app_index(s,pick);if(pick<0||pick>=s->result_count)return 0;}
  if(s->click_button==0x111&&(event&CLICK)&&s->query[0]!='>'){open_app_context(s,g_app_info_get_id(s->results[pick]),s->click_x,s->click_y);return 0;}
  if((event&CLICK)&&s->click_button!=0x110)return 0;
  if(s->query[0]=='>'){GError*err=NULL;gchar**argv=NULL;gint argc=0;bool ok=g_shell_parse_argv(s->query+1,&argc,&argv,&err)&&argc>0&&g_spawn_async(NULL,argv,NULL,G_SPAWN_SEARCH_PATH,NULL,NULL,NULL,&err);g_strfreev(argv);if(err){snprintf(s->notice,sizeof s->notice,"Could not run command: %.130s",err->message);g_error_free(err);}return ok?1:0;}
@@ -3364,10 +3389,24 @@ int32_t sangui_shm_runner_scroll_fixture(uint64_t h,int32_t phase){struct host*s
  if(phase==0){if(s->runner_hit_count!=7)return 0;int y=s->runner_hits[0].y+s->runner_hits[0].h/2;pointer_enter(s,NULL,0,s->surface,wl_fixed_from_int(120),wl_fixed_from_int(y));pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_PRESSED);pointer_axis(s,NULL,0,WL_POINTER_AXIS_VERTICAL_SCROLL,wl_fixed_from_int(runner_bottom(s)?-9:9));pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_RELEASED);return s->runner_scroll==27&&s->runner_click_gen==0;}
  if(phase==1)return s->runner_scroll_painted==27&&s->runner_hit_count==8&&s->runner_hits[0].h==15&&s->runner_hits[7].h==27;
  if(phase==2){for(int i=0;i<8;i++){s->keycode=runner_bottom(s)?2:3;runner_event(s,KEY);}return s->selected>=9&&s->runner_scroll_target>27;}
+ if(phase==3){
+   if(s->runner_hit_count!=7||s->runner_presented_selected!=0||s->runner_scroll_painted!=0)return 0;
+   runner_scroll_set(s,126,true);s->runner_scroll=18;s->runner_scroll_from=0;s->runner_scroll_active=true;s->selected=3;
+   s->keycode=runner_bottom(s)?2:3;runner_event(s,KEY);
+   if(s->selected!=1||s->runner_scroll_active||s->runner_scroll_target!=0||s->runner_scroll!=0)return 0;
+   runner_event(s,KEY);if(s->selected!=2)return 0;s->keycode=1;return runner_event(s,KEY)==0;
+ }
+ if(phase==4){
+   if(s->selected!=2||!runner_painted_identity(s,2,true))return 0;
+   int app=runner_app_index(s,s->selected),other=runner_app_index(s,3);if(app<0||other<0||app>=s->result_count||other>=s->result_count)return 0;
+   GAppInfo*old=s->results[app];s->results[app]=s->results[other];s->keycode=1;int stale=runner_event(s,KEY);s->results[app]=old;if(stale)return 0;
+   return runner_event(s,KEY)==1;
+ }
  return 0;
 }
 static int runner_fixture_activation(struct host*s,int action){
  if(action==2){g_strlcpy(s->query,"changed",sizeof s->query);s->keycode=1;return runner_event(s,KEY);}
+ if(action==3){int i=runner_extra_index(s,s->selected);if(i<0||s->runner_extras[i].kind!=6)return 0;int old=s->runner_extras[i].setting;s->runner_extras[i].setting=(old+1)%G_N_ELEMENTS(sg_items);s->keycode=1;int result=runner_event(s,KEY);s->runner_extras[i].setting=old;return result;}
  if(action==1){for(int i=0;i<s->runner_hit_count;i++)if(s->runner_hits[i].index==s->selected){s->click_button=0x110;s->click_x=40;s->click_y=s->runner_hits[i].y+s->runner_hits[i].h/2;return runner_event(s,CLICK);}return 0;}
  s->keycode=1;return runner_event(s,KEY);
 }

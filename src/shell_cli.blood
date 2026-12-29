@@ -190,7 +190,7 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
         let h=ShmHost.preview(580,362);if h==0 {return 2u8};defer ShmHost.close(h)
         ShmHost.mode(h,2);ShmHost.query(h,std.bytes.of_str(args[1]));refresh_app_catalog(h)
         let out:[u8;512]=[0;512]
-        let action=if args.len()==3&&args[2]=="click" {1} else if args.len()==3&&args[2]=="stale" {2} else {0}
+        let action=if args.len()==3&&args[2]=="click" {1} else if args.len()==3&&args[2]=="stale" {2} else if args.len()==3&&args[2]=="identity" {3} else {0}
         if args[0]=="--runner-copy-fixture" {
             ShmHost.runner_frame(h,362,0);if draw_menu(h,2)!=1 {return 2u8}
             return if ShmHost.runner_copy_fixture(h,action)==1 {0u8} else {2u8}
@@ -350,6 +350,15 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
         defer ShmHost.close(preview)
         ShmHost.mode(preview, pm)
         if draw_menu(preview, pm) != 1 || ShmHost.save(preview, std.bytes.of_str(args[1])) != 0 { return 2u8 }
+        return 0u8
+    }
+    if args.len()==2&&args[0]=="--runner-key-reveal-fixture" {
+        let p=ShmHost.preview_scaled(RUNNER_WIDTH,runner_envelope(600),ShmHost.parse_int(std.bytes.of_str(args[1])))
+        if p==0 {return 2u8};defer ShmHost.close(p)
+        ShmHost.mode(p,2);ShmHost.query(p,std.bytes.of_str("scrollapp"));refresh_app_catalog(p)
+        ShmHost.runner_set_capacity(p,7);ShmHost.runner_frame(p,runner_envelope(600),0)
+        if draw_menu(p,2)!=1||ShmHost.runner_scroll_fixture(p,3)==0 {return 2u8}
+        if draw_menu(p,2)!=1||ShmHost.runner_scroll_fixture(p,4)==0 {return 2u8}
         return 0u8
     }
     if args.len()==4&&args[0]=="--runner-scroll-fixture" {
