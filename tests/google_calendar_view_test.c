@@ -10,5 +10,10 @@ int main(void){
  assert(!google_calendar_month_window(z,2026,12,a,b)&&!strcmp(b,"2027-01-01T05:00:00Z"));
  assert(google_calendar_month_window(z,9999,12,a,b)<0&&!a[0]&&!b[0]);
  assert(google_calendar_day_window(z,2026,2,30,times)<0&&!times[0]);
+ assert(!google_calendar_local_time_utc(z,2026,3,8,180,a)&&!strcmp(a,"2026-03-08T07:00:00Z"));
+ assert(google_calendar_local_time_utc(z,2026,3,8,150,a)<0&&!a[0]);
+ assert(google_calendar_local_time_utc(z,2026,11,1,90,a)<0&&!a[0]);
+ assert(!google_calendar_local_time_utc(z,2026,11,1,120,a)&&!strcmp(a,"2026-11-01T07:00:00Z"));
+ assert(google_calendar_local_time_utc(z,2026,2,30,0,a)<0&&!a[0]);
  g_time_zone_unref(z);g_print("PASS: Calendar month/day bounds and timed event display follow local DST\n");
 }

@@ -32,7 +32,7 @@ static gboolean credential_token(const char *s,size_t limit,const char *extra){
  if(!s)return FALSE;size_t n=strlen(s);if(!n||n>limit)return FALSE;
  for(size_t i=0;i<n;i++)if(!g_ascii_isalnum(s[i])&&!strchr(extra,s[i]))return FALSE;return TRUE;
 }
-static gboolean valid_scope(int s){return s>=1&&s<=3;}
+static gboolean valid_scope(int s){return s>0&&(s&15)==s&&(s&3)&&(!(s&4)||(s&1))&&(!(s&8)||(s&2));}
 static gboolean credentials_pack(const GoogleOAuthClient *c,const char *refresh,int scopes,GoogleSecret *packed){
  if(!c||!valid_scope(scopes)||!credential_token(c->id,256,"-._")||!g_str_has_suffix(c->id,".apps.googleusercontent.com")||
     !credential_token(c->secret,512,"-._~+/=")||!credential_token(refresh,4096,"-._~+/="))return FALSE;

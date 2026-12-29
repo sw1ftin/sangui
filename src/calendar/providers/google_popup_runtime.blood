@@ -2,7 +2,7 @@ namespace sangui
 
 priv struct GooglePopupConfig {valid:bool,enabled:bool,connected:bool,scopes:i32,connection:str,calendar:str,tasks:str}
 priv fn google_popup_demand(c:GooglePopupConfig,visible:bool,provider:i32)->bool {
-    c.valid&&c.enabled&&c.connected&&visible&&google_job_identity(c.connection)&&c.scopes>=1&&c.scopes<=3&&(provider==1||provider==2)&&(c.scopes&provider)!=0
+    c.valid&&c.enabled&&c.connected&&visible&&google_job_identity(c.connection)&&remote_scopes_valid(c.scopes)&&(provider==1||provider==2)&&(c.scopes&provider)!=0
 }
 priv fn google_popup_source(c:GoogleCatalog,selected:str)->str {
     if !c.complete {return ""}
@@ -25,7 +25,7 @@ priv extern service GooglePopupHost {
 priv fn google_popup_empty_config()->GooglePopupConfig {GooglePopupConfig{valid:false,enabled:false,connected:false,scopes:0,connection:"",calendar:"",tasks:""}}
 priv fn google_popup_parse_config(flags:[i32],data:[u8])->GooglePopupConfig {
     let invalid=google_popup_empty_config()
-    if flags.len()!=3||flags[0]<0||flags[0]>1||flags[1]<0||flags[1]>1||flags[2]<0||flags[2]>3||data.len()>1059 {return invalid}
+    if flags.len()!=3||flags[0]<0||flags[0]>1||flags[1]<0||flags[1]>1||flags[2]!=0&&!remote_scopes_valid(flags[2])||data.len()>1059 {return invalid}
     let fields:Vec<str>=[];let at=0u64
     for i in 0..data.len() {
         if data[i]==0 {fields.push(std.text.from_utf8_lossy(data[at..i]));at=i+1}
@@ -42,16 +42,16 @@ priv fn google_popup_same_config(a:GooglePopupConfig,b:GooglePopupConfig)->bool 
     a.valid==b.valid&&a.enabled==b.enabled&&a.connected==b.connected&&a.scopes==b.scopes&&a.connection==b.connection&&a.calendar==b.calendar&&a.tasks==b.tasks
 }
 
-priv struct GooglePopupRuntime {config:GooglePopupConfig,month:WidgetMonth,generation:u64,jobs:u64,stage:i32,status:i32,chosen:bool,calendar:RemoteSnapshot,tasks:RemoteSnapshot,catalog:GoogleCatalog,flow:GoogleReadFlow}
+priv struct GooglePopupRuntime {config:GooglePopupConfig,month:WidgetMonth,generation:u64,jobs:u64,refresh_at:i64,stage:i32,status:i32,chosen:bool,calendar:RemoteSnapshot,tasks:RemoteSnapshot,catalog:GoogleCatalog,calendar_catalog:GoogleCatalog,tasks_catalog:GoogleCatalog,flow:GoogleReadFlow}
 priv fn google_popup_runtime()->GooglePopupRuntime {
     let source=RemoteSource{provider:1,connection:"",source:""}
     let catalog=google_catalog("",1)
-    GooglePopupRuntime{config:google_popup_empty_config(),month:WidgetMonth{year:0,month:0},generation:0,jobs:0,stage:0,status:0,chosen:false,
-        calendar:remote_snapshot(source),tasks:remote_snapshot(RemoteSource{provider:2,connection:"",source:""}),catalog:catalog.clone(),flow:google_read_flow_catalog(catalog,0,0,false)}
+    GooglePopupRuntime{config:google_popup_empty_config(),month:WidgetMonth{year:0,month:0},generation:0,jobs:0,refresh_at:0,stage:0,status:0,chosen:false,
+        calendar:remote_snapshot(source),tasks:remote_snapshot(RemoteSource{provider:2,connection:"",source:""}),catalog:catalog.clone(),calendar_catalog:catalog.clone(),tasks_catalog:google_catalog("",2),flow:google_read_flow_catalog(catalog,0,0,false)}
 }
 priv fn google_popup_close(mut r:GooglePopupRuntime) needs {GoogleJobsHost} {
     if r.jobs!=0 {GoogleJobsHost.close(r.jobs)}
-    r=google_popup_runtime()
+    let generation=r.generation;r=google_popup_runtime();r.generation=generation
 }
 priv fn google_popup_start_catalog(mut r:GooglePopupRuntime,provider:i32) {
     r.catalog=google_catalog(r.config.connection,provider)
@@ -77,7 +77,7 @@ priv fn google_popup_start_rows(mut r:GooglePopupRuntime,provider:i32,source:str
     }
     r.flow.valid
 }
-priv fn google_popup_tick(mut r:GooglePopupRuntime,visible:bool,month:WidgetMonth,observed:i64)->bool needs {GooglePopupHost,GoogleJobsHost} {
+priv fn google_popup_tick_edit(mut r:GooglePopupRuntime,visible:bool,month:WidgetMonth,observed:i64,editing:bool)->bool needs {GooglePopupHost,GoogleJobsHost} {
     if !visible {if r.jobs==0&&!r.config.valid {return false};google_popup_close(mut r);return true}
     let c=google_popup_config()
     if !google_popup_same_config(r.config,c)||r.month!=month {
@@ -88,13 +88,20 @@ priv fn google_popup_tick(mut r:GooglePopupRuntime,visible:bool,month:WidgetMont
         }
         return true
     }
-    if r.stage==0||r.jobs==0 {return false}
+    if r.stage==0 {
+        if r.jobs!=0&&!editing&&r.refresh_at>0&&observed>=r.refresh_at&&r.status==0 {
+            r.generation=r.generation+1;r.chosen=false;r.refresh_at=0;google_popup_start_catalog(mut r,if google_popup_demand(r.config,true,1) {1} else {2});return true
+        }
+        return false
+    }
+    if r.jobs==0 {return false}
     let stage=r.stage;let provider=if stage<3 {1} else {2}
     let tick=google_read_tick(r.jobs,mut r.flow,r.generation,true,true,observed)
     if tick.phase==GOOGLE_READ_RUNNING {return false}
     if tick.phase!=GOOGLE_READ_COMPLETE {r.status=tick.status;r.stage=0;return true}
     if stage==1||stage==3 {
         if !google_read_commit_catalog(mut r.catalog,r.flow,r.generation) {r.status=7;r.stage=0;return true}
+        if provider==1i32 {r.calendar_catalog=r.catalog.clone()} else {r.tasks_catalog=r.catalog.clone()}
         let selected=google_popup_source(r.catalog,if provider==1 {r.config.calendar.clone()} else {r.config.tasks.clone()})
         if selected=="" {r.chosen=true;google_popup_advance(mut r,provider)}
         else if !google_popup_start_rows(mut r,provider,selected) {r.status=7;r.stage=0}
@@ -102,8 +109,10 @@ priv fn google_popup_tick(mut r:GooglePopupRuntime,visible:bool,month:WidgetMont
         let committed=if provider==1 {google_read_commit_events(mut r.calendar,r.flow,r.generation)} else {google_read_commit_events(mut r.tasks,r.flow,r.generation)}
         if committed {google_popup_advance(mut r,provider)} else {r.status=7;r.stage=0}
     }
+    if r.stage==0&&r.status==0 {r.refresh_at=observed+120}
     true
 }
+priv fn google_popup_tick(mut r:GooglePopupRuntime,visible:bool,month:WidgetMonth,observed:i64)->bool needs {GooglePopupHost,GoogleJobsHost} {google_popup_tick_edit(mut r,visible,month,observed,false)}
 priv fn google_popup_visible_rows(r:GooglePopupRuntime,date:AgendaDate)->Vec<RemoteEntry> needs {GooglePopupHost} {
     let rows:Vec<RemoteEntry>=[]
     if !r.config.enabled||!r.config.connected||r.month.year!=date.year||r.month.month!=date.month {return rows}
@@ -113,18 +122,35 @@ priv fn google_popup_visible_rows(r:GooglePopupRuntime,date:AgendaDate)->Vec<Rem
     rows
 }
 
-priv struct GooglePopupRow {title:str,detail:str,task:bool,done:bool}
+priv fn google_popup_snapshot(r:GooglePopupRuntime,provider:i32)->RemoteSnapshot {if provider==1 {r.calendar.clone()} else {r.tasks.clone()}}
+priv fn google_popup_catalog(r:GooglePopupRuntime,provider:i32)->GoogleCatalog {if provider==1i32 {r.calendar_catalog.clone()} else {r.tasks_catalog.clone()}}
+priv fn google_popup_write_gate(r:GooglePopupRuntime)->RemoteGate {
+    let g=remote_gate();g.enabled=r.config.enabled;g.authorized=r.config.connected;g.scopes=r.config.scopes;g.generation=r.generation;g.inflight=r.stage!=0;g.status=if r.status==0 {1} else {3};g
+}
+priv fn google_popup_can_write(r:GooglePopupRuntime,provider:i32)->bool {
+    if provider<1||provider>2 {return false};let snapshot=google_popup_snapshot(r,provider);let catalog=google_popup_catalog(r,provider)
+    remote_write_plan(google_popup_write_gate(r),snapshot,"","",1,true,google_write_source_writable(catalog,snapshot))==1
+}
+priv fn google_popup_write_row(r:GooglePopupRuntime,provider:i32,row:RemoteEntry,op:i32)->bool {
+    if !google_popup_can_write(r,provider) {return false};let snapshot=google_popup_snapshot(r,provider)
+    remote_write_plan(google_popup_write_gate(r),snapshot,row.id,row.revision,op,true,true)==1
+}
+priv struct GooglePopupRow {title:str,detail:str,task:bool,done:bool,provider:i32,id:str,revision:str,editable:bool,deletable:bool}
 priv fn google_popup_time(timestamp:i64)->str needs {GooglePopupHost} {
     let raw:[i32;4]=[0;4];if GooglePopupHost.local(timestamp,mut raw)!=0||raw[3]<0||raw[3]>=1440 {return ""}
     let h=raw[3]/60;let m=raw[3]%60
     "${if h<10 {"0"}else{""}}${h}:${if m<10 {"0"}else{""}}${m}"
 }
-priv fn google_popup_present(r:GooglePopupRuntime,date:AgendaDate)->Vec<GooglePopupRow> needs {GooglePopupHost} {
+priv fn google_popup_present(r:GooglePopupRuntime,date:AgendaDate,today:AgendaDate)->Vec<GooglePopupRow> needs {GooglePopupHost} {
     let rows:Vec<GooglePopupRow>=[]
-    for row in google_popup_visible_rows(r,date) {
+    let visible=google_popup_visible_rows(r,date)
+    if date==today&&r.config.enabled&&r.config.connected&&r.tasks.complete {for task in r.tasks.rows {if task.kind==REMOTE_TASK&&task.start==0&&!task.deleted {visible.push(task.clone())}}}
+    for row in visible {
         let when=if row.kind==REMOTE_TIMED {google_popup_time(row.start)} else {""}
-        let detail=if row.kind==REMOTE_TASK {if row.completed {"Google Tasks · completed · read-only"} else {"Google Tasks · read-only"}} else if when!="" {"${when} · Google Calendar · read-only"} else {"Google Calendar · read-only"}
-        rows.push(GooglePopupRow{title:row.title.clone(),detail:move detail,task:row.kind==REMOTE_TASK,done:row.completed})
+        let provider=if row.kind==REMOTE_TASK {2} else {1};let editable=google_popup_write_row(r,provider,row,2);let deletable=google_popup_write_row(r,provider,row,3)
+        let suffix=if editable {""} else {" · read-only"}
+        let detail=if provider==2 {if row.completed {"Google Tasks · completed${suffix}"} else {"Google Tasks${suffix}"}} else if when!="" {"${when} · Google Calendar${suffix}"} else {"Google Calendar${suffix}"}
+        rows.push(GooglePopupRow{title:row.title.clone(),detail:move detail,task:provider==2,done:row.completed,provider:provider,id:row.id.clone(),revision:row.revision.clone(),editable:editable,deletable:deletable})
     }
     rows
 }
@@ -141,6 +167,6 @@ priv fn google_popup_status(r:GooglePopupRuntime)->str {
     if r.status==4 {return "Google: unlock keyring or reconnect"}
     if r.status!=0 {return "Google: could not refresh"}
     if r.chosen {return "Google: choose a source in Settings"}
-    if r.calendar.complete||r.tasks.complete {return "Google · read-only"}
+    if r.calendar.complete||r.tasks.complete {return if google_popup_can_write(r,1)||google_popup_can_write(r,2) {"Google · connected"} else {"Google · read-only"}}
     ""
 }

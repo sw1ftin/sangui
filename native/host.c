@@ -266,6 +266,7 @@ struct host {
     int input_context,input_context_x,input_context_y,input_context_w,input_context_h;
     bool focused,caret_on,editor_entry_active,entry_focus,preview_caret_explicit,agenda_repeat_open,agenda_scroll_frames,agenda_tab_allowed;
     int64_t agenda_axis_value;
+    int agenda_remote_phase,agenda_remote_width,agenda_remote_height,agenda_remote_scale;uint64_t agenda_remote_generation,agenda_remote_presented,agenda_remote_pressed;
     uint64_t caret_deadline;
     unsigned cursor[2],anchor[2];
     struct paste_transport *paste;
@@ -563,11 +564,12 @@ static void google_present_invalidate(struct host*s){
  if(s->settings_press_active){s->settings_press_active=false;s->settings_press_cancelled=true;}
  s->pending&=~(KEY|CLICK);
 }
+static void agenda_remote_geometry_changed(struct host*s);
 static void recompute_scale(struct host *s) {
     int scale = 1;
     for (int i = 0; i < OUTPUT_COUNT; ++i)
         if (s->outputs[i].entered && s->outputs[i].scale > scale) scale = s->outputs[i].scale;
-    if (s->scale != scale) { google_present_invalidate(s);s->scale = scale; s->pending |= REDRAW; }
+    if (s->scale != scale) { google_present_invalidate(s);s->scale = scale;agenda_remote_geometry_changed(s); s->pending |= REDRAW; }
 }
 // Probe hosts have no entered surface, so scale recomputation alone cannot
 // wake the runtime when compositor metadata arrives after connector discovery.
@@ -647,6 +649,8 @@ static void surface_leave(void *d, struct wl_surface *wl, struct wl_output *o) {
  if(s->mode==171)for(int i=0;i<OUTPUT_COUNT;i++)if(s->outputs[i].wl==o&&!strcmp(s->outputs[i].connector,s->recording_target)){s->recording_surface_entered=0;s->pending|=REDRAW;}
 }
 static const struct wl_surface_listener surface_listener = { .enter = surface_enter, .leave = surface_leave };
+static bool agenda_remote_ready(struct host*s,int phase){return s&&s->mode==74&&(phase==2||phase==3)&&phase==s->agenda_remote_phase&&s->agenda_remote_generation&&s->agenda_remote_presented==s->agenda_remote_generation&&s->width>=300&&s->height>=220&&s->agenda_remote_width==s->width&&s->agenda_remote_height==s->height&&s->agenda_remote_scale==s->scale;}
+static void agenda_remote_geometry_changed(struct host*s){if(s->mode==74&&s->agenda_remote_phase){s->agenda_remote_presented=s->agenda_remote_pressed=0;s->editor_head=s->editor_tail=0;s->pending&=~CLICK;}}
 static void configure(void *d, struct zwlr_layer_surface_v1 *layer, uint32_t serial, uint32_t w, uint32_t h) {
     struct host *s = d;
     zwlr_layer_surface_v1_ack_configure(layer, serial);
@@ -657,7 +661,7 @@ static void configure(void *d, struct zwlr_layer_surface_v1 *layer, uint32_t ser
     bool changed=!s->configured||s->width!=(int)w||s->height!=height;
     s->width=(int)w;s->height=height;
     s->configured=true;
-    if(changed){google_present_invalidate(s);if(s->mode==74){s->control_down=false;s->pending&=~CLICK;s->editor_head=s->editor_tail=0;s->agenda_axis_value=0;}if(s->mode==71){s->agent_pressed=false;s->agent_axis=0;s->editor_head=s->editor_tail=0;s->agent_render_revision++;}if(s->mode==4||s->mode==6){s->tray_scroll_valid=s->tray_menu_pressed=false;s->tray_press_token=s->pressed_tray=0;s->tray_dragged=false;s->pending&=~CLICK;}s->pending|=REDRAW;}
+    if(changed){google_present_invalidate(s);agenda_remote_geometry_changed(s);if(s->mode==74){s->control_down=false;s->pending&=~CLICK;s->editor_head=s->editor_tail=0;s->agenda_axis_value=0;}if(s->mode==71){s->agent_pressed=false;s->agent_axis=0;s->editor_head=s->editor_tail=0;s->agent_render_revision++;}if(s->mode==4||s->mode==6){s->tray_scroll_valid=s->tray_menu_pressed=false;s->tray_press_token=s->pressed_tray=0;s->tray_dragged=false;s->pending&=~CLICK;}s->pending|=REDRAW;}
 }
 static void layer_closed(void *d, struct zwlr_layer_surface_v1 *l) { (void)l; ((struct host *)d)->pending |= CLOSED; }
 static const struct zwlr_layer_surface_v1_listener layer_listener = { .configure = configure, .closed = layer_closed };
@@ -957,9 +961,11 @@ static void settings_mark_presented(struct host*s){
 static bool settings_places_presented(struct host*s,bool keyboard){return settings_present_matches(s,SG_PLACES)&&s->places_present_revision==config_revision&&s->places_present_form==s->settings_place_form&&s->places_present_offset==s->settings_place_painted&&(!keyboard||s->places_present_selected==s->selected);}
 static bool settings_prefs_presented(struct host*s,bool keyboard){return settings_present_matches(s,s->settings_tab)&&s->prefs_present_revision==s->prefs.revision&&s->prefs_present_offset==s->prefs_scroll_painted&&(!keyboard||s->prefs_present_selected==s->prefs.selected);}
 static int settings_update_target(struct host*s,int x,int y){return settings_present_matches(s,SG_UPDATES)&&s->update_presented_revision==updates_revision()?sangui_shm_host_update_target(x-settings_origin(s),y):0;}
-static bool settings_restart_blocked(struct host*s){return s->embedded_guard_owner||sangui_shm_display_edit_pending()||input_edit_apply_pending()||recording_sessions||plugin_settings_pending(s->plugin_settings)||plugin_panel_pending();}
+static bool google_write_active;
+void sangui_shm_google_write_active(int32_t active){google_write_active=active!=0;}
+static bool settings_restart_blocked(struct host*s){return google_write_active||s->embedded_guard_owner||sangui_shm_display_edit_pending()||input_edit_apply_pending()||recording_sessions||plugin_settings_pending(s->plugin_settings)||plugin_panel_pending();}
 static void settings_update_request(struct host*s,int action){
- if(action==4&&settings_restart_blocked(s)){g_strlcpy(s->notice,"Finish the active operation before restarting.",sizeof s->notice);return;}
+ if(action==4&&settings_restart_blocked(s)){g_strlcpy(s->notice,google_write_active?"Wait for the Google update to finish before restarting.":"Finish the active operation before restarting.",sizeof s->notice);s->pending|=REDRAW;return;}
  if(sangui_shm_host_update_action(action,s->update_presented_revision))s->settings_present_valid=false;
 }
 
@@ -1416,6 +1422,7 @@ static void hover_update(struct host*s){
 }
 static bool hover(struct host*s,int x,int y,int w,int h){return s->inside&&s->px>=x&&s->px<x+w&&s->py>=y&&s->py<y+h;}
 static void editor_event_at(struct host*s,unsigned kind,int x,int y){
+ if(s->mode==74&&kind==8&&(s->agenda_remote_phase==2||s->agenda_remote_phase==3)&&!agenda_remote_ready(s,s->agenda_remote_phase))return;
  uint64_t event=((uint64_t)kind<<32)|((uint64_t)(uint16_t)x<<16)|(uint16_t)y;
  bool editor_input_event=s->mode==7;
  /* Motion without a press only changes hover. Coalesce consecutive hover
@@ -1674,7 +1681,12 @@ static void pointer_button(void *d, struct wl_pointer *p, uint32_t serial, uint3
       if(control_valid&&s->agent_pressed&&!s->agent_shift&&s->inside&&s->agent_press_revision==s->agent_render_revision&&abs(s->px-s->press_x)<=6&&abs(s->py-s->press_y)<=6)editor_event(s,26);
       s->agent_pressed=false;return;
     }
-    if(s->mode==74||s->mode==76){if(button==0x110&&state==WL_POINTER_BUTTON_STATE_RELEASED){if(s->mode==74&&s->inside&&s->editor_entry_active&&input_click(s,s->px,s->py))return;if(control_valid){s->click_x=s->px;s->click_y=s->py;s->click_button=button;s->pending|=CLICK;}}return;}
+    if(s->mode==74||s->mode==76){
+      if(s->mode==74&&button==0x110&&(s->agenda_remote_phase==2||s->agenda_remote_phase==3)){
+        if(state==WL_POINTER_BUTTON_STATE_PRESSED)s->agenda_remote_pressed=agenda_remote_ready(s,s->agenda_remote_phase)?s->agenda_remote_generation:0;
+        else if(state==WL_POINTER_BUTTON_STATE_RELEASED){bool accepted=s->agenda_remote_pressed&&s->agenda_remote_pressed==s->agenda_remote_generation&&agenda_remote_ready(s,s->agenda_remote_phase);s->agenda_remote_pressed=0;if(!accepted)return;}
+      }
+      if(button==0x110&&state==WL_POINTER_BUTTON_STATE_RELEASED){if(s->mode==74&&s->inside&&s->editor_entry_active&&input_click(s,s->px,s->py))return;if(control_valid){s->click_x=s->px;s->click_y=s->py;s->click_button=button;s->pending|=CLICK;}}return;}
     if(s->mode==1&&state==WL_POINTER_BUTTON_STATE_PRESSED)start_code_event(s,0,false);
     if(s->mode==7){if(button==0x110){if(s->editor_entry_active&&input_click(s,s->px,s->py))return;s->editor_down=state==WL_POINTER_BUTTON_STATE_PRESSED;editor_event(s,s->editor_down?1:3);}return;}
     if(s->mode==72){

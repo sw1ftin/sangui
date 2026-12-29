@@ -12,9 +12,10 @@ static bool source(const char *s){
  for(const char*p=s;*p;p=g_utf8_next_char(p))if(g_unichar_iscntrl(g_utf8_get_char(p)))return false;
  return true;
 }
+bool google_calendar_scopes_valid(int scopes){return scopes>0&&(scopes&15)==scopes&&(scopes&3)&&(!(scopes&4)||(scopes&1))&&(!(scopes&8)||(scopes&2));}
 static bool valid(const GoogleCalendarConfig*c){
  if(!c||!memchr(c->connection,0,sizeof c->connection)||!memchr(c->calendar,0,sizeof c->calendar)||!memchr(c->tasks,0,sizeof c->tasks))return false;
- if(c->scopes<0||c->scopes>3||((c->enabled||c->connected||*c->connection)&&c->scopes==0))return false;
+ if((c->scopes!=0&&!google_calendar_scopes_valid(c->scopes))||((c->enabled||c->connected||*c->connection)&&c->scopes==0))return false;
  if((*c->connection&&!identity(c->connection))||(c->connected&&!*c->connection)||(!c->connected&&(*c->calendar||*c->tasks)))return false;
  return source(c->calendar)&&source(c->tasks)&&(!*c->calendar||c->scopes&1)&&(!*c->tasks||c->scopes&2);
 }

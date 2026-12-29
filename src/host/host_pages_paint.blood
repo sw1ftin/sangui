@@ -59,7 +59,7 @@ priv struct HostPageState {
 priv fn hp_body(h:u64,page:i32,s:HostPageState) needs {HostPagePaint} {
     if page==35 {
         hp_row(h,"Google sync","Optional, off by default",128,40,0)
-        hp_row(h,"Read access","Read-only items appear in your calendar",172,40,1)
+        hp_row(h,"Access","Choose read or edit before connecting",172,40,1)
         hp_row(h,"Desktop OAuth client",if s.google_file {"File selected"} else {"Desktop client JSON"},216,40,2)
         hp_row(h,"Account","Opens your browser for consent",260,40,3)
         hp_row(h,"Remove connection","Remove locally stored authorization",304,40,4)
@@ -67,7 +67,7 @@ priv fn hp_body(h:u64,page:i32,s:HostPageState) needs {HostPagePaint} {
         hp_row(h,"Available sources","Explicit refresh may unlock the keyring",392,40,6)
         hp_row(h,"Calendar","Source for remote events",436,40,7)
         hp_row(h,"Task list","Source for remote tasks",480,40,8)
-        let state=if !s.google_ready {"Invalid local configuration"} else if s.google_kind==1 {"Waiting for browser consent…"} else if s.google_kind==2 {"Removing local authorization…"} else if s.google_kind==3 {"Loading sources…"} else if s.google_status!=0 {"Google operation did not complete"} else if !s.google_capable {"Optional curl / Secret Service support unavailable"} else if !s.google_enabled {if s.google_connected {"Off · connection retained locally"} else {"Off"}} else if s.google_connected {"Connected · read access only"} else {"Not connected"}
+        let state=if !s.google_ready {"Invalid local configuration"} else if s.google_kind==1 {"Waiting for browser consent…"} else if s.google_kind==2 {"Removing local authorization…"} else if s.google_kind==3 {"Loading sources…"} else if s.google_status!=0 {"Google operation did not complete"} else if !s.google_capable {"Optional curl / Secret Service support unavailable"} else if !s.google_enabled {if s.google_connected {"Off · connection retained locally"} else {"Off"}} else if s.google_connected {"Connected · selected access"} else {"Not connected"}
         hp_fit(h,state,20,523,560,24,13,1,5)
         hp_fit(h,"Authorization stays in Secret Service, never in the config.",20,548,560,16,12,0,5)
     } else if page==12 {

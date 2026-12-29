@@ -60,15 +60,18 @@ priv fn agenda_paint_row(h:u64,r:Rect,item:AgendaItem,twelve:bool,names:ClockNam
     if ShmHost.semantic_icon(h,std.bytes.of_str("trash"),del.x+9,del.y+9,16,muted)==0 {widget_center(h,"×",del.x,del.y,del.w,del.h,16,1,muted)}
     let del_tip=agenda_clip_rect(del,clip);ShmHost.control_tip(h,del_tip.x,del_tip.y,del_tip.w,del_tip.h,std.bytes.of_str("Delete item"))
 }
-priv fn agenda_paint_remote(h:u64,r:Rect,item:GooglePopupRow,focused:bool) needs {ShmHost} {
+priv fn agenda_paint_remote(h:u64,r:Rect,item:GooglePopupRow,focused:bool,clip:Rect) needs {ShmHost} {
     ShmHost.home_round(h,r.x,r.y,r.w,r.h,6,if focused {7} else {2},0)
     if ShmHost.semantic_icon(h,std.bytes.of_str(if item.task {"check"} else {"calendar"}),r.x+8,r.y+8,18,ShmHost.color(5))==0 {widget_center(h,"•",r.x+8,r.y+7,18,20,13,1,ShmHost.color(5))}
-    widget_label(h,item.title,r.x+38,r.y+1,r.w-46,20,13,1,ShmHost.color(if item.done {5} else {4}))
-    widget_label(h,item.detail,r.x+38,r.y+19,r.w-46,14,10,0,ShmHost.color(5))
+    let reduced=if item.deletable {34} else {0}
+    if item.editable {let body=Rect{x:r.x,y:r.y,w:r.w-reduced,h:r.h};agenda_row_button(h,body,clip);let tip=agenda_clip_rect(body,clip);ShmHost.control_tip(h,tip.x,tip.y,tip.w,tip.h,std.bytes.of_str("Edit Google item"))}
+    widget_label(h,item.title,r.x+38,r.y+1,r.w-46-reduced,20,13,1,ShmHost.color(if item.done {5} else {4}))
+    widget_label(h,item.detail,r.x+38,r.y+19,r.w-46-reduced,14,10,0,ShmHost.color(5))
+    if item.deletable {let del=Rect{x:r.x+r.w-34,y:r.y,w:34,h:r.h};agenda_row_button(h,del,clip);if ShmHost.semantic_icon(h,std.bytes.of_str("trash"),del.x+9,del.y+9,16,ShmHost.color(5))==0 {widget_center(h,"×",del.x,del.y,del.w,del.h,16,1,ShmHost.color(5))};let tip=agenda_clip_rect(del,clip);ShmHost.control_tip(h,tip.x,tip.y,tip.w,tip.h,std.bytes.of_str("Delete Google item"))}
 }
 // Caller has begun the actual Cairo buffer. The existing calendar body will
 // draw alongside this section on a wide output; no separate surface or timer.
-priv fn agenda_paint_list(h:u64,s:AgendaState,v:AgendaView,g:AgendaGeometry,valid:bool,date_label:str,notice:str,twelve:bool,names:ClockNames,remote:[GooglePopupRow],remote_status:str) needs {ShmHost} {
+priv fn agenda_paint_list(h:u64,s:AgendaState,v:AgendaView,g:AgendaGeometry,valid:bool,date_label:str,notice:str,twelve:bool,names:ClockNames,remote:[GooglePopupRow],remote_status:str,remote_action:bool) needs {ShmHost} {
     let r=g.list
     if r.w==0 {return}
     if r.x>0 {ShmHost.rect(h,r.x,12,1,r.h-24,ShmHost.color(6))}
@@ -147,14 +150,14 @@ priv fn agenda_paint_list(h:u64,s:AgendaState,v:AgendaView,g:AgendaGeometry,vali
         for i in offset.to_i32()/36..count {
             let row=agenda_pixel_row(g,i,offset);if row.y>=clip.y+clip.h {break}
             if i.to_u64()<ids.len() {let index=agenda_find(s,ids[i.to_u64()]);if index>=0 {agenda_paint_row(h,row,s.items[index.to_u64()],twelve,names,clip,v.scroll.focus==i)}}
-            else {agenda_paint_remote(h,row,remote[i.to_u64()-ids.len()],v.scroll.focus==i)}
+            else {agenda_paint_remote(h,row,remote[i.to_u64()-ids.len()],v.scroll.focus==i,clip)}
         }
         ShmHost.start_unclip(h)
         if content>clip.h&&clip.h>0 {
             let thumb=std.num.max(12,clip.h*clip.h/content);let y=clip.y+(offset*(clip.h-thumb).to_f64()/(content-clip.h).to_f64()).to_i32()
             ShmHost.paint_round(h,clip.x+clip.w-3,clip.y,3,clip.h,2,ShmHost.color(6));ShmHost.paint_round(h,clip.x+clip.w-3,y,3,thumb,2,ShmHost.color(5))
         }
-        if remote_status!="" {widget_label(h,remote_status,r.x+12,r.h-64,r.w-24,16,10,0,ShmHost.color(5))}
+        if remote_status!="" {widget_label(h,remote_status,r.x+12,r.h-64,r.w-if remote_action {112} else {24},16,10,0,ShmHost.color(5))}
     }
     let can_add=s.items.len()<AGENDA_LIMIT&&s.next_id<4294967295u32
     agenda_action_button(h,g.add_event,"+ Event",can_add,false);agenda_action_button(h,g.add_task,"+ Task",can_add,false)
@@ -174,7 +177,7 @@ priv fn agenda_preview(path:str,w:i32,h:i32,scale:i32,kind:i32)->u8 needs {ShmHo
     }
     if kind==2 {view.confirm_id=2}
     if ShmHost.begin(handle)<=0 {return 2u8}
-    ShmHost.fill(handle,ShmHost.color(1));agenda_paint_list(handle,state,view,agenda_geometry(w,h,true),kind!=3,widget_clock_date(28,12,0,true),"",false,clock_locale_resolve(std.time.at_offset(std.time.Timestamp{ns:1798416000000000000},0),"en").names,[],"")
+    ShmHost.fill(handle,ShmHost.color(1));agenda_paint_list(handle,state,view,agenda_geometry(w,h,true),kind!=3,widget_clock_date(28,12,0,true),"",false,clock_locale_resolve(std.time.at_offset(std.time.Timestamp{ns:1798416000000000000},0),"en").names,[],"",false)
     if ShmHost.present(handle)<0||ShmHost.save(handle,std.bytes.of_str(path))!=0 {return 2u8}
     0u8
 }

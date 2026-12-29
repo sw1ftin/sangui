@@ -1,0 +1,150 @@
+namespace sangui
+
+priv extern service GoogleEditorHost {
+    fn utc(year:i32,month:i32,day:i32,minute:i32,mut out:[u8])->i32 = "sangui_shm_google_editor_utc"
+    fn identity(mut out:[u8])->i32 = "sangui_shm_google_editor_identity"
+}
+priv struct GoogleEditor {phase:i32,provider:i32,operation:i32,source:RemoteSource,source_label:str,generation:u64,scopes:i32,selection:str,presented:bool,row:RemoteEntry,title:str,schedule:str,completed:bool,notice:str,review_title:str,review_schedule:str,review_apply:bool}
+priv fn google_editor_empty()->GoogleEditor {
+    GoogleEditor{phase:0,provider:0,operation:0,source:RemoteSource{provider:0,connection:"",source:""},source_label:"",generation:0,scopes:0,selection:"",presented:false,row:google_entry_invalid().entry,title:"",schedule:"",completed:false,notice:"",review_title:"",review_schedule:"",review_apply:false}
+}
+priv fn google_editor_parts(text:str,separator:str)->Vec<str> {
+    let parts:Vec<str>=[];let at=0u64;let i=0u64
+    while i+separator.len()<=text.len() {
+        if text[i..i+separator.len()].clone()==separator {parts.push(std.text.trim(text[at..i].clone()));at=i+separator.len();i=at} else {i=i+1}
+    }
+    parts.push(std.text.trim(text[at..text.len()].clone()));parts
+}
+priv fn google_editor_utc(day:AgendaDate,minute:i32)->str needs {GoogleEditorHost} {
+    let out=Vec.filled<u8>(65,0);if GoogleEditorHost.utc(day.year,day.month,day.day,minute,mut out.view_of_mut())!=0 {return ""}
+    google_popup_range_text(out.view_of())
+}
+priv fn google_editor_time(text:str)->i32 {
+    let b=std.bytes.of_str(text);if b.len()!=5||b[2]!=58||b[0]<48||b[0]>57||b[1]<48||b[1]>57||b[3]<48||b[3]>57||b[4]<48||b[4]>57 {return -1}
+    let hour=(b[0]-48).to_i32()*10+(b[1]-48).to_i32();let minute=(b[3]-48).to_i32()*10+(b[4]-48).to_i32()
+    if hour>=24||minute>=60 {-1} else {hour*60+minute}
+}
+priv struct GoogleSchedule {valid:bool,kind:i32,start:str,end:str}
+priv fn google_editor_schedule(provider:i32,text:str)->GoogleSchedule needs {GoogleEditorHost} {
+    let invalid=GoogleSchedule{valid:false,kind:0,start:"",end:""};let t=std.text.trim(text)
+    if provider==2 {
+        if t=="" {return GoogleSchedule{valid:true,kind:3,start:"",end:""}}
+        let d=agenda_parse_date_input(t);if agenda_ordinal(d)==0 {return invalid};return GoogleSchedule{valid:true,kind:3,start:agenda_iso_date(d),end:""}
+    }
+    if provider!=1 {return invalid};let parts=google_editor_parts(t," / ")
+    if parts.len()==1||parts.len()==2 {
+        let first=agenda_parse_date_input(parts[0]);let last=if parts.len()==1 {first} else {agenda_parse_date_input(parts[1])}
+        let a=agenda_ordinal(first);let b=agenda_ordinal(last)
+        if a>0&&b>=a&&b<3652059 {return GoogleSchedule{valid:true,kind:1,start:agenda_iso_date(first),end:agenda_iso_date(agenda_ordinal_date(b+1))}}
+    }
+    if parts.len()!=2 {return invalid};let a=google_editor_parts(parts[0]," ");let b=google_editor_parts(parts[1]," ")
+    if a.len()!=2||b.len()!=2 {return invalid};let ad=agenda_parse_date_input(a[0]);let bd=agenda_parse_date_input(b[0]);let am=google_editor_time(a[1]);let bm=google_editor_time(b[1]);let ao=agenda_ordinal(ad);let bo=agenda_ordinal(bd)
+    if ao==0||bo<ao||am<0||bm<0||bo==ao&&bm<=am {return invalid}
+    let start=google_editor_utc(ad,am);let end=google_editor_utc(bd,bm);if start==""||end==""||start>=end {return invalid}
+    GoogleSchedule{valid:true,kind:2,start:move start,end:move end}
+}
+priv fn google_editor_local(timestamp:i64)->str needs {GooglePopupHost} {
+    let out:[i32;4]=[0;4];if GooglePopupHost.local(timestamp,mut out)!=0 {return ""}
+    let day=AgendaDate{year:out[0],month:out[1],day:out[2]};let minute=out[3]
+    if agenda_ordinal(day)==0||minute<0||minute>=1440 {return ""}
+    "${agenda_iso_date(day)} ${agenda_pad(minute/60)}:${agenda_pad(minute%60)}"
+}
+priv fn google_editor_row_schedule(row:RemoteEntry)->str needs {GooglePopupHost} {
+    if row.kind==REMOTE_TASK {return if row.start==0 {""} else {agenda_iso_date(agenda_ordinal_date(row.start.to_i32()))}}
+    if row.kind==REMOTE_ALL_DAY {
+        let start=agenda_iso_date(agenda_ordinal_date(row.start.to_i32()));let end=agenda_iso_date(agenda_ordinal_date((row.end-1).to_i32()))
+        return if start==end {start} else {"${start} / ${end}"}
+    }
+    if row.kind==REMOTE_TIMED {return "${google_editor_local(row.start)} / ${google_editor_local(row.end)}"}
+    ""
+}
+priv fn google_editor_begin(r:GooglePopupRuntime,provider:i32,operation:i32,id:str,revision:str,date:AgendaDate)->GoogleEditor needs {GooglePopupHost} {
+    let e=google_editor_empty();if !google_popup_can_write(r,provider) {return e}
+    let snapshot=google_popup_snapshot(r,provider);let gate=google_popup_write_gate(r)
+    if remote_write_plan(gate,snapshot,id,revision,operation,true,true)!=1 {return e}
+    e.phase=if operation==3 {3} else {2};e.provider=provider;e.operation=operation;e.source=snapshot.source.clone();e.source_label=google_editor_source_label(r,provider);e.generation=snapshot.generation;e.scopes=r.config.scopes;e.selection=if provider==1 {r.config.calendar.clone()} else {r.config.tasks.clone()}
+    if operation==1 {e.schedule=agenda_iso_date(date)} else {
+        let index=remote_find(snapshot.rows.view_of(),id);if index<0 {return google_editor_empty()};e.row=snapshot.rows[index.to_u64()].clone();e.title=e.row.title.clone();e.schedule=google_editor_row_schedule(e.row);e.completed=e.row.completed
+    }
+    e
+}
+priv fn google_editor_source_label(r:GooglePopupRuntime,provider:i32)->str {
+    let snapshot=google_popup_snapshot(r,provider);let catalog=google_popup_catalog(r,provider);let index=google_catalog_find(catalog.rows.view_of(),snapshot.source.source)
+    if index<0 {"Google"} else {catalog.rows[index.to_u64()].label.clone()}
+}
+priv fn google_editor_matches_config(e:GoogleEditor,c:GooglePopupConfig)->bool {
+    c.valid&&c.enabled&&c.connected&&e.provider>=1&&e.provider<=2&&c.connection==e.source.connection&&c.scopes==e.scopes&&(if e.provider==1 {c.calendar} else {c.tasks})==e.selection
+}
+priv fn google_editor_presented(mut e:GoogleEditor) {if e.phase==2||e.phase==3 {e.presented=true}}
+priv struct GoogleEditorWrite {jobs:u64,pending:GoogleWritePending,scopes:i32,selection:str,notice:str,finished:bool,review:bool,revoked:bool,draft:GoogleEditor,proposed_title:str,proposed_schedule:str,changed_fields:i32}
+priv fn google_editor_write()->GoogleEditorWrite {
+    GoogleEditorWrite{jobs:0,pending:GoogleWritePending{job:0,operation:0,provider:0,source:RemoteSource{provider:0,connection:"",source:""},generation:0,identity:"",status:0},scopes:0,selection:"",notice:"",finished:false,review:false,revoked:false,draft:google_editor_empty(),proposed_title:"",proposed_schedule:"",changed_fields:0}
+}
+priv fn google_editor_submit(mut w:GoogleEditorWrite,mut e:GoogleEditor,r:GooglePopupRuntime,title:str,schedule:str)->bool needs {GoogleEditorHost,GoogleJobsHost} {
+    if w.jobs!=0||w.review||e.phase!=2&&e.phase!=3 {return false}
+    if !e.presented {e.notice="Wait for the editor to appear.";return false}
+    if !google_editor_matches_config(e,r.config) {e=google_editor_empty();w.notice="Google access changed. The previous draft was cleared.";return false}
+    let snapshot=google_popup_snapshot(r,e.provider);let catalog=google_popup_catalog(r,e.provider)
+    if !remote_source_equal(e.source,snapshot.source)||e.generation!=snapshot.generation {e.notice="Source changed. Close and reopen the editor.";return false}
+    let d=GoogleWriteDraft{operation:e.operation,kind:0,fields:0,id:e.row.id.clone(),revision:e.row.revision.clone(),title:"",start:"",end:"",completed:false,creation_id:""}
+    if e.operation!=3 {
+        if !remote_title_valid(title) {e.notice="Enter a valid title.";return false}
+        d.kind=e.row.kind
+        if e.operation==1||title!=e.title {d.fields=d.fields|1;d.title=title.clone()}
+        if e.operation==1||schedule!=e.schedule {
+            let parsed=google_editor_schedule(e.provider,schedule)
+            if !parsed.valid {e.notice="Check date/time. Ambiguous local times are not saved.";return false}
+            d.fields=d.fields|2;d.kind=parsed.kind;d.start=parsed.start.clone();d.end=parsed.end.clone()
+        }
+        if e.provider==2&&(e.operation==1||e.completed!=e.row.completed) {d.fields=d.fields|4;d.completed=e.completed}
+        if d.fields==0 {e=google_editor_empty();w.notice="No changes";return true}
+    }
+    if e.operation==1&&e.provider==1 {
+        let raw=Vec.filled<u8>(33,0);if GoogleEditorHost.identity(mut raw.view_of_mut())!=0 {e.notice="Could not prepare unique event.";return false};d.creation_id=google_popup_range_text(raw.view_of())
+    }
+    let gate=google_popup_write_gate(r);let plan=remote_write_plan(gate,snapshot,d.id,d.revision,d.operation,true,google_write_source_writable(catalog,snapshot))
+    if plan!=1 {e.notice=if plan==2 {"Changed remotely. Reload before editing."} else {"This item cannot be changed here."};return false}
+    let jobs=GoogleJobsHost.new_jobs();if jobs==0 {e.notice="Could not start Google update.";return false}
+    let p=google_write_begin(jobs,gate,snapshot,d,true,catalog)
+    if p.job==0 {GoogleJobsHost.close(jobs);e.notice="Google update was not sent.";return false}
+    w.draft=e.clone();w.proposed_title=if e.operation==3 {e.title.clone()} else {title.clone()};w.proposed_schedule=if e.operation==3 {e.schedule.clone()} else {schedule.clone()};w.changed_fields=d.fields;w.review=false;w.revoked=false;w.jobs=jobs;w.pending=move p;w.scopes=r.config.scopes;w.selection=if e.provider==1 {r.config.calendar.clone()} else {r.config.tasks.clone()};w.notice="Saving to Google…";w.finished=false;e=google_editor_empty();true
+}
+priv fn google_editor_write_matches(w:GoogleEditorWrite,c:GooglePopupConfig)->bool {
+    c.valid&&c.enabled&&c.connected&&c.connection==w.pending.source.connection&&c.scopes==w.scopes&&(if w.pending.provider==1 {c.calendar} else {c.tasks})==w.selection
+}
+priv fn google_editor_revoke(mut w:GoogleEditorWrite,config:GooglePopupConfig)->bool needs {GoogleJobsHost} {
+    if (w.jobs==0&&!w.review)||w.revoked||google_editor_write_matches(w,config) {return false}
+    w.revoked=true;w.review=false;w.draft=google_editor_empty();w.proposed_title="";w.proposed_schedule="";w.changed_fields=0;w.selection="";w.scopes=0
+    if w.jobs!=0 {GoogleJobsHost.cancel(w.jobs,w.pending.job);w.notice="Google access changed. Check Google if the result is uncertain."}
+    else {w.notice="Google access changed. The previous draft was cleared."}
+    true
+}
+priv fn google_editor_tick(mut w:GoogleEditorWrite,config:GooglePopupConfig)->bool needs {GoogleJobsHost} {
+    let changed=google_editor_revoke(mut w,config)
+    if w.jobs==0 {return changed}
+    if google_write_poll(w.jobs,mut w.pending)!=2 {return changed}
+    GoogleJobsHost.close(w.jobs);w.jobs=0;w.finished=true;w.review=!w.revoked&&(w.pending.status==10||w.pending.status==11)
+    if w.revoked {w.pending.identity="";w.pending.source=RemoteSource{provider:0,connection:"",source:""};w.notice="Google access changed. Check Google if the result is uncertain.";return true}
+    if !w.review {w.draft=google_editor_empty();w.proposed_title="";w.proposed_schedule="";w.changed_fields=0}
+    w.notice=if w.pending.status==0 {"Saved to Google"} else if w.pending.status==10 {"Changed remotely. Reload and review; no retry."} else if w.pending.status==11 {"Result uncertain. Check Google before trying again."} else {"Google update not confirmed. No automatic retry."}
+    true
+}
+priv fn google_editor_close(mut w:GoogleEditorWrite) needs {GoogleJobsHost} {if w.jobs!=0 {GoogleJobsHost.cancel(w.jobs,w.pending.job);GoogleJobsHost.close(w.jobs)};w=google_editor_write()}
+
+priv fn google_editor_review(w:GoogleEditorWrite,r:GooglePopupRuntime)->GoogleEditor needs {GooglePopupHost} {
+    if !w.review||w.jobs!=0||w.revoked||!google_editor_write_matches(w,r.config) {return google_editor_empty()}
+    let e=w.draft.clone();e.phase=4;e.presented=false;e.title=w.proposed_title.clone();e.schedule=w.proposed_schedule.clone();e.notice=w.notice.clone();e.review_apply=false
+    let snapshot=google_popup_snapshot(r,e.provider)
+    if remote_source_equal(snapshot.source,e.source)&&snapshot.complete&&w.draft.row.id!="" {
+        let i=remote_find(snapshot.rows.view_of(),w.draft.row.id)
+        if i>=0 {let latest=snapshot.rows[i.to_u64()];e.review_title=latest.title.clone();e.review_schedule=google_editor_row_schedule(latest);e.review_apply=w.pending.status==10&&google_popup_write_row(r,e.provider,latest,e.operation)}
+    }
+    e
+}
+priv fn google_editor_rebase(w:GoogleEditorWrite,r:GooglePopupRuntime,date:AgendaDate)->GoogleEditor needs {GooglePopupHost} {
+    let review=google_editor_review(w,r);if !review.review_apply {return google_editor_empty()}
+    let snapshot=google_popup_snapshot(r,review.provider);let i=remote_find(snapshot.rows.view_of(),w.draft.row.id);if i<0 {return google_editor_empty()}
+    let latest=snapshot.rows[i.to_u64()];let e=google_editor_begin(r,review.provider,review.operation,latest.id,latest.revision,date)
+    if e.phase==2&&(w.changed_fields&4)!=0 {e.completed=w.draft.completed}
+    e
+}

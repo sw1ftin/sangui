@@ -1,5 +1,7 @@
 namespace sangui
 
+priv fn agenda_pad(n:i32)->str {if n<10 {"0${n}"} else {"${n}"}}
+
 // -1 is all-day, -2 is invalid. The field is an explicit 24-hour HH:MM input;
 // presentation is localized independently by the clock locale settings.
 priv fn agenda_parse_time(text:str)->i32 {
@@ -35,7 +37,8 @@ priv fn agenda_parse_range(text:str)->AgendaTimeRange {
 }
 priv fn agenda_iso_date(d:AgendaDate)->str {
     if !agenda_date_valid(d) {return ""}
-    "${clock_year4(d.year)}-${widget_pad(d.month)}-${widget_pad(d.day)}"
+    let year=if d.year<10 {"000${d.year}"} else if d.year<100 {"00${d.year}"} else if d.year<1000 {"0${d.year}"} else {"${d.year}"}
+    "${year}-${agenda_pad(d.month)}-${agenda_pad(d.day)}"
 }
 priv fn agenda_parse_date_input(text:str)->AgendaDate {
     let bad=AgendaDate{year:0,month:0,day:0}
@@ -60,7 +63,7 @@ priv fn agenda_ordinal_date(n:i32)->AgendaDate {
     AgendaDate{year:lo,month:m,day:day}
 }
 priv fn agenda_time_input(minute:i32)->str {
-    if minute<0 {""} else {"${widget_pad(minute/60)}:${widget_pad(minute%60)}"}
+    if minute<0 {""} else {"${agenda_pad(minute/60)}:${agenda_pad(minute%60)}"}
 }
 priv fn agenda_range_input(item:AgendaItem)->str {
     let start=agenda_time_input(item.minute)

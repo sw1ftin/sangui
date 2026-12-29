@@ -59,3 +59,17 @@ with tempfile.TemporaryDirectory() as td:
             assert all(images[i]!=images[j] for i in range(4) for j in range(i))
     assert not (root/'sangui'/'agenda.tsv').exists()
 print('PASS: offline synthetic Google connected, missing-source, keyring and mixed read-only Calendar rows at both scales')
+
+with tempfile.TemporaryDirectory() as td:
+    root=Path(td);env=dict(os.environ,HOME=td,XDG_CONFIG_HOME=td,XDG_STATE_HOME=td,XDG_DATA_HOME=td,XDG_DATA_DIRS=td,XDG_RUNTIME_DIR=td)
+    for key in ('WAYLAND_DISPLAY','WAYLAND_SOCKET','DBUS_SESSION_BUS_ADDRESS','NIRI_SOCKET','HYPRLAND_INSTANCE_SIGNATURE'):env.pop(key,None)
+    for scale in (1,2):
+        for width,height in ((300,220),(300,304),(580,304)):
+            images=[]
+            for k in (12,13,14,15,16,17):
+                target=(out or root)/f'agenda-google-editor-{width}-{height}-{k}-{scale}x.png';target.parent.mkdir(parents=True,exist_ok=True)
+                subprocess.run([binary,'--preview-agenda-popup',str(width),str(height),str(scale),str(k),str(target)],env=env,check=True)
+                w,h,image=load_png(target);assert (w,h)==(width*scale,height*scale);images.append(image)
+            assert all(images[i]!=images[j] for i in range(6) for j in range(i))
+    assert not (root/'sangui'/'agenda.tsv').exists()
+print('PASS: offline writable Google row, destination chooser, event/task editor and explicit remote deletion at constrained sizes')

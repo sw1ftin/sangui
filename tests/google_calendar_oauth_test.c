@@ -11,8 +11,8 @@ int main(void){
  assert(PARSE("{\"web\":{\"client_id\":\"123-fixture.apps.googleusercontent.com\",\"client_secret\":\"inert\"}}",&(GoogleOAuthClient){0})<0);
  char *challenge=google_oauth_challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk");assert(challenge&&!strcmp(challenge,"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"));g_free(challenge);
  assert(!google_oauth_challenge("short"));
- GoogleOAuthAttempt refused={0};for(int mask=4;mask<=15;mask++)assert(google_oauth_attempt_create(43210,mask,&refused)<0&&!refused.state[0]&&!refused.verifier[0]);
- assert(!google_oauth_attempt_create(43210,1,&refused));refused.scopes=5;assert(!google_oauth_auth_url(&client,&refused));char *bad_scope_callback=g_strdup_printf("/?state=%s&code=inert",refused.state);assert(google_oauth_callback(&refused,bad_scope_callback)<0);g_free(bad_scope_callback);
+ GoogleOAuthAttempt refused={0};for(int mask=4;mask<=15;mask++)if(mask!=5&&mask!=7&&mask!=10&&mask!=11&&mask!=15)assert(google_oauth_attempt_create(43210,mask,&refused)<0&&!refused.state[0]&&!refused.verifier[0]);
+ assert(!google_oauth_attempt_create(43210,1,&refused));refused.scopes=4;assert(!google_oauth_auth_url(&client,&refused));char *bad_scope_callback=g_strdup_printf("/?state=%s&code=inert",refused.state);assert(google_oauth_callback(&refused,bad_scope_callback)<0);g_free(bad_scope_callback);
  refused.consumed=TRUE;strcpy(refused.code,"inert");GoogleSecret refused_form={0};assert(google_oauth_code_form(&client,&refused,&refused_form)<0&&!refused_form.data);google_oauth_attempt_clear(&refused);
  GoogleOAuthAttempt attempt={0};assert(google_oauth_attempt_create(43210,3,&attempt)==0&&strlen(attempt.state)==43&&strlen(attempt.verifier)==43);
  char *auth=google_oauth_auth_url(&client,&attempt);assert(auth&&g_str_has_prefix(auth,"https://accounts.google.com/o/oauth2/v2/auth?")&&!strstr(auth,"untrusted")&&!strstr(auth,"inert-client")&&strstr(auth,"code_challenge_method=S256")&&strstr(auth,"access_type=offline")&&strstr(auth,"127.0.0.1%3A43210%2F"));g_free(auth);
@@ -31,10 +31,10 @@ int main(void){
  assert(TOKEN(response,3,0,TRUE,&token)==0&&token.scopes==3&&token.expires==3600&&!strcmp(token.refresh,"inert-refresh"));google_oauth_token_clear(&token);
  assert(TOKEN(response,1,0,TRUE,&token)<0);
  const char *too_wide="{\"access_token\":\"inert-access\",\"refresh_token\":\"inert-refresh\",\"token_type\":\"Bearer\",\"expires_in\":3600,\"scope\":\"https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.events\"}";
- assert(TOKEN(too_wide,1,0,TRUE,&token)<0&&TOKEN(too_wide,5,0,TRUE,&token)<0&&!token.access[0]);
+ assert(TOKEN(too_wide,1,0,TRUE,&token)<0&&!token.access[0]);assert(TOKEN(too_wide,5,0,TRUE,&token)==0&&token.scopes==5);google_oauth_token_clear(&token);
  const char *tasks_write="{\"access_token\":\"inert-access\",\"refresh_token\":\"inert-refresh\",\"token_type\":\"Bearer\",\"expires_in\":3600,\"scope\":\"https://www.googleapis.com/auth/tasks\"}";
- assert(TOKEN(tasks_write,2,0,TRUE,&token)<0&&TOKEN(tasks_write,10,0,TRUE,&token)<0&&!token.access[0]);
- assert(TOKEN(response,3,15,FALSE,&token)<0&&!token.access[0]);
+ assert(TOKEN(tasks_write,2,0,TRUE,&token)<0&&!token.access[0]);assert(TOKEN(tasks_write,10,0,TRUE,&token)==0&&token.scopes==10);google_oauth_token_clear(&token);
+ assert(TOKEN(response,3,4,FALSE,&token)<0&&!token.access[0]);
  assert(TOKEN("{\"access_token\":\"inert\",\"token_type\":\"Bearer\",\"expires_in\":3600}",3,3,FALSE,&token)==0&&token.scopes==3&&!token.refresh[0]);google_oauth_token_clear(&token);
  assert(TOKEN("{\"access_token\":\"inert\",\"token_type\":\"Bearer\",\"expires_in\":3600}",3,3,TRUE,&token)<0);
  assert(TOKEN("{\"access_token\":\"bad\\r\\n\",\"token_type\":\"Bearer\",\"expires_in\":3600}",3,3,FALSE,&token)<0);

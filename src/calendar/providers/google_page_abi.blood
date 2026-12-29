@@ -2,11 +2,11 @@ namespace sangui
 
 priv struct GoogleEntryRead {valid:bool,entry:RemoteEntry}
 priv fn google_entry_invalid()->GoogleEntryRead {
-    GoogleEntryRead{valid:false,entry:RemoteEntry{id:"",revision:"",title:"",series:"",updated:0,kind:0,start:0,end:0,original_kind:0,original_start:0,completed:false,deleted:false,editable:false}}
+    GoogleEntryRead{valid:false,entry:RemoteEntry{id:"",revision:"",title:"",series:"",parent:"",updated:0,kind:0,start:0,end:0,original_kind:0,original_start:0,completed:false,deleted:false,editable:false}}
 }
-priv fn google_entry_from_fields(provider:i32,key:str,revision:str,title:str,series:str,facts:[i64])->GoogleEntryRead {
+priv fn google_entry_from_fields(provider:i32,key:str,revision:str,title:str,series:str,parent:str,facts:[i64])->GoogleEntryRead {
     if facts.len()!=8||facts[0]<0||facts[0]>3||facts[4]<0||facts[4]>2||facts[6]<0||facts[6]>7||facts[7]!=0 {return google_entry_invalid()}
-    let entry=RemoteEntry{id:key.clone(),revision:revision.clone(),title:title.clone(),series:series.clone(),updated:facts[3],kind:facts[0].to_i32(),start:facts[1],end:facts[2],original_kind:facts[4].to_i32(),original_start:facts[5],completed:(facts[6]&1)!=0,deleted:(facts[6]&2)!=0,editable:(facts[6]&4)!=0}
+    let entry=RemoteEntry{id:key.clone(),revision:revision.clone(),title:title.clone(),series:series.clone(),parent:parent.clone(),updated:facts[3],kind:facts[0].to_i32(),start:facts[1],end:facts[2],original_kind:facts[4].to_i32(),original_start:facts[5],completed:(facts[6]&1)!=0,deleted:(facts[6]&2)!=0,editable:(facts[6]&4)!=0}
     if !remote_entry_valid(entry,provider) {return google_entry_invalid()}
     GoogleEntryRead{valid:true,entry:move entry}
 }
@@ -17,10 +17,10 @@ priv fn google_page_read(h:u64,id:u64,provider:i32)->GooglePageRead needs {Googl
     if provider<1||provider>2||!info.valid||info.kind!=if provider==1 {4} else {6}||info.phase!=2||info.status!=0 {return invalid}
     let rows:Vec<RemoteEntry>=[]
     for i in 0..info.count {
-        let key=google_job_text(h,id,i,1,513);let rev=google_job_text(h,id,i,2,513);let title=google_job_text(h,id,i,3,4096);let series=google_job_text(h,id,i,4,513)
+        let key=google_job_text(h,id,i,1,513);let rev=google_job_text(h,id,i,2,513);let title=google_job_text(h,id,i,3,4096);let series=google_job_text(h,id,i,4,513);let parent=google_job_text(h,id,i,7,513)
         let facts=Vec.filled<i64>(8,0)
-        if !key.valid||!rev.valid||!title.valid||!series.valid||GoogleJobsHost.facts(h,id,i,mut facts.view_of_mut())!=0 {return invalid}
-        let row=google_entry_from_fields(provider,key.text,rev.text,title.text,series.text,facts.view_of())
+        if !key.valid||!rev.valid||!title.valid||!series.valid||!parent.valid||GoogleJobsHost.facts(h,id,i,mut facts.view_of_mut())!=0 {return invalid}
+        let row=google_entry_from_fields(provider,key.text,rev.text,title.text,series.text,parent.text,facts.view_of())
         if !row.valid||remote_find(rows.view_of(),row.entry.id)>=0 {return invalid}
         rows.push(row.entry.clone())
     }
