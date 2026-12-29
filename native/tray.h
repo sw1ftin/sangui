@@ -27,6 +27,7 @@ int tray_menu_select(int i);
 int tray_menu_back(void);
 void tray_menu_close(void);
 void tray_menu_preview(void);
+void tray_menu_preview_count(int count);
 void tray_overflow_preview(void);
 void tray_overflow_preview_count(int n);
 #endif
