@@ -60,7 +60,38 @@ static int dropdown_protocol_fixture(int scheme){
  if(scheme!=3){assert(setting_popup_closing_hit(s,50,50));s->click_button=0x110;s->click_x=50;s->click_y=50;assert(!sangui_shm_settings_event(h,CLICK));}
  dropdown_live_paint(h);dropdown_until_idle(h);assert(!s->setting_dropdown_visual&&!s->frame_callback);assert(wl_display_roundtrip(s->display)>=0);sangui_shm_close(h);cfg_close();return 0;
 }
+static int dropdown_scroll_protocol_fixture(int scheme){
+ cfg_load();assert(!cfg_set_animation_scheme(scheme));assert(!cfg_set_animation_ms(MOTION_HOVER,120));
+ struct host parent={.width=1920,.height=40};parent.outputs[0]=(struct output){.wl=(struct wl_output*)1,.name=5,.entered=true,.scale=1,.logical_h=1080};
+ uint64_t h=open_layer(160,83,&parent,720,324);assert(h);struct host*s=host(h);assert(wl_display_roundtrip(s->display)>=0&&s->configured);
+ s->mode=3;s->pending=0;s->setting_dropdown=s->setting_dropdown_visual=SET_APP_ICON_THEME;s->icon_theme_hit_count=20;
+ assert(sangui_shm_begin(h)==1);sangui_shm_fill(h,cfg_color(C_BG));int32_t info[6];assert(sangui_shm_setting_popup_register(h,40,10,180,148,info,6));assert(!sangui_shm_present(h));
+ while(s->frame_callback){int e=sangui_shm_poll(h,500);assert(!(e&CLOSED));if(e&REDRAW){assert(sangui_shm_begin(h)==1);sangui_shm_fill(h,cfg_color(C_BG));sangui_shm_setting_popup_register(h,40,10,180,148,info,6);assert(!sangui_shm_present(h));}}
+ s->pending=0;pointer_axis(s,NULL,0,WL_POINTER_AXIS_VERTICAL_SCROLL,wl_fixed_from_int(9));
+ assert(s->setting_dropdown_scroll_active==(scheme<2));int previous=0,frames=0;uint64_t t=millis();
+ do{if(sangui_shm_begin(h)==1){sangui_shm_fill(h,cfg_color(C_BG));assert(sangui_shm_setting_popup_register(h,40,10,180,148,info,6));assert(info[2]>=previous&&info[2]<=27);previous=info[2];frames++;assert(!sangui_shm_present(h));}
+ if(s->frame_callback){int e=sangui_shm_poll(h,500);assert(!(e&CLOSED));}assert(millis()-t<750);
+ }while(s->setting_dropdown_scroll_active||s->frame_callback);
+ assert(previous==27&&frames>=1);if(scheme<2)assert(frames>=2);else assert(frames==1);
+ s->pending=0;uint64_t idle=millis();while(millis()-idle<180){assert(!(sangui_shm_poll(h,30)&(CLOSED|REDRAW)));assert(!s->frame_callback);}
+ pointer_axis_source(s,NULL,WL_POINTER_AXIS_SOURCE_FINGER);pointer_axis(s,NULL,0,WL_POINTER_AXIS_VERTICAL_SCROLL,wl_fixed_from_double(2.5));pointer_axis_frame(s,NULL);
+ assert(!s->setting_dropdown_scroll_active&&fabs(s->setting_dropdown_scroll-29.5)<.01);sangui_shm_close(h);cfg_close();return 0;
+}
+static void dropdown_pixel_fixture(void){
+ cfg_load();uint64_t h=sangui_shm_preview(480,380);assert(h);struct host*s=host(h);s->mode=3;
+ s->setting_dropdown=s->setting_dropdown_visual=SET_APP_ICON_THEME;s->icon_theme_hit_count=20;
+ int32_t info[6];assert(sangui_shm_setting_popup_register(h,40,10,180,148,info,6));assert(info[2]==0);
+ pointer_axis(s,NULL,0,WL_POINTER_AXIS_VERTICAL_SCROLL,wl_fixed_from_int(9));
+ assert(sangui_shm_setting_popup_register(h,40,10,180,148,info,6));assert(info[2]==27);
+ assert(setting_popup_pick(s,50,42)==0&&setting_popup_pick(s,50,43)==1);
+ s->keycode=3;for(int i=0;i<8;i++)assert(!sangui_shm_settings_event(h,KEY));
+ assert(sangui_shm_setting_popup_register(h,40,10,180,148,info,6)&&info[3]==8);
+ assert(info[2]>=8*28-(148-8-28)+28&&info[2]<=8*28);
+ setting_cancel_dropdown(s);assert(!s->setting_dropdown_scroll_active);sangui_shm_close(h);cfg_close();
+}
 int main(int argc,char**argv){
+ if(argc==3&&!strcmp(argv[1],"dropdown-scroll-protocol"))return dropdown_scroll_protocol_fixture(atoi(argv[2]));
+ if(argc==2&&!strcmp(argv[1],"dropdown-pixels")){dropdown_pixel_fixture();return 0;}
  if(argc==3&&!strcmp(argv[1],"dropdown-protocol"))return dropdown_protocol_fixture(atoi(argv[2]));
  if(argc==2&&!strcmp(argv[1],"pulse-protocol"))return pulse_protocol_fixture();
  if(argc==2&&!strcmp(argv[1],"protocol"))return protocol_fixture();

@@ -41,3 +41,20 @@ for hz,scale,scheme in ((60,1,0),(120,2,0),(180,1,0),(120,1,2),(120,2,3)):
         finally:
             if proc.poll() is None:proc.kill();proc.wait()
             server.close();b.close()
+
+for hz,scale,scheme in ((60,1,0),(120,2,0),(180,1,0),(120,1,2),(120,2,3)):
+    with tempfile.TemporaryDirectory() as d:
+        a,b=socket.socketpair();env=dict(os.environ,XDG_CONFIG_HOME=d,WAYLAND_SOCKET=str(a.fileno()));env.pop('WAYLAND_DISPLAY',None)
+        proc=subprocess.Popen([binary,'dropdown-scroll-protocol',str(scheme)],env=env,pass_fds=(a.fileno(),),stderr=subprocess.PIPE);a.close();server=Dropdown(b,scale,hz)
+        try:
+            while proc.poll() is None:
+                try:server.pump(time.monotonic()+2)
+                except (ConnectionError,TimeoutError):break
+                except AssertionError as e:
+                    if str(e)=='client disconnected unexpectedly':break
+                    raise
+            assert proc.wait(timeout=3)==0,proc.stderr.read()
+            print(f'PASS: Dropdown scroll {hz}Hz, {scale}×, scheme {scheme}: continuous pixels, direct finger input, no idle redraw')
+        finally:
+            if proc.poll() is None:proc.kill();proc.wait()
+            server.close();b.close()

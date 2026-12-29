@@ -26,6 +26,7 @@
 #include "control_center.h"
 #include "settings_controls.h"
 #include "dropdown_motion.h"
+#include "list_scroll.h"
 #include "settings_policy_abi.h"
 #include "settings_groups.h"
 #include "host_policy_abi.h"
@@ -249,7 +250,8 @@ struct host {
     /* Whole-frame snapshot of visible ID targets. Revalidate before mutation. */
     char settings_place_ids[12][49],settings_pressed_place_id[49];int settings_place_count,settings_place_scroll;
     struct setting_hit {int code,kind,row,x,y,w,h;} setting_hits[24];
-    int setting_hit_count,setting_dropdown,setting_dropdown_selected,setting_dropdown_scroll,setting_edit;
+    int setting_hit_count,setting_dropdown,setting_dropdown_selected,setting_edit;
+    double setting_dropdown_scroll,setting_dropdown_scroll_from,setting_dropdown_scroll_target;uint64_t setting_dropdown_scroll_at;int setting_dropdown_scroll_painted;bool setting_dropdown_scroll_active,axis_direct;double dropdown_axis_delta;
     int setting_dropdown_visual,setting_dropdown_painted;struct dropdown_motion dropdown_motion;bool dropdown_preview;uint64_t dropdown_preview_age;
     char icon_theme_query[128];int icon_theme_hits[256],icon_theme_hit_count;
     int setting_popup_x,setting_popup_y,setting_popup_w,setting_popup_h;
@@ -470,7 +472,7 @@ static void frame_done(void*d,struct wl_callback*cb,uint32_t time){
  (void)time;struct host*s=d;wl_callback_destroy(cb);s->frame_callback=NULL;
  if(s->mode==171)recording_frame_observed_at(s,millis());
  if(s->mode==7&&s->shot_frame_waiting){s->shot_frame_waiting=false;s->pending|=REDRAW;}
- if(s->animating){if(motion_progress(s)>=1){s->animating=false;s->home_folder_anim_view=0;}s->pending|=REDRAW;}if(s->start_scroll_active||s->home_drag_time||s->feedback_animating||s->drag_visual_frames)s->pending|=REDRAW;if(s->open_animating||s->notice_frames||s->runner_frames||s->task_frames||s->agent_shift||s->cc_frames||s->dropdown_motion.active||s->settings_icons.drop_motion.active||s->mode==72)s->pending|=REDRAW;
+ if(s->animating){if(motion_progress(s)>=1){s->animating=false;s->home_folder_anim_view=0;}s->pending|=REDRAW;}if(s->start_scroll_active||s->home_drag_time||s->feedback_animating||s->drag_visual_frames)s->pending|=REDRAW;if(s->open_animating||s->notice_frames||s->runner_frames||s->task_frames||s->agent_shift||s->cc_frames||s->setting_dropdown_scroll_active||s->dropdown_motion.active||s->settings_icons.drop_motion.active||s->mode==72)s->pending|=REDRAW;
 }
 static const struct wl_callback_listener frame_listener={.done=frame_done};
 static void recompute_scale(struct host *s) {
@@ -792,10 +794,10 @@ static int setting_popup_count(struct host*s){return setting_popup_count_for(s,s
 static int setting_popup_option_for(struct host*s,int code,int i){return code==SET_APP_ICON_THEME?(i>=0&&i<s->icon_theme_hit_count?s->icon_theme_hits[i]:-1):i;}
 static int setting_popup_option(struct host*s,int i){return setting_popup_option_for(s,s->setting_dropdown,i);}
 static void setting_cancel_dropdown(struct host*s){
- s->setting_dropdown=s->setting_dropdown_visual=s->setting_dropdown_painted=0;dropdown_motion_reset(&s->dropdown_motion);
+ s->setting_dropdown_scroll_active=false;s->setting_dropdown=s->setting_dropdown_visual=s->setting_dropdown_painted=0;dropdown_motion_reset(&s->dropdown_motion);
 }
 static void setting_close_dropdown(struct host*s){
- s->setting_dropdown=0;s->setting_dropdown_painted=0;
+ s->setting_dropdown_scroll_active=false;s->setting_dropdown=0;s->setting_dropdown_painted=0;
  if(!s->display&&!s->dropdown_preview)setting_cancel_dropdown(s);
  s->pending|=REDRAW;
 }
@@ -806,18 +808,33 @@ static void setting_dropdown_step(struct host*s){
  dropdown_motion_frame(&s->dropdown_motion,scheme,cfg_animation_effective_ms(MOTION_HOVER),s->setting_dropdown!=0,s->dropdown_preview,now);
  if(!s->setting_dropdown&&!s->dropdown_motion.active&&s->dropdown_motion.alpha<=0.0)setting_cancel_dropdown(s);
 }
-static void icon_theme_filter(struct host*s){s->icon_theme_hit_count=0;for(int i=0;i<cfg_icon_theme_count()&&s->icon_theme_hit_count<256;i++)if(cfg_icon_theme_matches(i,s->icon_theme_query))s->icon_theme_hits[s->icon_theme_hit_count++]=i;s->setting_dropdown_scroll=s->setting_dropdown_selected=0;}
+static void icon_theme_filter(struct host*s){s->icon_theme_hit_count=0;for(int i=0;i<cfg_icon_theme_count()&&s->icon_theme_hit_count<256;i++)if(cfg_icon_theme_matches(i,s->icon_theme_query))s->icon_theme_hits[s->icon_theme_hit_count++]=i;s->setting_dropdown_scroll=s->setting_dropdown_scroll_from=s->setting_dropdown_scroll_target=0;s->setting_dropdown_scroll_painted=0;s->setting_dropdown_scroll_active=false;s->setting_dropdown_selected=0;}
 static void setting_open_dropdown(struct host*s,int code){
  if(s->setting_dropdown_visual!=code)dropdown_motion_reset(&s->dropdown_motion);
  s->setting_dropdown=s->setting_dropdown_visual=code;s->setting_dropdown_painted=0;
  if(code==SET_APP_ICON_THEME){cfg_icon_themes_refresh();s->icon_theme_query[0]=0;icon_theme_filter(s);}
- s->setting_dropdown_selected=CLAMP(setting_value(code,setting_widget(s,code)),0,MAX(0,setting_popup_count(s)-1));s->setting_dropdown_scroll=MAX(0,s->setting_dropdown_selected-6);s->pending|=REDRAW;
+ s->setting_dropdown_selected=CLAMP(setting_value(code,setting_widget(s,code)),0,MAX(0,setting_popup_count(s)-1));s->setting_dropdown_scroll=s->setting_dropdown_scroll_from=s->setting_dropdown_scroll_target=MAX(0,s->setting_dropdown_selected-6)*28;s->setting_dropdown_scroll_active=false;s->setting_dropdown_scroll_painted=0;s->pending|=REDRAW;
  setting_dropdown_step(s);
 }
 static int setting_popup_header_for(int code){return code==SET_APP_ICON_THEME?28:0;}
 static int setting_popup_header(struct host*s){return setting_popup_header_for(s->setting_dropdown);}
-static int setting_popup_rows_for(struct host*s,int code){return MAX(1,(s->setting_popup_h-8-setting_popup_header_for(code))/28);}
-static int setting_popup_rows(struct host*s){return setting_popup_rows_for(s,s->setting_dropdown);}
+static int setting_popup_viewport(struct host*s,int code){return MAX(1,s->setting_popup_h-8-setting_popup_header_for(code));}
+static void setting_scroll_tick(struct host*s,int code){
+ int content=setting_popup_count_for(s,code)*28,viewport=setting_popup_viewport(s,code);
+ s->setting_dropdown_scroll_target=sangui_shm_list_scroll_clamp(s->setting_dropdown_scroll_target,content,viewport);
+ s->setting_dropdown_scroll=sangui_shm_list_scroll_clamp(s->setting_dropdown_scroll,content,viewport);
+ if(!s->setting_dropdown_scroll_active)return;
+ int duration=cfg_animation_enabled(MOTION_HOVER)&&cfg_animation_scheme()<2?cfg_animation_effective_ms(MOTION_HOVER):0;
+ s->setting_dropdown_scroll=sangui_shm_list_scroll_sample(s->setting_dropdown_scroll_from,s->setting_dropdown_scroll_target,millis()-s->setting_dropdown_scroll_at,duration,content,viewport);
+ if(fabs(s->setting_dropdown_scroll-s->setting_dropdown_scroll_target)<.01){s->setting_dropdown_scroll=s->setting_dropdown_scroll_target;s->setting_dropdown_scroll_active=false;}
+}
+static void setting_scroll_set(struct host*s,double target,bool direct){
+ int code=s->setting_dropdown,content=setting_popup_count(s)*28,viewport=setting_popup_viewport(s,code);
+ target=sangui_shm_list_scroll_clamp(target,content,viewport);
+ if(direct||!s->display||!cfg_animation_enabled(MOTION_HOVER)||cfg_animation_scheme()>=2){s->setting_dropdown_scroll=s->setting_dropdown_scroll_from=s->setting_dropdown_scroll_target=target;s->setting_dropdown_scroll_active=false;}
+ else if(fabs(target-s->setting_dropdown_scroll_target)>.01){s->setting_dropdown_scroll_from=s->setting_dropdown_scroll;s->setting_dropdown_scroll_target=target;s->setting_dropdown_scroll_at=millis();s->setting_dropdown_scroll_active=fabs(target-s->setting_dropdown_scroll)>.01;}
+ s->pending|=REDRAW;
+}
 static bool in_rect(int x,int y,int left,int top,int width,int height);
 static bool setting_popup_closing_hit(struct host*s,int x,int y){
  return !s->setting_dropdown&&s->setting_dropdown_visual&&in_rect(x,y,s->setting_popup_x,s->setting_popup_y,s->setting_popup_w,s->setting_popup_h);
@@ -825,7 +842,7 @@ static bool setting_popup_closing_hit(struct host*s,int x,int y){
 static int setting_popup_pick(struct host*s,int x,int y){
  if(!s->setting_dropdown||s->setting_dropdown_painted!=s->setting_dropdown)return -1;
  int top=s->setting_popup_y+4+setting_popup_header(s);if(x<s->setting_popup_x+4||x>=s->setting_popup_x+s->setting_popup_w-4||y<top||y>=s->setting_popup_y+s->setting_popup_h-4)return -1;
- int i=s->setting_dropdown_scroll+(y-top)/28;return i<setting_popup_count(s)?i:-1;
+ int i=(s->setting_dropdown_scroll_painted+y-top)/28;return i<setting_popup_count(s)?i:-1;
 }
 static void context_place(struct host*s){
  if(!s->app_context)return;int32_t r[4]={0};sangui_shm_host_context_rect(s->width,s->height,s->app_context,s->context_anchor_x,s->context_anchor_y,r,4);
@@ -1265,7 +1282,7 @@ static void pointer_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t axi
  if(s->mode==3&&s->settings_group_menu&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL)return;
  if(s->mode==3&&s->settings_tab==SG_ICONS&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(semantic_settings_scroll(&s->settings_icons,value>0?1:-1))s->pending|=REDRAW;return;}
  if(s->mode==3&&s->settings_tab==SG_PLACES&&!s->settings_place_form&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){s->settings_place_scroll=CLAMP(s->settings_place_scroll+(value>0?1:-1),0,MAX(0,s->settings_place_count-settings_places_visible(s)));s->pending|=REDRAW;return;}
- if(s->mode==3&&s->setting_dropdown&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){int rows=setting_popup_rows(s);s->setting_dropdown_scroll=CLAMP(s->setting_dropdown_scroll+(value>0?1:-1),0,MAX(0,setting_popup_count(s)-rows));s->pending|=REDRAW;return;}
+ if(s->mode==3&&s->setting_dropdown&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){if(value&&p&&wl_pointer_get_version(p)>=5){s->dropdown_axis_delta+=wl_fixed_to_double(value);return;}if(value){double delta=wl_fixed_to_double(value)*(s->axis_direct?1.:3.);double target=sangui_shm_list_scroll_target(s->setting_dropdown_scroll,s->setting_dropdown_scroll_target,delta,setting_popup_count(s)*28,setting_popup_viewport(s,s->setting_dropdown),s->axis_direct);setting_scroll_set(s,target,s->axis_direct);}return;}
  if(s->mode==3&&s->settings_tab==0&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){
    int z=widget_zone_at(s,s->px,s->py),delta=value>0?3:-3;
    if(z>=0){int n=0;for(int i=0;i<cfg_nmodules();i++)if(cfg_zone(cfg_instance(i))==z)n++;s->widget_scroll[z]=CLAMP(s->widget_scroll[z]+delta,0,MAX(0,((n+2)/3-2)*3));}
@@ -1278,7 +1295,15 @@ static void pointer_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t axi
  if(s->mode==4&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){s->tray_menu_offset=CLAMP(s->tray_menu_offset+(value>0?1:-1),0,MAX(0,tray_menu_count()-12));s->pending|=REDRAW;}
  if(s->mode==6&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL&&!s->pressed_tray){int cols=overflow_cols(s),rows=(s->height-2*TRAY_PAD)/TRAY_CELL,max=((tray_group_count(1)+cols-1)/cols-rows)*cols;if(max<0)max=0;s->tray_scroll[1]+=(value>0?cols:-cols);if(s->tray_scroll[1]<0)s->tray_scroll[1]=0;if(s->tray_scroll[1]>max)s->tray_scroll[1]=max;s->pending|=REDRAW;}
 }
-static const struct wl_pointer_listener pointer_listener = { .enter = pointer_enter, .leave = pointer_leave, .motion = pointer_motion, .button = pointer_button, .axis = pointer_axis };
+static void pointer_axis_source(void*d,struct wl_pointer*p,uint32_t source){(void)p;struct host*s=d;s->axis_direct=source==WL_POINTER_AXIS_SOURCE_FINGER||source==WL_POINTER_AXIS_SOURCE_CONTINUOUS;}
+static void pointer_axis_frame(void*d,struct wl_pointer*p){
+ (void)p;struct host*s=d;
+ if(s->dropdown_axis_delta&&s->mode==3&&s->setting_dropdown)pointer_axis(s,NULL,0,WL_POINTER_AXIS_VERTICAL_SCROLL,wl_fixed_from_double(s->dropdown_axis_delta));
+ s->dropdown_axis_delta=0;s->axis_direct=false;
+}
+static void pointer_axis_stop(void*d,struct wl_pointer*p,uint32_t time,uint32_t axis){(void)d;(void)p;(void)time;(void)axis;}
+static void pointer_axis_discrete(void*d,struct wl_pointer*p,uint32_t axis,int32_t discrete){(void)d;(void)p;(void)axis;(void)discrete;}
+static const struct wl_pointer_listener pointer_listener = { .enter = pointer_enter, .leave = pointer_leave, .motion = pointer_motion, .button = pointer_button, .axis = pointer_axis, .axis_source=pointer_axis_source,.frame=pointer_axis_frame,.axis_stop=pointer_axis_stop,.axis_discrete=pointer_axis_discrete };
 static void keymap(void *d, struct wl_keyboard *k, uint32_t format, int fd, uint32_t size) {
     (void)k; struct host *s=d;
     if (format!=WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1 || !size || size>16*1024*1024) { close(fd); return; }
@@ -1490,7 +1515,8 @@ static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,
  s->pending|=KEY|REDRAW;
 }
 static void mods(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t dep,uint32_t lat,uint32_t lock,uint32_t group){(void)k;(void)serial;struct host*s=d;if(s->keys)xkb_state_update_mask(s->keys,dep,lat,lock,0,0,group);}
-static const struct wl_keyboard_listener keyboard_listener={.keymap=keymap,.enter=key_enter,.leave=key_leave,.key=key_event,.modifiers=mods};
+static void keyboard_repeat_info(void*d,struct wl_keyboard*k,int32_t rate,int32_t delay){(void)d;(void)k;(void)rate;(void)delay;}
+static const struct wl_keyboard_listener keyboard_listener={.keymap=keymap,.enter=key_enter,.leave=key_leave,.key=key_event,.modifiers=mods,.repeat_info=keyboard_repeat_info};
 static void seat_caps(void *d, struct wl_seat *seat, uint32_t caps) {
     struct host *s = d;
     if(s==panel_probe_host||s->mode==9||s->mode==10||s->mode==84)return;
@@ -1503,7 +1529,8 @@ static void seat_caps(void *d, struct wl_seat *seat, uint32_t caps) {
         slider_cancel(s);pointer_cursor_detach(&s->pointer_cursor);wl_pointer_destroy(s->pointer); s->pointer = NULL; s->inside = false;
     }
 }
-static const struct wl_seat_listener seat_listener = { .capabilities = seat_caps };
+static void seat_label(void*d,struct wl_seat*s,const char*name){(void)d;(void)s;(void)name;}
+static const struct wl_seat_listener seat_listener = { .capabilities = seat_caps,.name=seat_label };
 static void shm_format(void *d, struct wl_shm *shm, uint32_t format) { (void)d; (void)shm; (void)format; }
 static const struct wl_shm_listener shm_listener = { .format = shm_format };
 static void global(void *d, struct wl_registry *reg, uint32_t name, const char *iface, uint32_t version) {
@@ -1526,7 +1553,7 @@ static void global(void *d, struct wl_registry *reg, uint32_t name, const char *
     } else if(!strcmp(iface,wl_data_device_manager_interface.name)&&s->menu&&paste_mode(s->mode)){
         s->paste_global=name;s->paste_version=version;
     } else if (!strcmp(iface, wl_seat_interface.name) && !s->seat) {
-        s->seat = wl_registry_bind(reg, name, &wl_seat_interface, 1);
+        s->seat = wl_registry_bind(reg, name, &wl_seat_interface, MIN(version,5));
         s->seat_name = name;
         if (s->seat) wl_seat_add_listener(s->seat, &seat_listener, s);
     } else if (!strcmp(iface,sangui_xdg_output_manager.name)&&(s==panel_probe_host||s->mode==0||s->mode==7||s->mode==9||s->mode==85||s->mode==150||s->mode==170||s->mode==171||notice_mode(s))) {
@@ -2069,7 +2096,7 @@ int32_t sangui_shm_begin(uint64_t h) {
     if(s->mode==7&&s->display&&s->frame_callback){s->shot_frame_waiting=true;return 0;}
     if(s->mode==81&&s->notice_frames&&s->display&&s->frame_callback)return 0;
     if(s->mode==83&&s->cc_frames&&s->display&&s->frame_callback)return 0;
-    if(s->mode==3&&(s->dropdown_motion.active||s->settings_icons.drop_motion.active)&&s->display&&s->frame_callback)return 0;
+    if(s->mode==3&&(s->setting_dropdown_scroll_active||s->dropdown_motion.active||s->settings_icons.drop_motion.active)&&s->display&&s->frame_callback)return 0;
     if (s->cr) return -1;
     int w = s->width * s->scale, height = s->height * s->scale;
     struct buffer *b = NULL;
@@ -2197,7 +2224,7 @@ int32_t sangui_shm_present(uint64_t h) {
     cursor_update(s);
     struct damage d=(s->mode==9||(s->mode==7&&!s->editor_entry_active))?(struct damage){0,0,b->w,b->h}:frame_damage(s->shown_scale==s->scale?s->shown:NULL,b);
     bool recording_frame=recording_frame_due(s,millis());
-    bool animate=recording_frame||(((s->animating&&cfg_animation_enabled(transition_component(s)))||s->start_scroll_active||s->home_drag_time||s->drag_visual_frames||feedback_frames(s)||s->open_animating||s->notice_frames||s->runner_frames||s->task_frames||s->agent_shift||s->cc_frames||s->dropdown_motion.active||s->settings_icons.drop_motion.active||clipboard_frames(s))&&!s->frame_callback);
+    bool animate=recording_frame||(((s->animating&&cfg_animation_enabled(transition_component(s)))||s->start_scroll_active||s->home_drag_time||s->drag_visual_frames||feedback_frames(s)||s->open_animating||s->notice_frames||s->runner_frames||s->task_frames||s->agent_shift||s->cc_frames||s->setting_dropdown_scroll_active||s->dropdown_motion.active||s->settings_icons.drop_motion.active||clipboard_frames(s))&&!s->frame_callback);
     if(s->input_context!=s->app_context||s->input_context_x!=s->context_x||s->input_context_y!=s->context_y||s->input_context_w!=s->context_w||s->input_context_h!=s->context_h)s->input_dirty=true;
     if(s->mode==71&&s->agent_input_shift!=s->agent_shift)s->input_dirty=true;
     if(!d.w&&!animate&&!s->input_dirty){local_window_capture_painted(s);return 0;}
@@ -2229,7 +2256,7 @@ int32_t sangui_shm_present(uint64_t h) {
              (d.x+d.w+s->scale-1)/s->scale-d.x/s->scale,(d.y+d.h+s->scale-1)/s->scale-d.y/s->scale);
         s->shown=b;s->shown_scale=s->scale;b->busy=true;
     }
-    if((s->mode==7||recording_frame||(s->animating&&cfg_animation_enabled(transition_component(s)))||s->start_scroll_active||s->home_drag_time||s->drag_visual_frames||feedback_frames(s)||s->open_animating||s->notice_frames||s->runner_frames||s->task_frames||s->agent_shift||s->cc_frames||s->dropdown_motion.active||s->settings_icons.drop_motion.active||clipboard_frames(s))&&!s->frame_callback){
+    if((s->mode==7||recording_frame||(s->animating&&cfg_animation_enabled(transition_component(s)))||s->start_scroll_active||s->home_drag_time||s->drag_visual_frames||feedback_frames(s)||s->open_animating||s->notice_frames||s->runner_frames||s->task_frames||s->agent_shift||s->cc_frames||s->setting_dropdown_scroll_active||s->dropdown_motion.active||s->settings_icons.drop_motion.active||clipboard_frames(s))&&!s->frame_callback){
       if(s->mode==171){s->recording_request_epoch=s->recording_arm_epoch;s->recording_frame_requested_at=millis();}
       s->frame_callback=wl_surface_frame(s->surface);if(s->frame_callback)wl_callback_add_listener(s->frame_callback,&frame_listener,s);
     }
@@ -3315,9 +3342,8 @@ void sangui_shm_setting_mark(uint64_t h,int32_t kind,int32_t x,int32_t y,int32_t
 }
 int32_t sangui_shm_setting_popup_register(uint64_t h,int32_t x,int32_t y,int32_t w,int32_t height,int32_t*out,uint64_t n){
  struct host*s=host(h);int code=s->setting_dropdown_visual,count=setting_popup_count_for(s,code);if(!code||n<5)return 0;
- s->setting_popup_x=x;s->setting_popup_y=y;s->setting_popup_w=w;s->setting_popup_h=height;int rows=setting_popup_rows_for(s,code);s->setting_dropdown_painted=s->setting_dropdown;
- s->setting_dropdown_scroll=CLAMP(s->setting_dropdown_scroll,0,MAX(0,count-rows));
- out[0]=code;out[1]=count;out[2]=s->setting_dropdown_scroll;out[3]=s->setting_dropdown_selected;out[4]=setting_value(code,setting_widget(s,code));if(n>5)out[5]=s->setting_dropdown!=0;return 1;
+ s->setting_popup_x=x;s->setting_popup_y=y;s->setting_popup_w=w;s->setting_popup_h=height;s->setting_dropdown_painted=s->setting_dropdown;setting_scroll_tick(s,code);s->setting_dropdown_scroll_painted=(int)lround(s->setting_dropdown_scroll);
+ out[0]=code;out[1]=count;out[2]=s->setting_dropdown_scroll_painted;out[3]=s->setting_dropdown_selected;out[4]=setting_value(code,setting_widget(s,code));if(n>5)out[5]=s->setting_dropdown!=0;return 1;
 }
 int32_t sangui_shm_setting_popup_option(uint64_t h,int32_t index){struct host*s=host(h);return setting_popup_option_for(s,s->setting_dropdown_visual,index);}
 int32_t sangui_shm_setting_popup_query(uint64_t h,uint8_t*out,uint64_t cap){struct host*s=host(h);size_t n=strlen(s->icon_theme_query);if(n>cap)return 0;memcpy(out,s->icon_theme_query,n);return n;}
@@ -3605,10 +3631,10 @@ int32_t sangui_shm_settings_event(uint64_t h,int32_t event){
  if(s->settings_chooser){if((event&CLICK)&&settings_nav_hit(s,s->click_x,s->click_y)==20500){settings_picker_cancel(s);s->pending|=CLOSED;}return 0;}
  if(s->setting_visual){s->setting_visual=false;return 4;}
  if(s->setting_dropdown){
-   int pick=-1,code=s->setting_dropdown,count=setting_popup_count(s),rows=setting_popup_rows(s);
+   int pick=-1,code=s->setting_dropdown,count=setting_popup_count(s);
    if(event&KEY){
      if(s->keycode==1)pick=s->setting_dropdown_selected;
-     else if(s->keycode==2||s->keycode==3){int32_t move[2];sangui_shm_host_selection_move(s->setting_dropdown_selected,s->setting_dropdown_scroll,s->keycode==2?-1:1,count,rows,move,2);s->setting_dropdown_selected=move[0];s->setting_dropdown_scroll=move[1];return 0;}
+     else if(s->keycode==2||s->keycode==3){s->setting_dropdown_selected=CLAMP(s->setting_dropdown_selected+(s->keycode==2?-1:1),0,MAX(0,count-1));double target=sangui_shm_list_scroll_reveal(s->setting_dropdown_scroll_target,s->setting_dropdown_selected*28,(s->setting_dropdown_selected+1)*28,count*28,setting_popup_viewport(s,code));setting_scroll_set(s,target,true);return 0;}
    }
    if(event&CLICK){if(s->click_button==0x110)pick=setting_popup_pick(s,s->click_x,s->click_y);if(pick<0){if(code==SET_APP_ICON_THEME&&s->click_x>=s->setting_popup_x&&s->click_x<s->setting_popup_x+s->setting_popup_w&&s->click_y>=s->setting_popup_y&&s->click_y<s->setting_popup_y+s->setting_popup_h)return 0;setting_close_dropdown(s);}}
    if(pick>=0&&pick<count){int actual=setting_popup_option(s,pick);setting_close_dropdown(s);return setting_apply(s,code,actual,1);}
