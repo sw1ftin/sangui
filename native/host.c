@@ -4550,6 +4550,7 @@ void sangui_shm_group_presented(uint64_t popup,int32_t first,int32_t count){
 }
 int32_t sangui_shm_group_scroll_fixture(uint64_t h,int32_t axis){struct host*s=host(h);if(s->display||s->mode!=82)return -1;pointer_enter(s,NULL,0,s->surface,wl_fixed_from_int(120),wl_fixed_from_int(40));pointer_axis(s,NULL,0,WL_POINTER_AXIS_VERTICAL_SCROLL,wl_fixed_from_int(axis));return (int)lround(s->group_scroll);}
 void sangui_shm_group_fixture_setup(void){taskbar_clear();ipc_preview_group();}
+int32_t sangui_shm_group_fixture_dragged(uint64_t h){struct host*s=host(h);return s&&!s->display&&s->task_dragged;}
 void sangui_shm_group_fixture_pointer(uint64_t h,int32_t kind,int32_t x,int32_t y){
  struct host*s=host(h);if(s->display)return;
  if(kind==0){for(int i=0;i<s->task_hit_count;i++){int j=taskbar_find(s->task_hits[i].key);if(j>=0&&taskbar_windows(j)>1){x=s->task_hits[i].x+s->task_hits[i].w/2;y=s->height/2;break;}}}
