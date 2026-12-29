@@ -8,7 +8,7 @@ test "group dwell captures only once after stable hover" {
     assert group_preview_tick(mut s,450u64)
     assert s.phase==2
     assert !group_preview_tick(mut s,1000u64)
-    assert group_preview_capture_count(22,true)==4
+    assert group_preview_capture_count(22,true)==5
     assert group_preview_capture_count(22,false)==0
 }
 test "popup crossing grace survives the gap and expires on leave" {
@@ -41,7 +41,7 @@ test "fallback and cards clamp in output logical units" {
     let a=group_preview_layout(1280,720,40,5,120,0,true)
     assert a.x>=0&&a.x+a.w<=1280&&a.y>=0&&a.y+a.h<=680
     assert a.capacity>=1&&a.capacity<=4&&a.cards
-    let b=group_preview_layout(400,200,40,399,23,1,false)
+    let b=group_preview_layout(400,200,40,399,23,80,false)
     assert b.x>=0&&b.x+b.w<=400&&b.y>=0&&b.y+b.h<=160
     assert !b.cards&&b.first>0&&b.capacity>0
     let c=group_preview_layout(50,60,40,0,1,0,true)
@@ -77,19 +77,22 @@ test "leaving before dwell and outside cancellation invalidate capture" {
     group_preview_cancel(mut s)
     assert !group_preview_accept(s,serial)
 }
-test "pagination exposes windows beyond the capture budget as actions" {
-    let a=group_preview_layout(1280,720,40,640,23,2,true)
+test "continuous preview exposes visible windows beyond first four and clips partial cards" {
+    let a=group_preview_layout(1280,720,40,640,23,1664,true)
     assert a.first==8&&a.count==4
     let r=group_preview_cell(a,3)
     let target=group_preview_hit(a,r.x+1,r.y+1)
     assert target.kind==1&&target.index==11
-    let page=group_preview_hit(a,a.w-1,a.h-1)
-    assert page.kind==3&&page.index==3
+    assert group_preview_hit(a,a.w-1,a.h-1).kind==0
+    let b=group_preview_layout(1280,720,40,640,23,27,true)
+    assert b.first==0&&b.count==5&&group_preview_capture_count(b.count,b.cards)==5
+    assert group_preview_cell(b,0).x<6&&group_preview_cell(b,4).x<b.w-6
+    assert group_preview_hit(b,1,20).kind==0&&group_preview_hit(b,6,20).index==0
 }
 
-test "disabled pages and pointer motion never dispatch a preview action or restart dwell" {
+test "scroll margins and pointer motion never dispatch a preview action or restart dwell" {
     let l=group_preview_layout(440,480,40,220,3,0,true)
-    assert l.pages>1
+    assert l.max_scroll>0
     let disabled=group_preview_hit(l,1,l.h-1)
     assert disabled.kind==0
     let s=group_preview_state()

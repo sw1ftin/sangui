@@ -32,6 +32,10 @@ int main(int argc,char**argv){
  group_capture_step(4,2,true);assert(center_pixel((cairo_surface_t*)(uintptr_t)sangui_shm_group_image(4))==0x3355aa);wait_ready();
  group_capture_step(4,2,true);assert(center_pixel((cairo_surface_t*)(uintptr_t)sangui_shm_group_image(5))==0xaa3355&&!window_preview_busy());
  assert(!sangui_shm_group_image(0)&&!sangui_shm_group_image(1)&&!sangui_shm_group_image(6));
+ // A one-card scroll retains the still-visible image and drops only the one
+ // now offscreen. New demand remains disarmed pending actual presentation.
+ uint64_t retained=sangui_shm_group_image(5);group_capture_step(5,2,true);
+ assert(!sangui_shm_group_image(4)&&sangui_shm_group_image(5)==retained&&!window_preview_busy()&&next_stream==3);
  // A later page receives a failed frame; its real identity remains selectable,
  // but it has no image and no endless retry.
  group_capture_step(6,2,true);assert(!window_preview_busy()&&next_stream==3);
