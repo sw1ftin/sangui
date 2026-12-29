@@ -8,3 +8,14 @@ test "Google write payload is bounded and retains explicit source identity" {
     d.creation_id="invalid";assert google_write_payload(source,d).len()==0
     d.operation=3;d.creation_id="";assert google_write_payload(source,d).len()==0
 }
+
+test "Google write source requires exact complete fresh catalog and writable ACL" {
+    let source=RemoteSource{provider:1,connection:"00112233445566778899aabbccddeeff",source:"fixture"}
+    let current=remote_snapshot(source);current.complete=true;current.generation=3
+    let catalog=google_catalog(source.connection,1);catalog.complete=true;catalog.generation=3
+    catalog.rows.push(GoogleCatalogEntry{id:"fixture",label:"Personal",readable:true,writable:false,primary:true})
+    assert !google_write_source_writable(catalog,current)
+    catalog.rows[0].writable=true;assert google_write_source_writable(catalog,current)
+    catalog.generation=2;assert !google_write_source_writable(catalog,current)
+    catalog.generation=3;catalog.rows[0].id="other";assert !google_write_source_writable(catalog,current)
+}

@@ -13,9 +13,14 @@ priv fn google_write_payload(source:RemoteSource,draft:GoogleWriteDraft)->Vec<u8
     }
     data
 }
-priv fn google_write_begin(h:u64,gate:RemoteGate,current:RemoteSnapshot,draft:GoogleWriteDraft,confirmed:bool,writable:bool)->GoogleWritePending needs {GoogleJobsHost} {
+priv fn google_write_source_writable(catalog:GoogleCatalog,current:RemoteSnapshot)->bool {
+    if !catalog.complete||catalog.provider!=current.source.provider||catalog.connection!=current.source.connection||catalog.generation!=current.generation {return false}
+    let index=google_catalog_find(catalog.rows.view_of(),current.source.source)
+    index>=0&&catalog.rows[index.to_u64()].readable&&catalog.rows[index.to_u64()].writable
+}
+priv fn google_write_begin(h:u64,gate:RemoteGate,current:RemoteSnapshot,draft:GoogleWriteDraft,confirmed:bool,catalog:GoogleCatalog)->GoogleWritePending needs {GoogleJobsHost} {
     let p=GoogleWritePending{job:0,operation:draft.operation,provider:current.source.provider,source:current.source.clone(),generation:gate.generation,identity:if draft.operation==1 {draft.creation_id.clone()} else {draft.id.clone()},status:7}
-    let plan=remote_write_plan(gate,current,draft.id,draft.revision,draft.operation,confirmed,writable)
+    let plan=remote_write_plan(gate,current,draft.id,draft.revision,draft.operation,confirmed,google_write_source_writable(catalog,current))
     if plan!=1 {p.status=if plan==2 {10} else {1};return p}
     let data=google_write_payload(current.source,draft)
     if data.len()==0||h==0 {return p}

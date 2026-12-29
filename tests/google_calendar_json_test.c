@@ -56,5 +56,8 @@ int main(void){
  assert(!google_sources_url(3,NULL));
  assert(parse("{\"items\":[{\"id\":\"special\",\"etag\":\"r\",\"eventType\":\"outOfOffice\",\"start\":{\"date\":\"2027-01-01\"},\"end\":{\"date\":\"2027-01-02\"}}]}",1,&p)==0);
  a=g_ptr_array_index(p.rows,0);assert(!a->editable);google_page_clear(&p);
+ const char*prefix="{\"items\":[{\"id\":\"simple\",\"etag\":\"r\",\"start\":{\"date\":\"2027-01-01\"},\"end\":{\"date\":\"2027-01-02\"}";
+ const char*meta[]={",\"organizer\":{\"self\":true}",",\"organizer\":{\"self\":false}",",\"organizer\":{\"self\":true},\"attendees\":[{}]",",\"organizer\":{\"self\":true},\"attendeesOmitted\":true",",\"organizer\":{\"self\":true},\"locked\":true",",\"organizer\":{\"self\":true},\"privateCopy\":true",",\"organizer\":{\"self\":true},\"recurrence\":[\"RRULE:FREQ=DAILY\"]",""};
+ for(size_t i=0;i<sizeof meta/sizeof meta[0];i++){char*doc=g_strconcat(prefix,meta[i],"}]}",NULL);assert(parse(doc,1,&p)==0);a=g_ptr_array_index(p.rows,0);assert(a->editable==(i==0));google_page_clear(&p);g_free(doc);}
  puts("PASS: bounded Google Calendar/Tasks JSON projection, cancellation/date semantics and fixed encoded API origins");
 }

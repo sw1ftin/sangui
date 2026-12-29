@@ -104,7 +104,16 @@ static GoogleRecord *record_parse(json_object *obj,int provider){
       !endpoint(a,&r->kind,&r->start)||!endpoint(b,&end_kind,&r->end)||r->kind!=end_kind||r->end<=r->start)goto fail;
   gboolean have_original=json_object_object_get_ex(obj,"originalStartTime",&original);
   if(!!series!=have_original||(series&&(!bounded(series,ID_LIMIT,FALSE)||!endpoint(original,&r->original_kind,&r->original_start))))goto fail;
-  r->series=g_strdup(series?series:"");r->title=display_title(title,"Untitled event");r->editable=!event_type||!strcmp(event_type,"default");
+  json_object *organizer=NULL,*attendees=NULL,*recurrence=NULL;gboolean self=FALSE,omitted=FALSE,locked=FALSE,private_copy=FALSE;
+  gboolean have_organizer=json_object_object_get_ex(obj,"organizer",&organizer);
+  gboolean have_attendees=json_object_object_get_ex(obj,"attendees",&attendees);
+  gboolean have_recurrence=json_object_object_get_ex(obj,"recurrence",&recurrence);
+  if((have_organizer&&(!organizer||json_object_get_type(organizer)!=json_type_object||!bool_field(organizer,"self",&self)))||
+     (have_attendees&&(!attendees||json_object_get_type(attendees)!=json_type_array))||
+     (have_recurrence&&(!recurrence||json_object_get_type(recurrence)!=json_type_array))||
+     !bool_field(obj,"attendeesOmitted",&omitted)||!bool_field(obj,"locked",&locked)||!bool_field(obj,"privateCopy",&private_copy))goto fail;
+  r->series=g_strdup(series?series:"");r->title=display_title(title,"Untitled event");
+  r->editable=(!event_type||!strcmp(event_type,"default"))&&have_organizer&&self&&!series&&!have_recurrence&&!omitted&&!locked&&!private_copy&&(!have_attendees||json_object_array_length(attendees)==0);
  }else if(provider==2){
   const char *due=NULL;int64_t ignored;
   if(!status||(strcmp(status,"needsAction")&&strcmp(status,"completed"))||!string_field(obj,"title",&title,FALSE)||!string_field(obj,"due",&due,FALSE))goto fail;
@@ -158,7 +167,7 @@ char *google_calendar_events_url(const char *id,const char *sync,const char *pag
  char *escaped=g_uri_escape_string(id,NULL,FALSE);
  GString *url=g_string_new("https://www.googleapis.com/calendar/v3/calendars/");g_string_append(url,escaped);g_free(escaped);
  g_string_append(url,min?"/events?maxResults=250&singleEvents=true&showDeleted=false":"/events?maxResults=250&singleEvents=false&showDeleted=true");
- append_query(url,"fields","kind,items(id,etag,summary,status,updated,start,end,recurringEventId,originalStartTime,eventType),nextPageToken,nextSyncToken");
+ append_query(url,"fields","kind,items(id,etag,summary,status,updated,start,end,recurringEventId,originalStartTime,eventType,organizer(self),attendees(self),attendeesOmitted,recurrence,locked,privateCopy),nextPageToken,nextSyncToken");
  append_query(url,"syncToken",sync);append_query(url,"pageToken",page);append_query(url,"timeMin",min);append_query(url,"timeMax",max);
  return g_string_free(url,FALSE);
 }
