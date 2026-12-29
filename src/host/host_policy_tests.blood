@@ -178,3 +178,8 @@ test "designer drag cannot become click and after clipped tile retains next item
     assert after.kind==2&&after.before==10003
     assert host_designer_drop_layout(hits,240,0,-1,true,770,70,0,50,170,594,true).kind==0
 }
+ test "Google Calendar settings has matching row hitboxes and painted composition" {
+    assert host_page_painted(35)&&host_settings_total(35,false,0,0)==9
+    for i in 0..9i32 {assert host_settings_body(35,false,130+i*44)==i}
+    assert host_settings_body(35,false,529)==-1
+}

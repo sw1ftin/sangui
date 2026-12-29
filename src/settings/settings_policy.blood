@@ -6,7 +6,7 @@ namespace sangui
 priv enum SettingOptionSet {
     NoOptions, Zones, Positions, Presets, Align, LockBackground, ColorSources,
     CaptureBehavior, Keyboard, ClockFormat, ClockTime, WidgetClock, WidgetLanguage,
-    WidgetMetric, WidgetMedia, WidgetResources, FileChooser, StartRows, NoticeBell, MotionScheme, MixerLayout, LockOutput, LockSecondary, NightMode, ControlLayout
+    WidgetMetric, WidgetMedia, WidgetResources, FileChooser, StartRows, NoticeBell, MotionScheme, MixerLayout, LockOutput, LockSecondary, NightMode, ControlLayout, GoogleScope
 }
 @derive(Copy, Eq)
 priv enum SettingUnit { None, Milliseconds, Percent, Pixels, Seconds }
@@ -37,6 +37,7 @@ priv fn setting_option_set(code:i32)->SettingOptionSet {
         89 => .LockSecondary,
         330 => .NightMode,
         380 => .ControlLayout,
+        391 => .GoogleScope,
         _ => .NoOptions
     }
 }
@@ -46,7 +47,7 @@ priv fn setting_option_set_count(set:SettingOptionSet)->i32 {
         .WidgetClock => 12,
         .Presets => 5,
         .WidgetMedia|.WidgetResources|.MotionScheme => 4,
-        .Zones|.Positions|.Align|.ClockFormat|.WidgetLanguage|.NightMode|.ControlLayout => 3,
+        .Zones|.Positions|.Align|.ClockFormat|.WidgetLanguage|.NightMode|.ControlLayout|.GoogleScope => 3,
         _ => 2
     }
 }
@@ -78,6 +79,7 @@ priv fn setting_fixed_label(code:i32,option:i32)->str {
         .MixerLayout => ["Mixing desk","Channel rack"][i].clone(),
         .LockOutput => ["Mirror on all","Primary only"][i].clone(),
         .LockSecondary => ["Clock & wallpaper","Wallpaper only"][i].clone(),
+        .GoogleScope => ["Calendar only","Tasks only","Calendar and Tasks"][i].clone(),
         .NightMode => ["Off","Manual","Schedule"][i].clone(),
         .ControlLayout => ["Unified","Separate","Unified + battery %"][i].clone(),
         .NoOptions => ""

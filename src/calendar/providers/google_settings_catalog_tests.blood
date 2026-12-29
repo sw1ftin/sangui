@@ -1,0 +1,11 @@
+namespace sangui
+
+test "Google source chooser payload excludes unreadable and partial sources" {
+    let c=google_catalog("00112233445566778899aabbccddeeff",1)
+    c.rows.push(GoogleCatalogEntry{id:"hidden",label:"Busy only",readable:false,writable:false,primary:false})
+    c.rows.push(GoogleCatalogEntry{id:"fixture",label:"Work",readable:true,writable:false,primary:true})
+    assert google_settings_catalog_payload(c).len()==0
+    c.complete=true;let bytes=google_settings_catalog_payload(c)
+    assert bytes.len()==13&&bytes[7]==0&&bytes[12]==0
+    assert std.text.from_utf8_lossy(bytes.view_of()[0..7])=="fixture"&&std.text.from_utf8_lossy(bytes.view_of()[8..12])=="Work"
+}

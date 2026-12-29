@@ -1,6 +1,6 @@
 namespace sangui
 
-priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost, ShortcutHost, RecordingHost, AgendaHost, InputHost, DisplayHost } {
+priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost, ShortcutHost, RecordingHost, AgendaHost, InputHost, DisplayHost, GoogleJobsHost, GooglePopupHost, GoogleSettingsCatalogHost } {
     let args = std.os.args()
     if args.len()==2&&args[0]=="--display-guardian-fd"&&args[1]=="3" {return DisplayHost.guardian_child(3).to_u8()}
     ShmHost.cfg_open()
@@ -71,6 +71,9 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     let calendar=widget_month_today(date)
     let calendar_instance=0i32
     let agenda=agenda_session_empty(agenda_today_date(date))
+    let google_popup=google_popup_runtime();defer google_popup_close(mut google_popup)
+    let google_day=AgendaDate{year:0,month:0,day:0}
+    let google_catalog_runtime=google_settings_catalog_runtime();defer google_settings_catalog_close(mut google_catalog_runtime)
     let resources=widget_resources_new()
     let demand=WidgetDemand{metrics:0,media:false,seconds:false}
     let sampled_mask=0i32
@@ -232,6 +235,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             let second_wait=clock_seconds_wait(std.sys.Clock.wall().ns)
             if timeout<0||second_wait<timeout {timeout=second_wait}
         }
+        if (google_popup.stage!=0||google_catalog_runtime.jobs!=0)&&(timeout<0||timeout>80) {timeout=80}
         ShmHost.wait(probe,menu,settings,wallpaper,tooltip,notice_runtime_wait(notifications,now_ms,palette_wait(palette,timeout)))
         notice_runtime_poll(mut notifications,ShmHost.now_ms())
         desktop_poll(mut desktop,media_status)
@@ -313,6 +317,10 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                 if mode==2 {runner_motion=spring_state(RUNNER_FIELD.to_f64(),ShmHost.now_us());runner_to=RUNNER_FIELD}
                 menu_dirty = true
             }
+        }
+        let google_changed=google_popup_tick(mut google_popup,menu!=0&&mode==WIDGET_CAL_MODE&&agenda.active,calendar,std.sys.Clock.wall().ns/1000000000i64)
+        if agenda.active&&(google_changed||google_day!=agenda.view.selected) {
+            agenda.presented=false;google_day=agenda.view.selected;agenda.remote_rows=google_popup_present(google_popup,google_day);agenda.remote_markers=google_popup_markers(google_popup,calendar);agenda.remote_status=google_popup_status(google_popup);menu_dirty=true
         }
         if menu!=0&&ShmHost.launcher_closing(menu)!=0 {
             h=menu_parent;ShmHost.panel_context(if mode==2 {menu}else{h})
@@ -529,6 +537,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                 }
             }
         }
+        if google_settings_catalog_tick(mut google_catalog_runtime,settings,std.sys.Clock.wall().ns/1000000000i64) {settings_dirty=true}
         let rev=ShmHost.wallpaper_revision()
         if rev!=wall_rev {
             wall_rev=rev
@@ -681,5 +690,5 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost, ShortcutHost, RecordingHost, AgendaHost, InputHost, DisplayHost } { let result=run();if result==75u8 {if ShmHost.update_restart_exec()<0 {2u8}else{0u8}} else {result} }
+    provide { std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost, OverviewHost, ShortcutHost, RecordingHost, AgendaHost, InputHost, DisplayHost, GoogleJobsHost, GooglePopupHost, GoogleSettingsCatalogHost } { let result=run();if result==75u8 {if ShmHost.update_restart_exec()<0 {2u8}else{0u8}} else {result} }
 }

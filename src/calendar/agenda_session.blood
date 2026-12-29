@@ -1,12 +1,12 @@
 namespace sangui
 
-priv struct AgendaSession {active:bool,loaded:AgendaLoaded,view:AgendaView,notice:str,saved_time:str,presented:bool,presented_w:i32,presented_h:i32,presented_focus:i32,presented_offset:f64}
+priv struct AgendaSession {active:bool,loaded:AgendaLoaded,view:AgendaView,notice:str,saved_time:str,remote_rows:Vec<GooglePopupRow>,remote_markers:[bool;32],remote_status:str,presented:bool,presented_w:i32,presented_h:i32,presented_focus:i32,presented_offset:f64}
 priv fn agenda_session_empty(day:AgendaDate)->AgendaSession {
-    AgendaSession{active:false,loaded:AgendaLoaded{valid:true,state:agenda_state(),snapshot:""},view:agenda_view(day),notice:"",saved_time:"",presented:false,presented_w:0,presented_h:0,presented_focus:-1,presented_offset:0.0}
+    AgendaSession{active:false,loaded:AgendaLoaded{valid:true,state:agenda_state(),snapshot:""},view:agenda_view(day),notice:"",saved_time:"",remote_rows:[],remote_markers:[false;32],remote_status:"",presented:false,presented_w:0,presented_h:0,presented_focus:-1,presented_offset:0.0}
 }
 priv fn agenda_session_open(day:AgendaDate,enabled:bool)->AgendaSession needs {AgendaHost} {
     if !enabled {return agenda_session_empty(day)}
-    AgendaSession{active:true,loaded:agenda_load_local(),view:agenda_view(day),notice:"",saved_time:"",presented:false,presented_w:0,presented_h:0,presented_focus:-1,presented_offset:0.0}
+    AgendaSession{active:true,loaded:agenda_load_local(),view:agenda_view(day),notice:"",saved_time:"",remote_rows:[],remote_markers:[false;32],remote_status:"",presented:false,presented_w:0,presented_h:0,presented_focus:-1,presented_offset:0.0}
 }
 priv fn agenda_session_close(mut session:AgendaSession,day:AgendaDate) {
     session=agenda_session_empty(day)
@@ -38,12 +38,12 @@ priv fn agenda_session_apply(mut session:AgendaSession,a:AgendaHit,month:WidgetM
             if i>=0&&!agenda_occurs(session.loaded.state.items[i.to_u64()],session.view.selected) {session.view.selected=session.view.edit_date}
         }
         agenda_reset_edit(mut session.view);session.view.confirm_id=0;session.notice="";session.saved_time=""
-        let ids=agenda_day(session.loaded.state,session.view.selected);let count=ids.len().to_i32()
+        let ids=agenda_day(session.loaded.state,session.view.selected);let count=(ids.len()+session.remote_rows.len()).to_i32()
         session.view.scroll.current=list_scroll_clamp(session.view.scroll.current,agenda_scroll_clip(count),rows*36);session.view.scroll.target=session.view.scroll.current;session.view.scroll.from=session.view.scroll.current;session.view.scroll.active=false;session.view.scroll.focus=std.num.min(session.view.scroll.focus,count-1)
         if wanted!=0 {for i in 0..ids.len() {if ids[i]==wanted {let _=agenda_scroll_reveal(mut session.view.scroll,i.to_i32(),count,rows*36);break}}}
         return true
     }
-    let changed=agenda_view_step(mut session.view,a,month,agenda_day(session.loaded.state,session.view.selected).len().to_i32(),rows)
+    let changed=agenda_view_step(mut session.view,a,month,(agenda_day(session.loaded.state,session.view.selected).len()+session.remote_rows.len()).to_i32(),rows)
     if changed {session.notice=""}
     changed
 }

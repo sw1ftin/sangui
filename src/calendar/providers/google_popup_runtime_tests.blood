@@ -1,0 +1,21 @@
+namespace sangui
+
+test "Google popup demand never starts without enabled connected read scope and visible calendar" {
+    let c=GooglePopupConfig{valid:true,enabled:false,connected:true,scopes:3,connection:"00112233445566778899aabbccddeeff",calendar:"fixture",tasks:"fixture-tasks"}
+    assert !google_popup_demand(c,true,1)
+    c.enabled=true;assert !google_popup_demand(c,false,1)&&google_popup_demand(c,true,1)&&google_popup_demand(c,true,2)
+    c.connected=false;assert !google_popup_demand(c,true,2)
+    c.connected=true;c.scopes=1;assert !google_popup_demand(c,true,2)
+    c.connection="invalid";assert !google_popup_demand(c,true,1)
+}
+
+test "Google popup chooses primary or sole catalog source but never guesses ambiguous list" {
+    let c=google_catalog("00112233445566778899aabbccddeeff",1);c.complete=true
+    c.rows.push(GoogleCatalogEntry{id:"a",label:"A",readable:true,writable:false,primary:false})
+    assert google_popup_source(c,"")=="a"
+    c.rows.push(GoogleCatalogEntry{id:"b",label:"B",readable:true,writable:false,primary:false})
+    assert google_popup_source(c,"")==""&&google_popup_source(c,"b")=="b"&&google_popup_source(c,"missing")==""
+    c.rows[1].primary=true;assert google_popup_source(c,"")=="b"
+    c.rows[0].primary=true;assert google_popup_source(c,"")==""
+    c.complete=false;assert google_popup_source(c,"b")==""
+}

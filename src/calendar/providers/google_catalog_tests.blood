@@ -1,0 +1,22 @@
+namespace sangui
+
+priv fn test_google_source(id:str)->GoogleCatalogEntry {GoogleCatalogEntry{id:id.clone(),label:"Fixture",readable:true,writable:false,primary:false}}
+test "Google source catalog stages distinct bounded pages without exposing partial data" {
+    let c=google_catalog("00112233445566778899aabbccddeeff",1)
+    let b=google_catalog_begin(c,7)
+    assert google_catalog_accept(mut b,c.connection,1,7,"",[test_google_source("one")],"next")
+    assert !google_catalog_commit(mut c,b,7)&&c.rows.len()==0
+    assert !google_catalog_accept(mut b,c.connection,2,7,"next",[],"")
+    assert google_catalog_accept(mut b,c.connection,1,7,"next",[test_google_source("two")],"")
+    assert google_catalog_commit(mut c,b,7)&&c.rows.len()==2&&c.rows[1].id=="two"
+}
+test "Google source catalog rejects duplicate identity or cyclic cursor and preserves previous snapshot" {
+    let c=google_catalog("00112233445566778899aabbccddeeff",2)
+    let initial=google_catalog_begin(c,1)
+    assert google_catalog_accept(mut initial,c.connection,2,1,"",[test_google_source("old")],"")
+    assert google_catalog_commit(mut c,initial,1)
+    let b=google_catalog_begin(c,2)
+    assert google_catalog_accept(mut b,c.connection,2,2,"",[test_google_source("a")],"next")
+    assert !google_catalog_accept(mut b,c.connection,2,2,"next",[test_google_source("a")],"next")
+    assert !google_catalog_commit(mut c,b,2)&&c.rows[0].id=="old"
+}

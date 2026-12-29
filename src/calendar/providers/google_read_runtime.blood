@@ -1,0 +1,44 @@
+namespace sangui
+
+priv const GOOGLE_READ_RUNNING:i32=1
+priv const GOOGLE_READ_COMPLETE:i32=2
+priv const GOOGLE_READ_FAILED:i32=3
+priv const GOOGLE_READ_STALE:i32=4
+@derive(Copy)
+priv struct GoogleReadTick {phase:i32,status:i32,retry:u64}
+priv fn google_read_tick_result(phase:i32,status:i32,retry:u64)->GoogleReadTick {GoogleReadTick{phase:phase,status:status,retry:retry}}
+priv fn google_read_cancel(h:u64,mut flow:GoogleReadFlow) needs {GoogleJobsHost} {
+    if h!=0&&flow.job!=0 {GoogleJobsHost.cancel(h,flow.job);GoogleJobsHost.forget(h)}
+    flow.valid=false;flow.job=0
+}
+// Caller drives this only while a visible, explicitly enabled provider view has demand.
+// A single completed page is consumed before another request can be started.
+priv fn google_read_tick(h:u64,mut flow:GoogleReadFlow,generation:u64,enabled:bool,demand:bool,observed:i64)->GoogleReadTick needs {GoogleJobsHost} {
+    if h==0||!enabled||!demand||flow.generation!=generation {google_read_cancel(h,mut flow);return google_read_tick_result(GOOGLE_READ_STALE,1,0)}
+    if !flow.valid {return google_read_tick_result(GOOGLE_READ_FAILED,7,0)}
+    if flow.complete {return google_read_tick_result(GOOGLE_READ_COMPLETE,0,0)}
+    if flow.job==0 {
+        let id=google_job_start(h,flow.request)
+        if id==0||!google_read_bind(mut flow,id) {flow.valid=false;return google_read_tick_result(GOOGLE_READ_FAILED,7,0)}
+        return google_read_tick_result(GOOGLE_READ_RUNNING,0,0)
+    }
+    let id=flow.job;let info=google_job_info(h,id)
+    if !info.valid||info.kind!=flow.request.kind {google_read_cancel(h,mut flow);return google_read_tick_result(GOOGLE_READ_FAILED,7,0)}
+    if info.phase==1 {return google_read_tick_result(GOOGLE_READ_RUNNING,0,0)}
+    if info.status!=0 {
+        let _=google_read_fail(mut flow,id,generation);let _=GoogleJobsHost.consume(h,id)
+        return google_read_tick_result(GOOGLE_READ_FAILED,info.status,info.retry)
+    }
+    let accepted=false
+    if info.kind==3||info.kind==5 {
+        let page=google_catalog_read(h,id,info.kind)
+        if page.valid {accepted=google_read_catalog_complete(mut flow,id,generation,page.rows.view_of(),page.next)}
+    } else {
+        let provider=if info.kind==4 {1} else {2}
+        let page=google_page_read(h,id,provider)
+        if page.valid {accepted=google_read_events_complete(mut flow,id,generation,page.rows.view_of(),page.next,page.cursor,observed)}
+    }
+    if GoogleJobsHost.consume(h,id)!=0 {GoogleJobsHost.cancel(h,id);GoogleJobsHost.forget(h);flow.valid=false;flow.job=0;return google_read_tick_result(GOOGLE_READ_FAILED,7,0)}
+    if !accepted {google_read_cancel(h,mut flow);return google_read_tick_result(GOOGLE_READ_FAILED,7,0)}
+    google_read_tick_result(if flow.complete {GOOGLE_READ_COMPLETE} else {GOOGLE_READ_RUNNING},0,0)
+}

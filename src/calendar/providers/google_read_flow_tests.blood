@@ -1,0 +1,26 @@
+namespace sangui
+
+test "Google read flow only advances its expected job and never exposes partial results" {
+    let c=google_catalog("00112233445566778899aabbccddeeff",1)
+    let flow=google_read_flow_catalog(c,7,1,true)
+    assert flow.valid&&google_read_bind(mut flow,123)
+    assert !google_read_catalog_complete(mut flow,124,7,[test_google_source("one")],"next")
+    assert !google_read_catalog_complete(mut flow,123,8,[test_google_source("one")],"next")
+    assert google_read_catalog_complete(mut flow,123,7,[test_google_source("one")],"next")
+    assert flow.request.page=="next"&&flow.job==0&&!flow.complete
+    assert !google_read_commit_catalog(mut c,flow,7)
+    assert google_read_bind(mut flow,125)
+    assert google_read_catalog_complete(mut flow,125,7,[test_google_source("two")],"")
+    assert google_read_commit_catalog(mut c,flow,7)&&c.rows.len()==2
+}
+test "Google read flow preserves selected month range and does not request while disabled" {
+    let current=remote_snapshot(RemoteSource{provider:1,connection:"00112233445566778899aabbccddeeff",source:"calendar"})
+    assert !google_read_flow_events(current,8,1,false,"2027-01-01T00:00:00Z","2027-02-01T00:00:00Z").valid
+    let flow=google_read_flow_events(current,8,1,true,"2027-01-01T00:00:00Z","2027-02-01T00:00:00Z")
+    assert flow.valid&&google_read_bind(mut flow,1)
+    assert google_read_events_complete(mut flow,1,8,[sync_event("one","r1",100,101)],"next","",100)
+    assert flow.request.min=="2027-01-01T00:00:00Z"&&flow.request.max=="2027-02-01T00:00:00Z"&&flow.request.page=="next"
+    assert google_read_bind(mut flow,2)
+    assert google_read_events_complete(mut flow,2,8,[sync_event("two","r2",100,102)],"","",100)
+    assert google_read_commit_events(mut current,flow,8)&&current.rows.len()==2
+}
