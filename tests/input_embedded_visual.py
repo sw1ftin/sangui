@@ -14,6 +14,8 @@ with tempfile.TemporaryDirectory() as directory:
         return path.read_bytes()
     for scale in (1,2):
         for width,height in ((600,460),(900,680)):
-            actual=[capture(scenario,scale,width,height) for scenario in (0,1,2,3,4,5,7,10,11,12,13,14,15,16,17)]
-            assert len(set(actual))==len(actual), 'Embedded Input Settings must render distinct category, snapshot and overflow states, not a static Open button'
+            scenarios=(0,1,2,3,4,5,7,10,11,12,13,14,15,16,17)
+            actual={scenario:capture(scenario,scale,width,height) for scenario in scenarios}
+            duplicates=[(a,b) for a in scenarios for b in scenarios if a<b and actual[a]==actual[b]]
+            assert not duplicates, f'Input Settings must render distinct actual states: {scale}× {width}×{height}, duplicate scenarios {duplicates}'
 print('PASS: actual embedded Input Settings categories, staged/observed/unknown states and scrolling at 1×/2×/compact')
