@@ -26,14 +26,17 @@ priv fn editor_fit(c:Rect,iw:i32,ih:i32)->i32 {
     shot_clamp(std.num.min(c.w*100/iw,c.h*100/ih),5,400)
 }
 @derive(Copy)
-priv struct EditorToolbar { x:i32, columns:i32, height:i32 }
+priv struct EditorToolbar { x:i32, columns:i32, height:i32, stride:i32, row:i32, stacked:bool }
 priv fn editor_toolbar(width:i32)->EditorToolbar {
-    let columns=shot_clamp((width-16)/34,1,11)
-    EditorToolbar { x:std.num.max(0,(width-columns*34)/2),columns:columns,height:8+(22+columns-1)/columns*34+32 }
+    let stacked=width<720
+    let stride=if stacked {48}else{78}
+    let row=if stacked {46}else{34}
+    let columns=shot_clamp((width-16)/stride,1,12)
+    EditorToolbar { x:std.num.max(0,(width-columns*stride)/2),columns:columns,height:8+(22+columns-1)/columns*row+32,stride:stride,row:row,stacked:stacked }
 }
 priv fn editor_cell(t:EditorToolbar,id:i32)->Rect {
     let slot=if id==22 {9} else if id>=10 {id} else {id-1}
-    Rect { x:t.x+slot%t.columns*34,y:8+slot/t.columns*34,w:32,h:32 }
+    Rect { x:t.x+slot%t.columns*t.stride,y:8+slot/t.columns*t.row,w:t.stride-2,h:t.row-2 }
 }
 priv fn editor_toolbar_hit(t:EditorToolbar,x:i32,y:i32)->i32 {
     let i:i32=1

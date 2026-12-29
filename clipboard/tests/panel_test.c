@@ -87,6 +87,11 @@ int main(void){
  assert(clip_panel_scroll(p,8.75));draw(p,cr,260,1320,true);
  assert(p->offset==3&&p->scroll_phase==0&&!p->reordering&&clip_panel_selected_id(p)==selected);
  assert(clip_panel_scroll(p,-10));assert(p->offset==2&&clip_panel_selected_id(p)==selected);
+ // Discrete wheel motion eases through the same continuous pixel viewport.
+ draw(p,cr,260,1500,true);assert(clip_panel_scroll_wheel(p,10,1500,true));assert(clip_panel_animating(p,1501));
+ draw(p,cr,260,1535,true);assert(p->scroll_pixels>80&&p->scroll_pixels<120&&p->scroll_phase!=0&&p->slot_count==6);
+ assert(!clip_panel_hit(p,100,100,1535).action);draw(p,cr,260,1640,true);assert(!p->scroll_animating&&p->scroll_pixels==120);
+ assert(clip_panel_scroll_wheel(p,-10,1640,false));draw(p,cr,260,1640,false);assert(p->scroll_pixels==80&&!p->scroll_animating);
  // Filtering wipes caches outside the desired set and cancels in-flight jobs.
  clip_panel_query(p,"no match",8);assert(!cache_count(p)&&!p->desired_count);
  clip_panel_query(p,"",0);draw(p,cr,260,1303,false);assert(clip_thumb_fd()>=0);

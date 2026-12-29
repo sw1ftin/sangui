@@ -78,8 +78,22 @@ priv fn controls(h:u64,t:EditorToolbar,tool:i32,color:i32,width:i32,zoom:i32,hov
         let down=if selected {motion_color(base,ShmHost.color(0),16)} else {ShmHost.color(8)}
         let bg=if enabled {ShmHost.control_color(h,r.x,r.y,r.w,r.h,base,hot,down)} else {base}
         ShmHost.editor_button(h,r.x,r.y,r.w,r.h,bg)
-        if i>=12&&i<=16 {ShmHost.editor_button(h,r.x+6,r.y+6,20,20,EDITOR_COLORS[(i-12).to_u64()])}
-        else {ShmHost.editor_icon(h,i,r.x,r.y,if !enabled {ShmHost.color(6)} else if selected {ShmHost.color(9)} else {ShmHost.color(4)})}
+        let labels:[str;22]=["Pen","Box","Arrow","Redact","Text","Pan","Undo","Redo","Save","Copy","Cancel","Red","Yellow","Green","Blue","White","Width","Zoom -","Zoom +","Fit","100%","Save as"]
+        let col=if !enabled {ShmHost.color(6)} else if selected {ShmHost.color(9)} else {ShmHost.color(4)}
+        let ix=if t.stacked {r.x+(r.w-32)/2}else{r.x+2}
+        let iy=if t.stacked {r.y-2}else{r.y}
+        if i>=12&&i<=16 {ShmHost.editor_button(h,ix+6,iy+6,20,20,EDITOR_COLORS[(i-12).to_u64()])}
+        else {ShmHost.editor_icon(h,i,ix,iy,col)}
+        let label=std.bytes.of_str(labels[(i-1).to_u64()])
+        let size:i32=if t.stacked {10}else{11}
+        let maxw:i32=if t.stacked {r.w-4}else{r.w-36}
+        while size>8&&ShmHost.text_width(h,label,size,0)>maxw {size=size-1}
+        let lw=ShmHost.text_width(h,label,size,0)
+        let lx=if t.stacked {r.x+(r.w-lw)/2}else{r.x+34}
+        let ly=if t.stacked {r.y+26}else{r.y}
+        ShmHost.editor_clip(h,r.x,r.y,r.w,r.h)
+        ShmHost.text(h,label,lx,ly,if t.stacked {16}else{32},size,0,col)
+        ShmHost.editor_restore(h)
         if enabled {ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)}
         i=i+1
     }

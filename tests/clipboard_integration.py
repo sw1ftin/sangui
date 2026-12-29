@@ -19,6 +19,8 @@ MIME = "text/plain;charset=utf-8"
 class ClipboardServer(Server):
     def __init__(self, conn):
         super().__init__(conn)
+        self.globals = [(ident,name,5 if name=="wl_seat" else version) for ident,name,version in self.globals]
+        self.seat_version=0
         self.globals += [(6, "ext_data_control_manager_v1", 1),
                          (7, "wp_cursor_shape_manager_v1", 1)]
         self.binds = self.receives = self.destroyed = 0
@@ -55,6 +57,12 @@ class ClipboardServer(Server):
             iface, after = read_string(p, 4)
             if iface == "ext_data_control_manager_v1":
                 self.binds += 1
+            if iface == "wl_seat":
+                import struct
+                self.seat_version,new=struct.unpack_from("=II",p,after)
+                super().request(oid,opcode,p)
+                if self.seat_version>=2:self.send(new,1,string("Fixture seat"))
+                return
         if kind == "zwlr_layer_shell_v1" and opcode == 0:
             import struct
             self.layer, surface, _, layer = struct.unpack_from("=IIII", p)
@@ -164,6 +172,14 @@ class ClipboardServer(Server):
         self.send(self.pointer, 0, words(25, self.surface, x * 256, y * 256))
         self.send(self.pointer, 3, words(26, 0, 0x110, 1))
         self.send(self.pointer, 3, words(27, 0, 0x110, 0))
+        if self.seat_version>=5:self.send(self.pointer,5)
+
+    def scroll(self, source, value, source_last=False):
+        assert self.seat_version>=5
+        if not source_last:self.send(self.pointer,6,words(source))
+        self.send(self.pointer,4,words(0,0,int(value*256)))
+        if source_last:self.send(self.pointer,6,words(source))
+        self.send(self.pointer,5)
 
 def until(pred, servers, seconds=8):
     stop = time.monotonic() + seconds
@@ -218,7 +234,9 @@ def main():
                 command("clipboard")
                 enabled = accept()
                 until(lambda: enabled.frames and enabled.pointer, servers)
-                assert enabled.logical == (320, 300) and enabled.binds == 0
+                assert enabled.logical == (320, 300) and enabled.binds == 0 and enabled.seat_version==5
+                enabled.scroll(0,10)
+                enabled.scroll(1,1.25,source_last=True)
                 assert enabled.frames[-1][4] != disabled.frames[-1][4]
                 enabled.click(90, 90)
                 until(lambda: bytes(root.restored) == PAYLOAD, servers)

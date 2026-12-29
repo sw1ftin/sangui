@@ -12,7 +12,7 @@ struct thumb_entry {uint64_t id;cairo_surface_t *surface;};
 static uint64_t owner_serial;
 struct clip_panel {
  struct clip_history *history;struct clip_wayland *wayland;cairo_t *cr;cairo_surface_t *surface;
- uint32_t roles[7];uint64_t ids[CLIP_MAX_ENTRIES];int count,selected,offset,width;double scroll_pixels;int scroll_phase;bool scrolling;
+ uint32_t roles[7];uint64_t ids[CLIP_MAX_ENTRIES];int count,selected,offset,width;double scroll_pixels,scroll_from,scroll_target;uint64_t scroll_since;int scroll_phase;bool scrolling,scroll_animating;
  char query[96];bool fixture,external_entry,clear_armed,motion,inside,pressed,reordering,query_dirty;
  uint64_t view_revision;unsigned hover_ms,order_ms;bool hover_motion,order_motion;
  uint64_t owner,hot_id,previous_hot,hover_since,target_since,order_since,press_since,now;
@@ -70,6 +70,7 @@ static void thumb_schedule(struct clip_panel *p){
    thumb_store(p,id,NULL); /* reject malformed image once until it leaves cache */
  }
 }
+static bool scroll_to(struct clip_panel *p,double pixels);
 static void refresh(struct clip_panel *p){
  bool rebuilt=p->query_dirty||p->view_revision!=p->history->revision;
  int previous_offset=p->offset,previous_phase=p->scroll_phase;
@@ -81,6 +82,7 @@ static void refresh(struct clip_panel *p){
    p->view_revision=p->history->revision;p->query_dirty=false;
  }
  if(rebuilt){
+   p->scroll_animating=false;
    int next=sangui_clip_policy_offset(p->selected,p->offset,p->count,ROWS);
    if(next!=p->offset||p->scroll_pixels>(p->count>ROWS?p->count-ROWS:0)*ROW_STEP||p->selected==p->offset||p->selected>=p->offset+ROWS-1){p->scroll_pixels=next*ROW_STEP;p->scroll_phase=0;}
    p->offset=next;
@@ -105,10 +107,15 @@ int clip_panel_visible(struct clip_panel *p){int n=p->count-p->offset;int limit=
 uint64_t clip_panel_selected_id(const struct clip_panel *p){return p&&p->count?p->ids[p->selected]:0;}
 void clip_panel_motion(struct clip_panel*p,bool hover,unsigned hm,bool order,unsigned om){if(!p)return;p->hover_motion=hover;p->order_motion=order;p->hover_ms=hm?hm:HOVER_MS;p->order_ms=om?om:MOTION_MS;if(!hover){p->previous_hot=p->hot_id;p->previous_target=p->hot;}if(!order)p->reordering=false;}
 bool clip_panel_animating(const struct clip_panel *p,uint64_t now){
- return p&&p->motion&&((p->order_motion&&p->reordering&&sangui_clip_policy_motion_due(now,p->order_since,p->order_ms))||(p->hover_motion&&((p->hot_id!=p->previous_hot&&sangui_clip_policy_motion_due(now,p->hover_since,p->hover_ms))||(!clip_target_equal(p->hot,p->previous_target)&&sangui_clip_policy_motion_due(now,p->target_since,p->hover_ms))||sangui_clip_policy_motion_due(now,p->press_since,p->hover_ms))));
+ if(!p)return false;if(p->scroll_animating)return true;if(!p->motion)return false;
+ bool order=p->order_motion&&p->reordering&&sangui_clip_policy_motion_due(now,p->order_since,p->order_ms);
+ bool hover=p->hover_motion&&((p->hot_id!=p->previous_hot&&sangui_clip_policy_motion_due(now,p->hover_since,p->hover_ms))||(!clip_target_equal(p->hot,p->previous_target)&&sangui_clip_policy_motion_due(now,p->target_since,p->hover_ms))||sangui_clip_policy_motion_due(now,p->press_since,p->hover_ms));
+ return order||hover;
 }
 void clip_panel_frame(struct clip_panel *p,cairo_t *cr,uint64_t now,bool motion){
- p->cr=cr;p->now=now;p->motion=motion;refresh(p);clip_panel_thumbnail_event(p);
+ p->cr=cr;p->now=now;p->motion=motion;refresh(p);
+ if(p->scroll_animating){double t=motion&&p->order_motion?sangui_clip_policy_ease(now,p->scroll_since,p->order_ms):1.;scroll_to(p,p->scroll_from+(p->scroll_target-p->scroll_from)*t);if(t>=1.)p->scroll_animating=false;}
+ clip_panel_thumbnail_event(p);
  int n=clip_panel_visible(p);bool changed=n!=p->slot_count;
  for(int i=0;i<n&&!changed;i++)if(p->slots[i].id!=p->ids[p->offset+i])changed=true;
  if(changed){
@@ -132,7 +139,7 @@ void clip_panel_frame(struct clip_panel *p,cairo_t *cr,uint64_t now,bool motion)
 void clip_panel_begin(struct clip_panel *p,cairo_t *cr){clip_panel_frame(p,cr,0,false);}
 void clip_panel_query(struct clip_panel *p,const char *s,size_t n){
  clip_wipe(p->query,sizeof p->query);if(!p->history->enabled)n=0;if(n>=sizeof p->query)n=sizeof p->query-1;if(s&&n){while(n&&!clip_text_valid((const unsigned char*)s,n))n--;if(n)memcpy(p->query,s,n);}
- p->selected=p->offset=0;p->scroll_pixels=0;p->scroll_phase=0;p->scrolling=true;p->clear_armed=false;p->query_dirty=true;refresh(p);
+ p->selected=p->offset=0;p->scroll_pixels=0;p->scroll_phase=0;p->scrolling=true;p->scroll_animating=false;p->clear_armed=false;p->query_dirty=true;refresh(p);
 }
 void clip_panel_clear_query(struct clip_panel *p){clip_panel_query(p,NULL,0);}
 int clip_panel_count(struct clip_panel *p){refresh(p);return p->count;}
@@ -142,19 +149,28 @@ static bool scroll_to(struct clip_panel *p,double pixels){
  double next=fmax(0.,fmin(max,pixels));int rounded=(int)floor(next+.5);
  if(next==p->scroll_pixels)return false;
  p->scroll_pixels=next;p->offset=rounded/ROW_STEP;p->scroll_phase=rounded%ROW_STEP;
- p->scrolling=true;p->reordering=false;p->pressed=false;p->clear_armed=false;thumb_reconcile(p);return true;
+ p->scrolling=true;p->reordering=false;p->pressed=false;p->clear_armed=false;
+ if(p->selected<p->offset)p->selected=p->offset;if(p->selected>=p->offset+ROWS+(p->scroll_phase!=0))p->selected=p->offset+ROWS-1;
+ thumb_reconcile(p);return true;
 }
 void clip_panel_select(struct clip_panel *p,int index){
- if(index<0||index>=p->count)return;p->selected=index;refresh(p);
+ if(index<0||index>=p->count)return;p->scroll_animating=false;p->selected=index;refresh(p);
  double top=index*ROW_STEP,bottom=top+ROW_H,view=ROWS*ROW_STEP;
  if(top<p->scroll_pixels)scroll_to(p,top);else if(bottom>p->scroll_pixels+view)scroll_to(p,(index-ROWS+1)*ROW_STEP);
 }
 bool clip_panel_scroll(struct clip_panel*p,double axis){
- if(!p||!isfinite(axis)||!axis)return false;refresh(p);
+ if(!p||!isfinite(axis)||!axis)return false;refresh(p);p->scroll_animating=false;
  if(!scroll_to(p,p->scroll_pixels+fmax(-120.,fmin(120.,axis))*4.))return false;
  if(p->selected<p->offset)p->selected=p->offset;
  if(p->selected>=p->offset+ROWS+(p->scroll_phase!=0))p->selected=p->offset+ROWS-1;
  return true;
+}
+bool clip_panel_scroll_wheel(struct clip_panel*p,double axis,uint64_t now,bool motion){
+ if(!p||!isfinite(axis)||!axis)return false;
+ if(!motion||!p->order_motion)return clip_panel_scroll(p,axis);refresh(p);
+ double base=p->scroll_animating?p->scroll_target:p->scroll_pixels,max=(p->count>ROWS?p->count-ROWS:0)*ROW_STEP;
+ double target=fmax(0.,fmin(max,base+fmax(-120.,fmin(120.,axis))*4.));if(target==base)return false;
+ p->scroll_from=p->scroll_pixels;p->scroll_target=target;p->scroll_since=now;p->scroll_animating=true;p->scrolling=true;p->reordering=false;p->pressed=false;p->clear_armed=false;return true;
 }
 static int row_at(const struct clip_panel *p,int x,int y){
  int32_t rows[PAINT_ROWS];for(int i=0;i<p->slot_count;i++)rows[i]=p->slots[i].y;
@@ -165,7 +181,7 @@ struct clip_target clip_panel_hit(const struct clip_panel *p,int x,int y,uint64_
  if(!p)return (struct clip_target){0};
  uint64_t ids[PAINT_ROWS];int32_t rows[PAINT_ROWS],pins[PAINT_ROWS];int n=p->slot_count;
  for(int i=0;i<n;i++){ids[i]=p->slots[i].id;rows[i]=p->slots[i].y;pins[i]=p->slots[i].pinned;}
- int moving=p->scrolling||(p->reordering&&p->motion&&p->order_motion&&sangui_clip_policy_motion_due(now,p->order_since,p->order_ms));
+ int moving=p->scrolling||p->scroll_animating||(p->reordering&&p->motion&&p->order_motion&&sangui_clip_policy_motion_due(now,p->order_since,p->order_ms));
  int action=sangui_clip_policy_hit(p->width,x,y,p->history->enabled,p->history->count!=0,moving,ids,n,rows,n,pins,n,p->hot_id,clip_panel_selected_id(p));
  return (struct clip_target){action,action>=100&&action%100<n?ids[action%100]:0};
 }
