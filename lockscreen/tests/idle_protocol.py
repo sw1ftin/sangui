@@ -94,24 +94,40 @@ def scenario(exe, root, motion, output=None):
 
 class PacedSession(Session):
     """Pace callback events after real buffer commits; count unique content."""
-    def __init__(self, conn, hz):
+    def __init__(self, conn, hz, size):
         super().__init__(conn, activity=True)
-        self.period=1/hz
-        self.callbacks={}
-        self.awaiting={}
-        self.commits=[]
+        self.period=1/hz;self.epoch=time.monotonic();self.size=size
+        self.callbacks={};self.releases={};self.awaiting={}
+        self.commits=[];self.buffer_ids=set();self.field=False;self.corner=None
     def request(self, oid, op, payload):
-        if self.objects[oid]=='surface' and op==3:
-            ident,=struct.unpack('=I',payload)
-            assert oid not in self.awaiting
-            self.objects[ident]='callback';self.awaiting[oid]=ident
-            self.requested_frames+=1;return
-        frame=self.objects[oid]=='surface' and op==6
+        kind=self.objects[oid]
+        if kind=='lock' and op==1:
+            ident,surface,output=struct.unpack('=III',payload);assert self.surfaces[surface] is None
+            self.surfaces[surface]=output;self.objects[ident]='role';self.roles[ident]=(surface,output);self.serial+=1
+            self.send(ident,0,words(self.serial,*self.size));return
+        if kind=='surface' and op==3:
+            ident,=struct.unpack('=I',payload);assert oid not in self.awaiting
+            self.objects[ident]='callback';self.awaiting[oid]=ident;self.requested_frames+=1;return
+        if kind=='surface' and op==6:
+            ident=self.pending.pop(oid);assert ident not in self.releases,'compositor-owned buffer reused'
+            m,offset,w,h,stride=self.buffers[ident];assert (w,h)==self.size and self.scales[oid]==1
+            # Hash actual rendered UI pixels, not callback counts or entire 8MB
+            # screen copies in the test server. Also check static wallpaper.
+            center=(w//2);digest=hashlib.sha256()
+            for row in range(max(0,h//2-180),min(h,h//2+160),2):
+                x=max(0,center-265);end=min(w,center+265);digest.update(m[offset+row*stride+x*4:offset+row*stride+end*4])
+            def pixel(x,y):return m[offset+y*stride+x*4:offset+y*stride+x*4+3]
+            current=pixel(5,5)
+            if self.corner is None:self.corner=current
+            assert current==self.corner,'static opaque background changed during motion'
+            ch=min(72,w//4,h//5)+8;dh=24;gap=min(32,max(8,h//12));fh=min(48,max(22,h//5));base=ch+dh+gap+fh+32
+            field_y=max(0,(h-base)//2)+ch+dh+gap
+            self.field=pixel((w-min(320,w-2*min(64,max(12,w//20))))//2+5,field_y+fh//2)!=current
+            hash_value=digest.digest();now=time.monotonic();self.frames.append((oid,ident,hash_value));self.commits.append((now,hash_value));self.buffer_ids.add(ident)
+            tick=self.epoch+(int((now-self.epoch)/self.period)+1)*self.period
+            if oid in self.awaiting:self.callbacks[self.awaiting.pop(oid)]=tick
+            self.releases[ident]=tick+self.period*.5;return
         super().request(oid,op,payload)
-        if frame:
-            self.commits.append((time.monotonic(),hashlib.md5(self.frames[-1][2]).digest()))
-            if oid in self.awaiting:
-                self.callbacks[self.awaiting.pop(oid)]=time.monotonic()+self.period
     def receive(self, deadline):
         while True:
             now=time.monotonic()
@@ -119,25 +135,30 @@ class PacedSession(Session):
                 if due<=now:
                     del self.callbacks[ident]
                     self.send(ident,0,words(int(now*1000)&0xffffffff));self.delete(ident)
+            for ident,due in list(self.releases.items()):
+                if due<=now:del self.releases[ident];self.send(ident,0)
             if now>=deadline:raise TimeoutError()
-            try:return super().receive(min([deadline,*self.callbacks.values()]))
+            try:return super().receive(min([deadline,*self.callbacks.values(),*self.releases.values()]))
             except TimeoutError:
                 if time.monotonic()>=deadline:raise
 
 
-def cadence(exe,root,hz):
-    (root/'sangui/config.ini').write_text('[lockscreen]\nbackground=solid\nidle_delay_ms=1000\nmotion=true\n')
+def cadence(exe,root,hz,size=(640,480),wallpaper=False):
+    conf='[lockscreen]\nbackground=solid\nidle_delay_ms=1000\nmotion=true\n'
+    if wallpaper:
+        photo=root/'cadence.png';Image.new('RGB',(800,480),'white').save(photo)
+        conf=f'[wallpaper]\nselected={photo}\nauto_palette=false\n[lockscreen]\nbackground=wallpaper\nblur=5\ndim=58\nidle_delay_ms=1000\nmotion=true\n'
+    (root/'sangui/config.ini').write_text(conf)
     a,b=socket.socketpair();env=dict(os.environ,WAYLAND_SOCKET=str(b.fileno()),XDG_CONFIG_HOME=str(root),XDG_RUNTIME_DIR=str(root))
     env.pop('WAYLAND_DISPLAY',None);env.pop('DBUS_SESSION_BUS_ADDRESS',None)
     proc=subprocess.Popen([exe,'--lock'],env=env,pass_fds=(b.fileno(),),stderr=subprocess.PIPE);b.close()
-    server=PacedSession(a,hz)
+    server=PacedSession(a,hz,size)
     try:
         server.until(lambda:server.lock is not None and server.frames)
         primary=server.frames[-1][0];server.focus(primary);server.send(server.lock,0);server.locked=True
-        def field():
-            pix=server.frames[-1][2]
-            return pix[(290*640+165)*4:(290*640+165)*4+3]!=pix[(5*640+5)*4:(5*640+5)*4+3]
+        def field():return server.field
         server.until(lambda:field() and server.pointer)
+        if wallpaper:assert all(100<=channel<=110 for channel in server.corner), ("real dimmed wallpaper required",server.corner)
         def drain(seconds):
             deadline=time.monotonic()+seconds
             while time.monotonic()<deadline:
@@ -153,7 +174,12 @@ def cadence(exe,root,hz):
         assert server.requested_frames>callbacks+3,('wake requires compositor frames',hz,server.requested_frames-callbacks)
         before=len(server.commits);drain(.12);assert len(server.commits)==before,'visible screen must not redraw in idle'
         assert down>4 and up>4 and not server.unlocks
-        print(f'lockscreen motion {hz}Hz: {down} unique hide, {up} unique reveal; idle stable')
+        # Reverse the next hide while it is actually in progress.
+        callbacks=server.requested_frames;server.until(lambda:server.requested_frames>=callbacks+3)
+        server.send(server.pointer,2,words(0,210*256,210*256));drain(.35);assert field(),'mid-transition wake must reverse to visible'
+        before=len(server.commits);drain(.12);assert len(server.commits)==before,'reversed screen must not redraw in idle'
+        assert len(server.buffer_ids)<=2, 'per-output buffer slots are bounded'
+        print(f'lockscreen motion {size[0]}x{size[1]} {hz}Hz wallpaper={wallpaper}: {down} unique hide, {up} unique reveal; idle stable; {len(server.buffer_ids)} buffers')
     finally:
         if proc.poll() is None:proc.kill();proc.wait()
         server.close();a.close()
@@ -165,3 +191,4 @@ if __name__=='__main__':
         scenario(exe,root,False)
         scenario(exe,root,True,pathlib.Path(sys.argv[2]) if len(sys.argv)>2 else None)
         for hz in (60,120,144,180):cadence(exe,root,hz)
+        cadence(exe,root,180,(1920,1080),True)

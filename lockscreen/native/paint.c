@@ -43,12 +43,14 @@ void pulse_lock_set_palette(const uint32_t*p,uint64_t n){if(n==8){background_cle
 static void rgb(cairo_t*c,uint32_t color){cairo_set_source_rgb(c,((color>>16)&255)/255.,((color>>8)&255)/255.,(color&255)/255.);}
 static void rounded(cairo_t*c,double x,double y,double w,double h,double r){r=fmin(r,fmin(w,h)/2);cairo_new_sub_path(c);cairo_arc(c,x+w-r,y+r,r,-M_PI/2,0);cairo_arc(c,x+w-r,y+h-r,r,0,M_PI/2);cairo_arc(c,x+r,y+h-r,r,M_PI/2,M_PI);cairo_arc(c,x+r,y+r,r,M_PI,3*M_PI/2);cairo_close_path(c);}
 static Canvas *canvas(uint64_t h){return (Canvas *)(uintptr_t)h;}
-uint64_t pulse_lock_preview(int w,int h,int scale){
+static uint64_t canvas_open(int w,int h,int scale,unsigned char*memory,int stride){
  if(!pulse_lock_preview_valid(w,h,scale))return 0;
  Canvas *p=calloc(1,sizeof *p);if(!p)return 0;p->w=w;p->h=h;p->s=scale;
- p->image=cairo_image_surface_create(CAIRO_FORMAT_RGB24,w*scale,h*scale);if(cairo_surface_status(p->image)!=CAIRO_STATUS_SUCCESS){cairo_surface_destroy(p->image);free(p);return 0;}
+ p->image=memory?cairo_image_surface_create_for_data(memory,CAIRO_FORMAT_RGB24,w*scale,h*scale,stride):cairo_image_surface_create(CAIRO_FORMAT_RGB24,w*scale,h*scale);if(cairo_surface_status(p->image)!=CAIRO_STATUS_SUCCESS){cairo_surface_destroy(p->image);free(p);return 0;}
  p->cr=cairo_create(p->image);if(cairo_status(p->cr)!=CAIRO_STATUS_SUCCESS){cairo_destroy(p->cr);cairo_surface_destroy(p->image);free(p);return 0;}cairo_scale(p->cr,scale,scale);return (uint64_t)(uintptr_t)p;
 }
+uint64_t pulse_lock_preview(int w,int h,int scale){return canvas_open(w,h,scale,NULL,0);}
+uint64_t pulse_lock_mapped_canvas(int w,int h,int scale,unsigned char*memory,int stride){if(!memory)return 0;return canvas_open(w,h,scale,memory,stride);}
 void pulse_lock_close(uint64_t handle){Canvas*p=canvas(handle);if(p){cairo_destroy(p->cr);cairo_surface_destroy(p->image);free(p);}}
 int pulse_lock_width(uint64_t h){return canvas(h)->w;}int pulse_lock_height(uint64_t h){return canvas(h)->h;}
 int pulse_lock_save(uint64_t h,const uint8_t*p,uint64_t n){if(!n||n>=PATH_MAX||memchr(p,0,n))return -1;char path[PATH_MAX];memcpy(path,p,n);path[n]=0;return cairo_surface_write_to_png(canvas(h)->image,path)==CAIRO_STATUS_SUCCESS?0:-1;}
@@ -103,5 +105,5 @@ void pulse_lock_field_arrow(uint64_t h,int xx,double yy,uint32_t ink){
  cairo_t*c=canvas(h)->cr;rgb(c,ink);cairo_set_line_width(c,1.5);cairo_set_line_cap(c,CAIRO_LINE_CAP_ROUND);cairo_set_line_join(c,CAIRO_LINE_JOIN_ROUND);cairo_move_to(c,xx-6,yy);cairo_line_to(c,xx+5,yy);cairo_move_to(c,xx+1,yy-4);cairo_line_to(c,xx+5,yy);cairo_line_to(c,xx+1,yy+4);cairo_stroke(c);
 }
 
-void pulse_lock_group_begin(uint64_t h){cairo_push_group(canvas(h)->cr);}
-void pulse_lock_group_end(uint64_t h,int32_t opacity){cairo_t *cr=canvas(h)->cr;cairo_pop_group_to_source(cr);cairo_paint_with_alpha(cr,fmax(0,fmin(1000,opacity))/1000.);}
+void pulse_lock_group_begin(uint64_t h,int x,int y,int w,int ht){cairo_t*cr=canvas(h)->cr;cairo_save(cr);cairo_rectangle(cr,x,y,w,ht);cairo_clip(cr);cairo_push_group(cr);}
+void pulse_lock_group_end(uint64_t h,int32_t opacity){cairo_t *cr=canvas(h)->cr;cairo_pop_group_to_source(cr);cairo_paint_with_alpha(cr,fmax(0,fmin(1000,opacity))/1000.);cairo_restore(cr);}

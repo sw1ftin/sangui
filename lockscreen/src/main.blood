@@ -16,7 +16,7 @@ priv extern service LockHost {
  fn close(h:u64) = "pulse_lock_close"
  fn width(h:u64)->i32 = "pulse_lock_width"
  fn height(h:u64)->i32 = "pulse_lock_height"
- fn group_begin(h:u64) = "pulse_lock_group_begin"
+ fn group_begin(h:u64,x:i32,y:i32,w:i32,ht:i32) = "pulse_lock_group_begin"
  fn group_end(h:u64,alpha:i32) = "pulse_lock_group_end"
  fn live_idle_progress()->i32 = "pulse_lock_live_idle_progress"
  fn background(h:u64)->i32 = "pulse_lock_background"
@@ -104,12 +104,12 @@ priv fn draw(h:u64,clock:str,date:str,short_date:str,state:i32,count:i32,caps:bo
  if c.date_h>0 {LockHost.text(h,std.bytes.of_str(if c.w<220 {short_date}else{date}),c.x,c.date_y,c.w,c.date_h,15,0,muted,0)}
  if presentation==1{return}
  if progress>0 {
-   LockHost.group_begin(h)
+   LockHost.group_begin(h,c.x,LockHost.height(h)-40,c.w,20)
    LockHost.text(h,std.bytes.of_str(keyboard_group_label(language)),c.x,LockHost.height(h)-40,c.w,20,12,1,muted,0)
    LockHost.group_end(h,progress)
  }
  if progress==1000 {return}
- if progress>0 {LockHost.group_begin(h)}
+ if progress>0 {LockHost.group_begin(h,r.x-8,r.profile_y,r.w+16,r.status_y+20-r.profile_y)}
  draw_profile(h,r,greeting,avatar,text,panel,ink)
  let offset=if state==3 {shake_offset(elapsed,LockHost.setting(7))}else{0}
  draw_field(h,r.x+offset,r.field_y,r.w,r.field_h,panel,if state==3{error}else{edge},ink,count)
