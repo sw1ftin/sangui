@@ -307,7 +307,7 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
         let p=ShmHost.preview_scaled(width,if width<780 {620} else {680},ShmHost.parse_int(std.bytes.of_str(args[1])))
         if p==0 {return 2u8};defer ShmHost.close(p)
         ShmHost.mode(p,3)
-        for action in [0i32,1,2,2,7,1,8,9,1,3,4,5,6] {
+        for action in [13i32,14,11,12,0,1,2,2,7,1,8,9,1,3,4,5,6,13,14] {
             if draw_menu(p,3)!=1||ShmHost.designer_fixture(p,action)==0 {return 2u8}
         }
         return 0u8

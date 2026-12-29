@@ -469,7 +469,7 @@ priv fn hp_designer_zone(h:u64,a:[i32]) needs {HostPagePaint} {
     hp_text(h,names[a[0].to_u64()],a[1]+9,a[2]+3,20,11,1,if a[6]!=0 {3} else {5})
 }
 priv fn hp_designer_tile(h:u64,a:[i32]) needs {HostPagePaint} {
-    let z=a[0];let x=a[1];let y=a[2];let w=a[3];let ht=a[4];let selected=a[7]!=0;let hot=a[8]!=0;let faded=a[9]!=0;let type=a[10]
+    let z=a[0];let x=a[1];let y=a[2];let w=a[3];let ht=a[4];let selected=a[7]!=0;let hot=a[8]!=0;let faded=a[9]!=0;let type=a[10];let disabled=a.len()>13&&a[13]!=0
     if faded {HostPagePaint.designer_group(h,-1)}
     hp_fill(h,x,y,w,ht,7,if z>=0&&selected {8} else {2})
     if selected||hot {HostPagePaint.designer_border(h,x,y,w,ht,HostPagePaint.color(if selected {10} else {5}))}
@@ -477,25 +477,25 @@ priv fn hp_designer_tile(h:u64,a:[i32]) needs {HostPagePaint} {
     if z>=0 {HostPagePaint.designer_symbol(h,type,x+(w-18)/2,y+5);hp_center(h,label,x,y+23,w,17,10,0,4)}
     else {
         HostPagePaint.designer_symbol(h,type,x+9,y+7);hp_fit(h,label,x+7,y+28,w-14,18,11,0,4)
-        hp_fill(h,x+w-24,y+4,20,20,5,if hot {8} else {1})
-        hp_fill(h,x+w-19,y+13,10,2,1,5);hp_fill(h,x+w-15,y+9,2,10,1,5)
+        hp_fill(h,x+w-24,y+4,20,20,5,if hot&&!disabled {8} else {1})
+        hp_fill(h,x+w-19,y+13,10,2,1,if disabled {6}else{5});if !disabled {hp_fill(h,x+w-15,y+9,2,10,1,5)}
     }
     if faded {HostPagePaint.designer_group(h,38)}
     if z>=0&&a[11]!=0&&hot {let bx=a[5];hp_fill(h,if a[12]<bx+w/2 {bx-2} else {bx+w},a[6]+1,2,ht-2,1,3)}
 }
 priv fn hp_designer_inspector(h:u64,a:[i32]) needs {HostPagePaint} {
-    let id=a[0];let on=a[1]!=0;let type=a[2]
+    let id=a[0];let on=a[1]!=0;let type=a[2];let disabled=a.len()>10&&a[10]!=0
     hp_fill(h,20,436,560,148,9,1);hp_outline(h,20,436,560,148,9,10,6)
     if id!=0 {
         let name=hp_designer_meta(type,1);let title=if on {"${name}  #${id-10000}"} else {"Add ${name}"}
         hp_text(h,title,34,442,30,15,1,4)
-        hp_fill(h,450,442,112,28,6,if on {2} else {3});hp_center(h,if on {"Remove"} else {"Add"},450,442,112,28,12,1,if on {4} else {9})
+        hp_fill(h,450,442,112,28,6,if on||disabled {2} else {3});hp_center(h,if on {"Remove"} else if disabled {"Unavailable"} else {"Add"},450,442,112,28,12,1,if on {4} else if disabled {5} else {9})
         if on {
             hp_text(h,"Zone",34,480,28,12,0,5);hp_text(h,"Width",196,480,28,12,0,5);hp_text(h,"Min",386,480,28,12,0,5)
             hp_text(h,"Gap",34,516,28,12,0,5);hp_text(h,"Align",196,516,28,12,0,5)
             if type==5||type==6||type>=14&&type<=19 {hp_text(h,"Mode",34,552,28,12,0,5)}
             if type==31 {hp_text(h,"Show volume / brightness OSD",34,552,28,12,0,5)}
-        } else {hp_text(h,"Drag to a zone or click Add. Each placement has its own settings.",34,484,24,12,0,5)}
+        } else {hp_text(h,if disabled {"Already placed or panel limit reached."} else {"Drag to a zone or click Add. Each placement has its own settings."},34,484,24,12,0,5)}
     } else {
         hp_text(h,"Select a widget to configure",34,455,30,15,1,4);hp_text(h,"Drop outside the panel layout to remove. Undo restores changes.",34,489,24,12,0,5)
     }

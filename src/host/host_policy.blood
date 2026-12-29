@@ -447,6 +447,7 @@ priv fn host_designer_drop_layout(hits:[i32],ox:i32,pressed:i32,from:i32,drag:bo
         return host_designer_action(0,0,0,0)
     }
     if drag&&from>=0&&z>=0&&from!=z {return host_designer_action(3,from,z,0)}
+    if drag {return host_designer_action(0,0,0,0)}
     if hit>=0 {
         let at=(hit*6).to_u64();let r=host_designer_rect(hits,hit)
         if hits[at+1]<0&&x>=r.x+r.w-26&&y>=r.y&&y<r.y+28 {return host_designer_action(7,hits[at],0,0)}

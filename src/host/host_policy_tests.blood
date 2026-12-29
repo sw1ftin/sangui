@@ -166,3 +166,10 @@ test "designer removal is deliberate and direct plus repeats library widgets" {
     assert host_designer_drop_layout(hits,240,9,-1,true,360,380,0,50,170,594,true).kind==0
     assert host_designer_drop_layout(hits,240,10001,0,true,20,380,0,50,170,594,true).kind==0
 }
+
+test "designer drag cannot become click and after clipped tile retains next item" {
+    let hits=[10001i32,0,264,114,55,42,10002,0,324,114,55,42,10003,0,264,160,55,42]
+    let after=host_designer_drop_layout(hits,240,10001,0,true,370,130,0,50,170,594,true)
+    assert after.kind==2&&after.before==10003
+    assert host_designer_drop_layout(hits,240,0,-1,true,770,70,0,50,170,594,true).kind==0
+}

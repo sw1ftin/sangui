@@ -24,6 +24,7 @@ int cfg_save(void);
 int cfg_nmodules(void);
 int cfg_instance(int index);
 int cfg_instance_kind(int id);
+int cfg_can_add_widget(int type);
 int cfg_add_instance(int type,int zone,int before);
 int cfg_instance_min_width(int id);
 int cfg_instance_gap(int id);
