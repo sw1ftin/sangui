@@ -3,7 +3,12 @@
 
 int main(int argc,char **argv){
  if(argc==1){assert(!run_verified_helper(NULL));puts("PASS: unknown executable cannot invoke helper");return 0;}
- assert(argc==4&&updates_kind()==2&&run_verified_helper(NULL));
+ assert(argc==4);
+ /* The real Check path classifies package ownership before enabling a local
+    archive update. On Arch the initial synchronous result is conservative. */
+ int initial=updates_kind();assert(initial==(access("/usr/bin/pacman",X_OK)==0?0:2));
+ int verified=checked_kind();assert(verified==2);g_atomic_int_set(&cached_kind,verified);
+ assert(updates_kind()==2&&run_verified_helper(NULL));
  struct staged_release bad={0};g_strlcpy(bad.path,argv[1],sizeof bad.path);g_strlcpy(bad.tag,"v0.0.2",sizeof bad.tag);
  g_strlcpy(bad.sha,"0000000000000000000000000000000000000000000000000000000000000000",sizeof bad.sha);
  g_strlcpy(bad.commit,argv[3],sizeof bad.commit);
