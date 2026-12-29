@@ -4,9 +4,9 @@ priv extern service GoogleEditorHost {
     fn utc(year:i32,month:i32,day:i32,minute:i32,mut out:[u8])->i32 = "sangui_shm_google_editor_utc"
     fn identity(mut out:[u8])->i32 = "sangui_shm_google_editor_identity"
 }
-priv struct GoogleEditor {phase:i32,provider:i32,operation:i32,source:RemoteSource,source_label:str,generation:u64,row:RemoteEntry,title:str,schedule:str,completed:bool,notice:str,review_title:str,review_schedule:str,review_apply:bool}
+priv struct GoogleEditor {phase:i32,provider:i32,operation:i32,source:RemoteSource,source_label:str,generation:u64,scopes:i32,selection:str,presented:bool,row:RemoteEntry,title:str,schedule:str,completed:bool,notice:str,review_title:str,review_schedule:str,review_apply:bool}
 priv fn google_editor_empty()->GoogleEditor {
-    GoogleEditor{phase:0,provider:0,operation:0,source:RemoteSource{provider:0,connection:"",source:""},source_label:"",generation:0,row:google_entry_invalid().entry,title:"",schedule:"",completed:false,notice:"",review_title:"",review_schedule:"",review_apply:false}
+    GoogleEditor{phase:0,provider:0,operation:0,source:RemoteSource{provider:0,connection:"",source:""},source_label:"",generation:0,scopes:0,selection:"",presented:false,row:google_entry_invalid().entry,title:"",schedule:"",completed:false,notice:"",review_title:"",review_schedule:"",review_apply:false}
 }
 priv fn google_editor_parts(text:str,separator:str)->Vec<str> {
     let parts:Vec<str>=[];let at=0u64;let i=0u64
@@ -62,7 +62,7 @@ priv fn google_editor_begin(r:GooglePopupRuntime,provider:i32,operation:i32,id:s
     let e=google_editor_empty();if !google_popup_can_write(r,provider) {return e}
     let snapshot=google_popup_snapshot(r,provider);let gate=google_popup_write_gate(r)
     if remote_write_plan(gate,snapshot,id,revision,operation,true,true)!=1 {return e}
-    e.phase=if operation==3 {3} else {2};e.provider=provider;e.operation=operation;e.source=snapshot.source.clone();e.source_label=google_editor_source_label(r,provider);e.generation=snapshot.generation
+    e.phase=if operation==3 {3} else {2};e.provider=provider;e.operation=operation;e.source=snapshot.source.clone();e.source_label=google_editor_source_label(r,provider);e.generation=snapshot.generation;e.scopes=r.config.scopes;e.selection=if provider==1 {r.config.calendar.clone()} else {r.config.tasks.clone()}
     if operation==1 {e.schedule=agenda_iso_date(date)} else {
         let index=remote_find(snapshot.rows.view_of(),id);if index<0 {return google_editor_empty()};e.row=snapshot.rows[index.to_u64()].clone();e.title=e.row.title.clone();e.schedule=google_editor_row_schedule(e.row);e.completed=e.row.completed
     }
@@ -72,12 +72,18 @@ priv fn google_editor_source_label(r:GooglePopupRuntime,provider:i32)->str {
     let snapshot=google_popup_snapshot(r,provider);let catalog=google_popup_catalog(r,provider);let index=google_catalog_find(catalog.rows.view_of(),snapshot.source.source)
     if index<0 {"Google"} else {catalog.rows[index.to_u64()].label.clone()}
 }
-priv struct GoogleEditorWrite {jobs:u64,pending:GoogleWritePending,scopes:i32,selection:str,notice:str,finished:bool,review:bool,draft:GoogleEditor,proposed_title:str,proposed_schedule:str,changed_fields:i32}
+priv fn google_editor_matches_config(e:GoogleEditor,c:GooglePopupConfig)->bool {
+    c.valid&&c.enabled&&c.connected&&e.provider>=1&&e.provider<=2&&c.connection==e.source.connection&&c.scopes==e.scopes&&(if e.provider==1 {c.calendar} else {c.tasks})==e.selection
+}
+priv fn google_editor_presented(mut e:GoogleEditor) {if e.phase==2||e.phase==3 {e.presented=true}}
+priv struct GoogleEditorWrite {jobs:u64,pending:GoogleWritePending,scopes:i32,selection:str,notice:str,finished:bool,review:bool,revoked:bool,draft:GoogleEditor,proposed_title:str,proposed_schedule:str,changed_fields:i32}
 priv fn google_editor_write()->GoogleEditorWrite {
-    GoogleEditorWrite{jobs:0,pending:GoogleWritePending{job:0,operation:0,provider:0,source:RemoteSource{provider:0,connection:"",source:""},generation:0,identity:"",status:0},scopes:0,selection:"",notice:"",finished:false,review:false,draft:google_editor_empty(),proposed_title:"",proposed_schedule:"",changed_fields:0}
+    GoogleEditorWrite{jobs:0,pending:GoogleWritePending{job:0,operation:0,provider:0,source:RemoteSource{provider:0,connection:"",source:""},generation:0,identity:"",status:0},scopes:0,selection:"",notice:"",finished:false,review:false,revoked:false,draft:google_editor_empty(),proposed_title:"",proposed_schedule:"",changed_fields:0}
 }
 priv fn google_editor_submit(mut w:GoogleEditorWrite,mut e:GoogleEditor,r:GooglePopupRuntime,title:str,schedule:str)->bool needs {GoogleEditorHost,GoogleJobsHost} {
     if w.jobs!=0||w.review||e.phase!=2&&e.phase!=3 {return false}
+    if !e.presented {e.notice="Wait for the editor to appear.";return false}
+    if !google_editor_matches_config(e,r.config) {e=google_editor_empty();w.notice="Google access changed. The previous draft was cleared.";return false}
     let snapshot=google_popup_snapshot(r,e.provider);let catalog=google_popup_catalog(r,e.provider)
     if !remote_source_equal(e.source,snapshot.source)||e.generation!=snapshot.generation {e.notice="Source changed. Close and reopen the editor.";return false}
     let d=GoogleWriteDraft{operation:e.operation,kind:0,fields:0,id:e.row.id.clone(),revision:e.row.revision.clone(),title:"",start:"",end:"",completed:false,creation_id:""}
@@ -101,21 +107,33 @@ priv fn google_editor_submit(mut w:GoogleEditorWrite,mut e:GoogleEditor,r:Google
     let jobs=GoogleJobsHost.new_jobs();if jobs==0 {e.notice="Could not start Google update.";return false}
     let p=google_write_begin(jobs,gate,snapshot,d,true,catalog)
     if p.job==0 {GoogleJobsHost.close(jobs);e.notice="Google update was not sent.";return false}
-    w.draft=e.clone();w.proposed_title=if e.operation==3 {e.title.clone()} else {title.clone()};w.proposed_schedule=if e.operation==3 {e.schedule.clone()} else {schedule.clone()};w.changed_fields=d.fields;w.review=false;w.jobs=jobs;w.pending=move p;w.scopes=r.config.scopes;w.selection=if e.provider==1 {r.config.calendar.clone()} else {r.config.tasks.clone()};w.notice="Saving to Google…";w.finished=false;e=google_editor_empty();true
+    w.draft=e.clone();w.proposed_title=if e.operation==3 {e.title.clone()} else {title.clone()};w.proposed_schedule=if e.operation==3 {e.schedule.clone()} else {schedule.clone()};w.changed_fields=d.fields;w.review=false;w.revoked=false;w.jobs=jobs;w.pending=move p;w.scopes=r.config.scopes;w.selection=if e.provider==1 {r.config.calendar.clone()} else {r.config.tasks.clone()};w.notice="Saving to Google…";w.finished=false;e=google_editor_empty();true
+}
+priv fn google_editor_write_matches(w:GoogleEditorWrite,c:GooglePopupConfig)->bool {
+    c.valid&&c.enabled&&c.connected&&c.connection==w.pending.source.connection&&c.scopes==w.scopes&&(if w.pending.provider==1 {c.calendar} else {c.tasks})==w.selection
+}
+priv fn google_editor_revoke(mut w:GoogleEditorWrite,config:GooglePopupConfig)->bool needs {GoogleJobsHost} {
+    if (w.jobs==0&&!w.review)||w.revoked||google_editor_write_matches(w,config) {return false}
+    w.revoked=true;w.review=false;w.draft=google_editor_empty();w.proposed_title="";w.proposed_schedule="";w.changed_fields=0;w.selection="";w.scopes=0
+    if w.jobs!=0 {GoogleJobsHost.cancel(w.jobs,w.pending.job);w.notice="Google access changed. Check Google if the result is uncertain."}
+    else {w.notice="Google access changed. The previous draft was cleared."}
+    true
 }
 priv fn google_editor_tick(mut w:GoogleEditorWrite,config:GooglePopupConfig)->bool needs {GoogleJobsHost} {
-    if w.jobs==0 {return false}
-    if !config.enabled||!config.connected||config.connection!=w.pending.source.connection||config.scopes!=w.scopes||(if w.pending.provider==1 {config.calendar} else {config.tasks})!=w.selection {GoogleJobsHost.cancel(w.jobs,w.pending.job)}
-    if google_write_poll(w.jobs,mut w.pending)!=2 {return false}
-    GoogleJobsHost.close(w.jobs);w.jobs=0;w.finished=true;w.review=w.pending.status==10||w.pending.status==11
+    let changed=google_editor_revoke(mut w,config)
+    if w.jobs==0 {return changed}
+    if google_write_poll(w.jobs,mut w.pending)!=2 {return changed}
+    GoogleJobsHost.close(w.jobs);w.jobs=0;w.finished=true;w.review=!w.revoked&&(w.pending.status==10||w.pending.status==11)
+    if w.revoked {w.pending.identity="";w.pending.source=RemoteSource{provider:0,connection:"",source:""};w.notice="Google access changed. Check Google if the result is uncertain.";return true}
+    if !w.review {w.draft=google_editor_empty();w.proposed_title="";w.proposed_schedule="";w.changed_fields=0}
     w.notice=if w.pending.status==0 {"Saved to Google"} else if w.pending.status==10 {"Changed remotely. Reload and review; no retry."} else if w.pending.status==11 {"Result uncertain. Check Google before trying again."} else {"Google update not confirmed. No automatic retry."}
     true
 }
 priv fn google_editor_close(mut w:GoogleEditorWrite) needs {GoogleJobsHost} {if w.jobs!=0 {GoogleJobsHost.cancel(w.jobs,w.pending.job);GoogleJobsHost.close(w.jobs)};w=google_editor_write()}
 
 priv fn google_editor_review(w:GoogleEditorWrite,r:GooglePopupRuntime)->GoogleEditor needs {GooglePopupHost} {
-    if !w.review||w.jobs!=0 {return google_editor_empty()}
-    let e=w.draft.clone();e.phase=4;e.title=w.proposed_title.clone();e.schedule=w.proposed_schedule.clone();e.notice=w.notice.clone();e.review_apply=false
+    if !w.review||w.jobs!=0||w.revoked||!google_editor_write_matches(w,r.config) {return google_editor_empty()}
+    let e=w.draft.clone();e.phase=4;e.presented=false;e.title=w.proposed_title.clone();e.schedule=w.proposed_schedule.clone();e.notice=w.notice.clone();e.review_apply=false
     let snapshot=google_popup_snapshot(r,e.provider)
     if remote_source_equal(snapshot.source,e.source)&&snapshot.complete&&w.draft.row.id!="" {
         let i=remote_find(snapshot.rows.view_of(),w.draft.row.id)

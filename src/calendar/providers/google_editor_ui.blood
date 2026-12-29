@@ -52,13 +52,15 @@ priv fn agenda_paint_google_editor(h:u64,s:AgendaSession,g:AgendaGeometry) needs
     agenda_action_button(h,g.add_event,"Cancel",true,false);agenda_action_button(h,g.add_task,"Save to Google",true,true)
 }
 priv fn agenda_remote_open(h:u64,mut s:AgendaSession,e:GoogleEditor) needs {ShmHost} {
-    s.remote_editor=e.clone();ShmHost.agenda_edit_active(h,1)
+    s.remote_editor=e.clone();s.remote_editor.presented=false;ShmHost.agenda_edit_active(h,1);ShmHost.agenda_remote_phase(h,s.remote_editor.phase)
     if s.remote_editor.phase==2 {agenda_entry_set(h,0,s.remote_editor.title);agenda_entry_set(h,1,s.remote_editor.schedule)} else {ShmHost.agenda_edit_choice(h,1)}
 }
 priv fn agenda_remote_close(h:u64,mut s:AgendaSession) needs {ShmHost} {s.remote_editor=google_editor_empty();ShmHost.agenda_edit_active(h,0)}
 priv fn agenda_remote_submit(h:u64,mut s:AgendaSession,mut w:GoogleEditorWrite,r:GooglePopupRuntime)->bool needs {ShmHost,GoogleEditorHost,GoogleJobsHost} {
+    if ShmHost.agenda_remote_ready(h,s.remote_editor.phase)==0 {s.remote_editor.presented=false;return true}
     let title=agenda_entry_text(h,0);let schedule=agenda_entry_text(h,1)
-    if google_editor_submit(mut w,mut s.remote_editor,r,title,schedule) {ShmHost.agenda_edit_active(h,0);s.remote_busy=w.jobs!=0;s.remote_status=w.notice.clone()}
+    let sent=google_editor_submit(mut w,mut s.remote_editor,r,title,schedule)
+    if sent||s.remote_editor.phase==0 {ShmHost.agenda_edit_active(h,0);s.remote_busy=w.jobs!=0;s.remote_status=w.notice.clone()}
     true
 }
 priv fn agenda_remote_input(h:u64,mut s:AgendaSession,mut w:GoogleEditorWrite,r:GooglePopupRuntime,me:i32)->bool needs {ShmHost,GoogleEditorHost,GoogleJobsHost,GooglePopupHost} {

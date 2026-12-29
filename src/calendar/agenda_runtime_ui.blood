@@ -93,7 +93,7 @@ priv fn agenda_runtime_input(h:u64,mut s:AgendaSession,mut m:WidgetMonth,today:s
     }
     changed
 }
-priv fn agenda_draw_popup(h:u64,s:AgendaSession,m:WidgetMonth,today:std.time.DateTime,locale:str,twelve:bool)->i32 needs {ShmHost} {
+priv fn agenda_draw_popup(h:u64,mut s:AgendaSession,m:WidgetMonth,today:std.time.DateTime,locale:str,twelve:bool)->i32 needs {ShmHost} {
     let ready=ShmHost.begin(h);if ready<=0 {return ready}
     ShmHost.fill(h,ShmHost.color(1))
     let g=agenda_geometry(ShmHost.width(h),ShmHost.height(h),s.view.compact_list)
@@ -126,6 +126,7 @@ priv fn agenda_draw_popup(h:u64,s:AgendaSession,m:WidgetMonth,today:std.time.Dat
         if g.list.w>0&&s.view.edit_kind==0&&s.view.confirm_id==0&&(s.remote_review||s.remote_can_calendar||s.remote_can_tasks)&&!s.remote_busy {agenda_action_button(h,agenda_google_add_rect(g),if s.remote_review {"Review"} else {"Google +"},true,false)}
     }
     if ShmHost.present(h)<0 {return -1}
+    if g.list.w>0&&(s.remote_editor.phase==2||s.remote_editor.phase==3) {s.remote_editor.presented=false;if ShmHost.agenda_remote_presented(h,s.remote_editor.phase)!=0 {google_editor_presented(mut s.remote_editor)}}
     1
 }
 priv fn agenda_protocol_fixture()->u8 needs {ShmHost,AgendaHost} {
@@ -136,7 +137,7 @@ priv fn agenda_protocol_fixture()->u8 needs {ShmHost,AgendaHost} {
     let h=ShmHost.menu(304,WIDGET_CAL_MODE);if h==0 {return 2u8};defer ShmHost.close(h)
     let dirty=true
     loop {
-        if dirty {let result=agenda_draw_popup(h,s,m,today,"en",false);if result<0 {return 2u8};dirty=false}
+        if dirty {let result=agenda_draw_popup(h,mut s,m,today,"en",false);if result<0 {return 2u8};dirty=false}
         let me=ShmHost.poll(h,1000);if (me&1)!=0 {return 0u8}
         let changed=agenda_runtime_input(h,mut s,mut m,today,"en",me)
         if changed||(me&14)!=0 {dirty=true}
@@ -180,6 +181,7 @@ priv fn agenda_popup_preview(path:str,w:i32,height:i32,scale:i32,kind:i32)->u8 n
             let e=google_editor_empty();e.phase=if kind==13 {1} else if kind==16 {3} else if kind==17 {4} else {2};e.provider=if kind==15 {2} else {1};e.operation=if kind==14 {1} else if kind==16 {3} else if kind==17 {4} else {2};e.source_label=if kind==15 {"Personal tasks"} else {"Personal calendar"};e.title=if kind==14 {""} else if kind==15 {"Send the design notes"} else {"Project review"};e.schedule=if kind==15 {"2026-12-29"} else {"2026-12-28 10:45 / 2026-12-28 11:30"};e.completed=kind==15;if kind==17 {e.review_title="Project review — changed by Google";e.review_schedule="2026-12-29";e.review_apply=true;e.notice="Changed remotely. Reload and review; no retry."};agenda_remote_open(h,mut s,e)
         }
     }
-    if agenda_draw_popup(h,s,m,today,"en",false)<=0||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
+    if agenda_draw_popup(h,mut s,m,today,"en",false)<=0||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
+    if (kind==14||kind==15||kind==16)&&!s.remote_editor.presented {return 2u8}
     0u8
 }

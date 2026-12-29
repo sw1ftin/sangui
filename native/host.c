@@ -221,7 +221,7 @@ struct host {
     int app_context,context_x,context_y,context_w,context_h,context_anchor_x,context_anchor_y,context_selection,edit_field;
     struct {int x,y,w,h,index;} alias_hits[8];int alias_hit_count;
     int input_context,input_context_x,input_context_y,input_context_w,input_context_h;
-    bool focused,caret_on,editor_entry_active,entry_focus,preview_caret_explicit,agenda_repeat_open;
+    bool focused,caret_on,editor_entry_active,entry_focus,preview_caret_explicit,agenda_repeat_open;int agenda_remote_phase;uint64_t agenda_remote_generation,agenda_remote_presented,agenda_remote_pressed;
     uint64_t caret_deadline;
     unsigned cursor[2],anchor[2];
     struct paste_transport *paste;
@@ -976,6 +976,7 @@ static void hover_update(struct host*s){
 }
 static bool hover(struct host*s,int x,int y,int w,int h){return s->inside&&s->px>=x&&s->px<x+w&&s->py>=y&&s->py<y+h;}
 static void editor_event(struct host*s,unsigned kind){
+ if(s->mode==74&&kind==8&&(s->agenda_remote_phase==2||s->agenda_remote_phase==3)&&s->agenda_remote_presented!=s->agenda_remote_generation)return;
  uint64_t event=((uint64_t)kind<<32)|((uint64_t)(uint16_t)s->px<<16)|(uint16_t)s->py;
  bool editor_input_event=s->mode==7;
  /* Motion without a press only changes hover. Coalesce consecutive hover
@@ -1196,7 +1197,12 @@ static void pointer_button(void *d, struct wl_pointer *p, uint32_t serial, uint3
       if(control_valid&&s->agent_pressed&&!s->agent_shift&&s->inside&&s->agent_press_revision==s->agent_render_revision&&abs(s->px-s->press_x)<=6&&abs(s->py-s->press_y)<=6)editor_event(s,26);
       s->agent_pressed=false;return;
     }
-    if(s->mode==74||s->mode==76){if(button==0x110&&state==WL_POINTER_BUTTON_STATE_RELEASED){if(s->mode==74&&s->inside&&s->editor_entry_active&&input_click(s,s->px,s->py))return;if(control_valid){s->click_x=s->px;s->click_y=s->py;s->click_button=button;s->pending|=CLICK;}}return;}
+    if(s->mode==74||s->mode==76){
+      if(s->mode==74&&button==0x110&&(s->agenda_remote_phase==2||s->agenda_remote_phase==3)){
+        if(state==WL_POINTER_BUTTON_STATE_PRESSED)s->agenda_remote_pressed=s->agenda_remote_presented==s->agenda_remote_generation?s->agenda_remote_generation:0;
+        else if(state==WL_POINTER_BUTTON_STATE_RELEASED){bool accepted=s->agenda_remote_pressed&&s->agenda_remote_pressed==s->agenda_remote_generation&&s->agenda_remote_presented==s->agenda_remote_generation;s->agenda_remote_pressed=0;if(!accepted)return;}
+      }
+      if(button==0x110&&state==WL_POINTER_BUTTON_STATE_RELEASED){if(s->mode==74&&s->inside&&s->editor_entry_active&&input_click(s,s->px,s->py))return;if(control_valid){s->click_x=s->px;s->click_y=s->py;s->click_button=button;s->pending|=CLICK;}}return;}
     if(s->mode==1&&state==WL_POINTER_BUTTON_STATE_PRESSED)start_code_event(s,0,false);
     if(s->mode==7){if(button==0x110){if(s->editor_entry_active&&input_click(s,s->px,s->py))return;s->editor_down=state==WL_POINTER_BUTTON_STATE_PRESSED;editor_event(s,s->editor_down?1:3);}return;}
     if(s->mode==72){

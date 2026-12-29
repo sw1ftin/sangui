@@ -2,11 +2,20 @@
 int32_t sangui_shm_agenda_enabled(void){return cfg_agenda_enabled();}
 void sangui_shm_agenda_edit_active(uint64_t h,int32_t active){
  struct host*s=host(h);if(!s||s->mode!=74)return;
+ if(s->agenda_remote_phase){s->agenda_remote_phase=0;s->agenda_remote_presented=s->agenda_remote_pressed=0;s->editor_head=s->editor_tail=0;s->pending&=~CLICK;}
  paste_cancel(s);s->editor_entry_active=active!=0;s->agenda_repeat_open=false;s->edit_field=0;s->input_shift=0;s->input_w=0;s->input_n=0;
  memset(s->query,0,sizeof s->query);memset(s->edit_value,0,sizeof s->edit_value);
  s->cursor[0]=s->anchor[0]=s->cursor[1]=s->anchor[1]=0;s->edit_head=s->edit_tail=0;
  caret_reset(s);
 }
+void sangui_shm_agenda_remote_phase(uint64_t h,int32_t phase){
+ struct host*s=host(h);if(!s||s->mode!=74||phase<1||phase>4)return;
+ if(++s->agenda_remote_generation==0)s->agenda_remote_generation=1;s->agenda_remote_phase=phase;s->agenda_remote_presented=s->agenda_remote_pressed=0;s->editor_head=s->editor_tail=0;s->pending&=~CLICK;
+}
+int32_t sangui_shm_agenda_remote_presented(uint64_t h,int32_t phase){
+ struct host*s=host(h);if(!s||s->mode!=74||phase!=s->agenda_remote_phase||(phase!=2&&phase!=3)||!s->agenda_remote_generation)return 0;s->agenda_remote_presented=s->agenda_remote_generation;return 1;
+}
+int32_t sangui_shm_agenda_remote_ready(uint64_t h,int32_t phase){struct host*s=host(h);return s&&s->mode==74&&(phase==2||phase==3)&&phase==s->agenda_remote_phase&&s->agenda_remote_generation&&s->agenda_remote_presented==s->agenda_remote_generation;}
 void sangui_shm_agenda_edit_field(uint64_t h,int32_t field){
  struct host*s=host(h);if(!s||s->mode!=74||!s->editor_entry_active||field<0||field>1)return;
  if(s->edit_field!=field){paste_cancel(s);s->edit_field=field;s->input_shift=0;caret_reset(s);}

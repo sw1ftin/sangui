@@ -40,6 +40,11 @@ priv fn remote_finish(mut gate:RemoteGate,generation:u64,now:u64,result:i32,retr
     else {gate.retry_at=now+std.num.min(REMOTE_RETRY_MAX_MS,std.num.max(1000u64,retry));gate.status=3}
     true
 }
+priv fn remote_strong_etag(value:str)->bool {
+    if !remote_text_valid(value,512,false)||value.len()<3||value.byte(0)!=34||value.byte(value.len()-1)!=34 {return false}
+    for i in 1u64..value.len()-1 {let b=value.byte(i);if b<33||b>126||b==34||b==92 {return false}}
+    true
+}
 priv fn remote_write_plan(gate:RemoteGate,current:RemoteSnapshot,id:str,revision:str,operation:i32,confirmed:bool,writable:bool)->i32 {
     if !gate.enabled||!gate.authorized||gate.status!=1||gate.inflight||!confirmed||!writable||
         !current.complete||current.generation!=gate.generation||operation<1||operation>3 {return 0}
@@ -49,7 +54,7 @@ priv fn remote_write_plan(gate:RemoteGate,current:RemoteSnapshot,id:str,revision
     if !remote_text_valid(id,512,false)||!remote_text_valid(revision,512,false) {return 0}
     let index=remote_find(current.rows.view_of(),id)
     if index<0||current.rows[index.to_u64()].revision!=revision {return 2}
-    if !current.rows[index.to_u64()].editable {return 0}
+    if !current.rows[index.to_u64()].editable||!remote_strong_etag(revision) {return 0}
     if operation==3&&current.source.provider==REMOTE_TASKS {
         for row in current.rows {if !row.deleted&&row.parent==id {return 0}}
     }

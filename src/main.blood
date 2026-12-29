@@ -298,9 +298,10 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                 menu_dirty = true
             }
         }
-        let google_write_changed=if google_write.jobs!=0 {google_editor_tick(mut google_write,google_popup_config())} else {false}
+        let google_write_changed=if google_write.jobs!=0||google_write.review {google_editor_tick(mut google_write,google_popup_config())} else {false}
         if google_write_changed {google_popup_close(mut google_popup)}
         let google_changed=google_popup_tick_edit(mut google_popup,menu!=0&&mode==WIDGET_CAL_MODE&&agenda.active,calendar,std.sys.Clock.wall().ns/1000000000i64,agenda.remote_editor.phase!=0||google_write.jobs!=0)
+        if agenda.remote_editor.phase>=2&&!google_editor_matches_config(agenda.remote_editor,google_popup.config) {if menu!=0&&mode==WIDGET_CAL_MODE {agenda_remote_close(menu,mut agenda)} else {agenda.remote_editor=google_editor_empty()};agenda.remote_status="Google access changed. The previous draft was cleared.";menu_dirty=true}
         if agenda.active&&(google_changed||google_write_changed||google_day!=agenda.view.selected||agenda.remote_busy!=(google_write.jobs!=0)||agenda.remote_review!=google_write.review) {
             google_day=agenda.view.selected;agenda.remote_rows=google_popup_present(google_popup,google_day,agenda_today_date(date));if google_write.jobs!=0||google_write.review {for i in 0..agenda.remote_rows.len() {agenda.remote_rows[i].editable=false;agenda.remote_rows[i].deletable=false}};agenda.remote_markers=google_popup_markers(google_popup,calendar);agenda.remote_status=if google_write.notice!="" {google_write.notice.clone()} else {google_popup_status(google_popup)};agenda.remote_can_calendar=google_popup_can_write(google_popup,1);agenda.remote_can_tasks=google_popup_can_write(google_popup,2);agenda.remote_busy=google_write.jobs!=0;agenda.remote_review=google_write.review;if agenda.remote_editor.phase==4&&google_changed {agenda.remote_editor=google_editor_review(google_write,google_popup)};menu_dirty=true
         }
@@ -329,7 +330,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                     else if mode==CC_POPUP&&(cc_advanced==2||cc_advanced==3) {pulse_control_draw(menu,menu_parent,cc_kind,cc_advanced,cc_state,mut pulse_ui,mut conn,cc_failed)}
                     else if mode==CC_POPUP&&cc_advanced==4 {brightness_live_draw(menu,menu_parent,mut brightness_ui)}
                     else if mode==CC_POPUP {cc_draw(menu,cc_state,cc_kind,cc_failed)}
-                    else if mode==WIDGET_CAL_MODE&&agenda.active {agenda_draw_popup(menu,agenda,calendar,date,clock_cfg_text(calendar_instance,0),ShmHost.clock_cfg_flag(calendar_instance,0)!=0)}
+                    else if mode==WIDGET_CAL_MODE&&agenda.active {agenda_draw_popup(menu,mut agenda,calendar,date,clock_cfg_text(calendar_instance,0),ShmHost.clock_cfg_flag(calendar_instance,0)!=0)}
                     else if mode==WIDGET_CAL_MODE {widget_draw_calendar_locale(menu,calendar,date,clock_cfg_text(calendar_instance,0))}
                     else if mode==WIDGET_RESOURCE_MODE {widget_draw_resources(menu,resources)}
                     else if mode==WIDGET_MEDIA_MODE {widget_draw_media(menu,media_status,media_title,media_artist)}

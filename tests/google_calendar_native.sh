@@ -18,3 +18,8 @@ glib=$(pkg-config --cflags --libs glib-2.0)
 "$work/settings-ui"
 "$CC" $flags tests/google_calendar_view_test.c native/google_calendar_view.c $glib -o "$work/view"
 "$work/view"
+sh tests/build_blood_test_abi.sh "$work/host.a" --host
+sources=$(sed -n 's/^ *c_sources: \[\(.*\)\]$/\1/p' package.blood | tr -d ',"' | tr ' ' '\n' | grep -v '^native/host.c$')
+flags=$(pkg-config --cflags --libs wayland-client wayland-cursor cairo xkbcommon gio-unix-2.0 glib-2.0 json-c gdk-pixbuf-2.0)
+"$CC" -std=c17 -O0 -Inative -ffunction-sections -fdata-sections -Wl,--gc-sections tests/google_calendar_consent_ui_test.c $sources "$work/host.a" $flags -lm -pthread -ldl -o "$work/consent"
+"$work/consent"

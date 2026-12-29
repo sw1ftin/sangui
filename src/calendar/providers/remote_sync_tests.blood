@@ -73,16 +73,18 @@ test "remote provider remains off by default and rejects callbacks after disable
 test "remote mutation requires explicit write scope and matching remote revision" {
     let source=sync_source(1);let current=remote_snapshot(source)
     let b=remote_begin(current,1,false,true)
-    assert remote_accept_page(mut b,source,1,"",[sync_event("event","r1",100,101)],"","sync",100)
+    assert remote_accept_page(mut b,source,1,"",[sync_event("event","\"r1\"",100,101)],"","sync",100)
     assert remote_commit(mut current,b,1)
     let g=remote_gate();remote_enable(mut g,true)
     assert remote_authorize(mut g,g.generation,1)
-    assert remote_write_plan(g,current,"event","r1",2,true,true)==0
+    assert remote_write_plan(g,current,"event","\"r1\"",2,true,true)==0
     assert remote_authorize(mut g,g.generation,5)
-    assert remote_write_plan(g,current,"event","r1",2,false,true)==0
-    assert remote_write_plan(g,current,"event","old",2,true,true)==2
-    assert remote_write_plan(g,current,"missing","r1",3,true,true)==2
-    assert remote_write_plan(g,current,"event","r1",2,true,true)==1
+    assert remote_write_plan(g,current,"event","\"r1\"",2,false,true)==0
+    assert remote_write_plan(g,current,"event","\"old\"",2,true,true)==2
+    assert remote_write_plan(g,current,"missing","\"r1\"",3,true,true)==2
+    assert remote_write_plan(g,current,"event","\"r1\"",2,true,true)==1
+    current.rows[0].revision="W/\"weak\"";assert remote_write_plan(g,current,"event",current.rows[0].revision,2,true,true)==0
+    current.rows[0].revision="unquoted";assert remote_write_plan(g,current,"event","unquoted",2,true,true)==0
 }
 
 test "remote sync refuses older completed snapshot and foreign source without replacing cache" {
