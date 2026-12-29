@@ -6,7 +6,7 @@
 /* Stable internal page IDs shared with the existing controls and CLI routing. */
 enum { SG_PANEL=0, SG_THEMES, SG_LEGACY, SG_LANGUAGE, SG_TRAY, SG_PLUGINS,
  SG_TRANSPARENCY, SG_WALLPAPER, SG_LOCK, SG_SCREENSHOT, SG_PROFILE, SG_DISPLAYS,
- SG_STYLE, SG_PANEL_BEHAVIOR, SG_LAUNCHER, SG_SERVICES, SG_PLACES, SG_VIDEO, SG_ICONS, SG_UPDATES, SG_APP_ICONS, SG_NOTIFICATIONS, SG_IDLE, SG_CLOCK, SG_AUTOSTART=25, SG_DEFAULT_APPS=26, SG_INPUT=27, SG_NIGHT=28, SG_PHYSICAL_DISPLAYS=34 };
+ SG_STYLE, SG_PANEL_BEHAVIOR, SG_LAUNCHER, SG_SERVICES, SG_PLACES, SG_VIDEO, SG_ICONS, SG_UPDATES, SG_APP_ICONS, SG_NOTIFICATIONS, SG_IDLE, SG_CLOCK, SG_AUTOSTART=25, SG_DEFAULT_APPS=26, SG_INPUT=27, SG_NIGHT=28, SG_PHYSICAL_DISPLAYS=34, SG_NETWORK=40, SG_BLUETOOTH=41, SG_SOUND=42, SG_BRIGHTNESS=43, SG_POWER=44 };
 enum { SG_PROFILE_GROUP, SG_APPEARANCE_GROUP, SG_PANEL_GROUP, SG_LAUNCHER_GROUP,
  SG_TOOLS_GROUP, SG_SECURITY_GROUP, SG_DISPLAY_GROUP, SG_DEVICES_GROUP };
 struct sg_group {const char*name;int pages[6];};
@@ -18,7 +18,7 @@ static const struct sg_group sg_groups[]={
  {"Tools & Services",{SG_SERVICES,SG_NOTIFICATIONS,SG_SCREENSHOT,SG_UPDATES,SG_INPUT,-1}},
  {"Security & Plugins",{SG_LOCK,SG_IDLE,SG_PLUGINS,-1}},
  {"Displays",{SG_PHYSICAL_DISPLAYS,-1}},
- {"Network & Devices",{SG_NIGHT,-1}},
+ {"Network & Devices",{SG_NETWORK,SG_BLUETOOTH,SG_SOUND,SG_BRIGHTNESS,SG_POWER,SG_NIGHT}},
 };
 struct sg_page {int group;const char*title,*description,*short_title;};
 static const struct sg_page sg_pages[]={
@@ -51,6 +51,11 @@ static const struct sg_page sg_pages[]={
  [SG_AUTOSTART]={SG_LAUNCHER_GROUP,"Startup apps","Choose which applications start at desktop login","Startup"},
  [SG_DEFAULT_APPS]={SG_LAUNCHER_GROUP,"Default apps","Choose applications for supported file and link types","Defaults"},
  [SG_NIGHT]={SG_DEVICES_GROUP,"Night Light","Warm display colors using the compositor","Night Light"},
+ [SG_NETWORK]={SG_DEVICES_GROUP,"Network","Wired connections and available Wi-Fi networks","Network"},
+ [SG_BLUETOOTH]={SG_DEVICES_GROUP,"Bluetooth","Manage Bluetooth radio and known devices","Bluetooth"},
+ [SG_SOUND]={SG_DEVICES_GROUP,"Sound","Volume mixer, output and input devices","Sound"},
+ [SG_BRIGHTNESS]={SG_DEVICES_GROUP,"Brightness","Display brightness and keyboard backlight","Brightness"},
+ [SG_POWER]={SG_DEVICES_GROUP,"Power","Battery, power profiles and keep awake","Power"},
 };
 static inline int settings_group_count(void){return (int)G_N_ELEMENTS(sg_groups);}
 static inline int settings_group_for_page(int page){return page>=0&&page<(int)G_N_ELEMENTS(sg_pages)&&sg_pages[page].title?sg_pages[page].group:-1;}
@@ -172,6 +177,11 @@ static const struct sg_item sg_items[]={
  {SG_NIGHT,1,"Color temperature","warm kelvin night light"},
  {SG_NIGHT,2,"Night Light start","schedule local time evening"},
  {SG_NIGHT,3,"Night Light end","schedule local time morning"},
+ {SG_NETWORK,0,"Network connections","wifi wi-fi ethernet wired wireless connect internet scan"},
+ {SG_BLUETOOTH,0,"Bluetooth devices","bluetooth radio pairing headphones mouse scan"},
+ {SG_SOUND,0,"Sound and volume","audio mixer output input microphone applications speaker volume mute"},
+ {SG_BRIGHTNESS,0,"Display brightness","brightness keyboard backlight ddc monitor light"},
+ {SG_POWER,0,"Power and battery","battery charge profile caffeine keep awake saver performance"},
 };
 static inline int settings_search_page(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].page:-1;}
 static inline int settings_search_row(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].row:-1;}

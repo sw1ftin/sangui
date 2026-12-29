@@ -84,6 +84,9 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     defer notice_runtime_stop(mut notifications)
     let cc_state=cc_empty()
     let cc_rev=CcHost.revision()
+    let device_ui=device_ui_new()
+    let last_device_page=0i32
+    let last_device_owner=-2i32
     let cc_kind=-1i32
     let quick_motion=list_position_at(0)
     let quick_painted=0u32
@@ -141,19 +144,25 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         let cc_enabled=cc_module_enabled()
         let show_osd=ShmHost.cc_osd_enabled()!=0
         if menu!=0&&mode==CC_POPUP&&(!cc_enabled||cc_advanced!=cc_control_variant(cc_kind,ShmHost.cc_mixer_enabled()!=0,ShmHost.cc_connections_enabled()!=0)) {ShmHost.close(menu);menu=0u64;cc_kind=-1}
-        CcHost.enable(cc_demand(cc_enabled,show_osd,cc_state))
+        let settings_device=if settings!=0 {ShmHost.device_page(settings)} else {0}
         let mixer_visible=menu!=0&&mode==CC_POPUP&&cc_advanced==1
-        CcHost.mixer_enable(if mixer_visible {1} else {0})
         let conn_visible=menu!=0&&mode==CC_POPUP&&cc_advanced==2
         let brightness_visible=menu!=0&&mode==CC_POPUP&&cc_advanced==4
-        CcHost.brightness_enable(if brightness_visible {1} else {0})
+        let conn_owner=device_conn_owner(settings_device,if conn_visible {cc_kind} else {-1})
+        if settings_device!=last_device_page||conn_owner!=last_device_owner {
+            if settings_device!=last_device_page {device_page_reset(mut device_ui,settings_device)}
+            last_device_page=settings_device;last_device_owner=conn_owner;settings_dirty=true
+        }
+        CcHost.enable(cc_demand(cc_enabled,show_osd,cc_state)|device_mask(settings_device))
+        CcHost.mixer_enable(if mixer_visible||settings_device==DEV_SOUND {1} else {0})
+        CcHost.brightness_enable(if brightness_visible||settings_device==DEV_BRIGHTNESS {1} else {0})
         let next_brightness_rev=CcHost.brightness_revision()
-        if next_brightness_rev!=brightness_rev {brightness_rev=next_brightness_rev;if brightness_visible {menu_dirty=true}}
-        CcHost.conn_enable(if conn_visible {if cc_kind==CC_WIFI {0} else {1}} else {-1})
+        if next_brightness_rev!=brightness_rev {brightness_rev=next_brightness_rev;if brightness_visible {menu_dirty=true};if settings_device==DEV_BRIGHTNESS {settings_dirty=true}}
+        CcHost.conn_enable(conn_owner)
         let next_conn_rev=CcHost.conn_revision()
-        if next_conn_rev!=conn_rev {conn_rev=next_conn_rev;if conn_visible {menu_dirty=true}}
+        if next_conn_rev!=conn_rev {conn_rev=next_conn_rev;if conn_visible {menu_dirty=true};if settings_device==DEV_NETWORK||settings_device==DEV_BLUETOOTH {settings_dirty=true}}
         let next_mixer_rev=CcHost.mixer_revision()
-        if next_mixer_rev!=mixer_rev {mixer_rev=next_mixer_rev;if mixer_visible {menu_dirty=true}}
+        if next_mixer_rev!=mixer_rev {mixer_rev=next_mixer_rev;if mixer_visible {menu_dirty=true};if settings_device==DEV_SOUND {settings_dirty=true}}
         let cc_now=ShmHost.now_ms()
         let next_cc_rev=CcHost.revision()
         if next_cc_rev!=cc_rev {
@@ -164,7 +173,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                 if updated!=osd {osd=updated;osd_dirty=true}
             }
             cc_state=next;dirty=true
-            if menu!=0&&mode==CC_POPUP {menu_dirty=true}
+            if menu!=0&&mode==CC_POPUP {menu_dirty=true};if device_page_valid(settings_device) {settings_dirty=true}
         }
         if !show_osd||osd.kind>=0&&cc_now>=osd.until {osd=cc_osd_new()}
         if osd.kind<0&&osd_surface!=0 {ShmHost.cc_osd_track(0);ShmHost.close(osd_surface);osd_surface=0u64;osd_dirty=false}
@@ -478,14 +487,20 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         if agenda.active&&(menu==0||mode!=WIDGET_CAL_MODE) {agenda_session_close(mut agenda,agenda_today_date(date))}
         if agenda.active&&ShmHost.agenda_enabled()==0 {ShmHost.close(menu);menu=0u64;agenda_session_close(mut agenda,agenda_today_date(date));dirty=true}
         if settings != 0 {
-            if settings_dirty { if draw_menu(settings, 3) < 0 { ShmHost.close(settings); settings = 0u64 }; settings_dirty = false }
+            if settings_dirty {
+                let page=ShmHost.device_page(settings)
+                let painted=if device_page_valid(page) {device_live_draw(settings,mut device_ui,cc_state,conn_owner)} else {ShmHost.cc_motion_frames(settings,0);ShmHost.cc_render_token(settings,0);draw_menu(settings,3)}
+                if painted<0 {ShmHost.close(settings);settings=0u64;device_ui=device_ui_new()};settings_dirty=false
+            }
             if settings != 0 {
                 let se = ShmHost.poll(settings, 0)
-                if (se & 1) != 0 { ShmHost.close(settings); settings = 0u64;dirty=true;menu_dirty=true }
+                if (se & 1) != 0 { ShmHost.close(settings); settings = 0u64;device_ui=device_ui_new();dirty=true;menu_dirty=true }
                 else {
                     apply_text_input(settings)
                     settings_search_prepare(settings)
-                    let result = ShmHost.settings_event(settings, se)
+                    let device_event=device_live_event(settings,se,mut device_ui,cc_state,conn_owner)
+                    let result=if device_event.consumed {0} else {ShmHost.settings_event(settings,se)}
+                    if device_event.changed {settings_dirty=true;dirty=true;menu_dirty=true}
                     ShmHost.clip_sync(probe)
                     if result == 1 { plan_dirty=true;retry_panels=true;refresh_palette(); let _export=export_target_themes(mut app_theme_state); dirty = true; settings_dirty = true; menu_dirty=true }
                     else if result==4 {plan_dirty=true;dirty=true;settings_dirty=true;menu_dirty=true}

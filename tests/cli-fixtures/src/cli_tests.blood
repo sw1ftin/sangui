@@ -32,5 +32,6 @@ test "native connection scroll preserves clipped hit geometry and rejects stale 
         let _=fixture_run(binary,["--brightness-scroll-fixture"],env)?
         let _=fixture_run(binary,["--mixer-scroll-fixture","0"],env)?
         let _=fixture_run(binary,["--mixer-scroll-fixture","1"],env)?
+        let _=fixture_run(binary,["--device-settings-fixture"],env)?
     }
 }

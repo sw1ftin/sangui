@@ -55,6 +55,8 @@ priv extern service ShmHost {
     fn clip_settings(h:u64) = "sangui_shm_clip_settings"
     fn cc_osd_track(h:u64) = "sangui_shm_cc_osd_track"
     fn cc_osd_enabled()->i32 = "sangui_shm_cc_osd_enabled"
+    fn device_page(h:u64)->i32 = "sangui_shm_device_page"
+    fn preview_device_page(h:u64,page:i32) = "sangui_shm_preview_device_page"
     fn cc_cursor_clip_rect(h:u64,x:i32,y:i32,w:i32,ht:i32) = "sangui_shm_cc_cursor_clip_rect"
     fn cc_cursor_clip(h:u64,top:i32,bottom:i32) = "sangui_shm_cc_cursor_clip"
     fn cc_back_set(h:u64,enabled:i32) = "sangui_shm_cc_back_set"

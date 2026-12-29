@@ -67,7 +67,7 @@ priv fn quick_overview_draw(h:u64,l:QuickLayout,s:[i32;12],network:i32,night:i32
     quick_tile_draw(h,quick_tile(l,0,0),CC_WIFI,net,net_status,network==1||network==2,network,false,true)
     let bt=s[CC_BLUETOOTH.to_u64()]
     quick_tile_draw(h,quick_tile(l,0,1),CC_BLUETOOTH,"Bluetooth",if bt<0 {"Unavailable"} else if bt==1 {"On"} else {"Off"},bt==1,network,false,true)
-    quick_tile_draw(h,quick_tile(l,1,0),CC_NIGHT,"Night Light",if night<0 {"Unavailable"} else if night==0 {"Off"} else if night==1 {"On"} else if night==2 {"On · schedule"} else {"Scheduled"},night==1||night==2,network,false,true)
+    quick_tile_draw(h,quick_tile(l,1,0),CC_NIGHT,"Night Light",if night<0 {"Unavailable"} else if night==0 {"Off"} else if night==1 {"On"} else if night==2 {"On · schedule"} else if night==4 {"Some displays"} else {"Scheduled"},night==1||night==2||night==4,network,false,true)
     let battery=s[CC_BATTERY.to_u64()];let p=s[CC_PROFILE.to_u64()]
     let power=if battery>=0 {"${battery}%"} else {"Power"}
     let pd=if battery>=0 {if s[CC_CHARGING.to_u64()]==1 {"Charging"} else if s[CC_CHARGING.to_u64()]==2 {"Discharging"} else {"Battery"}} else if p>=0&&p<3 {["Saver","Balanced","Performance"][p.to_u64()].clone()} else {"Unavailable"}
