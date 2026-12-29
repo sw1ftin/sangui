@@ -30,3 +30,7 @@ priv fn update_action(status:i32,kind:i32,installed:str,latest:str,x:i32,y:i32)-
 priv fn update_apply_action(status:i32,kind:i32,ready:bool,x:i32,y:i32)->i32 {
     if status==6&&kind==2&&ready&&host_hit(x,y,242,280,218,40) {3} else {0}
 }
+
+priv fn update_restart_action(status:i32,kind:i32,ready:bool,x:i32,y:i32)->i32 {
+    if status==8&&kind==2&&ready&&host_hit(x,y,20,280,210,40) {4} else {0}
+}

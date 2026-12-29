@@ -47,7 +47,11 @@ int main(int argc,char**argv){
  updates_fixture(2);assert(zone(s,update_origin+40,300)<0&&zone(s,update_origin+260,300)<0);
  updates_fixture(8);assert(zone(s,update_origin+260,300)==26003);
  click(s,update_origin+260,300);assert(updates_status()==UPDATE_STAGED); /* no real staged digest in UI fixture */
- updates_fixture(10);assert(zone(s,update_origin+40,300)<0&&zone(s,update_origin+260,300)<0);
+ updates_fixture(10);assert(zone(s,update_origin+40,300)==26004&&zone(s,update_origin+260,300)<0);
+ updates_fixture(12);assert(sangui_shm_host_update_content()>update_scroll_viewport(s));
+ update_scroll_delta(s,17.5,true);assert(s->update_scroll==17.5&&!s->update_scroll_active);
+ if(cfg_animation_scheme()<2){update_scroll_delta(s,36.,false);assert(s->update_scroll_active);s->update_scroll_at-=200;update_scroll_tick(s);assert(!s->update_scroll_active&&s->update_scroll==53.5);}
+ assert(sangui_shm_update_request(4,NULL,0)==0&&!sangui_shm_update_restart_pending());
  // The actual theme and motion callbacks preserve the displayed frame until Blood advances it.
  uint32_t old_palette[11],target_palette[11];sangui_shm_palette_target(old_palette,11);sangui_shm_palette_present(old_palette,11);
  settings_navigate(s,SG_THEMES,0);assert(sangui_shm_begin(handle)==1);sangui_shm_settings(handle);assert(sangui_shm_present(handle)==0);

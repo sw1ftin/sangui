@@ -23,3 +23,9 @@ test "apply requires staged official receipt and explicit install click" {
     assert update_action(7,2,"v0.0.1","v0.0.2",50,300)==0
     assert update_action(8,2,"v0.0.1","v0.0.2",50,300)==0
 }
+
+test "restart action only on explicit verified user-local update" {
+    assert update_restart_action(8,2,true,30,300)==4
+    assert update_restart_action(8,2,false,30,300)==0&&update_restart_action(8,1,true,30,300)==0
+    assert update_restart_action(6,2,true,30,300)==0&&update_restart_action(8,2,true,250,300)==0
+}

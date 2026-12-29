@@ -42,7 +42,8 @@ void sangui_shm_host_paint_dynamic(uint64_t,int32_t,const int32_t*,uint64_t);
 int32_t sangui_shm_host_designer_target(const int32_t*,uint64_t,int32_t,int32_t,int32_t,int32_t,int32_t,int32_t*,uint64_t);
 int32_t sangui_shm_host_designer_drop(const int32_t*,uint64_t,int32_t,int32_t,int32_t,int32_t,int32_t,int32_t,int32_t,int32_t*,uint64_t);
 void sangui_shm_host_paint_designer(uint64_t,int32_t,const int32_t*,uint64_t);
-void sangui_shm_host_paint_updates(uint64_t,int32_t);
+void sangui_shm_host_paint_updates(uint64_t,int32_t,int32_t,int32_t);
+int32_t sangui_shm_host_update_content(void);
 int32_t sangui_shm_host_update_action(int32_t,int32_t);
 int32_t sangui_shm_host_update_target(int32_t,int32_t);
 #endif
