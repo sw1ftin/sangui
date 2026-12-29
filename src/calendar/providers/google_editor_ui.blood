@@ -57,7 +57,8 @@ priv fn agenda_remote_open(h:u64,mut s:AgendaSession,e:GoogleEditor) needs {ShmH
 }
 priv fn agenda_remote_close(h:u64,mut s:AgendaSession) needs {ShmHost} {s.remote_editor=google_editor_empty();ShmHost.agenda_edit_active(h,0)}
 priv fn agenda_remote_submit(h:u64,mut s:AgendaSession,mut w:GoogleEditorWrite,r:GooglePopupRuntime)->bool needs {ShmHost,GoogleEditorHost,GoogleJobsHost} {
-    if ShmHost.agenda_remote_ready(h,s.remote_editor.phase)==0 {s.remote_editor.presented=false;return true}
+    let g=agenda_geometry(ShmHost.width(h),ShmHost.height(h),s.view.compact_list)
+    if g.list.w==0||ShmHost.agenda_remote_ready(h,s.remote_editor.phase)==0 {s.remote_editor.presented=false;return true}
     let title=agenda_entry_text(h,0);let schedule=agenda_entry_text(h,1)
     let sent=google_editor_submit(mut w,mut s.remote_editor,r,title,schedule)
     if sent||s.remote_editor.phase==0 {ShmHost.agenda_edit_active(h,0);s.remote_busy=w.jobs!=0;s.remote_status=w.notice.clone()}

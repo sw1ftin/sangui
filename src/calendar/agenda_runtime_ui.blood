@@ -97,6 +97,7 @@ priv fn agenda_draw_popup(h:u64,mut s:AgendaSession,m:WidgetMonth,today:std.time
     let ready=ShmHost.begin(h);if ready<=0 {return ready}
     ShmHost.fill(h,ShmHost.color(1))
     let g=agenda_geometry(ShmHost.width(h),ShmHost.height(h),s.view.compact_list)
+    if g.list.w==0&&(s.remote_editor.phase==2||s.remote_editor.phase==3) {s.remote_editor.presented=false;ShmHost.agenda_remote_phase(h,s.remote_editor.phase)}
     if g.calendar.w==0&&g.list.w==0 {widget_calendar_body(h,m,today,locale);if ShmHost.present(h)<0 {return -1};return 1}
     if g.calendar.w>0 {
         widget_calendar_body_height(h,m,today,locale,g.calendar.h)

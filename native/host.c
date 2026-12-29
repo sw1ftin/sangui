@@ -221,7 +221,7 @@ struct host {
     int app_context,context_x,context_y,context_w,context_h,context_anchor_x,context_anchor_y,context_selection,edit_field;
     struct {int x,y,w,h,index;} alias_hits[8];int alias_hit_count;
     int input_context,input_context_x,input_context_y,input_context_w,input_context_h;
-    bool focused,caret_on,editor_entry_active,entry_focus,preview_caret_explicit,agenda_repeat_open;int agenda_remote_phase;uint64_t agenda_remote_generation,agenda_remote_presented,agenda_remote_pressed;
+    bool focused,caret_on,editor_entry_active,entry_focus,preview_caret_explicit,agenda_repeat_open;int agenda_remote_phase,agenda_remote_width,agenda_remote_height,agenda_remote_scale;uint64_t agenda_remote_generation,agenda_remote_presented,agenda_remote_pressed;
     uint64_t caret_deadline;
     unsigned cursor[2],anchor[2];
     struct paste_transport *paste;
@@ -480,11 +480,12 @@ static void frame_done(void*d,struct wl_callback*cb,uint32_t time){
  if(s->animating){if(motion_progress(s)>=1){s->animating=false;s->home_folder_anim_view=0;}s->pending|=REDRAW;}if(s->start_scroll_active||s->home_drag_time||s->feedback_animating||s->drag_visual_frames)s->pending|=REDRAW;if(s->open_animating||s->notice_frames||s->runner_frames||s->task_frames||s->agent_shift||s->cc_frames||s->mode==72)s->pending|=REDRAW;
 }
 static const struct wl_callback_listener frame_listener={.done=frame_done};
+static void agenda_remote_geometry_changed(struct host*s);
 static void recompute_scale(struct host *s) {
     int scale = 1;
     for (int i = 0; i < OUTPUT_COUNT; ++i)
         if (s->outputs[i].entered && s->outputs[i].scale > scale) scale = s->outputs[i].scale;
-    if (s->scale != scale) { s->scale = scale; s->pending |= REDRAW; }
+    if (s->scale != scale) { s->scale = scale; agenda_remote_geometry_changed(s);s->pending |= REDRAW; }
 }
 // Probe hosts have no entered surface, so scale recomputation alone cannot
 // wake the runtime when compositor metadata arrives after connector discovery.
@@ -564,6 +565,8 @@ static void surface_leave(void *d, struct wl_surface *wl, struct wl_output *o) {
  if(s->mode==171)for(int i=0;i<OUTPUT_COUNT;i++)if(s->outputs[i].wl==o&&!strcmp(s->outputs[i].connector,s->recording_target)){s->recording_surface_entered=0;s->pending|=REDRAW;}
 }
 static const struct wl_surface_listener surface_listener = { .enter = surface_enter, .leave = surface_leave };
+static bool agenda_remote_ready(struct host*s,int phase){return s&&s->mode==74&&(phase==2||phase==3)&&phase==s->agenda_remote_phase&&s->agenda_remote_generation&&s->agenda_remote_presented==s->agenda_remote_generation&&s->width>=300&&s->height>=220&&s->agenda_remote_width==s->width&&s->agenda_remote_height==s->height&&s->agenda_remote_scale==s->scale;}
+static void agenda_remote_geometry_changed(struct host*s){if(s->mode==74&&s->agenda_remote_phase){s->agenda_remote_presented=s->agenda_remote_pressed=0;s->editor_head=s->editor_tail=0;s->pending&=~CLICK;}}
 static void configure(void *d, struct zwlr_layer_surface_v1 *layer, uint32_t serial, uint32_t w, uint32_t h) {
     struct host *s = d;
     zwlr_layer_surface_v1_ack_configure(layer, serial);
@@ -574,7 +577,7 @@ static void configure(void *d, struct zwlr_layer_surface_v1 *layer, uint32_t ser
     bool changed=!s->configured||s->width!=(int)w||s->height!=height;
     s->width=(int)w;s->height=height;
     s->configured=true;
-    if(changed)s->pending|=REDRAW;
+    if(changed){agenda_remote_geometry_changed(s);s->pending|=REDRAW;}
 }
 static void layer_closed(void *d, struct zwlr_layer_surface_v1 *l) { (void)l; ((struct host *)d)->pending |= CLOSED; }
 static const struct zwlr_layer_surface_v1_listener layer_listener = { .configure = configure, .closed = layer_closed };
@@ -976,7 +979,7 @@ static void hover_update(struct host*s){
 }
 static bool hover(struct host*s,int x,int y,int w,int h){return s->inside&&s->px>=x&&s->px<x+w&&s->py>=y&&s->py<y+h;}
 static void editor_event(struct host*s,unsigned kind){
- if(s->mode==74&&kind==8&&(s->agenda_remote_phase==2||s->agenda_remote_phase==3)&&s->agenda_remote_presented!=s->agenda_remote_generation)return;
+ if(s->mode==74&&kind==8&&(s->agenda_remote_phase==2||s->agenda_remote_phase==3)&&!agenda_remote_ready(s,s->agenda_remote_phase))return;
  uint64_t event=((uint64_t)kind<<32)|((uint64_t)(uint16_t)s->px<<16)|(uint16_t)s->py;
  bool editor_input_event=s->mode==7;
  /* Motion without a press only changes hover. Coalesce consecutive hover
@@ -1199,8 +1202,8 @@ static void pointer_button(void *d, struct wl_pointer *p, uint32_t serial, uint3
     }
     if(s->mode==74||s->mode==76){
       if(s->mode==74&&button==0x110&&(s->agenda_remote_phase==2||s->agenda_remote_phase==3)){
-        if(state==WL_POINTER_BUTTON_STATE_PRESSED)s->agenda_remote_pressed=s->agenda_remote_presented==s->agenda_remote_generation?s->agenda_remote_generation:0;
-        else if(state==WL_POINTER_BUTTON_STATE_RELEASED){bool accepted=s->agenda_remote_pressed&&s->agenda_remote_pressed==s->agenda_remote_generation&&s->agenda_remote_presented==s->agenda_remote_generation;s->agenda_remote_pressed=0;if(!accepted)return;}
+        if(state==WL_POINTER_BUTTON_STATE_PRESSED)s->agenda_remote_pressed=agenda_remote_ready(s,s->agenda_remote_phase)?s->agenda_remote_generation:0;
+        else if(state==WL_POINTER_BUTTON_STATE_RELEASED){bool accepted=s->agenda_remote_pressed&&s->agenda_remote_pressed==s->agenda_remote_generation&&agenda_remote_ready(s,s->agenda_remote_phase);s->agenda_remote_pressed=0;if(!accepted)return;}
       }
       if(button==0x110&&state==WL_POINTER_BUTTON_STATE_RELEASED){if(s->mode==74&&s->inside&&s->editor_entry_active&&input_click(s,s->px,s->py))return;if(control_valid){s->click_x=s->px;s->click_y=s->py;s->click_button=button;s->pending|=CLICK;}}return;}
     if(s->mode==1&&state==WL_POINTER_BUTTON_STATE_PRESSED)start_code_event(s,0,false);
