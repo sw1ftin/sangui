@@ -8,7 +8,7 @@ static int google_provider_write_with(const char*connection,const GoogleProvider
  if(!s||!connection||strlen(connection)!=32||strcmp(connection,s->connection)||!write)return outcome(r,GOOGLE_PROVIDER_ERROR);
  if(cancel&&g_cancellable_is_cancelled(cancel))return outcome(r,GOOGLE_PROVIDER_CANCELLED);
  int required=m->provider==1?5:m->provider==2?10:0;
- if(!required||(s->token.scopes&required)!=required||(m->scopes&required)!=required)return outcome(r,GOOGLE_PROVIDER_REAUTHORIZE);
+ if(!required||!google_mutation_scopes_valid(s->token.scopes)||!google_mutation_scopes_valid(m->scopes)||(s->token.scopes&required)!=required||(m->scopes&required)!=required)return outcome(r,GOOGLE_PROVIDER_REAUTHORIZE);
  if(s->expires_at<=g_get_monotonic_time()+15*G_USEC_PER_SEC||!s->token.access[0])return outcome(r,GOOGLE_PROVIDER_NEEDS_TOKEN);
  GoogleMutationRequest checked={0};if(google_mutation_request(m,&checked))return outcome(r,GOOGLE_PROVIDER_ERROR);google_mutation_request_clear(&checked);
  GoogleHttpResponse response={0};int transport=write(m,s->token.access,cancel,&response);int status=google_mutation_status(m->operation,transport,response.status);google_http_response_clear(&response);

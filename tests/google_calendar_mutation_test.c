@@ -4,7 +4,7 @@
 int main(void){
  GoogleMutation m={.provider=1,.operation=1,.scopes=5,.kind=1,.fields=3,.enabled=TRUE,.confirmed=TRUE,.writable=TRUE,.source="primary/test",.title="Meeting",.start="2026-12-28",.end="2026-12-29",.creation_id="00112233445566778899aabbccddeeff"};GoogleMutationRequest r={0};
  assert(!google_mutation_request(&m,&r)&&strstr(r.url,"primary%2Ftest/events")&&strstr(r.body,"00112233445566778899aabbccddeeff")&&!r.etag);google_mutation_request_clear(&r);
- m.confirmed=FALSE;assert(google_mutation_request(&m,&r)<0&&!r.url);m.confirmed=TRUE;m.scopes=1;assert(google_mutation_request(&m,&r)<0);m.scopes=5;
+ m.confirmed=FALSE;assert(google_mutation_request(&m,&r)<0&&!r.url);m.confirmed=TRUE;m.scopes=1;assert(google_mutation_request(&m,&r)<0);m.scopes=13;assert(google_mutation_request(&m,&r)<0&&!r.url);m.scopes=5;
  m.operation=2;m.creation_id[0]=0;strcpy(m.id,"opaque/event");strcpy(m.revision,"\"revision\"");
  assert(!google_mutation_request(&m,&r)&&strstr(r.url,"opaque%2Fevent")&&!strcmp(r.etag,"\"revision\"")&&strstr(r.body,"Meeting"));google_mutation_request_clear(&r);
  m.fields=1;m.start[0]=m.end[0]=0;assert(!google_mutation_request(&m,&r)&&strstr(r.body,"summary")&&!strstr(r.body,"start")&&!strstr(r.body,"end"));google_mutation_request_clear(&r);m.fields=3;strcpy(m.start,"2026-12-28");strcpy(m.end,"2026-12-29");

@@ -2,6 +2,7 @@
 #define SANGUI_GOOGLE_CALENDAR_MUTATION_H
 #include <glib.h>
 #include <stdint.h>
+static inline gboolean google_mutation_scopes_valid(int s){return s>0&&(s&15)==s&&(s&3)&&(!(s&4)||(s&1))&&(!(s&8)||(s&2));}
 enum { GOOGLE_MUTATION_CREATE=1,GOOGLE_MUTATION_PATCH,GOOGLE_MUTATION_DELETE };
 typedef struct {
  int provider,operation,scopes,kind,fields;gboolean enabled,confirmed,writable,completed;

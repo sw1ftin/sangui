@@ -27,7 +27,7 @@ static void endpoint(json_object*o,const char*k,const char*v,bool all_day){json_
 void google_mutation_request_clear(GoogleMutationRequest*r){if(!r)return;g_free(r->url);g_free(r->body);g_free(r->etag);memset(r,0,sizeof *r);}
 int google_mutation_request(const GoogleMutation*m,GoogleMutationRequest*r){
  if(!r)return -1;google_mutation_request_clear(r);
- if(!m||!m->enabled||!m->confirmed||!m->writable||(m->provider!=1&&m->provider!=2)||m->operation<1||m->operation>3||m->scopes<1||(m->scopes&15)!=m->scopes||
+ if(!m||!m->enabled||!m->confirmed||!m->writable||(m->provider!=1&&m->provider!=2)||m->operation<1||m->operation>3||!google_mutation_scopes_valid(m->scopes)||
   (m->scopes&(m->provider==1?5:10))!=(m->provider==1?5:10)||!path(m->source,sizeof m->source)||!bounded(m->id,sizeof m->id,true)||!bounded(m->revision,sizeof m->revision,true)||
   !bounded(m->title,sizeof m->title,true)||!bounded(m->start,sizeof m->start,true)||!bounded(m->end,sizeof m->end,true)||!bounded(m->creation_id,sizeof m->creation_id,true))return -1;
  if(m->operation==GOOGLE_MUTATION_CREATE){if(*m->id||*m->revision||(m->provider==1?!creation_id(m->creation_id):*m->creation_id))return -1;}

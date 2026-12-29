@@ -9,7 +9,8 @@ int main(void){
  GoogleMutation m={.provider=1,.operation=2,.scopes=5,.kind=1,.fields=3,.enabled=TRUE,.writable=TRUE,.source="source",.id="event",.revision="\"etag\"",.title="Meeting",.start="2026-12-28",.end="2026-12-29"};
  GoogleProviderResult r;GCancellable*c=g_cancellable_new();
  assert(google_provider_write_with(s.connection,&s,&m,c,&r,fake)==GOOGLE_PROVIDER_DISABLED&&!writes);
- m.confirmed=TRUE;s.token.scopes=1;assert(google_provider_write_with(s.connection,&s,&m,c,&r,fake)==GOOGLE_PROVIDER_REAUTHORIZE&&!writes);s.token.scopes=5;
+ m.confirmed=TRUE;s.token.scopes=1;assert(google_provider_write_with(s.connection,&s,&m,c,&r,fake)==GOOGLE_PROVIDER_REAUTHORIZE&&!writes);s.token.scopes=13;assert(google_provider_write_with(s.connection,&s,&m,c,&r,fake)==GOOGLE_PROVIDER_REAUTHORIZE&&!writes);s.token.scopes=5;
+ m.scopes=13;assert(google_provider_write_with(s.connection,&s,&m,c,&r,fake)==GOOGLE_PROVIDER_REAUTHORIZE&&!writes);m.scopes=5;
  assert(google_provider_write_with("different",&s,&m,c,&r,fake)==GOOGLE_PROVIDER_ERROR&&!writes);
  reply=412;assert(google_provider_write_with(s.connection,&s,&m,c,&r,fake)==GOOGLE_PROVIDER_WRITE_CONFLICT&&writes==1);
  transport=-1;assert(google_provider_write_with(s.connection,&s,&m,c,&r,fake)==GOOGLE_PROVIDER_WRITE_UNCERTAIN&&writes==2&&!r.retry_after);
