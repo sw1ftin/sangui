@@ -1,0 +1,13 @@
+namespace sangui
+
+// A projection is deliberately separate from local AgendaItem identities and mutations.
+priv fn google_popup_rows(snapshot:RemoteSnapshot,source:RemoteSource,date:AgendaDate,day_start:i64,day_end:i64)->Vec<RemoteEntry> {
+    let rows:Vec<RemoteEntry>=[]
+    if !snapshot.complete||!remote_source_equal(snapshot.source,source) {return rows}
+    for item in snapshot.rows {
+        if remote_entry_visible(item,date,day_start,day_end) {
+            let row=item.clone();row.editable=false;rows.push(move row)
+        }
+    }
+    rows
+}

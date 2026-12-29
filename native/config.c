@@ -169,6 +169,11 @@ static int font_write(const char*k,const char*value){
 }
 int cfg_set_font_family(const char*family){return font_family_valid(family)?font_write("font-family",family):-1;}
 int cfg_set_font_scale(int scale){if(scale<90||scale>115)return -1;char number[4];snprintf(number,sizeof number,"%d",scale);return font_write("font-scale",number);}
+#ifndef SANGUI_CONFIG_NO_GOOGLE
+static int google_config_save(void *unused){(void)unused;return cfg_save();}
+int cfg_google_calendar_read(GoogleCalendarConfig *out){return google_calendar_config_read(key,out);}
+int cfg_google_calendar_write(const GoogleCalendarConfig *value){return google_calendar_config_apply(key,value,google_config_save,NULL);}
+#endif
 /* Presentation-only profile. The locker's PAM account is unchanged. */
 static bool profile_name_valid(const char *value){
  if(!value||strlen(value)>128||!g_utf8_validate(value,-1,NULL)||g_utf8_strlen(value,-1)>64)return false;

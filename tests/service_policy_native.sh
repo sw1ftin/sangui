@@ -38,8 +38,8 @@ lib="$work/policy.a"
 "$CC" $flags tests/app_theme_writer_test.c native/app_theme_writer.c -o "$work/app-theme-writer"
 "$work/app-theme-writer"
 run clock-locale tests/clock_locale_test.c native/clock_locale.c $gio
-run clock-config tests/clock_config_test.c native/config.c native/icons.c $img
-run typography-config tests/typography_config_test.c native/config.c native/icons.c $img
+run clock-config tests/clock_config_test.c native/config.c native/google_calendar_config.c native/icons.c $img
+run typography-config tests/typography_config_test.c native/config.c native/google_calendar_config.c native/icons.c $img
 run typography-native tests/typeface_native_test.c native/typeface.c native/ui.c $img
 run idle-engine tests/idle_engine_test.c native/idle_engine.c
 "$CC" $flags tests/idle_notifier_test.c native/idle_engine.c native/ext-idle-notify-v1-protocol.c $(pkg-config --cflags --libs gio-unix-2.0 wayland-client) "$lib" $libs -o "$work/idle-notifier"
@@ -68,12 +68,12 @@ run shortcuts tests/shortcuts_test.c native/shortcuts.c $json $gio
 "$work/input-snapshot"
 run input-layout-cycle tests/input_layout_cycle_test.c native/input_layout_cycle.c native/input_snapshot.c $json $gio
 run paste-policy tests/paste_transport_test.c native/paste_transport.c $clip
-run paste-host -ffunction-sections -fdata-sections -Wl,--gc-sections -Wno-unused-function tests/paste_host_test.c native/config.c native/paste_transport.c $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-server wayland-client)
+run paste-host -ffunction-sections -fdata-sections -Wl,--gc-sections -Wno-unused-function tests/paste_host_test.c native/config.c native/google_calendar_config.c native/paste_transport.c $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-server wayland-client)
 
 run recording-sources tests/recording_sources_test.c native/recording_sources.c $json $gio
 run recording-indicator -ffunction-sections -fdata-sections -Wl,--gc-sections -Wno-unused-function tests/recording_indicator_test.c $img $json $clip
 CC="$CC" sh tests/recording_backend.sh
-run output-view tests/output_view_test.c native/taskbar.c native/config.c native/icons.c native/input_snapshot.c native/input_layout_cycle.c $img $json
+run output-view tests/output_view_test.c native/taskbar.c native/config.c native/google_calendar_config.c native/icons.c native/input_snapshot.c native/input_layout_cycle.c $img $json
 run media tests/media_widget_test.c native/media_widget.c native/media_art.c $img
 run media-art tests/media_art_test.c native/media_art.c $img
 run cc tests/control_center_test.c native/control_center.c native/audio_mixer.c native/connections.c $gio $json
@@ -88,16 +88,16 @@ if [ "${WORKSPACE:-}" = "$root" ] || [ "${1:-}" = --session ]; then
 fi
 for name in bus mutes privacy; do run "notice-$name" "tests/notifications_${name}_test.c" native/notifications_bus.c $gio; done
 run notice-peer tests/notifications_peer_test.c $gio
-run tray tests/tray_test.c native/config.c native/icons.c $img
-run desktop-config tests/desktop_widgets_config_test.c native/config.c $img
-run opacity-presets tests/opacity_presets_test.c native/config.c native/settings_controls.c native/icons.c native/typeface.c $img
-run mixer-settings tests/mixer_settings_test.c native/config.c native/settings_controls.c native/icons.c native/typeface.c $img
-run night-settings tests/night_settings_test.c native/config.c native/settings_controls.c native/icons.c native/typeface.c $img
+run tray tests/tray_test.c native/config.c native/google_calendar_config.c native/icons.c $img
+run desktop-config tests/desktop_widgets_config_test.c native/config.c native/google_calendar_config.c $img
+run opacity-presets tests/opacity_presets_test.c native/config.c native/google_calendar_config.c native/settings_controls.c native/icons.c native/typeface.c $img
+run mixer-settings tests/mixer_settings_test.c native/config.c native/google_calendar_config.c native/settings_controls.c native/icons.c native/typeface.c $img
+run night-settings tests/night_settings_test.c native/config.c native/google_calendar_config.c native/settings_controls.c native/icons.c native/typeface.c $img
 sh tests/build_blood_test_abi.sh "$work/night.a" "$root/src/controls/night_policy.blood"
 "$CC" $flags tests/night_gamma_test.c native/night_gamma.c native/wlr-gamma-control-unstable-v1-protocol.c "$work/night.a" $(pkg-config --cflags --libs wayland-client) $libs -o "$work/night-gamma"
 python3 tests/mock_night_gamma.py "$work/night-gamma"
-run idle-settings tests/idle_settings_test.c native/config.c native/settings_controls.c native/icons.c native/typeface.c $img
-run app-icons tests/app_icon_theme_test.c native/config.c native/icons.c native/settings_controls.c native/typeface.c $img
+run idle-settings tests/idle_settings_test.c native/config.c native/google_calendar_config.c native/settings_controls.c native/icons.c native/typeface.c $img
+run app-icons tests/app_icon_theme_test.c native/config.c native/google_calendar_config.c native/icons.c native/settings_controls.c native/typeface.c $img
 "$work/app-icons" --no-mime
 run notice-output -ffunction-sections -fdata-sections -Wl,--gc-sections -Wno-unused-function tests/notice_output_test.c $img $json $clip
 sh tests/brightness_native.sh
@@ -119,6 +119,9 @@ lib="$work/clock-host.a"
 sh tests/build_blood_test_abi.sh "$lib" --host
 run agent-scroll-host -Wno-unused-function tests/agent_scroll_host_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
 run tray-scroll-host -Wno-unused-function tests/tray_scroll_host_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
+if pkg-config --exists libcurl libsecret-1; then
+    run google-settings-host -Wno-unused-function tests/google_calendar_settings_host_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon) $(pkg-config --cflags libcurl libsecret-1)
+fi
 run app-preferences-ui -Wno-unused-function tests/app_preferences_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
 run notification-popup -Wno-unused-function tests/notification_popup_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
 run quick-settings -Wno-unused-function tests/quick_settings_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)

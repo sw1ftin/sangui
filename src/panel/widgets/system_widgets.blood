@@ -16,23 +16,6 @@ priv fn widget_cpu(old_total:u64,old_idle:u64,total:u64,idle:u64)->i32 {
     widget_percent(delta-idle_delta,delta)
 }
 
-@derive(Copy,Eq)
-priv struct WidgetMonth {year:i32,month:i32}
-
-priv fn widget_month_days(year:i32,month:i32)->i32 {
-    if month==2 {return if year%400==0||year%4==0&&year%100!=0 {29} else {28}}
-    if month==4||month==6||month==9||month==11 {30} else {31}
-}
-priv fn widget_month_move(m:WidgetMonth,delta:i32)->WidgetMonth {
-    let n=std.num.max(12,std.num.min(119999,m.year*12+m.month-1+delta))
-    WidgetMonth{year:n/12,month:n%12+1}
-}
-// Gregorian weekday as a Monday-first offset; local calendar independent of DST.
-priv fn widget_month_start(year:i32,month:i32)->i32 {
-    let y=if month<3 {year-1} else {year}
-    let t:[i32;12]=[0,3,2,5,0,3,5,1,4,6,2,4]
-    (y+y/4-y/100+y/400+t[(month-1).to_u64()]+7)%7
-}
 priv fn widget_pad(n:i32)->str {if n<10 {"0${n}"} else {"${n}"}}
 priv fn widget_clock_date(day:i32,month:i32,format:i32,show:bool)->str {
     if !show||month<1||month>12 {return ""}

@@ -123,11 +123,11 @@ sangui_install() {
     distro=$(sangui_os_id)
     case "$distro" in
         arch|cachyos)
-            deps=(pacman -S --needed base-devel clang lld git pkgconf wayland cairo freetype2 fontconfig libxkbcommon glib2 json-c gdk-pixbuf2 librsvg ttf-dejavu hicolor-icon-theme) ;;
+            deps=(pacman -S --needed base-devel clang lld git pkgconf wayland cairo freetype2 fontconfig libxkbcommon glib2 json-c gdk-pixbuf2 curl libsecret librsvg ttf-dejavu hicolor-icon-theme) ;;
         debian|ubuntu)
-            deps=(apt-get install build-essential clang lld git pkg-config libwayland-dev libcairo2-dev libfreetype-dev libfontconfig1-dev libxkbcommon-dev libglib2.0-dev libjson-c-dev libgdk-pixbuf-2.0-dev librsvg2-common fonts-dejavu-core fonts-dejavu-mono hicolor-icon-theme) ;;
+            deps=(apt-get install build-essential clang lld git pkg-config libwayland-dev libcairo2-dev libfreetype-dev libfontconfig1-dev libxkbcommon-dev libglib2.0-dev libjson-c-dev libgdk-pixbuf-2.0-dev libcurl4-openssl-dev libsecret-1-dev librsvg2-common fonts-dejavu-core fonts-dejavu-mono hicolor-icon-theme) ;;
         fedora)
-            deps=(dnf install gcc clang lld git pkgconf-pkg-config wayland-devel cairo-devel freetype-devel fontconfig-devel libxkbcommon-devel glib2-devel json-c-devel gdk-pixbuf2-devel librsvg2 dejavu-sans-fonts dejavu-sans-mono-fonts hicolor-icon-theme) ;;
+            deps=(dnf install gcc clang lld git pkgconf-pkg-config wayland-devel cairo-devel freetype-devel fontconfig-devel libxkbcommon-devel glib2-devel json-c-devel gdk-pixbuf2-devel libcurl-devel libsecret-devel librsvg2 dejavu-sans-fonts dejavu-sans-mono-fonts hicolor-icon-theme) ;;
         *)
             echo "Unsupported distribution: $distro. See docs/guide.md for manual dependencies." >&2; return 2 ;;
     esac
@@ -135,7 +135,7 @@ sangui_install() {
         echo 'Experimental distro: dependency mappings are version-specific; see README for tested releases.'
     fi
     if ((!skip)); then printf 'Dependencies:'; printf ' %q' sudo "${deps[@]}"; printf '\n'; fi
-    echo 'Build: Blood 0.0.26 (Clang 16+), configure includes from pkg-config on non-Arch systems.'
+    echo 'Build: Blood 0.0.26 (Clang 16+), configure includes from pkg-config.'
     printf 'Install: %s/.local/bin/sangui, resources in %s\n' "$HOME" "$data_home"
     if ((dry)); then return; fi
 
@@ -166,20 +166,21 @@ sangui_install() {
     printf -v quoted_work "%q" "$work"
     trap "rm -rf -- $quoted_work" EXIT
     unset BLOOD_CC
-    if [[ $distro != arch && $distro != cachyos ]]; then
-        # Blood 0.0.26 accepts a clang wrapper via BLOOD_CC. Resolve
-        # multiarch headers rather than altering the checked-in manifest.
-        cat >"$work/clang" <<'WRAPPER'
+    # Blood 0.0.26 accepts a clang wrapper via BLOOD_CC. Resolve
+    # multiarch headers rather than altering the checked-in manifest.
+    cat >"$work/clang" <<'WRAPPER'
 #!/usr/bin/env bash
 set -euo pipefail
 flags=$(pkg-config --cflags gio-unix-2.0 gdk-pixbuf-2.0 freetype2 fontconfig)
+for optional in libcurl libsecret-1; do
+    if pkg-config --exists "$optional"; then flags+=" $(pkg-config --cflags "$optional")"; fi
+done
 read -r -a includes <<< "$flags"
 exec "$SANGUI_CLANG" "${includes[@]}" "$@"
 WRAPPER
-        chmod 755 "$work/clang"
-        export SANGUI_CLANG="$(command -v clang)"
-        export BLOOD_CC="$work/clang"
-    fi
+    chmod 755 "$work/clang"
+    export SANGUI_CLANG="$(command -v clang)"
+    export BLOOD_CC="$work/clang"
     "$blood_bin" toolchain install 0.0.26 || return $?
     BLOOD_TOOLCHAIN=0.0.26 "$blood_bin" build --release -o "$work/sangui" || return $?
 

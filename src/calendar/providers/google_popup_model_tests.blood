@@ -1,0 +1,24 @@
+namespace sangui
+
+test "Google popup only shows matching complete snapshots for selected provider and month" {
+    let source=RemoteSource{provider:1,connection:"00112233445566778899aabbccddeeff",source:"calendar"}
+    let snapshot=remote_snapshot(source);snapshot.complete=true
+    let day=AgendaDate{year:2026,month:12,day:28}
+    let n=agenda_ordinal(day).to_i64()
+    snapshot.rows.push(RemoteEntry{id:"event",revision:"rev",title:"Meeting",series:"",updated:0,kind:REMOTE_ALL_DAY,start:n,end:n+2,original_kind:0,original_start:0,completed:false,deleted:false,editable:true})
+    let visible=google_popup_rows(snapshot,source,day,100,200)
+    assert visible.len()==1&&visible[0].title=="Meeting"
+    let other=RemoteSource{provider:1,connection:source.connection.clone(),source:"other"}
+    assert google_popup_rows(snapshot,other,day,100,200).len()==0
+    snapshot.complete=false;assert google_popup_rows(snapshot,source,day,100,200).len()==0
+}
+
+test "Google popup projection is read only and never injects local IDs" {
+    let source=RemoteSource{provider:2,connection:"00112233445566778899aabbccddeeff",source:"tasks"}
+    let s=remote_snapshot(source);s.complete=true
+    let d=AgendaDate{year:2026,month:12,day:28};let n=agenda_ordinal(d).to_i64()
+    s.rows.push(RemoteEntry{id:"1",revision:"rev",title:"Task",series:"",updated:0,kind:REMOTE_TASK,start:n,end:0,original_kind:0,original_start:0,completed:true,deleted:false,editable:true})
+    s.rows.push(RemoteEntry{id:"2",revision:"rev",title:"Undated",series:"",updated:0,kind:REMOTE_TASK,start:0,end:0,original_kind:0,original_start:0,completed:false,deleted:false,editable:true})
+    let rows=google_popup_rows(s,source,d,100,200)
+    assert rows.len()==1&&rows[0].id=="1"&&rows[0].completed&&!rows[0].editable&&s.rows[0].editable
+}

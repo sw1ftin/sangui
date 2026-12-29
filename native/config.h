@@ -2,6 +2,7 @@
 #define SANGUI_CONFIG_H
 #include <glib.h>
 #include <stdint.h>
+#include "google_calendar_config.h"
 enum { M_WORKSPACES=1,M_START,M_TASKS,M_WM_LAYOUT,M_LANGUAGE,M_CLOCK,M_SETTINGS,M_TRAY,M_SPACER,M_SCREENSHOT,M_RUNNER,M_AGENT_HUB,M_CLIPBOARD=13,M_CPU=14,M_MEMORY,M_GPU,M_DISK,M_NETWORK,M_MEDIA,M_RESOURCES,M_CONTROLS=31,M_PLUGIN=100 };
 enum { C_BG,C_PANEL,C_CARD,C_ACCENT,C_TEXT,C_MUTED,C_LINE,C_HOVER,C_SELECTED,C_ON_ACCENT,C_FOCUS };
 int cfg_clipboard_enabled(void);
@@ -25,6 +26,8 @@ int cfg_set_font_scale(int scale);
 void cfg_load(void);
 void cfg_close(void);
 int cfg_save(void);
+int cfg_google_calendar_read(GoogleCalendarConfig *out);
+int cfg_google_calendar_write(const GoogleCalendarConfig *value);
 int cfg_nmodules(void);
 int cfg_instance(int index);
 int cfg_instance_kind(int id);

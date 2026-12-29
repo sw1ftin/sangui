@@ -1,0 +1,21 @@
+namespace sangui
+
+test "Google native job payload uses seven bounded NUL fields and rejects ambiguous fields" {
+    let r=google_job_request(1,"00112233445566778899aabbccddeeff",1)
+    r.explicit_action=true;r.enabled=true;r.client_file="/tmp/client.json"
+    let raw=google_job_payload(r)
+    assert raw.len()==55&&raw[32]==0&&raw[38]==47&&raw[raw.len()-1]==0
+    assert google_job_flags(r)==5
+    r.connection="invalid";assert google_job_payload(r).len()==0
+    r.connection="00112233445566778899aabbccddeeff";r.client_file="relative.json";assert google_job_payload(r).len()==0
+}
+
+test "Google native job requests require demand and requested scopes" {
+    let r=google_job_request(4,"00112233445566778899aabbccddeeff",1)
+    r.enabled=true;r.source="fixture"
+    assert google_job_payload(r).len()==0
+    r.demand=true;assert google_job_payload(r).len()>0
+    r.unlock=true;assert google_job_payload(r).len()==0
+    r.explicit_action=true;assert google_job_flags(r)==15&&google_job_payload(r).len()>0
+    r.scopes=2;assert google_job_payload(r).len()==0
+}
