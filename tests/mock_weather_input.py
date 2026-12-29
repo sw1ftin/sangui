@@ -3,7 +3,7 @@
 import configparser,os,socket,struct,subprocess,sys,tempfile
 from pathlib import Path
 from mock_editor_draft import Editor,words
-from mock_wayland import Server
+from mock_wayland import Server,read_string,string
 
 class Weather(Editor):
     def __init__(self,conn,scale,height,modern=False):
@@ -11,6 +11,13 @@ class Weather(Editor):
         if modern:self.globals=[(n,t,5 if t=="wl_seat" else v) for n,t,v in self.globals]
     def request(self,oid,op,p):
         kind=self.objects[oid];vals=struct.unpack('='+'I'*(len(p)//4),p)
+        if self.modern and kind=='registry' and op==0:
+            iface,after=read_string(p,4)
+            if iface=='wl_seat':
+                version,new=struct.unpack_from('=II',p,after);assert version==5
+                super().request(oid,op,p);self.send(new,1,string('seat-test'));return
+        if self.modern and kind=='wl_seat' and op==1:
+            super().request(oid,op,p);self.send(self.keyboard,5,words(25,600));return
         if kind=='wl_surface' and op==3:self.frame_requests+=1
         if kind=='zwlr_layer_shell_v1' and op==0:
             self.layer,surface,output,layer=vals[:4];assert surface==self.surface and layer==2
@@ -59,7 +66,7 @@ def exercise(binary,scale,height,days,modern=False):
                     server.send(server.pointer,6,words(0));server.send(server.pointer,4,struct.pack("=IIi",0,0,15*256));server.send(server.pointer,5)
                     server.settle(.35);assert server.frame_requests>frames,"wheel scrolling must request frames"
                     settled=server.frame_requests;server.settle(.12);assert server.frame_requests==settled,"scroll must stop requesting frames at rest"
-            server.key(1);assert p.wait(timeout=3)==0,p.stderr.read()
+            server.serial+=1;server.send(server.keyboard,3,words(server.serial,0,1,1));assert p.wait(timeout=3)==0,p.stderr.read()
         finally:
             if p.poll() is None:p.kill();p.wait()
             server.close();b.close()
