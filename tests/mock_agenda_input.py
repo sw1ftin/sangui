@@ -126,9 +126,11 @@ def exercise_scroll_date(binary,scale):
             rows[7]=rows[7].replace("Task 8","Task 8x");server.wait_file(state,"agenda-v1\t9\n"+"".join(rows))
             server.key(102);server.settle(.05) # Home reveals first row immediately
             server.move(30,70);server.settle(.12);server.button(True);server.settle(.03)
-            n=len(server.frames);callbacks=server.callbacks;server.wheel(36,source=1);server.button(False);server.until_frames(n+1);server.settle(.05)
+            n=len(server.frames);server.wheel(36,source=1);server.button(False);server.until_frames(n+1);server.settle(.35)
             assert state.read_text()=="agenda-v1\t9\n"+"".join(rows), "press before scrolling must not complete a different row"
-            server.move(285,100)
+            # Measure scrolling independently of the button's legitimate feedback frames.
+            server.key(102);server.move(285,100);server.settle(.35)
+            n=len(server.frames);callbacks=server.callbacks;server.wheel(36,source=1);server.until_frames(n+1);server.settle(.05)
             assert server.callbacks==callbacks, "direct finger scroll must not schedule interpolation frames"
             n=len(server.frames);server.wheel(12,source=0);server.until_frames(n+1);server.settle(.23)
             assert server.callbacks>callbacks, "smooth wheel scroll needs compositor callbacks"
