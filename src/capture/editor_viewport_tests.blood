@@ -21,7 +21,15 @@ test "toolbar wraps without shrinking and release requires identical target" {
     let a=editor_toolbar(1920)
     let b=editor_toolbar(1280)
     let small=editor_toolbar(260)
-    assert editor_cell(a,1).w==32&&editor_cell(b,1).w==32&&editor_cell(small,1).w==32
+    assert editor_cell(a,1).w==76&&editor_cell(b,1).w==76&&editor_cell(small,1).w==46
+    assert !a.stacked&&small.stacked
+    let i:i32=1
+    while i<=22 {
+        let r=editor_cell(small,i)
+        assert r.x>=0&&r.x+r.w<=260&&r.y+r.h<=small.height-32
+        assert editor_toolbar_hit(small,r.x+r.w-1,r.y+r.h-1)==i
+        i=i+1
+    }
     let c=editor_cell(a,10)
     assert editor_toolbar_hit(a,c.x+1,c.y+1)==10
     assert editor_release(10,9)==0
@@ -36,8 +44,8 @@ test "Save As is adjacent to Save at both output widths and needs matching relea
     let save=editor_cell(a,9)
     let choose=editor_cell(a,22)
     let copy=editor_cell(a,10)
-    assert choose.x==save.x+34&&copy.x==choose.x+34
-    assert choose.w==32&&editor_cell(b,22).w==32
+    assert choose.x==save.x+78&&copy.x==choose.x+78
+    assert choose.w==76&&editor_cell(b,22).w==76
     assert editor_toolbar_hit(a,choose.x+1,choose.y+1)==22
     assert editor_release(22,9)==0&&editor_release(22,0)==0
     assert editor_release(22,22)==22
