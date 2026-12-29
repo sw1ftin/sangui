@@ -13,6 +13,7 @@ int32_t sangui_shm_host_settings_total(int32_t,int32_t,int32_t,int32_t);
 int32_t sangui_shm_host_settings_fallback(int32_t,int32_t,int32_t,int32_t,int32_t,int32_t);
 int32_t sangui_shm_host_settings_scroll(int32_t,int32_t,int32_t,int32_t,int32_t);
 int32_t sangui_shm_host_places_visible(int32_t);
+int32_t sangui_shm_host_places_pixel_hit(int32_t,int32_t,int32_t,int32_t,uint32_t,int32_t,int32_t);
 int32_t sangui_shm_host_places_hit(int32_t,int32_t,int32_t,int32_t,uint32_t,int32_t,int32_t);
 void sangui_shm_host_context_rect(int32_t,int32_t,int32_t,int32_t,int32_t,int32_t*,uint64_t);
 int32_t sangui_shm_host_context_row(int32_t,int32_t);

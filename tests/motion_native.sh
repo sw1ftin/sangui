@@ -9,7 +9,7 @@ sh tests/build_blood_test_abi.sh "$work/host.a" --host
 # The fixture includes host.c; link the same other native sources as production.
 sources=$(sed -n 's/^ *c_sources: \[\(.*\)\]$/\1/p' package.blood | tr -d ',"' | tr ' ' '\n' | grep -v '^native/host.c$')
 flags=$(pkg-config --cflags --libs wayland-client wayland-cursor cairo xkbcommon gio-unix-2.0 glib-2.0 json-c gdk-pixbuf-2.0)
-for fixture in motion settings_groups_ui language_panel; do
+for fixture in motion settings_groups_ui language_panel places_scroll; do
     "${CC:-cc}" -std=c17 -O0 -Inative -ffunction-sections -fdata-sections -Wl,--gc-sections "tests/${fixture}_test.c" $sources "$work/host.a" $flags -lm -pthread -ldl -o "$work/$fixture"
     "$work/$fixture"
 done

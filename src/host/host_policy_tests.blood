@@ -27,6 +27,11 @@ test "settings rows exclude inter-row gaps and hidden advanced controls" {
 }
 
 test "Places hit mapping excludes gaps and cannot reorder beyond first or last item" {
+    assert host_places_pixel_hit(620,false,12,17,1,80,205)==24100
+    assert host_places_pixel_hit(620,false,12,17,0,550,205)==24103
+    assert host_places_pixel_hit(620,false,12,17,0,550,234)==-1
+    assert host_places_pixel_hit(620,false,12,17,0,550,245)==24107
+    assert host_places_pixel_hit(620,false,12,17,0,550,554)==-1
     assert host_places_visible(680)==7&&host_places_visible(250)==1
     assert host_places_hit(680,false,3,0,4,50,116)==24000
     assert host_places_hit(680,false,3,0,4,450,180)==24001

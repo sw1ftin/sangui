@@ -402,17 +402,22 @@ priv fn hp_places(h:u64,a:[i32]) needs {HostPagePaint} {
     hp_fill(h,20,167,200,30,6,2);hp_center(h,"Restore built-in places",20,167,200,30,12,0,4)
     let count=a[8];let scroll=a[9]
     if count<12 {hp_fill(h,440,167,140,30,6,2);hp_text(h,"Add place",475,167,30,13,1,4);hp_dynamic_icon(h,4,0,452,173,4)}
-    for j in 0..std.num.min(host_places_visible(a[1]),std.num.max(0,count-scroll)) {
-        let i=j+scroll;let y=204+j*50
-        hp_fill(h,20,y,560,46,7,if HostPagePaint.hover(h,20,y,560,46)!=0 {7} else {2})
-        if selected==3+i {hp_outline(h,20,y,560,46,7,10,10)}
+    let viewport=host_places_viewport(a[1]);let content=std.num.max(0,count*50-4);let offset=std.num.max(0,scroll)
+    HostPagePaint.clip(h,20,204,560,viewport)
+    let i=offset/50
+    while i<count&&i*50-offset<viewport {
+        let y=204+i*50-offset;let top=std.num.max(204,y);let bottom=std.num.min(204+viewport,y+46)
+        hp_fill(h,20,y,554,46,7,if bottom>top&&HostPagePaint.hover(h,20,top,554,bottom-top)!=0 {7} else {2})
+        if selected==3+i {hp_outline(h,20,y,554,46,7,10,10)}
         hp_dynamic_icon(h,1,i,32,y+12,5)
         hp_fit(h,hp_dynamic_meta(h,2,i),66,y+2,386,23,14,1,4)
         hp_fit(h,hp_dynamic_meta(h,3,i),66,y+23,386,21,11,0,5)
         hp_place_action(h,24100+i*4+1,1,468,y+7,i>0,a[5])
         hp_place_action(h,24100+i*4+2,2,504,y+7,i+1<count,a[5])
-        hp_place_action(h,24100+i*4+3,3,540,y+7,true,a[5])
+        hp_place_action(h,24100+i*4+3,3,540,y+7,true,a[5]);i=i+1
     }
+    HostPagePaint.unclip(h)
+    if viewport>0&&content>viewport {let bar=std.num.max(18,viewport*viewport/content);let y=204+(viewport-bar)*offset/(content-viewport);hp_fill(h,577,y,3,bar,2,5)}
     let names=["Edit shortcut","Move shortcut up","Move shortcut down","Remove shortcut (does not delete files)"]
     let hint=if a[6]>=24100&&a[6]<24148 {names[((a[6]-24100)%4).to_u64()]} else {"Remove only removes the shortcut. Arrows move; Delete removes."}
     hp_fit(h,hint,20,a[1]-62,560,24,11,0,5)
