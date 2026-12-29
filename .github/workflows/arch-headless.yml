@@ -151,7 +151,7 @@ jobs:
             blood build --release -o ./sangui
             python3 tests/input_embedded_visual.py ./sangui
           fi
-          SANGUI_REQUIRE_INPUT_ENDPOINT=1 sh tests/service_policy_native.sh
+          SANGUI_REQUIRE_INPUT_ENDPOINT=1 sh tests/service_policy_native.sh </dev/null
           sh tests/google_calendar_native.sh
           python3 tests/video_wallpaper.py
           bash tests/install_test.sh

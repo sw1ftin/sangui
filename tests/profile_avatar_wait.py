@@ -57,6 +57,6 @@ with tempfile.TemporaryDirectory() as d:
     for kind,scheme in ((0,'expressive'),(1,'reduced')):
         config.write_text(f'[profile]\navatar_path={atlas}\navatar_animated=true\n[animations]\nscheme={scheme}\n');scenario(binary,root,kind)
     if shutil.which('ffmpeg'):
-        source=root/'fixture.gif';subprocess.run(['ffmpeg','-hide_banner','-loglevel','error','-f','lavfi','-i','testsrc=size=96x96:rate=12','-t','1','-c:v','gif','-y',source],check=True)
+        source=root/'fixture.gif';subprocess.run(['ffmpeg','-hide_banner','-loglevel','error','-nostdin','-f','lavfi','-i','testsrc=size=96x96:rate=12','-t','1','-c:v','gif','-y',source],check=True,stdin=subprocess.DEVNULL)
         config.write_text('[animations]\nscheme=expressive\n');scenario(binary,root,2,source)
 print('PASS: actual shell multi-host wait, visible 12fps atlas updates, reduced/hidden idle'+(', async import completion' if shutil.which('ffmpeg') else ', optional FFmpeg import skipped'))

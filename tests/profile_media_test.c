@@ -34,13 +34,13 @@ int main(void){
  char*p=cfg_profile_avatar_source();assert(!strcmp(p,source));g_free(p);
  assert(cfg_set_profile_avatar("")==0&&!cfg_profile_avatar_animation()&&g_file_test(atlas,G_FILE_TEST_EXISTS));profile_avatar_clear();
  char*ffmpeg=g_find_program_in_path("ffmpeg");if(ffmpeg){
-   const char*args[]={ffmpeg,"-hide_banner","-loglevel","error","-f","lavfi","-i","testsrc=size=96x96:rate=12","-t","1","-c:v","gif","-y",source,NULL};
+   const char*args[]={ffmpeg,"-hide_banner","-loglevel","error","-nostdin","-f","lavfi","-i","testsrc=size=96x96:rate=12","-t","1","-c:v","gif","-y",source,NULL};
    int status=0;assert(g_spawn_sync(NULL,(char**)args,NULL,0,NULL,NULL,NULL,NULL,&status,NULL)&&g_spawn_check_wait_status(status,NULL));
    assert(profile_avatar_apply(source)==0&&cfg_profile_avatar_animation());char*import=cfg_profile_avatar();assert(*import&&g_file_test(import,G_FILE_TEST_IS_REGULAR));
    unsigned char*invalid=(unsigned char*)"GIF89a";char*bad=g_build_filename(root,"bad.gif",NULL);assert(g_file_set_contents(bad,(char*)invalid,6,NULL));assert(profile_avatar_apply(bad)==-1);
    char*link=g_build_filename(root,"link.gif",NULL);assert(!symlink(source,link)&&profile_avatar_apply(link)==-1);p=cfg_profile_avatar();assert(!strcmp(p,import));g_free(p);
    assert(cfg_set_profile_avatar("")==0&&!cfg_profile_avatar_animation()&&!g_file_test(import,G_FILE_TEST_EXISTS));assert(g_file_test(source,G_FILE_TEST_EXISTS));
-   char*video=g_build_filename(root,"clip.mp4",NULL);const char*video_args[]={ffmpeg,"-hide_banner","-loglevel","error","-f","lavfi","-i","testsrc=size=96x96:rate=12","-t","1","-c:v","mpeg4","-pix_fmt","yuv420p","-y",video,NULL};
+   char*video=g_build_filename(root,"clip.mp4",NULL);const char*video_args[]={ffmpeg,"-hide_banner","-loglevel","error","-nostdin","-f","lavfi","-i","testsrc=size=96x96:rate=12","-t","1","-c:v","mpeg4","-pix_fmt","yuv420p","-y",video,NULL};
    assert(g_spawn_sync(NULL,(char**)video_args,NULL,0,NULL,NULL,NULL,NULL,&status,NULL)&&g_spawn_check_wait_status(status,NULL));assert(profile_avatar_apply(video)==0);p=cfg_profile_avatar();assert(*p&&g_file_test(p,G_FILE_TEST_IS_REGULAR));assert(cfg_set_profile_avatar("")==0&&!g_file_test(p,G_FILE_TEST_EXISTS));g_free(p);
    struct profile_media_job*cancelled=profile_media_start(video);assert(cancelled);profile_media_drop(cancelled);for(int i=0;i<5000&&g_atomic_int_get(&profile_media_workers);i++)g_usleep(1000);assert(!g_atomic_int_get(&profile_media_workers));
    char*cache_dir=g_build_filename(root,"sangui","avatars",NULL);GDir*cache=g_dir_open(cache_dir,0,NULL);assert(cache&&!g_dir_read_name(cache));g_dir_close(cache);
