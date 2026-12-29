@@ -7,52 +7,110 @@ priv extern service EmbeddedDisplayPaint {
 // Settings owns this transient draft; no compositor mutation on selection.
 // Raw state: available, selected head, advertised mode index, open menu,
 // pixel scroll, focused option, focused control.
+priv fn display_drag_delta(bounds:Rect,frame:Rect,dx:i32,dy:i32)->(i32,i32) {
+    if bounds.w<=0||bounds.h<=0||frame.w<=0||frame.h<=0 {return (0,0)}
+    let wide=frame.w.to_i64()*bounds.h.to_i64()<=frame.h.to_i64()*bounds.w.to_i64()
+    let den=if wide {frame.w.to_i64()} else {frame.h.to_i64()}
+    let num=if wide {bounds.w.to_i64()} else {bounds.h.to_i64()}
+    (std.num.max(-65536i64,std.num.min(65536i64,dx.to_i64()*num/den)).to_i32(),std.num.max(-65536i64,std.num.min(65536i64,dy.to_i64()*num/den)).to_i32())
+}
+priv fn display_snap_axis(value:i32,extent:i32,peers:[Rect],vertical:bool,tolerance:i32)->i32 {
+    let best=value.to_i64();let distance=tolerance.to_i64()+1
+    for peer in peers {
+        let start=if vertical {peer.y.to_i64()}else{peer.x.to_i64()}
+        let size=if vertical {peer.h.to_i64()}else{peer.w.to_i64()}
+        if size<=0 {continue}
+        let candidates=[start-extent.to_i64(),start,start+size-extent.to_i64(),start+size]
+        for c in candidates {
+            let diff=c-value.to_i64();let delta=if diff<0 {-diff}else{diff}
+            if delta<distance&&delta<=tolerance.to_i64()&&c>= -32768&&c<=32768 {best=c;distance=delta}
+        }
+    }
+    best.to_i32()
+}
+priv fn display_snap(r:Rect,peers:[Rect],tolerance:i32)->Rect {
+    if r.w<=0||r.h<=0||tolerance<1 {return r}
+    Rect{x:display_snap_axis(r.x,r.w,peers,false,tolerance),y:display_snap_axis(r.y,r.h,peers,true,tolerance),w:r.w,h:r.h}
+}
+
 priv fn ed_modes(head:i32)->Vec<DisplayAdvertisedMode> needs {DisplayHost} {
     let modes:Vec<DisplayAdvertisedMode>=[]
     let n=std.num.max(0,std.num.min(128,DisplayHost.number(head,6)))
     for i in 0..n {modes.push(DisplayAdvertisedMode{index:i,w:DisplayHost.mode(head,i,0),h:DisplayHost.mode(head,i,1),mhz:DisplayHost.mode(head,i,2),preferred:DisplayHost.mode(head,i,3)==1})}
     modes
 }
-priv fn ed_rect(head:i32)->Rect needs {DisplayHost} {
-    let mode=DisplayHost.number(head,5)
+priv fn ed_rect(head:i32,a:[i32])->Rect needs {DisplayHost} {
+    let staged=a.len()>=22&&a[1]==head
+    let mode=if staged {a[2]}else{DisplayHost.number(head,5)}
     if DisplayHost.number(head,0)!=1||mode<0 {return display_empty_rect()}
-    display_geometry(DisplayHost.number(head,1),DisplayHost.number(head,2),DisplayHost.mode(head,mode,0),DisplayHost.mode(head,mode,1),DisplayHost.number(head,3),DisplayHost.number(head,4))
+    display_geometry(if staged {a[7]}else{DisplayHost.number(head,1)},if staged {a[8]}else{DisplayHost.number(head,2)},DisplayHost.mode(head,mode,0),DisplayHost.mode(head,mode,1),if staged {a[9]}else{DisplayHost.number(head,3)},if staged {a[10]}else{DisplayHost.number(head,4)})
 }
 priv fn ed_heads()->i32 needs {DisplayHost} {std.num.max(0,std.num.min(16,DisplayHost.count()))}
-priv fn ed_bounds()->Rect needs {DisplayHost} {
+priv fn ed_bounds(a:[i32])->Rect needs {DisplayHost} {
+    if a.len()>=22&&a[11]==1 {return Rect{x:a[12],y:a[13],w:a[14],h:a[15]}}
     let items:Vec<Rect>=[]
-    for i in 0..ed_heads() {let r=ed_rect(i);if r.w>0&&r.h>0 {items.push(r)}}
+    for i in 0..ed_heads() {let r=ed_rect(i,a);if r.w>0&&r.h>0 {items.push(r)}}
     display_bounds(items.view_of())
 }
-priv fn ed_map(height:i32)->Rect {Rect{x:28,y:152,w:544,h:std.num.max(42,std.num.min(160,height-425))}}
+priv fn ed_map(height:i32)->Rect {Rect{x:28,y:152,w:544,h:std.num.max(42,std.num.min(160,height-(if height<600 {414}else{474})))}}
 priv fn ed_control(height:i32,i:i32)->Rect {
-    let m=ed_map(height);Rect{x:296,y:m.y+m.h+12+(i-1)*48,w:276,h:38}
+    let m=ed_map(height);let compact=height<600;Rect{x:296,y:m.y+m.h+12+(i-1)*(if compact {32}else{44}),w:276,h:if compact {28}else{38}}
 }
 priv fn ed_popup(height:i32,menu:i32,count:i32)->Rect {
     let a=ed_control(height,menu);let h=std.num.max(36,std.num.min(216,count*36));let below=a.y+a.h+4
     Rect{x:a.x,y:if below+h<=height-38 {below} else {std.num.max(126,a.y-h-4)},w:a.w,h:h}
 }
+priv const ED_SCALES:[i32;10]=[128,192,256,320,384,448,512,640,768,1024]
 priv fn ed_options(head:i32,mode:i32,menu:i32)->Vec<str> needs {DisplayHost} {
     let out:Vec<str>=[]
     if menu==1 {for i in 0..ed_heads(){out.push(display_text(i,0))};return out}
+    if DisplayHost.number(head,0)!=1 {return out}
+    if menu==4 {for scale in ED_SCALES {out.push(display_scale_label(scale))};return out}
+    if menu==5 {for rotation in 0..8i32 {out.push(display_rotation_label(rotation))};return out}
     let modes=ed_modes(head);let m=display_find_mode(modes.view_of(),mode)
     if menu==2 {for r in display_resolution_choices(modes.view_of()) {out.push("${r.w} × ${r.h}")}}
     else if menu==3&&m.index>=0 {for r in display_rate_choices(modes.view_of(),m.w,m.h,mode) {out.push(display_refresh_label(r.mhz))}}
     out
 }
+priv fn ed_value(a:[i32],menu:i32)->str needs {DisplayHost} {
+    if menu==1 {return display_text(a[1],0)}
+    if menu==4 {return display_scale_label(a[9])}
+    if menu==5 {return display_rotation_label(a[10])}
+    let modes=ed_modes(a[1]);let mode=display_find_mode(modes.view_of(),a[2]);if mode.index<0 {return "Unavailable"}
+    if menu==2 {"${mode.w} × ${mode.h}"}else{display_refresh_label(mode.mhz)}
+}
+priv fn ed_selected_option(a:[i32],menu:i32)->i32 needs {DisplayHost} {
+    let value=ed_value(a,menu);let options=ed_options(a[1],a[2],menu)
+    for i in 0..options.len() {if options[i]==value {return i.to_i32()}};-1
+}
 priv fn ed_select(head:i32,mut a:[i32]) needs {DisplayHost} {
     a[1]=head;a[2]=DisplayHost.number(head,5);a[3]=0;a[4]=0;a[5]=0
+    a[7]=DisplayHost.number(head,1);a[8]=DisplayHost.number(head,2);a[9]=DisplayHost.number(head,3);a[10]=DisplayHost.number(head,4);a[11]=0
 }
 @c_fn("sangui_shm_embedded_display_reset")
 priv fn ed_reset_abi(available:i32,preferred:i32,mut a:[i32]) needs {DisplayHost} {
-    if a.len()<7 {return};a[0]=available;a[6]=1
+    if a.len()<22 {return};a[0]=available;a[6]=1;a[18]=0;a[19]=0;a[20]=0;a[21]=0
     let n=ed_heads();let index=if preferred>=0&&preferred<n {preferred}else{0}
-    if n>0 {ed_select(index,mut a)} else {a[1]=0;a[2]=-1;a[3]=0;a[4]=0;a[5]=0}
+    if n>0 {ed_select(index,mut a)} else {a[1]=0;a[2]=-1;a[3]=0;a[4]=0;a[5]=0;a[7]=0;a[8]=0;a[9]=0;a[10]=0;a[11]=0}
 }
-priv fn ed_valid(a:[i32],height:i32)->bool needs {DisplayHost} {a.len()>=7&&a[0]==1&&a[1]>=0&&a[1]<ed_heads()&&height>=460}
+priv fn ed_dirty(a:[i32])->bool needs {DisplayHost} {
+    if a.len()<22||a[1]<0||a[1]>=ed_heads()||DisplayHost.number(a[1],0)!=1 {return false}
+    a[2]!=DisplayHost.number(a[1],5)||a[7]!=DisplayHost.number(a[1],1)||a[8]!=DisplayHost.number(a[1],2)||a[9]!=DisplayHost.number(a[1],3)||a[10]!=DisplayHost.number(a[1],4)
+}
+priv fn ed_apply(a:[i32])->bool needs {DisplayHost} {a.len()>=22&&a[18]==1&&a[19]==0&&a[2]>=0&&ed_dirty(a)}
+priv fn ed_bottom(height:i32,right:bool)->Rect {Rect{x:if right {462}else{342},y:height-86,w:110,h:36}}
+priv fn ed_tx_text(phase:i32)->str {
+    match phase {1=>"Testing temporary layout",2=>"Keep this layout?",3=>"Verifying layout…",4=>"Restoring original layout…",5=>"Layout kept for this session",6=>"Original layout restored",7=>"No change observed",8=>"Restoration could not be verified",9=>"Layout rejected or no longer current",_=>""}
+}
+priv fn ed_valid(a:[i32],height:i32)->bool needs {DisplayHost} {a.len()>=22&&a[0]==1&&a[1]>=0&&a[1]<ed_heads()&&height>=460}
 @c_fn("sangui_shm_embedded_display_target")
 priv fn ed_target_abi(a:[i32],height:i32,x:i32,y:i32)->i32 needs {DisplayHost} {
-    if a.len()<7 {return 0}
+    if a.len()<22 {return 0}
+    if a[19]>0 {
+        if hit(ed_bottom(height,false),x,y)&&(a[19]==1||a[19]==2||a[19]>=5) {return 10}
+        if a[19]==2&&a[20]>0&&a[21]==1&&hit(ed_bottom(height,true),x,y) {return 11}
+        return 0
+    }
     if a[3]>0&&ed_valid(a,height) {
         let count=ed_options(a[1],a[2],a[3]).len().to_i32();let p=ed_popup(height,a[3],count)
         if hit(p,x,y) {let i=(y-p.y+std.num.max(0,a[4]))/36;return if i<count {1000+i}else{0}}
@@ -60,21 +118,31 @@ priv fn ed_target_abi(a:[i32],height:i32,x:i32,y:i32)->i32 needs {DisplayHost} {
     }
     if hit(Rect{x:462,y:112,w:110,h:32},x,y) {return 1}
     if !ed_valid(a,height) {return 0}
-    let b=ed_bounds();let f=ed_map(height)
-    for i in 0..ed_heads() {if hit(display_project(ed_rect(i),b,f),x,y) {return 100+i}}
-    for i in 1..4i32 {if hit(ed_control(height,i),x,y)&&ed_options(a[1],a[2],i).len()>0 {return i+1}}
+    if hit(ed_bottom(height,false),x,y)&&ed_dirty(a) {return 10}
+    if hit(ed_bottom(height,true),x,y)&&ed_apply(a) {return 11}
+    let b=ed_bounds(a);let f=ed_map(height)
+    if hit(f,x,y) {for i in 0..ed_heads() {if (!ed_dirty(a)||i==a[1])&&hit(display_project(ed_rect(i,a),b,f),x,y) {return 100+i}}}
+    for i in 1..6i32 {if hit(ed_control(height,i),x,y)&&(i!=1||!ed_dirty(a))&&ed_options(a[1],a[2],i).len()>0 {return i+1}}
     0
 }
 @c_fn("sangui_shm_embedded_display_action")
 priv fn ed_action_abi(target:i32,height:i32,mut a:[i32])->i32 needs {DisplayHost} {
-    if a.len()<7 {return 0}
+    if a.len()<22 {return 0}
+    if a[19]>0 {
+        if target==10 {if a[19]>=5 {return 2}else if a[19]==1||a[19]==2 {return 4}}
+        if target==11&&a[19]==2&&a[20]>0&&a[21]==1 {return 5}
+        return 0
+    }
+    if target==10&&ed_dirty(a) {ed_select(a[1],mut a);return 1}
+    if target==11&&ed_apply(a) {return 3}
     if target==1 {return 2}
     if !ed_valid(a,height) {return 0}
     if target==9 {a[3]=0;return 1}
-    if target>=100&&target<100+ed_heads() {ed_select(target-100,mut a);return 1}
-    if target>=2&&target<=4&&a[3]==0 {
-        let menu=target-1;if ed_options(a[1],a[2],menu).len()==0 {return 0}
-        a[3]=menu;a[4]=0;a[5]=0;a[6]=menu;return 1
+    if target>=100&&target<100+ed_heads() {if target-100!=a[1]&&!ed_dirty(a) {ed_select(target-100,mut a)};return 1}
+    if target>=2&&target<=6&&a[3]==0 {
+        let menu=target-1;if menu==1&&ed_dirty(a)||ed_options(a[1],a[2],menu).len()==0 {return 0}
+        a[3]=menu;a[5]=std.num.max(0,ed_selected_option(a,menu));a[6]=menu
+        let count=ed_options(a[1],a[2],menu).len().to_i32();let p=ed_popup(height,menu,count);a[4]=std.num.max(0,a[5]*36+36-p.h);return 1
     }
     if target>=1000&&a[3]>0 {
         let index=target-1000;let options=ed_options(a[1],a[2],a[3])
@@ -84,10 +152,35 @@ priv fn ed_action_abi(target:i32,height:i32,mut a:[i32])->i32 needs {DisplayHost
             let modes=ed_modes(a[1]);let m=display_find_mode(modes.view_of(),a[2])
             if menu==2 {let rs=display_resolution_choices(modes.view_of());let v=rs[index.to_u64()];a[2]=display_choose_resolution(modes.view_of(),a[2],v.w,v.h)}
             else if menu==3&&m.index>=0 {let rs=display_rate_choices(modes.view_of(),m.w,m.h,a[2]);a[2]=display_choose_rate(modes.view_of(),a[2],rs[index.to_u64()].mhz)}
+            else if menu==4 {a[9]=ED_SCALES[index.to_u64()]}else if menu==5 {a[10]=index}
         }
         return 1
     }
     0
+}
+@c_fn("sangui_shm_embedded_display_drag_begin")
+priv fn ed_drag_begin(target:i32,height:i32,mut a:[i32])->i32 needs {DisplayHost} {
+    if !ed_valid(a,height)||a[19]!=0||a[3]!=0||target<100||target>=100+ed_heads() {return 0}
+    let head=target-100;if DisplayHost.number(head,0)!=1 {return 0}
+    if head!=a[1] {if ed_dirty(a) {return 0};ed_select(head,mut a)}
+    let b=ed_bounds(a);if b.w<=0||b.h<=0 {return 0}
+    a[12]=b.x;a[13]=b.y;a[14]=b.w;a[15]=b.h;a[16]=a[7];a[17]=a[8];a[11]=1;1
+}
+@c_fn("sangui_shm_embedded_display_drag_move")
+priv fn ed_drag_move(dx:i32,dy:i32,height:i32,mut a:[i32])->i32 needs {DisplayHost} {
+    if !ed_valid(a,height)||a[11]!=1 {return 0}
+    let b=ed_bounds(a);let f=ed_map(height);let (mx,my)=display_drag_delta(b,f,dx,dy);let (tx,_ty)=display_drag_delta(b,f,8,8)
+    let current=ed_rect(a[1],a);let peers:Vec<Rect>=[]
+    for i in 0..ed_heads() {if i!=a[1] {let p=ed_rect(i,a);if p.w>0&&p.h>0 {peers.push(p)}}}
+    let x=std.num.max(-32768i64,std.num.min(32768i64,a[16].to_i64()+mx.to_i64())).to_i32()
+    let y=std.num.max(-32768i64,std.num.min(32768i64,a[17].to_i64()+my.to_i64())).to_i32()
+    let next=display_snap(Rect{x:x,y:y,w:current.w,h:current.h},peers.view_of(),std.num.max(1,std.num.min(128,tx)))
+    let changed=a[7]!=next.x||a[8]!=next.y;a[7]=next.x;a[8]=next.y;if changed {1}else{0}
+}
+@c_fn("sangui_shm_embedded_display_drag_end")
+priv fn ed_drag_end(keep:i32,mut a:[i32])->i32 {
+    if a.len()<22||a[11]!=1 {return 0}
+    if keep==0 {a[7]=a[16];a[8]=a[17]};a[11]=0;1
 }
 @c_fn("sangui_shm_embedded_display_scroll_extent")
 priv fn ed_scroll_extent_abi(height:i32,a:[i32],viewport:i32)->i32 needs {DisplayHost} {
@@ -98,6 +191,12 @@ priv fn ed_scroll_extent_abi(height:i32,a:[i32],viewport:i32)->i32 needs {Displa
 @c_fn("sangui_shm_embedded_display_key")
 priv fn ed_key_abi(key:i32,height:i32,mut a:[i32])->i32 needs {DisplayHost} {
     if !ed_valid(a,height) {return 0}
+    if a[19]>0 {
+        if key==2||key==3 {if a[19]==2&&a[20]>0&&a[21]==1 {a[6]=if a[6]==11 {10}else{11};return 1}}
+        if key==1 {return ed_action_abi(if a[6]==11 {11}else{10},height,mut a)}
+        if key==7||key==6 {return ed_action_abi(10,height,mut a)}
+        return 0
+    }
     if a[3]>0 {
         if key==7||key==6 {a[3]=0;return 1}
         if key==1 {return ed_action_abi(1000+a[5],height,mut a)}
@@ -110,43 +209,53 @@ priv fn ed_key_abi(key:i32,height:i32,mut a:[i32])->i32 needs {DisplayHost} {
         }
         return 0
     }
-    if key==2||key==3 {a[6]=std.num.max(1,std.num.min(3,a[6]+(if key==2 {-1}else{1})));return 1}
-    if key==1 {return ed_action_abi(a[6]+1,height,mut a)}
+    if key==2||key==3 {a[6]=std.num.max(1,std.num.min(7,a[6]+(if key==2 {-1}else{1})));return 1}
+    if key==1 {return ed_action_abi(if a[6]>=6 {a[6]+4}else{a[6]+1},height,mut a)}
     0
 }
 @c_fn("sangui_shm_embedded_display_paint")
 priv fn ed_paint_abi(h:u64,height:i32,a:[i32]) needs {HostPagePaint,DisplayHost,EmbeddedDisplayPaint} {
-    if a.len()<7 {return}
+    if a.len()<22 {return}
+    if a[19]>0 {
+        hp_text(h,ed_tx_text(a[19]),28,112,62,20,1,4)
+        hp_fit(h,if a[19]==2 {"Reverts automatically in ${a[20]}s"}else if a[19]==8 {"Check compositor settings before retrying"}else if a[19]<5 {"No permanent configuration changes"}else{"Refresh to observe the current layout"},28,174,544,40,14,0,5)
+        if a[19]==1||a[19]==2||a[19]>=5 {let r=ed_bottom(height,false);hp_fill(h,r.x,r.y,r.w,r.h,8,2);hp_center(h,if a[19]>=5 {"Refresh"}else{"Revert"},r.x,r.y,r.w,r.h,13,0,4);if a[6]==10 {hp_outline(h,r.x,r.y,r.w,r.h,8,10,3)}}
+        if a[19]==2 {let r=ed_bottom(height,true);let enable=a[20]>0&&a[21]==1;hp_fill(h,r.x,r.y,r.w,r.h,8,if enable {3}else{0});hp_center(h,"Keep",r.x,r.y,r.w,r.h,13,0,if enable {1}else{5});if a[6]==11&&enable {hp_outline(h,r.x,r.y,r.w,r.h,8,10,4)}}
+        return
+    }
     hp_text(h,"Monitor arrangement",28,110,34,16,1,4)
     hp_fill(h,462,112,110,32,8,2);hp_center(h,"Refresh",462,112,110,32,13,0,4)
     if !ed_valid(a,height) {
         hp_fit(h,if a[0]!=1 {"Output management unavailable"}else if ed_heads()==0 {"No connected outputs"}else{"Window is too small"},28,174,544,48,15,0,5);return
     }
-    let f=ed_map(height);hp_fill(h,20,f.y-5,560,f.h+10,9,0);let b=ed_bounds()
+    let f=ed_map(height);hp_fill(h,20,f.y-5,560,f.h+10,9,0);let b=ed_bounds(a)
+    HostPagePaint.clip(h,f.x,f.y,f.w,f.h)
     for i in 0..ed_heads() {
-        let r=display_project(ed_rect(i),b,f)
+        let r=display_project(ed_rect(i,a),b,f)
         if r.w>0&&r.h>0 {hp_fill(h,r.x,r.y,r.w,r.h,6,if i==a[1] {7}else{2});hp_outline(h,r.x,r.y,r.w,r.h,6,10,if i==a[1]{3}else{6});if r.w>=40&&r.h>=18 {hp_center(h,display_text(i,0),r.x+5,r.y,r.w-10,r.h,12,0,4)}}
     }
-    let modes=ed_modes(a[1]);let mode=display_find_mode(modes.view_of(),a[2])
-    let labels=["Display","Resolution","Refresh rate"]
-    let values=[display_text(a[1],0),if mode.index>=0 {"${mode.w} × ${mode.h}"}else{"Unavailable"},if mode.index>=0 {display_refresh_label(mode.mhz)}else{"Unavailable"}]
-    for i in 1..4i32 {
-        let r=ed_control(height,i);let enabled=ed_options(a[1],a[2],i).len()>0
+    HostPagePaint.unclip(h)
+    let labels=["Display","Resolution","Refresh rate","Scale","Orientation"]
+    for i in 1..6i32 {
+        let r=ed_control(height,i);let enabled=(i!=1||!ed_dirty(a))&&ed_options(a[1],a[2],i).len()>0
         hp_text(h,labels[(i-1).to_u64()],28,r.y,r.h,14,0,4)
         hp_fill(h,r.x,r.y,r.w,r.h,8,if enabled{2}else{0});if a[6]==i {hp_outline(h,r.x,r.y,r.w,r.h,8,10,3)}
-        hp_fit(h,values[(i-1).to_u64()],r.x+12,r.y,r.w-45,r.h,13,0,if enabled{4}else{5});EmbeddedDisplayPaint.mark(h,0,r.x+r.w-18,r.y+r.h/2,0,0,HostPagePaint.color(5))
+        hp_fit(h,ed_value(a,i),r.x+12,r.y,r.w-45,r.h,13,0,if enabled{4}else{5});EmbeddedDisplayPaint.mark(h,0,r.x+r.w-18,r.y+r.h/2,0,0,HostPagePaint.color(5))
     }
-    let y=ed_control(height,3).y+44
-    hp_fit(h,"Scale ${display_scale_label(DisplayHost.number(a[1],3))} · ${display_rotation_label(DisplayHost.number(a[1],4))}",28,y,544,24,12,0,5)
-    hp_fit(h,"Preview only · applying changes is unavailable",28,y+28,544,24,12,0,5)
+    let y=ed_control(height,5).y+ed_control(height,5).h+4
+    if y+24<height-86 {hp_fit(h,"Position ${a[7]}, ${a[8]}",28,y,544,24,12,0,5)}
+    let dirty=ed_dirty(a)
+    hp_fit(h,if a[18]!=1 {"Preview only · applying changes unavailable"}else if dirty {"Staged changes · one display at a time"}else{"Drag a monitor to adjust its placement"},28,height-86,300,36,12,0,5)
+    let reset=ed_bottom(height,false);hp_fill(h,reset.x,reset.y,reset.w,reset.h,8,if dirty {2}else{0});hp_center(h,"Reset",reset.x,reset.y,reset.w,reset.h,13,0,if dirty {4}else{5});if a[6]==6&&dirty {hp_outline(h,reset.x,reset.y,reset.w,reset.h,8,10,3)}
+    let apply=ed_bottom(height,true);let enabled=ed_apply(a);hp_fill(h,apply.x,apply.y,apply.w,apply.h,8,if enabled {3}else{0});hp_center(h,"Apply",apply.x,apply.y,apply.w,apply.h,13,0,if enabled {1}else{5});if a[6]==7&&enabled {hp_outline(h,apply.x,apply.y,apply.w,apply.h,8,10,4)}
     if a[3]>0 {
         let options=ed_options(a[1],a[2],a[3]);let p=ed_popup(height,a[3],options.len().to_i32());hp_fill(h,p.x,p.y,p.w,p.h,9,1);hp_outline(h,p.x,p.y,p.w,p.h,9,10,6)
         HostPagePaint.clip(h,p.x+2,p.y+2,p.w-4,p.h-4)
-        for i in 0..options.len() {
+        let selected=ed_selected_option(a,a[3]);for i in 0..options.len() {
             let row=p.y+i.to_i32()*36-a[4]
             if row+36>p.y&&row<p.y+p.h {
                 if i.to_i32()==a[5]||HostPagePaint.hover(h,p.x,row,p.w,36)!=0 {hp_fill(h,p.x+4,row+2,p.w-8,32,6,7)}
-                hp_fit(h,options[i],p.x+12,row,p.w-28,36,13,0,4)
+                hp_fit(h,options[i],p.x+12,row,p.w-42,36,13,0,4);if i.to_i32()==selected {EmbeddedDisplayPaint.mark(h,2,p.x,row,p.w,36,HostPagePaint.color(4))}
             }
         }
         HostPagePaint.unclip(h)

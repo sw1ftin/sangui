@@ -14,7 +14,8 @@ int32_t sangui_shm_display_load(void){
     memset(&current,0,sizeof current);
     /* Never consume an inherited single-use Wayland fd for a second connection. */
     if(getenv("WAYLAND_SOCKET"))return -1;
-    struct wl_display*d=wl_display_connect(NULL);if(!d)return -1;
+    int64_t now=display_session_now();if(now<0)return -1;
+    struct wl_display*d=display_process_connect(getenv("XDG_RUNTIME_DIR"),getenv("WAYLAND_DISPLAY"),now+600);if(!d)return -1;
     int result=display_snapshot_read(d,&current,600);
     wl_display_disconnect(d);return result;
 }
@@ -88,6 +89,29 @@ int32_t sangui_shm_display_edit_valid(int32_t head,int32_t mode,int32_t scale,in
 }
 int32_t sangui_shm_display_edit_submit(int32_t head,int32_t mode,int32_t scale,int32_t transform,int32_t x,int32_t y){
     return display_process_submit(&process,&current,head,mode,scale,transform,x,y);
+}
+/* Resolve the exact advertised tuple into a fresh guardian session. The
+ * original UI snapshot must still describe the entire observed layout. */
+static int display_bridge_reconcile(const DisplaySnapshot*advisory,const DisplaySnapshot*fresh,int head,int mode,int*out_head,int*out_mode){
+    if(!advisory||!fresh||!out_head||!out_mode||advisory->count<1||advisory->count>DISPLAY_HEAD_LIMIT||fresh->count!=advisory->count||head<0||head>=advisory->count)return -1;
+    if(mode<0||mode>=advisory->heads[head].mode_count)return -1;
+    DisplaySnapshot mapped=*advisory;int selected=-1,selected_mode=-1;
+    for(int i=0;i<mapped.count;i++){
+        int found=-1;for(int j=0;j<fresh->count;j++)if(!strcmp(mapped.heads[i].name,fresh->heads[j].name)){if(found>=0)return -1;found=j;}
+        if(found<0)return -1;mapped.heads[i].token=fresh->heads[found].token;
+        if(i==head)selected=found;
+    }
+    if(!display_guard_same(&mapped,fresh)||selected<0)return -1;
+    DisplayMode wanted=mapped.heads[head].modes[mode];
+    for(int j=0;j<fresh->heads[selected].mode_count;j++){DisplayMode v=fresh->heads[selected].modes[j];if(v.width==wanted.width&&v.height==wanted.height&&v.mhz==wanted.mhz){if(selected_mode>=0)return -1;selected_mode=j;}}
+    if(selected_mode<0)return -1;*out_head=selected;*out_mode=selected_mode;return 0;
+}
+int32_t sangui_shm_display_edit_submit_checked(int32_t head,int32_t mode,int32_t scale,int32_t transform,int32_t x,int32_t y){
+    if(fixture_active||!sangui_shm_display_edit_capable())return -1;
+    DisplaySnapshot fresh;int next_head,next_mode;
+    if(display_process_start(&process,&fresh))return -1;
+    if(display_bridge_reconcile(&current,&fresh,head,mode,&next_head,&next_mode)||display_process_submit(&process,&fresh,next_head,next_mode,scale,transform,x,y)){display_process_close(&process);return -1;}
+    current=fresh;return 0;
 }
 int32_t sangui_shm_display_edit_status(void){return display_process_event(&process);}
 uint64_t sangui_shm_display_edit_token(void){return process.token;}
