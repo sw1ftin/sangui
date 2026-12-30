@@ -5,18 +5,22 @@
 #include <sys/stat.h>
 #include <limits.h>
 static char mango_path[108];
-static dev_t mango_dev;static ino_t mango_ino;
+static dev_t mango_dev;static ino_t mango_ino;static pid_t mango_peer;
+static bool mango_ready(void);
 static char mango_foreign_ids[64][128];
 static int mango_dial(void){
  struct stat st;if(lstat(mango_path,&st)||!S_ISSOCK(st.st_mode)||st.st_uid!=getuid()||st.st_dev!=mango_dev||st.st_ino!=mango_ino)return -1;
  struct sockaddr_un a={.sun_family=AF_UNIX};snprintf(a.sun_path,sizeof a.sun_path,"%s",mango_path);
  int fd=socket(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC|SOCK_NONBLOCK,0);if(fd<0)return -1;
  int rc=connect(fd,(struct sockaddr*)&a,sizeof a);if(rc<0&&errno==EINPROGRESS){struct pollfd p={.fd=fd,.events=POLLOUT};int err=0;socklen_t len=sizeof err;if(poll(&p,1,250)>0&&!getsockopt(fd,SOL_SOCKET,SO_ERROR,&err,&len)&&!err)rc=0;}
- struct ucred peer;socklen_t len=sizeof peer;if(rc<0||getsockopt(fd,SOL_SOCKET,SO_PEERCRED,&peer,&len)||peer.uid!=getuid()){close(fd);return -1;}return fd;
+ struct ucred peer={0};socklen_t len=sizeof peer;struct stat after;
+ if(rc<0||getsockopt(fd,SOL_SOCKET,SO_PEERCRED,&peer,&len)||len!=sizeof peer||peer.uid!=getuid()||peer.pid<=0||
+    lstat(mango_path,&after)||!S_ISSOCK(after.st_mode)||after.st_uid!=getuid()||after.st_dev!=mango_dev||after.st_ino!=mango_ino||
+    (mango_peer&&peer.pid!=mango_peer)){close(fd);return -1;}if(!mango_peer)mango_peer=peer.pid;return fd;
 }
 static struct mango_feed { int fd; size_t len; char buf[262144]; struct json_object *last; } mango_feeds[2]={{.fd=-1},{.fd=-1}};
 static void mango_close(void){
- memset(mango_foreign_ids,0,sizeof mango_foreign_ids);
+ mango_peer=0;memset(mango_foreign_ids,0,sizeof mango_foreign_ids);
  for(int i=0;i<2;i++){struct mango_feed*f=&mango_feeds[i];if(f->fd>=0)close(f->fd);f->fd=-1;f->len=0;if(f->last)json_object_put(f->last);f->last=NULL;}
 }
 static struct json_object *mango_parse(const char*s,size_t n){
@@ -29,6 +33,7 @@ static struct json_object *mango_parse(const char*s,size_t n){
 }
 static struct json_object *mango_request(const char*q){
  int fd=mango_dial();if(fd<0)return NULL;
+ if(!strncmp(q,"dispatch ",9)&&!mango_ready()){close(fd);return NULL;}
  char b[262144];size_t n=0;uint64_t deadline=monotonic_ms()+250;struct json_object*r=NULL;
  if(send(fd,q,strlen(q),MSG_NOSIGNAL)!=(ssize_t)strlen(q))goto done;
  while(n<sizeof b-1&&monotonic_ms()<deadline){
@@ -56,7 +61,7 @@ static bool mango_mask(struct json_object*a,unsigned*mask){
 }
 static int mango_start(const char*path){
  struct stat st;if(!path||path[0]!='/'||strlen(path)>=sizeof mango_path||lstat(path,&st)||!S_ISSOCK(st.st_mode)||st.st_uid!=getuid())return -1;
- snprintf(mango_path,sizeof mango_path,"%s",path);mango_dev=st.st_dev;mango_ino=st.st_ino;
+ snprintf(mango_path,sizeof mango_path,"%s",path);mango_dev=st.st_dev;mango_ino=st.st_ino;mango_peer=0;
  struct json_object*v=mango_request("get version\n");bool ok=v&&mango_version(str(v,"version"));if(v)json_object_put(v);if(!ok)return -1;
  int ep=epoll_create1(EPOLL_CLOEXEC);if(ep<0)return -1;
  const char*commands[]={"watch all-monitors\n","watch all-clients\n"};

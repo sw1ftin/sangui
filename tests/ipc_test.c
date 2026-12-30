@@ -250,15 +250,18 @@ static void check_mango_wire(void){
  if(bind(listener,(struct sockaddr*)&a,sizeof a)<0){assert(!getenv("CI")&&(errno==EPERM||errno==EACCES));close(listener);rmdir(dir);fprintf(stderr,"SKIP: private UNIX bind denied\n");return;}assert(listen(listener,8)==0);
  const char*mon="{\"name\":\"DP-1\",\"active\":true,\"active_tags\":[1],\"tags\":[{\"index\":1,\"is_active\":true},{\"index\":2,\"is_active\":false}],\"keyboardlayout\":\"us\",\"layout_symbol\":\"tile\"}";
  const char*client="{\"id\":42,\"foreign_toplevel_id\":\"fixture-42\",\"monitor\":\"DP-1\",\"tags\":[1],\"title\":\"Editor\",\"appid\":\"editor\",\"is_visible\":true,\"is_focused\":true,\"is_urgent\":false}";
- pid_t child=fork();assert(child>=0);if(!child){alarm(8);char q[180],reply[1024];int feeds[2]={-1,-1};const char*expect[]={"get version\n","watch all-monitors\n","watch all-clients\n","get client 42\n","get client 42\n","dispatch focusid client,42\n","get client 42\n","dispatch killclient client,42\n","get cursorpos\n"};
+ int finished[2];assert(pipe(finished)==0);pid_t child=fork();assert(child>=0);if(!child){close(finished[1]);alarm(8);char q[180],reply[1024];int feeds[2]={-1,-1};const char*expect[]={"get version\n","watch all-monitors\n","watch all-clients\n","get client 42\n","get client 42\n","dispatch focusid client,42\n","get client 42\n","dispatch killclient client,42\n","get cursorpos\n"};
   for(int j=0;j<9;j++){int fd=accept(listener,NULL,NULL);assert(fd>=0&&mango_read_command(fd,q,sizeof q)&&!strcmp(q,expect[j]));
    if(j==0)snprintf(reply,sizeof reply,"{\"version\":\"0.19.23\"}\n");else if(j==1)snprintf(reply,sizeof reply,"{\"monitors\":[%s]}\n",mon);else if(j==2)snprintf(reply,sizeof reply,"{\"clients\":[%s]}\n",client);else if(j==3){snprintf(reply,sizeof reply,"%s\n",client);char*f=strstr(reply,"fixture-42");assert(f);memcpy(f,"replaced42",10);}else if(j==4||j==6)snprintf(reply,sizeof reply,"%s\n",client);else if(j==8)snprintf(reply,sizeof reply,"{\"x\":524.5,\"y\":34}\n");else snprintf(reply,sizeof reply,"{\"success\":true}\n");
    assert(write(fd,reply,strlen(reply))==(ssize_t)strlen(reply));if(j==1||j==2)feeds[j-1]=fd;else close(fd);
-  }close(feeds[0]);close(feeds[1]);close(listener);_exit(0);
+  }char done;assert(read(finished[0],&done,1)==1);close(finished[0]);close(feeds[0]);close(feeds[1]);close(listener);_exit(0);
  }
- close(listener);unsetenv("NIRI_SOCKET");unsetenv("HYPRLAND_INSTANCE_SIGNATURE");setenv("MANGO_INSTANCE_SIGNATURE",path,1);assert(ipc_open()>=0);
+ close(finished[0]);close(listener);unsetenv("NIRI_SOCKET");unsetenv("HYPRLAND_INSTANCE_SIGNATURE");setenv("MANGO_INSTANCE_SIGNATURE",path,1);assert(ipc_open()>=0);
  for(int i=0;i<10&&!ipc_task_snapshot_valid();i++){struct pollfd p={.fd=ipc_fd(),.events=POLLIN};assert(poll(&p,1,1000)>0);ipc_events();}
  assert(ipc_task_snapshot_valid()&&ipc_view_output("DP-1")&&ipc_count()==2);assert(ipc_task_focus_address("mango:999")==-1);assert(ipc_task_focus_address("mango:42")==-1);assert(ipc_task_focus_address("mango:42")==0);assert(ipc_task_close_address("mango:42")==0);assert(ipc_workspace_read_only()&&ipc_focus(1)==-1);double x,y;assert(ipc_cursor_position(&x,&y)&&x==524.5&&y==34);
+ assert(mango_peer>0&&unlink(path)==0);int replacement=socket(AF_UNIX,SOCK_STREAM,0);assert(replacement>=0&&bind(replacement,(struct sockaddr*)&a,sizeof a)==0&&listen(replacement,1)==0);
+ assert(mango_dial()<0&&ipc_task_focus_address("mango:42")<0);struct pollfd pending={.fd=replacement,.events=POLLIN};assert(poll(&pending,1,0)==0);
+ close(replacement);assert(write(finished[1],"x",1)==1);close(finished[1]);
  int status;assert(waitpid(child,&status,0)==child&&WIFEXITED(status)&&WEXITSTATUS(status)==0);assert(ipc_events()&&!ipc_task_snapshot_valid());assert(ipc_task_focus_address("mango:42")==-1);ipc_close();unsetenv("MANGO_INSTANCE_SIGNATURE");unlink(path);rmdir(dir);
 }
 int main(int argc,char**argv){check_mango_snapshot();check_mango_wire();
