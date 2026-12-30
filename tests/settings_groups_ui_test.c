@@ -30,6 +30,15 @@ int main(int argc,char**argv){
  /* The only external effect here is the owned synthetic XDG file. The fake
   * display is never dereferenced; no Hyprland socket or commands are used. */
  g_setenv("HYPRLAND_INSTANCE_SIGNATURE","synthetic",TRUE);g_unsetenv("NIRI_SOCKET");g_unsetenv("MANGO_INSTANCE_SIGNATURE");g_unsetenv("WAYLAND_SOCKET");
+ /* Actual geometry paths erase old intents even when geometry returns to the
+  * previous dimensions or scale before the next presentation. */
+ uint64_t prior=s->games_generation;s->games_pressed_generation=s->games_key_generation=prior;s->settings_press_active=true;s->pending|=CLICK|KEY;
+ sangui_shm_preview_resize(handle,600,460);sangui_shm_preview_resize(handle,900,680);
+ assert(!s->settings_present_valid&&!s->games_pressed_generation&&!s->games_key_generation&&!(s->pending&(CLICK|KEY))&&!s->settings_press_active&&s->settings_press_cancelled&&s->games_generation!=prior);
+ updates_paint(s);assert(s->settings_present_valid);prior=s->games_generation;s->games_pressed_generation=s->games_key_generation=prior;s->settings_press_active=true;s->pending|=CLICK|KEY;
+ s->outputs[0].entered=true;s->outputs[0].scale=2;recompute_scale(s);s->outputs[0].entered=false;recompute_scale(s);
+ assert(s->scale==1&&!s->settings_present_valid&&!s->games_pressed_generation&&!s->games_key_generation&&!(s->pending&(CLICK|KEY))&&!s->settings_press_active&&s->games_generation!=prior);
+ updates_paint(s);assert(s->settings_present_valid);s->settings_press_cancelled=false;
  s->display=(struct wl_display*)(uintptr_t)1;s->settings_nav_frames=false;
  s->games_present_selected=1;s->games_key_generation=s->games_generation;assert(!setting_activate(s,&fake_game,0,true)&&games_export_status(game_root)==GAMES_ABSENT);
  s->games_present_selected=0;s->games_key_generation=s->games_generation;s->settings_present_scale=s->scale+1;assert(!setting_activate(s,&fake_game,0,true)&&games_export_status(game_root)==GAMES_ABSENT);

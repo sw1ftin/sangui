@@ -577,6 +577,13 @@ static void frame_done(void*d,struct wl_callback*cb,uint32_t time){
  if(s->animating){if(motion_progress(s)>=1){s->animating=false;s->home_folder_anim_view=0;}s->pending|=REDRAW;}if(s->start_scroll_active||s->agenda_scroll_frames||s->tray_scroll_active||s->widget_scroll_active||settings_list_frames(s)||s->runner_scroll_active||s->home_scroll_active||s->group_scroll_active||s->home_drag_time||s->feedback_animating||s->drag_visual_frames)s->pending|=REDRAW;if(s->open_animating||s->notice_frames||s->runner_frames||s->task_frames||s->agent_shift||s->agent_scroll_frames||s->cc_frames||s->settings_nav_frames||s->setting_dropdown_scroll_active||plugin_scroll_frames(s)||s->dropdown_motion.active||s->settings_icons.drop_motion.active||s->mode==72)s->pending|=REDRAW;
 }
 static const struct wl_callback_listener frame_listener={.done=frame_done};
+static void games_invalidate(struct host*s){
+ if(s->mode!=3||s->settings_tab!=SG_GAMING)return;
+ s->settings_present_valid=false;s->settings_drawn=false;s->games_pressed_generation=s->games_key_generation=0;
+ if(!++s->games_generation)++s->games_generation;
+ if(s->settings_press_active){s->settings_press_active=false;s->settings_press_cancelled=true;}
+ s->settings_pressed_page=-1;s->pending&=~(KEY|CLICK);
+}
 static void google_present_invalidate(struct host*s){
  if(s->mode!=3||s->settings_tab!=SG_GOOGLE_CALENDAR)return;
  s->google_presented_valid=false;s->google_pressed_revision=0;
@@ -590,7 +597,7 @@ static void recompute_scale(struct host *s) {
     int scale = 1;
     for (int i = 0; i < OUTPUT_COUNT; ++i)
         if (s->outputs[i].entered && s->outputs[i].scale > scale) scale = s->outputs[i].scale;
-    if (s->scale != scale) { workspace_scroll_freeze(s);workspace_invalidate(s);google_present_invalidate(s);s->scale = scale;agenda_remote_geometry_changed(s); s->pending |= REDRAW; }
+    if (s->scale != scale) { workspace_scroll_freeze(s);workspace_invalidate(s);google_present_invalidate(s);games_invalidate(s);s->scale = scale;agenda_remote_geometry_changed(s); s->pending |= REDRAW; }
 }
 // Probe hosts have no entered surface, so scale recomputation alone cannot
 // wake the runtime when compositor metadata arrives after connector discovery.
@@ -682,7 +689,7 @@ static void configure(void *d, struct zwlr_layer_surface_v1 *layer, uint32_t ser
     bool changed=!s->configured||s->width!=(int)w||s->height!=height;
     s->width=(int)w;s->height=height;
     s->configured=true;
-    if(changed){workspace_scroll_freeze(s);workspace_invalidate(s);google_present_invalidate(s);agenda_remote_geometry_changed(s);if(s->mode==74){s->control_down=false;s->pending&=~CLICK;s->editor_head=s->editor_tail=0;s->agenda_axis_value=0;}if(s->mode==71){s->agent_pressed=false;s->agent_axis=0;s->editor_head=s->editor_tail=0;s->agent_render_revision++;}if(s->mode==4||s->mode==6){s->tray_scroll_valid=s->tray_menu_pressed=false;s->tray_press_token=s->pressed_tray=0;s->tray_dragged=false;s->pending&=~CLICK;}s->pending|=REDRAW;}
+    if(changed){workspace_scroll_freeze(s);workspace_invalidate(s);google_present_invalidate(s);games_invalidate(s);agenda_remote_geometry_changed(s);if(s->mode==74){s->control_down=false;s->pending&=~CLICK;s->editor_head=s->editor_tail=0;s->agenda_axis_value=0;}if(s->mode==71){s->agent_pressed=false;s->agent_axis=0;s->editor_head=s->editor_tail=0;s->agent_render_revision++;}if(s->mode==4||s->mode==6){s->tray_scroll_valid=s->tray_menu_pressed=false;s->tray_press_token=s->pressed_tray=0;s->tray_dragged=false;s->pending&=~CLICK;}s->pending|=REDRAW;}
 }
 static void layer_closed(void *d, struct zwlr_layer_surface_v1 *l) { (void)l; ((struct host *)d)->pending |= CLOSED; }
 static const struct zwlr_layer_surface_v1_listener layer_listener = { .configure = configure, .closed = layer_closed };
@@ -695,7 +702,7 @@ static void top_close(void*d,struct xdg_toplevel*t){(void)t;((struct host*)d)->p
 static const struct xdg_toplevel_listener top_listener={.configure=top_configure,.close=top_close};
 static void xdg_configure(void*d,struct xdg_surface*x,uint32_t serial){
  struct host*s=d;xdg_surface_ack_configure(x,serial);
- if(!s->configured||s->width!=s->next_width||s->height!=s->next_height){workspace_scroll_freeze(s);workspace_invalidate(s);google_present_invalidate(s);s->width=s->next_width;s->height=s->next_height;s->configured=true;s->pending|=REDRAW;}
+ if(!s->configured||s->width!=s->next_width||s->height!=s->next_height){workspace_scroll_freeze(s);workspace_invalidate(s);google_present_invalidate(s);games_invalidate(s);s->width=s->next_width;s->height=s->next_height;s->configured=true;s->pending|=REDRAW;}
 }
 static const struct xdg_surface_listener xdg_listener={.configure=xdg_configure};
 static void grab_cleared(void*d,struct wl_proxy*g){(void)g;struct host*s=d;if(!s->settings_chooser)request_menu_close(s);}
@@ -2132,7 +2139,7 @@ static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,
  }
  if(s->mode==3&&ctrl&&(sym==XKB_KEY_o||sym==XKB_KEY_O)&&!s->setting_edit&&!settings_content_hidden(s)){s->keycode=10;s->pending|=KEY|REDRAW;return;}
  if(s->mode==3&&ctrl&&(sym==XKB_KEY_f||sym==XKB_KEY_F)&&!s->setting_edit){
-   s->games_pressed_generation=s->games_key_generation=0;
+   games_invalidate(s);
    workspace_scroll_freeze(s);workspace_invalidate(s);
    semantic_settings_escape(&s->settings_icons);semantic_settings_cancel_motion(&s->settings_icons);embedded_input_drag_cancel(s);s->embedded_input[3]=0;embedded_input_scroll_reset(s);embedded_display_guard_close(s);s->embedded_display[3]=0;sangui_shm_embedded_display_drag_end(0,s->embedded_display,G_N_ELEMENTS(s->embedded_display));embedded_display_scroll_reset(s);setting_cancel_dropdown(s);google_present_invalidate(s);s->settings_group_menu=false;s->settings_search_focus=true;s->input_shift=0;caret_reset(s);return;
  }
@@ -3117,14 +3124,14 @@ static bool local_window_pick_valid(struct host*s,int i,bool keyboard){
 }
 int32_t sangui_shm_present(uint64_t h) {
     struct host *s = host(h);
-    if (!s->cr || !s->drawing) {workspace_invalidate(s);return -1;}
+    if (!s->cr || !s->drawing) {workspace_invalidate(s);games_invalidate(s);return -1;}
     control_tip_draw(s);for(int i=0;i<64;i++)if(!s->drag_visuals[i].seen)s->drag_visuals[i].id=0;
     if(s->open_group){cairo_pop_group_to_source(s->cr);cairo_paint_with_alpha(s->cr,s->open_alpha);s->open_group=false;}
     cairo_status_t status = cairo_status(s->cr);
     cairo_destroy(s->cr); s->cr = NULL;
     struct buffer *b = s->drawing; s->drawing = NULL;
     cairo_surface_flush(b->image);
-    if (status != CAIRO_STATUS_SUCCESS || cairo_surface_status(b->image) != CAIRO_STATUS_SUCCESS) {workspace_invalidate(s);return -1;}
+    if (status != CAIRO_STATUS_SUCCESS || cairo_surface_status(b->image) != CAIRO_STATUS_SUCCESS) {workspace_invalidate(s);games_invalidate(s);return -1;}
     if (!s->display) {workspace_present(s);if(workspace_page(s))cursor_update(s);settings_mark_presented(s);tray_mark_presented(s);local_window_capture_painted(s);return 0;} /* preview uses the same buffer and draw code */
     cursor_update(s);
     struct damage d=(s->mode==9||(s->mode==7&&!s->editor_entry_active))?(struct damage){0,0,b->w,b->h}:frame_damage(s->shown_scale==s->scale?s->shown:NULL,b);
@@ -3170,7 +3177,7 @@ int32_t sangui_shm_present(uint64_t h) {
     embedded_input_mark_painted(s);embedded_display_mark_painted(s);
     if(s->mode==3&&s->settings_tab==SG_PHYSICAL_DISPLAYS&&!settings_content_hidden(s)&&s->embedded_guard_owner&&s->embedded_display[19]==ED_CONFIRM&&!s->embedded_display[21]){s->embedded_display[21]=1;s->pending|=REDRAW;}
     if(s->focus_manager&&!s->focus_grab&&!s->settings_chooser&&!s->launcher_closing)s->focus_grab=focus_grab_start(s->focus_manager,s->surface,grab_cleared,s);
-    if (wl_display_flush(s->display) < 0 && errno != EAGAIN) {workspace_invalidate(s);return -1;}
+    if (wl_display_flush(s->display) < 0 && errno != EAGAIN) {workspace_invalidate(s);games_invalidate(s);return -1;}
     workspace_present(s);if(workspace_page(s))cursor_update(s);settings_mark_presented(s);tray_mark_presented(s);local_window_capture_painted(s);return 0;
 }
 
@@ -3183,7 +3190,7 @@ uint64_t sangui_shm_preview_scaled(int32_t w, int32_t height,int32_t scale) {
     s->width = w; s->height = height; s->scale = scale; s->hover_zone=-1;s->widget_zone=-1;s->configured = true;
     return (uint64_t)(uintptr_t)s;
 }
-void sangui_shm_preview_resize(uint64_t h,int32_t w,int32_t height){struct host*s=host(h);if(!s->display&&!s->drawing&&w>0&&height>0){if(s->width!=w||s->height!=height)google_present_invalidate(s);s->width=w;s->height=height;}}
+void sangui_shm_preview_resize(uint64_t h,int32_t w,int32_t height){struct host*s=host(h);if(!s->display&&!s->drawing&&w>0&&height>0){if(s->width!=w||s->height!=height){google_present_invalidate(s);games_invalidate(s);}s->width=w;s->height=height;}}
 uint64_t sangui_shm_preview(int32_t w,int32_t h){return sangui_shm_preview_scaled(w,h,1);}
 int32_t sangui_shm_save(uint64_t h, const uint8_t *path, uint64_t len) {
     struct host *s = host(h);
@@ -4408,7 +4415,7 @@ void sangui_shm_paint_unclip(uint64_t h){cairo_t*cr=host(h)->cr;cairo_save(cr);c
 static void settings_navigate(struct host*s,int page,int row){
  s->device_pressed=s->cc_pressed=s->cc_click_valid=s->cc_frames=false;s->cc_render_token=0;s->cc_scroll=s->cc_clip_top=s->cc_clip_bottom=0;s->cc_scroll_pixels=s->cc_scroll_horizontal=0;
  s->update_scroll=s->update_scroll_from=s->update_scroll_target=s->update_axis_delta=0;s->update_scroll_active=false;
- if(settings_group_for_page(page)<0)return;google_present_invalidate(s);settings_scroll_cancel_press(s);s->settings_pressed_page=-1;s->games_pressed_generation=s->games_key_generation=0;s->pending&=~CLICK;s->settings_present_valid=s->google_presented_valid=false;if(page==SG_APP_ICONS)cfg_icon_themes_refresh();if(page!=SG_PANEL)memset(s->drag_visuals,0,sizeof s->drag_visuals);semantic_settings_reset(&s->settings_icons);settings_picker_cancel(s);s->settings_place_revision++;
+ if(settings_group_for_page(page)<0)return;games_invalidate(s);google_present_invalidate(s);settings_scroll_cancel_press(s);s->settings_pressed_page=-1;s->games_pressed_generation=s->games_key_generation=0;s->pending&=~CLICK;s->settings_present_valid=s->google_presented_valid=false;if(page==SG_APP_ICONS)cfg_icon_themes_refresh();if(page!=SG_PANEL)memset(s->drag_visuals,0,sizeof s->drag_visuals);semantic_settings_reset(&s->settings_icons);settings_picker_cancel(s);s->settings_place_revision++;
  if(page!=SG_PLUGINS&&s->plugin_settings){plugin_settings_free(s->plugin_settings);s->plugin_settings=NULL;}
  s->settings_tab=page==SG_VIDEO?SG_WALLPAPER:page;s->video_settings=page==SG_VIDEO;
  s->settings_group_menu=s->settings_search_focus=false;s->query[0]=0;s->cursor[0]=s->anchor[0]=0;s->settings_search_index=s->settings_search_scroll=0;
@@ -4793,8 +4800,8 @@ int32_t sangui_shm_settings_event(uint64_t h,int32_t event){
    int target=settings_nav_hit(s,s->click_x,s->click_y);
    bool panel_drag=s->settings_tab==SG_PANEL&&(s->widget_dragged||s->pressed_widget||s->widget_zone>=0);if(panel_drag)target=-1;
    if(target==20500){s->pending|=CLOSED;return 0;}
-   if(target==20300){s->games_pressed_generation=s->games_key_generation=0;workspace_scroll_freeze(s);workspace_invalidate(s);semantic_settings_escape(&s->settings_icons);semantic_settings_cancel_motion(&s->settings_icons);setting_cancel_dropdown(s);google_present_invalidate(s);s->settings_search_focus=true;s->settings_group_menu=false;s->input_shift=0;caret_reset(s);return 1;}
-   if(target==20000){s->games_pressed_generation=s->games_key_generation=0;workspace_scroll_freeze(s);workspace_invalidate(s);semantic_settings_escape(&s->settings_icons);semantic_settings_cancel_motion(&s->settings_icons);setting_cancel_dropdown(s);google_present_invalidate(s);s->settings_search_focus=false;s->query[0]=0;s->settings_group_menu=!s->settings_group_menu;s->pending|=REDRAW;return 1;}
+   if(target==20300){games_invalidate(s);workspace_scroll_freeze(s);workspace_invalidate(s);semantic_settings_escape(&s->settings_icons);semantic_settings_cancel_motion(&s->settings_icons);setting_cancel_dropdown(s);google_present_invalidate(s);s->settings_search_focus=true;s->settings_group_menu=false;s->input_shift=0;caret_reset(s);return 1;}
+   if(target==20000){games_invalidate(s);workspace_scroll_freeze(s);workspace_invalidate(s);semantic_settings_escape(&s->settings_icons);semantic_settings_cancel_motion(&s->settings_icons);setting_cancel_dropdown(s);google_present_invalidate(s);s->settings_search_focus=false;s->query[0]=0;s->settings_group_menu=!s->settings_group_menu;s->pending|=REDRAW;return 1;}
    if(target>=20100&&target<20100+settings_group_count()){settings_navigate(s,settings_group_first_page(target-20100),-1);return 1;}
    if(target>=20200&&settings_group_for_page(target-20200)>=0){settings_navigate(s,target-20200,-1);return 1;}
    if(target>=20400&&target<20500){int *hits=s->settings_matches,n=settings_search_refresh(s),i=target-20400;if(i<n){settings_navigate(s,settings_search_page(hits[i]),settings_search_row(hits[i]));return 1;}return 0;}

@@ -60,13 +60,13 @@ priv fn hp_body(h:u64,page:i32,s:HostPageState) needs {HostPagePaint} {
     if page==47 {
         hp_row(h,"Confine game pointer","Focused fullscreen or maximized game",128,48,0)
         hp_row(h,"Disable generated rule","Keeps the module safe to include",184,48,1)
-        let status=if !s.games_capable {"Available with Hyprland 0.55+ Lua config"} else if s.games_state<0 {"Generated file unavailable or manually edited"} else if s.games_state==2 {"Rule exported · active state not verified"} else {"Off · no game rule exported"}
+        let status=if !s.games_capable {"Hyprland session not detected"} else if s.games_state<0 {"Generated file unavailable or manually edited"} else if s.games_state==2 {"Rule exported · active state not verified"} else {"Off · no game rule exported"}
         hp_fill(h,20,248,560,52,9,2);hp_fit(h,status,34,248,532,52,13,1,5)
         hp_fit(h,"Review and include the generated games.lua in Hyprland.",20,318,560,25,12,0,4)
         hp_fit(h,"~/.config/sangui/generated/games.lua (default location)",20,346,560,25,12,0,5)
         hp_fit(h,"Use require() with the actual absolute module path, without .lua.",20,374,560,25,12,0,5)
         hp_fit(h,"Only apps declaring game content are matched. No global pointer lock.",20,402,560,25,12,0,5)
-        hp_fit(h,"Sangui does not edit or reload your compositor config.",20,430,560,25,12,0,5)
+        hp_fit(h,"Requires Hyprland 0.55+ Lua config; version not verified. No auto-reload.",20,430,560,25,12,0,5)
     } else if page==35 {
         hp_row(h,"Google sync","Optional, off by default",128,40,0)
         hp_row(h,"Access","Choose read or edit before connecting",172,40,1)
