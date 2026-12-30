@@ -117,5 +117,22 @@ def main():
         target.unlink();target.write_text("manual toolkit palette\n")
         run(binary,env,"theme","export-apps","hyprtoolkit",ok=False)
         assert target.read_text()=="manual toolkit palette\n" and auth.read_text()=="manual authentication config\n"
-        print("PASS: actual CLI exports six parseable deterministic palettes; manual/global/auth/symlink files untouched")
+        # Optional style is a different file and never selected by normal/all exports.
+        style=generated/"hyprtoolkit-style.conf"
+        assert not style.exists()
+        cfg_file.write_text("[appearance]\ntheme=Paper\nfont-family=IBM Plex Sans\nfont-scale=115\n")
+        run(binary,env,"theme","export-apps","hyprtoolkit-style")
+        fields=dict(line.split(" = ",1) for line in style.read_text().splitlines() if not line.startswith("#"))
+        assert set(fields)=={"background","base","text","alternate_base","bright_text","accent","accent_secondary","font_family","h1_size","h2_size","h3_size","font_size","small_font_size","rounding_large","rounding_small"}
+        assert {k:fields[k] for k in ("font_family","h1_size","h2_size","h3_size","font_size","small_font_size","rounding_large","rounding_small")}=={"font_family":"IBM Plex Sans","h1_size":"22","h2_size":"17","h3_size":"15","font_size":"13","small_font_size":"12","rounding_large":"8","rounding_small":"4"}
+        before=style.read_bytes(),style.stat().st_ino,style.stat().st_mtime_ns
+        run(binary,env,"theme","export-apps","hyprtoolkit-style")
+        assert before==(style.read_bytes(),style.stat().st_ino,style.stat().st_mtime_ns)
+        cfg_file.write_text("[appearance]\ntheme=Paper\nfont-family=$unsafe#family\nfont-scale=999\n")
+        run(binary,env,"theme","export-apps","hyprtoolkit-style")
+        styled=style.read_text();assert "font_family = Sans Serif\n" in styled and "font_size = 11\n" in styled and "$unsafe" not in styled
+        style.unlink();style.symlink_to(hypr)
+        run(binary,env,"theme","export-apps","hyprtoolkit-style",ok=False)
+        assert style.is_symlink() and hypr.read_text()=="manual toolkit config\n" and auth.read_text()=="manual authentication config\n"
+        print("PASS: actual CLI exports six palettes plus explicit optional style; manual/global/auth/symlink files untouched")
 if __name__=="__main__":main()

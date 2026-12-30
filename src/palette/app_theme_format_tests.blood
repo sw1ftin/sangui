@@ -122,3 +122,16 @@ test "Hyprtoolkit auto export remains off unless separately enabled" {
     assert app_theme_auto_plan(mut state,2,48)==48
     assert app_theme_auto_plan(mut state,3,0)==0
 }
+
+test "Hyprtoolkit full style is manual only and uses bounded presentation literals" {
+    let p:[u32;11]=[0x181818,0x202020,0x272727,0xefa0af,0xe8e8e8,0xaaaaaa,0x303030,0x202020,0x000000,0xffffff,0x799ee0]
+    let text=app_hyprtoolkit_style(p,"IBM Plex Sans",115)
+    assert text.contains("font_family = IBM Plex Sans\n")&&text.contains("h1_size = 22\n")&&text.contains("font_size = 13\n")
+    assert text.contains("rounding_large = 8\n")&&text.contains("rounding_small = 4\n")
+    assert app_toolkit_font_family("$$unsafe#font")=="Sans Serif"
+    assert app_toolkit_font_family("A\nB")=="Sans Serif"&&app_toolkit_font_family("Noto Sans")=="Noto Sans"
+    assert app_toolkit_font_size(11,999)==11
+    assert app_theme_mask("hyprtoolkit-style")==64&&app_theme_mask("all")==63
+    let state=app_theme_export_state()
+    assert app_theme_auto_plan(mut state,1,64)==0
+}
