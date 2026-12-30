@@ -28,12 +28,16 @@ enabling the locker. There are no system service hooks, privilege changes,
 user configuration edits or bundled self-updater.
 
 Required: `glibc cairo freetype2 fontconfig wayland libxkbcommon glib2 json-c gdk-pixbuf2 librsvg
-ttf-dejavu hicolor-icon-theme pam`. These cover linked native libraries,
+ttf-dejavu hicolor-icon-theme shared-mime-info pam`. These cover linked native libraries,
 SVG/icon and fallback font rendering. Geist is embedded; its original OFL-1.1
 notice ships alongside the other licenses. `python-pillow` is only a check
 dependency for the native lockscreen and animated avatar preview. FFmpeg is a
 check dependency to exercise the optional avatar importer, not a required
 runtime dependency. No Python runtime is required.
+On Arch, GdkPixbuf uses Glycin loader configuration as well as the shared MIME
+database. The package check adapts only a temporary copy of older bundled-asset
+fixtures to expose the official `/usr/share/glycin-loaders` registry while
+keeping Sangui data isolated and every original decoded-image assertion intact.
 The exact Blood compiler ABI is a build
 dependency, not a runtime dependency. Optional features use the following
 packages only when selected and available:
@@ -140,7 +144,7 @@ yet been executed. Revalidate the official image before executing it.
    ```sh
    pacman -Syu --noconfirm --needed base-devel clang lld pkgconf python python-pillow \
      desktop-file-utils namcap curl libsecret ffmpeg wayland cairo freetype2 fontconfig libxkbcommon \
-     glib2 json-c gdk-pixbuf2 librsvg ttf-dejavu hicolor-icon-theme pam
+     glib2 json-c gdk-pixbuf2 librsvg ttf-dejavu hicolor-icon-theme shared-mime-info pam
    # BLOOD_PKG and BLOOD_SHA256 refer to reviewed local inputs, not arbitrary URLs.
    printf '%s  %s\n' "$BLOOD_SHA256" "$BLOOD_PKG" | sha256sum -c -
    pacman -U --noconfirm "$BLOOD_PKG"

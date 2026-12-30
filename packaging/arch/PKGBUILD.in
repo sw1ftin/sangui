@@ -8,7 +8,7 @@ arch=('x86_64')
 url='https://github.com/sw1ftin/sangui'
 license=('WTFPL AND MIT AND BSD-3-Clause AND HPND-sell-variant AND Unicode-3.0 AND OFL-1.1')
 depends=('glibc' 'cairo' 'freetype2' 'fontconfig' 'wayland' 'libxkbcommon' 'glib2' 'json-c' 'gdk-pixbuf2'
-         'librsvg' 'ttf-dejavu' 'hicolor-icon-theme' 'pam')
+         'librsvg' 'ttf-dejavu' 'hicolor-icon-theme' 'shared-mime-info' 'pam')
 # The project pins this compiler ABI. Upgrade the pin with Sangui, not independently.
 makedepends=('blood-lang=0.0.26' 'clang' 'lld' 'curl' 'libsecret')
 checkdepends=('python' 'python-pillow' 'desktop-file-utils' 'ffmpeg')
@@ -80,6 +80,28 @@ WRAPPER
   return "$_status"
 )
 
+
+# v0.0.45's bundled-asset fixture isolates XDG data and keeps the MIME database.
+# Arch's modern GdkPixbuf/Glycin also needs its system loader configuration.
+# Adapt only a temporary test copy: no asset fallback, runtime change or sandbox bypass.
+_lock_preview_source() {
+  python - "$1" "$2" <<'PYTHON'
+from pathlib import Path
+import sys
+source = Path(sys.argv[1]).read_text()
+marker = "        (empty/'mime').symlink_to(mime,target_is_directory=True)\n"
+addition = """        glycin_loaders = pathlib.Path('/usr/share/glycin-loaders')
+        if glycin_loaders.is_dir():
+            (empty/'glycin-loaders').symlink_to(glycin_loaders, target_is_directory=True)
+"""
+if "glycin-loaders" not in source:
+    if source.count(marker) != 1:
+        raise SystemExit("Bundled locker fixture changed; review the loader registry setup")
+    source = source.replace(marker, marker + addition)
+Path(sys.argv[2]).write_text(source)
+PYTHON
+}
+
 check() (
   cd "$pkgname-$pkgver" || return 1
   XDG_CACHE_HOME=$(mktemp -d /tmp/sangui-aur-cache.XXXXXX) || return 1
@@ -91,7 +113,9 @@ check() (
   (cd plugin-sdk/runtime && blood test --engine vm)
   env -u WAYLAND_DISPLAY python tests/preview.py ./sangui
   env -u WAYLAND_DISPLAY python tests/profile_avatar_wait.py ./sangui
-  env -u WAYLAND_DISPLAY python lockscreen/tests/preview.py ./sangui-lock --bundled-assets
+  local _locker_preview="$XDG_CACHE_HOME/lockscreen-preview.py"
+  _lock_preview_source lockscreen/tests/preview.py "$_locker_preview"
+  env -u WAYLAND_DISPLAY python "$_locker_preview" ./sangui-lock --bundled-assets
   desktop-file-validate assets/sangui.settings.desktop assets/sangui.agent-hub.desktop
 )
 

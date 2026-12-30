@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise the generated AUR recipe with inert source and a real C marker fixture."""
+import ast
 import hashlib
 import os
 import pathlib
@@ -72,8 +73,29 @@ with tempfile.TemporaryDirectory() as work:
     assert (out/'LICENSE').read_bytes()==(repo/'LICENSE').read_bytes()
     subprocess.run(['bash','-n',pkgbuild],check=True)
     declarations=subprocess.check_output(['bash','-c','source "$1"; printf "%s\\n" "${depends[@]}"; printf "CHECK:%s\\n" "${checkdepends[@]}"; printf "LICENSE:%s\\n" "${license[@]}"','fixture',pkgbuild],text=True).splitlines()
-    assert {'fontconfig','freetype2','CHECK:python-pillow'} <= set(declarations), declarations
+    assert {'fontconfig','freetype2','shared-mime-info','CHECK:python-pillow'} <= set(declarations), declarations
     assert any('OFL-1.1' in x for x in declarations if x.startswith('LICENSE:'))
+    # Arch Glycin needs its system loader registry when the actual .45 fixture
+    # isolates XDG data. Only the exact setup lines may be added, never assertions.
+    original=repo/'lockscreen/tests/preview.py'
+    before=original.read_text()
+    adapted=root/'lockscreen-preview.py'
+    subprocess.run(['bash','-euc','source "$1"; _lock_preview_source "$2" "$3"','fixture',pkgbuild,original,adapted],env=env,check=True)
+    after=adapted.read_text()
+    marker="        (empty/'mime').symlink_to(mime,target_is_directory=True)\n"
+    addition="""        glycin_loaders = pathlib.Path('/usr/share/glycin-loaders')
+        if glycin_loaders.is_dir():
+            (empty/'glycin-loaders').symlink_to(glycin_loaders, target_is_directory=True)
+"""
+    assert after == (before if "glycin-loaders" in before else before.replace(marker,marker+addition))
+    assert original.read_text()==before
+    assertion_nodes=lambda text:[ast.dump(x) for x in ast.walk(ast.parse(text)) if isinstance(x,ast.Assert)]
+    assert assertion_nodes(before)==assertion_nodes(after)
+    assert 'Pulse must render its bundled JPEG' in after and 'Pulse Angular must render its bundled JPEG' in after
+    changed=root/'changed-fixture.py';changed.write_text('assert True\n')
+    refused=subprocess.run(['bash','-euc','source "$1"; _lock_preview_source "$2" "$3"','fixture',pkgbuild,changed,root/'refused-preview.py'],env=env,capture_output=True)
+    assert refused.returncode!=0 and not (root/'refused-preview.py').exists()
+
     # Caller-provided official/digest variables must never make this package
     # appear as an official user-local archive installation.
     env.update(SANGUI_BUILD_OFFICIAL_RELEASE='1',SANGUI_UPDATE_HELPER_SHA256='f'*64,SANGUI_BUILD_VERSION='v9.9.9')

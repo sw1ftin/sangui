@@ -37,7 +37,7 @@ jobs:
           pacman -Syu --noconfirm --needed base-devel clang lld git pkgconf curl libsecret \
             python python-pillow ffmpeg desktop-file-utils namcap wayland cairo freetype2 fontconfig \
             libxkbcommon glib2 json-c gdk-pixbuf2 librsvg ttf-dejavu hicolor-icon-theme pam \
-            ca-certificates dbus tzdata util-linux zstd
+            ca-certificates shared-mime-info dbus tzdata util-linux zstd
           useradd --create-home --shell /bin/bash sangui-package-ci
           install -d -m 700 -o sangui-package-ci -g sangui-package-ci /home/sangui-package-ci/work
 
