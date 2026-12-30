@@ -32,7 +32,10 @@ static char title[256], wm_layout[32]="";
 static struct task {char address[40],title[256],class_name[128],initial_class[128];bool active,urgent;struct owner owner;long long workspace;bool has_workspace;} tasks[64];
 static int nt;static unsigned task_revision;static bool task_snapshot_valid;static uint64_t layout_checked;static bool layout_event_seen;
 static bool address_ok(const char*a){return a&&sangui_shm_service_address_valid((const uint8_t*)a,strlen(a));}
-static struct {long long id; char title[256];} windows[128];
+static struct niri_window {long long id,workspace;bool has_workspace,urgent;char title[256],app_id[128];} windows[128];
+static bool niri_windows_valid;
+static bool niri_connected(void);
+static bool niri_action_handled(struct json_object*r);
 static int nw;static long long focused;
 static char layout[128]="—", layout_cycle_device[192], hyprpath[108], niri[108], eventbuf[262144];
 static size_t used;
@@ -100,7 +103,9 @@ static struct json_object *request(const char*path,const char*req,bool niri_prot
     shutdown(fd,SHUT_WR);
     char b[262144];size_t n=0;ssize_t r;
     while(n<sizeof b-1 && (r=read(fd,b+n,sizeof b-1-n))>0){n+=(size_t)r;if(niri_protocol && memchr(b,'\n',n))break;}
-    close(fd);b[n]=0;return json_tokener_parse(b);
+    close(fd);b[n]=0;if(!niri_protocol)return json_tokener_parse(b);
+    char*nl=memchr(b,'\n',n);if(!nl||nl!=b+n-1||memchr(b,0,n))return NULL;
+    struct json_tokener*t=json_tokener_new();if(!t)return NULL;json_tokener_set_flags(t,JSON_TOKENER_STRICT|JSON_TOKENER_VALIDATE_UTF8);struct json_object*o=json_tokener_parse_ex(t,b,(int)n);bool ok=json_tokener_get_error(t)==json_tokener_success&&json_tokener_get_parse_end(t)==n;json_tokener_free(t);if(!ok){if(o)json_object_put(o);return NULL;}return o;
 }
 static int cmp(const void*a,const void*b){const struct ws*x=a,*y=b;return (x->id>y->id)-(x->id<y->id);}
 static int cmp_niri(const void*a,const void*b){
@@ -218,16 +223,42 @@ static bool hypr_refresh(unsigned flags){
 }
 static struct json_object *layouts;
 static void niri_layout(long long idx){
-    if(layouts && idx>=0 && (size_t)idx<json_object_array_length(layouts)){
+    snprintf(layout,sizeof layout,"—");
+    if(layouts && json_object_is_type(layouts,json_type_array)&&idx>=0 &&(size_t)idx<json_object_array_length(layouts)){
         const char*l=json_object_get_string(json_object_array_get_idx(layouts,(size_t)idx));if(l)snprintf(layout,sizeof layout,"%s",l);
     }
 }
 static void update_title(void){title[0]=0;for(int i=0;i<nw;i++)if(windows[i].id==focused)snprintf(title,sizeof title,"%s",windows[i].title);}
-static void read_window(struct json_object*w){
-    long long id=num(w,"id");if(id<=0)return;int i=0;
-    while(i<nw&&windows[i].id!=id)i++;if(i==nw){if(nw>=128)return;nw++;}
-    windows[i].id=id;snprintf(windows[i].title,sizeof windows[i].title,"%s",str(w,"title"));
-    if(yes(w,"is_focused"))focused=id;
+/* Backend-tagged task IDs are opaque to the UI; never pass them into Hyprland. */
+static bool ipc_numeric_task_id(const char *token,const char *prefix,long long *out){
+    if(!token||!prefix||!out)return false;size_t n=strlen(prefix);if(strncmp(token,prefix,n))return false;
+    const char *p=token+n;if(*p<'1'||*p>'9')return false;
+    for(const char*q=p;*q;q++)if(*q<'0'||*q>'9')return false;
+    errno=0;char*end=NULL;long long id=strtoll(p,&end,10);if(errno||*end||id<=0)return false;*out=id;return true;
+}
+static bool niri_id(struct json_object*o,const char*key,long long*out){
+    if(!int_field(o,key,out)||*out<=0)return false;return json_object_get_uint64(field(o,key))==(uint64_t)*out;
+}
+static bool niri_read_window(struct json_object*w,bool snapshot){
+    long long id;if(!niri_id(w,"id",&id))return false;int i=0;
+    while(i<nw&&windows[i].id!=id)i++;if(i==nw){if(nw>=128)return false;nw++;}else if(snapshot)return false;
+    struct niri_window *v=&windows[i];memset(v,0,sizeof *v);v->id=id;
+    v->has_workspace=niri_id(w,"workspace_id",&v->workspace);
+    v->urgent=yes(w,"is_urgent");
+    struct json_object*t=field(w,"title"),*app=field(w,"app_id");
+    if(t&&json_object_is_type(t,json_type_string))snprintf(v->title,sizeof v->title,"%s",json_object_get_string(t));
+    if(app&&json_object_is_type(app,json_type_string))snprintf(v->app_id,sizeof v->app_id,"%s",json_object_get_string(app));
+    if(yes(w,"is_focused"))focused=id;else if(focused==id)focused=0;return true;
+}
+static void niri_project_tasks(void){
+    update_title();task_revision++;view_revision++;nt=0;task_snapshot_valid=niri_windows_valid&&nw<=64;
+    if(!task_snapshot_valid)return;
+    for(int i=0;i<nw;i++){
+        struct task*t=&tasks[nt++];struct niri_window *v=&windows[i];memset(t,0,sizeof *t);
+        snprintf(t->address,sizeof t->address,"niri:%lld",v->id);
+        snprintf(t->title,sizeof t->title,"%s",v->title);snprintf(t->class_name,sizeof t->class_name,"%s",v->app_id);
+        t->has_workspace=v->has_workspace;t->workspace=v->workspace;t->active=v->id==focused;t->urgent=v->urgent&&!t->active;
+    }
 }
 static bool niri_activate_workspace(struct json_object*v){
     long long id=num(v,"id");int mon=-1;
@@ -243,20 +274,22 @@ static bool niri_activate_workspace(struct json_object*v){
 }
 static bool niri_event(const char*line){
     struct json_object*o=json_tokener_parse(line),*v;
-    if(!o)return false;
+    if(!o||!json_object_is_type(o,json_type_object)){if(o)json_object_put(o);niri_windows_valid=false;nw=0;focused=0;niri_project_tasks();return true;}
     bool changed=true;
-    if((v=field(o,"WorkspacesChanged")))read_ws(field(v,"workspaces"),0,true);
+    if((v=field(o,"WorkspacesChanged"))){read_ws(field(v,"workspaces"),0,true);if(niri_windows_valid)niri_project_tasks();}
     else if((v=field(o,"WorkspaceActivated")))changed=niri_activate_workspace(v);
     else if((v=field(o,"KeyboardLayoutsChanged"))){
         struct json_object*k=field(v,"keyboard_layouts");if(layouts)json_object_put(layouts);layouts=field(k,"names");if(layouts)json_object_get(layouts);niri_layout(num(k,"current_idx"));
     }else if((v=field(o,"KeyboardLayoutSwitched")))niri_layout(num(v,"idx"));
     else if((v=field(o,"WindowsChanged"))){
         struct json_object*a=field(v,"windows");nw=0;focused=0;
-        if(a&&json_object_is_type(a,json_type_array))for(size_t i=0;i<json_object_array_length(a);i++)read_window(json_object_array_get_idx(a,i));
-        update_title();
-    }else if((v=field(o,"WindowOpenedOrChanged"))){read_window(field(v,"window"));update_title();}
-    else if((v=field(o,"WindowFocusChanged"))){focused=num(v,"id");update_title();}
-    else if((v=field(o,"WindowClosed"))){long long id=num(v,"id");for(int i=0;i<nw;i++)if(windows[i].id==id){windows[i]=windows[--nw];break;}if(focused==id)focused=0;update_title();}
+        niri_windows_valid=a&&json_object_is_type(a,json_type_array)&&json_object_array_length(a)<=128;
+        if(niri_windows_valid)for(size_t i=0;i<json_object_array_length(a);i++)if(!niri_read_window(json_object_array_get_idx(a,i),true)){niri_windows_valid=false;break;}
+        if(!niri_windows_valid){nw=0;focused=0;}niri_project_tasks();
+    }else if((v=field(o,"WindowOpenedOrChanged"))){if(niri_windows_valid&&!niri_read_window(field(v,"window"),false)){niri_windows_valid=false;nw=0;focused=0;}niri_project_tasks();}
+    else if((v=field(o,"WindowFocusChanged"))){long long id=0;focused=niri_id(v,"id",&id)?id:0;niri_project_tasks();}
+    else if((v=field(o,"WindowUrgencyChanged"))){long long id;if(niri_id(v,"id",&id))for(int i=0;i<nw;i++)if(windows[i].id==id){windows[i].urgent=yes(v,"urgent");break;}niri_project_tasks();}
+    else if((v=field(o,"WindowClosed"))){long long id=0;niri_id(v,"id",&id);for(int i=0;i<nw;i++)if(windows[i].id==id){memmove(&windows[i],&windows[i+1],(size_t)(nw-i-1)*sizeof windows[0]);nw--;break;}if(focused==id)focused=0;niri_project_tasks();}
     else changed=false;
     json_object_put(o);return changed;
 }
@@ -310,7 +343,7 @@ int ipc_events(void){
     }
     if(refresh)changed|=hypr_refresh(refresh);for(int i=0;i<nu;i++)changed|=mark_urgent(urgent[i]);return changed;
 }
-void ipc_close(void){if(eventfd>=0)close(eventfd);eventfd=-1;retry_at=0;count=0;monitor_count=0;monitor_kind=0;view_name[0]=0;view_revision++;used=0;nw=0;focused=0;nt=0;task_revision++;task_snapshot_valid=false;wm_layout[0]=0;layout_checked=0;layout_event_seen=false;title[0]=0;strcpy(layout,"—");layout_cycle_device[0]=0;if(layouts)json_object_put(layouts);layouts=NULL;}
+void ipc_close(void){if(eventfd>=0)close(eventfd);eventfd=-1;retry_at=0;count=0;monitor_count=0;monitor_kind=0;view_name[0]=0;view_revision++;used=0;nw=0;niri_windows_valid=false;focused=0;nt=0;task_revision++;task_snapshot_valid=false;wm_layout[0]=0;layout_checked=0;layout_event_seen=false;title[0]=0;strcpy(layout,"—");layout_cycle_device[0]=0;if(layouts)json_object_put(layouts);layouts=NULL;}
 int ipc_layout_tick(void){
     if(kind!=2||eventfd<0||!layout_poll_due(monotonic_ms(),layout_checked,layout_event_seen))return 0;
     return refresh_layout(false);
@@ -339,12 +372,14 @@ static int task_monitor(int i){
 }
 int ipc_task_on_output(int i){
  if(i<0||i>=nt)return 0;int selected=selected_monitor();
+ if(kind==1&&selected>=0)return task_monitor(i)==selected;
  return sangui_shm_service_ws_visible(selected,selected<0?-1:task_monitor(i));
 }
 const char*ipc_layout(void){return layout;}
-int ipc_keyboard_layout_cycle_can(void){return kind==2&&layout_cycle_device[0]&&ipc_idle_supported();}
+int ipc_keyboard_layout_cycle_can(void){if(kind==1)return niri_connected()&&layouts&&json_object_is_type(layouts,json_type_array)&&json_object_array_length(layouts)>1&&strcmp(layout,"—");return kind==2&&layout_cycle_device[0]&&ipc_idle_supported();}
 int ipc_keyboard_layout_cycle(void){
  if(!ipc_keyboard_layout_cycle_can())return 0;
+ if(kind==1){struct json_object*r=request(niri,"{\"Action\":{\"SwitchLayout\":{\"layout\":\"Next\"}}}\n",true);bool handled=niri_action_handled(r);if(r)json_object_put(r);return handled;}
  char expected[sizeof layout_cycle_device];snprintf(expected,sizeof expected,"%s",layout_cycle_device);
  InputCycleTarget observed;int result=input_layout_cycle(expected,&observed);
  layout_cycle_device[0]=0;
@@ -419,14 +454,25 @@ const char *ipc_task_initial_class(int i){return i>=0&&i<nt?tasks[i].initial_cla
 unsigned ipc_task_revision(void){return task_revision;}
 int ipc_task_snapshot_valid(void){return task_snapshot_valid;}
 int ipc_task_index(const char*address){
- if(!address_ok(address))return -1;for(int i=0;i<nt;i++)if(!strcmp(address,tasks[i].address))return i;return -1;
+ long long id;if(kind==1?(!task_snapshot_valid||!ipc_numeric_task_id(address,"niri:",&id)):!address_ok(address))return -1;for(int i=0;i<nt;i++)if(!strcmp(address,tasks[i].address))return i;return -1;
+}
+static bool niri_connected(void){
+ if(kind!=1||eventfd<0)return false;struct pollfd p={.fd=eventfd,.events=POLLIN|POLLRDHUP};int rc=poll(&p,1,0);return rc>=0&&!(p.revents&(POLLHUP|POLLRDHUP|POLLERR|POLLNVAL));
+}
+static int niri_task_action(const char*token,bool close_window){
+ unsigned rev=task_revision;if(!niri_connected())return -1;ipc_events();if(rev!=task_revision||!niri_connected())return -1;
+ long long id;if(ipc_task_index(token)<0||!ipc_numeric_task_id(token,"niri:",&id))return -1;
+ char q[120];snprintf(q,sizeof q,"{\"Action\":{\"%s\":{\"id\":%lld}}}\n",close_window?"CloseWindow":"FocusWindow",id);
+ struct json_object*r=request(niri,q,true);bool handled=niri_action_handled(r);if(r)json_object_put(r);return handled?0:-1;
 }
 int ipc_task_focus_address(const char*address){
+    if(kind==1)return niri_task_action(address,false);
     if(kind!=2||ipc_task_index(address)<0)return -1;
     char q[180];snprintf(q,sizeof q,"/dispatch hl.dsp.focus({ window = \"address:%s\" })",address);if(hypr_dispatch(q))return 0;
     snprintf(q,sizeof q,"/dispatch focuswindow address:%s",address);return hypr_dispatch(q)?0:-1;
 }
 int ipc_task_close_address(const char*address){
+    if(kind==1)return niri_task_action(address,true);
     if(kind!=2||ipc_task_index(address)<0)return -1;
     char q[180];snprintf(q,sizeof q,"/dispatch hl.dsp.window.close({ window = \"address:%s\" })",address);if(hypr_dispatch(q))return 0;
     snprintf(q,sizeof q,"/dispatch closewindow address:%s",address);return hypr_dispatch(q)?0:-1;

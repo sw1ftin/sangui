@@ -69,6 +69,43 @@ static void check_overview_move_wire(bool legacy){
  int status;assert(waitpid(pid,&status,0)==pid&&WIFEXITED(status)&&WEXITSTATUS(status)==0);
  ipc_close();unlink(hyprpath);rmdir(dir);
 }
+static void check_niri_tasks(void){
+ ipc_close();kind=1;
+ assert(niri_event("{\"WorkspacesChanged\":{\"workspaces\":[{\"id\":10,\"idx\":1,\"output\":\"eDP-1\",\"is_active\":true,\"is_focused\":true},{\"id\":20,\"idx\":1,\"output\":\"DP-2\",\"is_active\":true}]}}"));
+ assert(niri_event("{\"WindowsChanged\":{\"windows\":[{\"id\":7,\"title\":\"Editor\",\"app_id\":\"org.example.Editor\",\"workspace_id\":10,\"is_focused\":true},{\"id\":8,\"title\":\"Terminal\",\"app_id\":\"org.example.Terminal\",\"workspace_id\":20}]}}"));
+ assert(ipc_task_snapshot_valid()&&ipc_task_count()==2);
+ int a=ipc_task_index("niri:7"),b=ipc_task_index("niri:8");assert(a>=0&&b>=0&&a!=b);
+ assert(!strcmp(ipc_task_class(a),"org.example.Editor")&&ipc_task_active(a));
+ assert(ipc_view_output("DP-2")&&ipc_task_on_output(b)&&!ipc_task_on_output(a));
+ unsigned rev=ipc_task_revision();
+ assert(niri_event("{\"WindowFocusChanged\":{\"id\":8}}")&&ipc_task_revision()!=rev&&ipc_task_active(ipc_task_index("niri:8")));
+ assert(niri_event("{\"WindowClosed\":{\"id\":7}}")&&ipc_task_index("niri:7")<0);
+ assert(ipc_task_index("niri:08")<0&&ipc_task_index("0x8")<0&&ipc_task_index("niri:8;focus")<0);
+ ipc_close();assert(!ipc_task_snapshot_valid()&&!ipc_task_count());kind=0;
+}
+static void check_niri_task_wire(void){
+ ipc_close();kind=1;
+ assert(niri_event("{\"WindowsChanged\":{\"windows\":[{\"id\":7,\"app_id\":\"fixture\",\"workspace_id\":10}]}}"));
+ assert(niri_event("{\"KeyboardLayoutsChanged\":{\"keyboard_layouts\":{\"names\":[\"English\",\"Russian\"],\"current_idx\":0}}}"));
+ char dir[]="/tmp/sangui-niri-XXXXXX";assert(mkdtemp(dir));snprintf(niri,sizeof niri,"%s/ipc",dir);
+ int listenfd=socket(AF_UNIX,SOCK_STREAM,0);
+ if(listenfd<0&&(errno==EPERM||errno==EACCES)&&!getenv("CI")){fprintf(stderr,"SKIP: UNIX listening sockets disabled by local sandbox\n");rmdir(dir);ipc_close();kind=0;return;}
+ assert(listenfd>=0);
+ struct sockaddr_un a={.sun_family=AF_UNIX};strcpy(a.sun_path,niri);
+ assert(bind(listenfd,(struct sockaddr*)&a,sizeof a)==0&&listen(listenfd,4)==0);
+ int events[2];assert(socketpair(AF_UNIX,SOCK_STREAM,0,events)==0);eventfd=events[0];assert(fcntl(eventfd,F_SETFL,fcntl(eventfd,F_GETFL)|O_NONBLOCK)==0);
+ pid_t pid=fork();assert(pid>=0);
+ if(!pid){
+  alarm(5);const char*expected[]={"{\"Action\":{\"FocusWindow\":{\"id\":7}}}\n","{\"Action\":{\"CloseWindow\":{\"id\":7}}}\n","{\"Action\":{\"SwitchLayout\":{\"layout\":\"Next\"}}}\n"};
+  for(int i=0;i<3;i++){int fd=accept(listenfd,NULL,NULL);assert(fd>=0);char q[180]={0};size_t n=0;ssize_t k;while(n<sizeof q-1&&(k=read(fd,q+n,sizeof q-1-n))>0){n+=(size_t)k;if(memchr(q,'\n',n))break;}assert(!strcmp(q,expected[i]));const char*r=i==1?"{\"Err\":\"closed\"}\n":"{\"Ok\":\"Handled\"}\n";assert(write(fd,r,strlen(r))==(ssize_t)strlen(r));close(fd);}
+  _exit(0);
+ }
+ assert(ipc_task_focus_address("niri:7")==0);assert(ipc_task_close_address("niri:7")==-1);
+ assert(ipc_keyboard_layout_cycle_can()&&ipc_keyboard_layout_cycle());
+ assert(ipc_task_focus_address("niri:8")<0&&ipc_task_close_address("0x7")<0);
+ int status;assert(waitpid(pid,&status,0)==pid&&WIFEXITED(status)&&WEXITSTATUS(status)==0);
+ close(listenfd);close(events[1]);assert(ipc_task_focus_address("niri:7")<0);ipc_close();unlink(niri);rmdir(dir);kind=0;
+}
 static void check_niri_focus(void){
  const char*replies[]={"{\"Ok\":\"Handled\"}","{\"Err\":\"workspace not found\"}",
   "{\"Ok\":\"Workspaces\"}","{\"Ok\":null}","{\"Ok\":\"Handled\\u0000extra\"}","{\"Ok\":\"Handled\",\"Err\":\"failed\"}","[]","null","not json",""};
@@ -194,6 +231,8 @@ int main(int argc,char**argv){
   assert(!ipc_idle_supported());kind=0;
  }
  check_niri_focus();
+ check_niri_tasks();
+ check_niri_task_wire();
  check_overview_capture();
  check_overview_fullscreen_event();
  check_overview_move_wire(false);
