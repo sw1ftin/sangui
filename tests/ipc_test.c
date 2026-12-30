@@ -87,6 +87,8 @@ static void check_niri_tasks(void){
 static void check_niri_task_wire(void){
  ipc_close();kind=1;
  assert(niri_event("{\"WindowsChanged\":{\"windows\":[{\"id\":7,\"app_id\":\"fixture\",\"workspace_id\":10}]}}"));
+ assert(!ipc_task_snapshot_valid());
+ assert(niri_event("{\"WorkspacesChanged\":{\"workspaces\":[{\"id\":10,\"idx\":1,\"output\":\"DP-1\",\"is_active\":true}]}}"));assert(ipc_task_snapshot_valid());
  assert(niri_event("{\"KeyboardLayoutsChanged\":{\"keyboard_layouts\":{\"names\":[\"English\",\"Russian\"],\"current_idx\":0}}}"));
  char dir[]="/tmp/sangui-niri-XXXXXX";assert(mkdtemp(dir));snprintf(niri,sizeof niri,"%s/ipc",dir);
  int listenfd=socket(AF_UNIX,SOCK_STREAM,0);

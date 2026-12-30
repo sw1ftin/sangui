@@ -33,7 +33,7 @@ static struct task {char address[40],title[256],class_name[128],initial_class[12
 static int nt;static unsigned task_revision;static bool task_snapshot_valid;static uint64_t layout_checked;static bool layout_event_seen;
 static bool address_ok(const char*a){return a&&sangui_shm_service_address_valid((const uint8_t*)a,strlen(a));}
 static struct niri_window {long long id,workspace;bool has_workspace,urgent;char title[256],app_id[128];} windows[128];
-static bool niri_windows_valid,niri_stream_invalid;
+static bool niri_windows_valid,niri_workspaces_valid,niri_stream_invalid;
 static bool niri_connected(void);
 static bool niri_action_handled(struct json_object*r);
 static int nw;static long long focused;
@@ -262,7 +262,7 @@ static bool niri_read_window(struct json_object*w,bool snapshot){
     if(yes(w,"is_focused"))focused=id;else if(focused==id)focused=0;return true;
 }
 static void niri_project_tasks(void){
-    update_title();task_revision++;view_revision++;nt=0;task_snapshot_valid=niri_windows_valid&&nw<=64;
+    update_title();task_revision++;view_revision++;nt=0;task_snapshot_valid=niri_windows_valid&&niri_workspaces_valid&&nw<=64;
     if(!task_snapshot_valid)return;
     for(int i=0;i<nw;i++){
         struct task*t=&tasks[nt++];struct niri_window *v=&windows[i];memset(t,0,sizeof *t);
@@ -283,12 +283,14 @@ static bool niri_activate_workspace(struct json_object*v){
     if(mon>=0||focus){view_revision++;return true;}
     return false;
 }
-static void niri_invalidate_windows(void){niri_stream_invalid=true;niri_windows_valid=false;nw=0;focused=0;niri_project_tasks();}
+static void niri_invalidate_windows(void){niri_stream_invalid=true;niri_windows_valid=niri_workspaces_valid=false;nw=0;focused=0;niri_project_tasks();}
 static bool niri_event(const char*line){
     struct json_object*o=niri_json(line,strlen(line)),*v;
     if(!o||!json_object_is_type(o,json_type_object)){if(o)json_object_put(o);niri_invalidate_windows();return true;}
     bool changed=true;
-    if((v=field(o,"WorkspacesChanged"))){read_ws(field(v,"workspaces"),0,true);if(niri_windows_valid)niri_project_tasks();}
+    if((v=field(o,"WorkspacesChanged"))){struct json_object*a=field(v,"workspaces");niri_workspaces_valid=a&&json_object_is_type(a,json_type_array)&&json_object_array_length(a)<=MAX_WS;
+        if(niri_workspaces_valid){for(size_t i=0;i<json_object_array_length(a);i++){struct json_object*w=json_object_array_get_idx(a,i);long long id,idx;if(!niri_id(w,"id",&id)||!int_field(w,"idx",&idx)||idx<1||idx>255){niri_workspaces_valid=false;break;}for(size_t j=0;j<i;j++)if(num(json_object_array_get_idx(a,j),"id")==id)niri_workspaces_valid=false;}}
+        if(!niri_workspaces_valid){count=monitor_count=0;niri_invalidate_windows();}else {read_ws(a,0,true);if(niri_windows_valid)niri_project_tasks();}}
     else if((v=field(o,"WorkspaceActivated")))changed=niri_activate_workspace(v);
     else if((v=field(o,"KeyboardLayoutsChanged"))){
         struct json_object*k=field(v,"keyboard_layouts");if(layouts)json_object_put(layouts);layouts=field(k,"names");if(layouts)json_object_get(layouts);niri_layout(num(k,"current_idx"));
@@ -355,7 +357,7 @@ int ipc_events(void){
     }
     if(refresh)changed|=hypr_refresh(refresh);for(int i=0;i<nu;i++)changed|=mark_urgent(urgent[i]);return changed;
 }
-void ipc_close(void){if(eventfd>=0)close(eventfd);eventfd=-1;retry_at=0;count=0;monitor_count=0;monitor_kind=0;view_name[0]=0;view_revision++;used=0;nw=0;niri_windows_valid=niri_stream_invalid=false;focused=0;nt=0;task_revision++;task_snapshot_valid=false;wm_layout[0]=0;layout_checked=0;layout_event_seen=false;title[0]=0;strcpy(layout,"—");layout_cycle_device[0]=0;if(layouts)json_object_put(layouts);layouts=NULL;}
+void ipc_close(void){if(eventfd>=0)close(eventfd);eventfd=-1;retry_at=0;count=0;monitor_count=0;monitor_kind=0;view_name[0]=0;view_revision++;used=0;nw=0;niri_windows_valid=niri_workspaces_valid=niri_stream_invalid=false;focused=0;nt=0;task_revision++;task_snapshot_valid=false;wm_layout[0]=0;layout_checked=0;layout_event_seen=false;title[0]=0;strcpy(layout,"—");layout_cycle_device[0]=0;if(layouts)json_object_put(layouts);layouts=NULL;}
 int ipc_layout_tick(void){
     if(kind!=2||eventfd<0||!layout_poll_due(monotonic_ms(),layout_checked,layout_event_seen))return 0;
     return refresh_layout(false);
@@ -432,7 +434,7 @@ static bool niri_action_handled(struct json_object*r){
 int ipc_focus(int i){
     i=ws_view_index(i);if(i<0)return -1;char q[180];
     if(kind==1){
-        unsigned rev=view_revision;if(!niri_connected())return -1;ipc_events();if(rev!=view_revision||!niri_connected())return -1;
+        unsigned rev=view_revision;if(!niri_workspaces_valid||!niri_connected())return -1;ipc_events();if(rev!=view_revision||!niri_connected())return -1;
         snprintf(q,sizeof q,"{\"Action\":{\"FocusWorkspace\":{\"reference\":{\"Id\":%lld}}}}\n",workspaces[i].id);
         struct json_object*r=request(niri,q,true);bool handled=niri_action_handled(r);
         if(r)json_object_put(r);
