@@ -17,11 +17,12 @@
 #include <errno.h>
 #include <time.h>
 #include <math.h>
-#define MAX_WS 1024
+#define MAX_WS 32
+#define MAX_MANGO_WS 1024
 #define MAX_MONITORS 32
 #define CONNECTOR_LENGTH 128
 struct owner { long long id; bool has_id; char name[CONNECTOR_LENGTH]; };
-static struct ws { long long id,idx; char label[32]; bool active; struct owner owner; } workspaces[MAX_WS];
+static struct ws { long long id,idx; char label[32]; bool active; struct owner owner; } workspaces[MAX_MANGO_WS];
 static struct monitor {long long id,active;bool has_active,focused;char name[CONNECTOR_LENGTH];} monitors[MAX_MONITORS];
 static int monitor_count,monitor_kind;
 static char view_name[CONNECTOR_LENGTH];
@@ -320,6 +321,7 @@ int ipc_layout_tick(void){
 }
 int ipc_layout_refresh(void){return kind==2&&eventfd>=0?refresh_layout(false):0;}
 static bool ws_visible(int i,int mon){
+ if(kind==3&&*view_name&&mon<0)return false;
  return sangui_shm_service_ws_visible(mon,mon<0?-1:owner_monitor(&workspaces[i].owner));
 }
 static int ws_view_index(int i){
@@ -342,7 +344,7 @@ static int task_monitor(int i){
  return -1;
 }
 int ipc_task_on_output(int i){
- if(i<0||i>=nt)return 0;int selected=selected_monitor();
+ if(i<0||i>=nt)return 0;int selected=selected_monitor();if(kind==3&&*view_name&&selected<0)return 0;
  return sangui_shm_service_ws_visible(selected,selected<0?-1:task_monitor(i));
 }
 const char*ipc_layout(void){return layout;}

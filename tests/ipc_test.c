@@ -184,7 +184,7 @@ static void check_mango_snapshot(void){
  ipc_close();kind=3;eventfd=epoll_create1(EPOLL_CLOEXEC);assert(eventfd>=0);
  int stream[2][2];for(int i=0;i<2;i++){assert(socketpair(AF_UNIX,SOCK_STREAM,0,stream[i])==0);mango_feeds[i].fd=stream[i][0];struct epoll_event e={.events=EPOLLIN|EPOLLRDHUP,.data.u32=(unsigned)i};assert(epoll_ctl(eventfd,EPOLL_CTL_ADD,stream[i][0],&e)==0);}
  const char*m="{\"monitors\":[{\"name\":\"DP-1\",\"active\":true,\"active_tags\":[1,2],\"tags\":[{\"index\":1,\"is_active\":true},{\"index\":2,\"is_active\":true}],\"keyboardlayout\":\"US\",\"layout_symbol\":\"tile\"},{\"name\":\"DP-2\",\"active\":false,\"active_tags\":[2],\"tags\":[{\"index\":1,\"is_active\":false},{\"index\":2,\"is_active\":true}]}]}\n";
- const char*c="{\"clients\":[{\"id\":42,\"monitor\":\"DP-1\",\"tags\":[1,2],\"title\":\"Editor\",\"appid\":\"editor\",\"is_visible\":true,\"is_focused\":true,\"is_urgent\":false},{\"id\":43,\"monitor\":\"DP-2\",\"tags\":[2],\"title\":\"Terminal\",\"appid\":\"term\",\"is_visible\":true,\"is_focused\":false,\"is_urgent\":true}]}\n";
+ const char*c="{\"clients\":[{\"id\":42,\"foreign_toplevel_id\":\"fixture-42\",\"monitor\":\"DP-1\",\"tags\":[1,2],\"title\":\"Editor\",\"appid\":\"editor\",\"is_visible\":true,\"is_focused\":true,\"is_urgent\":false},{\"id\":43,\"foreign_toplevel_id\":\"fixture-43\",\"monitor\":\"DP-2\",\"tags\":[2],\"title\":\"Terminal\",\"appid\":\"term\",\"is_visible\":true,\"is_focused\":false,\"is_urgent\":true}]}\n";
  assert(write(stream[0][1],m,strlen(m))==(ssize_t)strlen(m));assert(ipc_events()&&!ipc_task_snapshot_valid());
  size_t cut=strlen(c)/2;assert(write(stream[1][1],c,cut)==(ssize_t)cut);assert(!ipc_events()&&!ipc_task_snapshot_valid());
  assert(write(stream[1][1],c+cut,strlen(c)-cut)==(ssize_t)(strlen(c)-cut));assert(ipc_events()&&ipc_task_snapshot_valid());
@@ -193,7 +193,26 @@ static void check_mango_snapshot(void){
  unsigned rev=ipc_task_revision();const char*bad="{\"clients\":[] } garbage\n";assert(write(stream[1][1],bad,strlen(bad))==(ssize_t)strlen(bad));assert(ipc_events()&&!ipc_task_snapshot_valid()&&ipc_task_revision()!=rev&&ipc_task_count()==0);
  close(stream[0][1]);close(stream[1][1]);ipc_close();
 }
-int main(int argc,char**argv){check_mango_snapshot();
+static int mango_read_command(int fd,char*out,size_t cap){size_t n=0;while(n+1<cap){ssize_t z=read(fd,out+n,1);if(z!=1)return 0;if(out[n++]=='\n'){out[n]=0;return 1;}}return 0;}
+static void check_mango_wire(void){
+ ipc_close();char dir[]="/tmp/sangui-mango-XXXXXX";assert(mkdtemp(dir));char path[108];snprintf(path,sizeof path,"%s/ipc",dir);
+ int listener=socket(AF_UNIX,SOCK_STREAM,0);if(listener<0&&(errno==EPERM||errno==EACCES)&&!getenv("CI")){rmdir(dir);fprintf(stderr,"SKIP: private UNIX listener denied\n");return;}assert(listener>=0);
+ struct sockaddr_un a={.sun_family=AF_UNIX};snprintf(a.sun_path,sizeof a.sun_path,"%s",path);
+ if(bind(listener,(struct sockaddr*)&a,sizeof a)<0){assert(!getenv("CI")&&(errno==EPERM||errno==EACCES));close(listener);rmdir(dir);fprintf(stderr,"SKIP: private UNIX bind denied\n");return;}assert(listen(listener,8)==0);
+ const char*mon="{\"name\":\"DP-1\",\"active\":true,\"active_tags\":[1],\"tags\":[{\"index\":1,\"is_active\":true},{\"index\":2,\"is_active\":false}],\"keyboardlayout\":\"us\",\"layout_symbol\":\"tile\"}";
+ const char*client="{\"id\":42,\"foreign_toplevel_id\":\"fixture-42\",\"monitor\":\"DP-1\",\"tags\":[1],\"title\":\"Editor\",\"appid\":\"editor\",\"is_visible\":true,\"is_focused\":true,\"is_urgent\":false}";
+ pid_t child=fork();assert(child>=0);if(!child){alarm(8);char q[180],reply[1024];int feeds[2]={-1,-1};const char*expect[]={"get version\n","watch all-monitors\n","watch all-clients\n","get client 42\n","get client 42\n","dispatch focusid client,42\n","get client 42\n","dispatch killclient client,42\n","get monitor DP-1\n","dispatch viewcrossmon,2,DP-1\n","get cursorpos\n"};
+  for(int j=0;j<11;j++){int fd=accept(listener,NULL,NULL);assert(fd>=0&&mango_read_command(fd,q,sizeof q)&&!strcmp(q,expect[j]));
+   if(j==0)snprintf(reply,sizeof reply,"{\"version\":\"0.19.23\"}\n");else if(j==1)snprintf(reply,sizeof reply,"{\"monitors\":[%s]}\n",mon);else if(j==2)snprintf(reply,sizeof reply,"{\"clients\":[%s]}\n",client);else if(j==3){snprintf(reply,sizeof reply,"%s\n",client);char*f=strstr(reply,"fixture-42");assert(f);memcpy(f,"replaced42",10);}else if(j==4||j==6)snprintf(reply,sizeof reply,"%s\n",client);else if(j==8)snprintf(reply,sizeof reply,"%s\n",mon);else if(j==10)snprintf(reply,sizeof reply,"{\"x\":524.5,\"y\":34}\n");else snprintf(reply,sizeof reply,"{\"success\":true}\n");
+   assert(write(fd,reply,strlen(reply))==(ssize_t)strlen(reply));if(j==1||j==2)feeds[j-1]=fd;else close(fd);
+  }close(feeds[0]);close(feeds[1]);close(listener);_exit(0);
+ }
+ close(listener);unsetenv("NIRI_SOCKET");unsetenv("HYPRLAND_INSTANCE_SIGNATURE");setenv("MANGO_INSTANCE_SIGNATURE",path,1);assert(ipc_open()>=0);
+ for(int i=0;i<10&&!ipc_task_snapshot_valid();i++){struct pollfd p={.fd=ipc_fd(),.events=POLLIN};assert(poll(&p,1,1000)>0);ipc_events();}
+ assert(ipc_task_snapshot_valid()&&ipc_view_output("DP-1")&&ipc_count()==2);assert(ipc_task_focus_address("mango:999")==-1);assert(ipc_task_focus_address("mango:42")==-1);assert(ipc_task_focus_address("mango:42")==0);assert(ipc_task_close_address("mango:42")==0);assert(ipc_focus(1)==0);double x,y;assert(ipc_cursor_position(&x,&y)&&x==524.5&&y==34);
+ int status;assert(waitpid(child,&status,0)==child&&WIFEXITED(status)&&WEXITSTATUS(status)==0);assert(ipc_events()&&!ipc_task_snapshot_valid());assert(ipc_task_focus_address("mango:42")==-1);ipc_close();unsetenv("MANGO_INSTANCE_SIGNATURE");unlink(path);rmdir(dir);
+}
+int main(int argc,char**argv){check_mango_snapshot();check_mango_wire();
  check_keyboard_cycle_cache();
  if(argc==2&&!strcmp(argv[1],"--keyboard-cycle"))return 0;
  check_cursor();if(argc==2&&!strcmp(argv[1],"cursor-only"))return 0;
