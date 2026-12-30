@@ -1,39 +1,48 @@
 # SPDX-License-Identifier: WTFPL
 # Maintainer: sw1ftin
 pkgname=sangui
-pkgver=0.0.1
+pkgver=@PKGVER@
 pkgrel=1
 pkgdesc='Lightweight native Wayland desktop shell written in Blood'
 arch=('x86_64')
 url='https://github.com/sw1ftin/sangui'
 license=('WTFPL AND MIT AND BSD-3-Clause AND HPND-sell-variant AND Unicode-3.0 AND OFL-1.1')
 depends=('glibc' 'cairo' 'freetype2' 'fontconfig' 'wayland' 'libxkbcommon' 'glib2' 'json-c' 'gdk-pixbuf2'
-         'librsvg' 'ttf-dejavu' 'hicolor-icon-theme')
+         'librsvg' 'ttf-dejavu' 'hicolor-icon-theme' 'pam')
 # The project pins this compiler ABI. Upgrade the pin with Sangui, not independently.
 makedepends=('blood-lang=0.0.26' 'clang' 'lld' 'curl' 'libsecret')
-checkdepends=('python' 'desktop-file-utils')
+checkdepends=('python' 'python-pillow' 'desktop-file-utils' 'ffmpeg')
 optdepends=('grim: screenshot capture'
             'slurp: select screenshot regions'
             'wl-clipboard: copy screenshots to the clipboard'
             'wireplumber: PipeWire volume control (wpctl)'
-            'libpulse: audio change notifications (pactl)'
+            'pipewire-pulse: PulseAudio-compatible PipeWire mixer backend (alternative to PulseAudio)'
+            'libpulse: audio mixer and change notifications (pactl)'
+            'networkmanager: wired and wireless network controls'
+            'bluez: Bluetooth controls'
+            'upower: battery and power device status'
+            'power-profiles-daemon: power profile switching'
             'brightnessctl: kernel display and keyboard brightness control'
             'ddcutil: optional external DDC/CI monitor brightness control'
             'xdg-utils: open web links and files'
             'xdg-desktop-portal: system file chooser with an appropriate portal backend'
-            'mpvpaper: optional video wallpapers'
-            'curl: optional Google Calendar and Tasks transport'
-            'libsecret: optional Google authorization storage; requires a Secret Service provider'
-            'ffmpeg: optional local animated avatar import')
+            'mpvpaper: optional video wallpapers (AUR)'
+            'wf-recorder: optional screen recording'
+            'bubblewrap: optional plugin isolation; requires successful real sandbox probe'
+            'curl: optional Google, Weather, Wallhaven and release metadata transport'
+            'libsecret: optional Google authorization storage with a Secret Service provider'
+            'ffmpeg: optional local animated avatar import'
+            'webp-pixbuf-loader: optional local WebP wallpaper previews'
+            'ca-certificates: TLS verification for online services')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
 sha256sums=('@SOURCE_SHA256@')
 
-build() {
+build() (
   [[ $pkgver =~ ^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$ ]] || {
     echo 'Expected a numeric release version' >&2
     return 1
   }
-  cd "$pkgname-$pkgver"
+  cd "$pkgname-$pkgver" || return 1
   # The local AUR compiler already supplies the matching standard-library store.
   # Never invoke the toolchain installer or download anything during compilation.
   local _version
@@ -43,12 +52,14 @@ build() {
     return 1
   }
   export BLOOD_TOOLCHAIN=0.0.26 BLOOD_CPU=generic
-  export XDG_CACHE_HOME="$srcdir/.cache"
+  XDG_CACHE_HOME=$(mktemp -d /tmp/sangui-aur-cache.XXXXXX) || return 1
+  export XDG_CACHE_HOME
+  trap 'rm -rf -- "$XDG_CACHE_HOME"' EXIT
   # The source checksum and pkgver identify this package's release version.
   # A package-managed installation is never an official user-local archive.
   local _clang _wrapper _status=0
   _clang=$(type -P clang) || return 1
-  _wrapper=$(mktemp "$srcdir/.sangui-package-clang.XXXXXX") || return 1
+  _wrapper="$XDG_CACHE_HOME/clang"
   cat > "$_wrapper" <<'WRAPPER'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -58,29 +69,43 @@ exec "$SANGUI_AUR_CLANG" "${includes[@]}" "-DSANGUI_BUILD_VERSION=\"$SANGUI_AUR_
   "-DSANGUI_BUILD_OFFICIAL_RELEASE=0" '-DSANGUI_UPDATE_HELPER_SHA256=""' "$@"
 WRAPPER
   chmod 755 "$_wrapper"
-  SANGUI_AUR_CLANG="$_clang" SANGUI_AUR_VERSION="v$pkgver" BLOOD_CC="$_wrapper" \
-    blood build --release --frozen -o sangui || _status=$?
-  rm -f -- "$_wrapper"
+  export SANGUI_AUR_CLANG="$_clang" SANGUI_AUR_VERSION="v$pkgver" BLOOD_CC="$_wrapper"
+  blood build --release --frozen -o sangui || _status=$?
+  if (( _status == 0 )); then
+    (cd lockscreen && blood build --release --frozen -o ../sangui-lock) || _status=$?
+  fi
+  if (( _status == 0 )); then
+    (cd plugin-sdk/runtime && blood build --release --frozen -o ../../sangui-plugin-host) || _status=$?
+  fi
   return "$_status"
-}
+)
 
-check() {
-  cd "$pkgname-$pkgver"
-  export XDG_CACHE_HOME="$srcdir/.cache"
-  # The headless renderer exercises the main executable without a compositor or PAM.
-  python tests/preview.py ./sangui
+check() (
+  cd "$pkgname-$pkgver" || return 1
+  XDG_CACHE_HOME=$(mktemp -d /tmp/sangui-aur-cache.XXXXXX) || return 1
+  export XDG_CACHE_HOME
+  trap 'rm -rf -- "$XDG_CACHE_HOME"' EXIT
+  # Root discovery includes Pulse Lock tests; the nested plugin host is independent.
+  export BLOOD_TOOLCHAIN=0.0.26 BLOOD_CPU=generic
+  blood test --engine vm
+  (cd plugin-sdk/runtime && blood test --engine vm)
+  env -u WAYLAND_DISPLAY python tests/preview.py ./sangui
+  env -u WAYLAND_DISPLAY python tests/profile_avatar_wait.py ./sangui
+  env -u WAYLAND_DISPLAY python lockscreen/tests/preview.py ./sangui-lock --bundled-assets
   desktop-file-validate assets/sangui.settings.desktop assets/sangui.agent-hub.desktop
-}
+)
 
 package() {
-  cd "$pkgname-$pkgver"
-  install -Dm755 sangui "$pkgdir/usr/bin/sangui"
+  cd "$pkgname-$pkgver" || return 1
+  install -Dm755 -t "$pkgdir/usr/bin" sangui sangui-lock sangui-plugin-host
+  # The dedicated PAM service must be separately reviewed and installed by the user.
   install -Dm644 -t "$pkgdir/usr/share/applications" assets/*.desktop
   install -Dm644 -t "$pkgdir/usr/share/icons/hicolor/scalable/apps" \
     assets/sangui.svg assets/sangui-settings.svg assets/sangui-agent-hub.svg
   install -Dm644 -t "$pkgdir/usr/share/sangui/wallpapers" \
     assets/pulse.jpg assets/pulse-angular.jpg
   install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" LICENSE THIRD_PARTY_NOTICES.md
+  install -Dm644 assets/fonts/Geist-OFL.txt "$pkgdir/usr/share/licenses/$pkgname/Geist-OFL.txt"
   # Blood's runtime is linked into the executable; preserve its distributed notices.
   local _license_dir="/usr/share/licenses/blood-lang"
   for _file in LICENSE UNICODE-LICENSE.txt THIRD-PARTY-NOTICES.md; do
