@@ -81,6 +81,7 @@ static void check_niri_tasks(void){
  assert(niri_event("{\"WindowFocusChanged\":{\"id\":8}}")&&ipc_task_revision()!=rev&&ipc_task_active(ipc_task_index("niri:8")));
  assert(niri_event("{\"WindowClosed\":{\"id\":7}}")&&ipc_task_index("niri:7")<0);
  assert(ipc_task_index("niri:08")<0&&ipc_task_index("0x8")<0&&ipc_task_index("niri:8;focus")<0);
+ assert(niri_event("{\"WindowFocusChanged\":{\"id\":8}}junk")&&niri_stream_invalid&&!ipc_task_snapshot_valid()&&!ipc_task_count());
  ipc_close();assert(!ipc_task_snapshot_valid()&&!ipc_task_count());kind=0;
 }
 static void check_niri_task_wire(void){
