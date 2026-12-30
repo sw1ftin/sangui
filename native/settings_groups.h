@@ -6,7 +6,7 @@
 /* Stable internal page IDs shared with the existing controls and CLI routing. */
 enum { SG_PANEL=0, SG_THEMES, SG_LEGACY, SG_LANGUAGE, SG_TRAY, SG_PLUGINS,
  SG_TRANSPARENCY, SG_WALLPAPER, SG_LOCK, SG_SCREENSHOT, SG_PROFILE, SG_DISPLAYS,
- SG_STYLE, SG_PANEL_BEHAVIOR, SG_LAUNCHER, SG_SERVICES, SG_PLACES, SG_VIDEO, SG_ICONS, SG_UPDATES, SG_APP_ICONS, SG_NOTIFICATIONS, SG_IDLE, SG_CLOCK, SG_WEATHER=24, SG_AUTOSTART=25, SG_DEFAULT_APPS=26, SG_INPUT=27, SG_NIGHT=28, SG_PHYSICAL_DISPLAYS=34, SG_GOOGLE_CALENDAR=35, SG_NETWORK=40, SG_BLUETOOTH=41, SG_SOUND=42, SG_BRIGHTNESS=43, SG_POWER=44, SG_WORKSPACE_PROFILES=46 };
+ SG_STYLE, SG_PANEL_BEHAVIOR, SG_LAUNCHER, SG_SERVICES, SG_PLACES, SG_VIDEO, SG_ICONS, SG_UPDATES, SG_APP_ICONS, SG_NOTIFICATIONS, SG_IDLE, SG_CLOCK, SG_WEATHER=24, SG_AUTOSTART=25, SG_DEFAULT_APPS=26, SG_INPUT=27, SG_NIGHT=28, SG_PHYSICAL_DISPLAYS=34, SG_GOOGLE_CALENDAR=35, SG_NETWORK=40, SG_BLUETOOTH=41, SG_SOUND=42, SG_BRIGHTNESS=43, SG_POWER=44, SG_WORKSPACE_PROFILES=46, SG_GAMING=47 };
 enum { SG_PROFILE_GROUP, SG_APPEARANCE_GROUP, SG_PANEL_GROUP, SG_LAUNCHER_GROUP,
  SG_TOOLS_GROUP, SG_SECURITY_GROUP, SG_DISPLAY_GROUP, SG_DEVICES_GROUP };
 struct sg_group {const char*name;int pages[7];};
@@ -18,7 +18,7 @@ static const struct sg_group sg_groups[]={
  {"Tools & Services",{SG_SERVICES,SG_NOTIFICATIONS,SG_SCREENSHOT,SG_UPDATES,SG_INPUT,SG_GOOGLE_CALENDAR,SG_WEATHER}},
  {"Security & Plugins",{SG_LOCK,SG_IDLE,SG_PLUGINS,-1}},
  {"Displays",{SG_PHYSICAL_DISPLAYS,-1}},
- {"Network & Devices",{SG_NETWORK,SG_BLUETOOTH,SG_SOUND,SG_BRIGHTNESS,SG_POWER,SG_NIGHT,-1}},
+ {"Network & Devices",{SG_NETWORK,SG_BLUETOOTH,SG_SOUND,SG_BRIGHTNESS,SG_POWER,SG_NIGHT,SG_GAMING}},
 };
 struct sg_page {int group;const char*title,*description,*short_title;};
 static const struct sg_page sg_pages[]={
@@ -58,6 +58,7 @@ static const struct sg_page sg_pages[]={
  [SG_SOUND]={SG_DEVICES_GROUP,"Sound","Volume mixer, output and input devices","Sound"},
  [SG_BRIGHTNESS]={SG_DEVICES_GROUP,"Brightness","Display brightness and keyboard backlight","Brightness"},
  [SG_POWER]={SG_DEVICES_GROUP,"Power","Battery, power profiles and keep awake","Power"},
+ [SG_GAMING]={SG_DEVICES_GROUP,"Gaming","Optional Hyprland rules for the focused game window","Gaming"},
  [SG_WEATHER]={SG_TOOLS_GROUP,"Weather","Optional forecast and explicit city selection","Weather"},
 };
 static inline int settings_group_count(void){return (int)G_N_ELEMENTS(sg_groups);}
@@ -194,6 +195,7 @@ static const struct sg_item sg_items[]={
  {SG_WEATHER,3,"Weather temperature units","Celsius Fahrenheit temperature"},
  {SG_WEATHER,4,"Weather forecast days","weather three five day forecast"},
  {SG_WEATHER,5,"Clear weather city","weather remove saved location"},
+ {SG_GAMING,-1,"Game pointer confinement","game gaming cursor escapes mouse other monitor fullscreen maximized Hyprland"},
 };
 static inline int settings_search_page(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].page:-1;}
 static inline int settings_search_row(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].row:-1;}

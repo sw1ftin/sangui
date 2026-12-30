@@ -21,6 +21,25 @@ int main(int argc,char**argv){
  assert(settings_group_page_count(SG_TOOLS_GROUP)==7&&settings_group_page(SG_TOOLS_GROUP,5)==SG_GOOGLE_CALENDAR&&settings_group_page(SG_TOOLS_GROUP,6)==SG_WEATHER);
  settings_navigate(s,SG_GOOGLE_CALENDAR,0);assert(settings_nav_hit(s,settings_origin(s)+20+6*80+20,80)==20200+SG_WEATHER);
  settings_navigate(s,SG_WEATHER,0);assert(settings_nav_hit(s,settings_origin(s)+20+5*80+20,80)==20200+SG_GOOGLE_CALENDAR);
+ assert(settings_group_page_count(SG_DEVICES_GROUP)==7&&settings_group_page(SG_DEVICES_GROUP,6)==SG_GAMING);
+ settings_navigate(s,SG_GAMING,0);s->games_preview=1;updates_paint(s);
+ assert(s->games_draw_state==GAMES_ABSENT&&s->games_present_state==GAMES_ABSENT);
+ struct setting_hit fake_game={.code=SET_GAMES_ENABLE,.kind=SETTING_ACTION,.row=0};
+ assert(!setting_activate(s,&fake_game,0,true)); /* Preview never writes. */
+ char *game_root=g_build_filename(root,"sangui",NULL);assert(games_export_status(game_root)==GAMES_ABSENT);
+ /* The only external effect here is the owned synthetic XDG file. The fake
+  * display is never dereferenced; no Hyprland socket or commands are used. */
+ g_setenv("HYPRLAND_INSTANCE_SIGNATURE","synthetic",TRUE);g_unsetenv("NIRI_SOCKET");g_unsetenv("MANGO_INSTANCE_SIGNATURE");g_unsetenv("WAYLAND_SOCKET");
+ s->display=(struct wl_display*)(uintptr_t)1;s->settings_nav_frames=false;
+ s->games_present_selected=1;s->games_key_generation=s->games_generation;assert(!setting_activate(s,&fake_game,0,true)&&games_export_status(game_root)==GAMES_ABSENT);
+ s->games_present_selected=0;s->games_key_generation=s->games_generation;s->settings_present_scale=s->scale+1;assert(!setting_activate(s,&fake_game,0,true)&&games_export_status(game_root)==GAMES_ABSENT);
+ s->settings_present_scale=s->scale;s->settings_pressed_page=SG_GAMING;s->settings_pressed=22000+SET_GAMES_ENABLE;s->games_press_state=GAMES_DISABLED;s->games_pressed_generation=s->games_generation;
+ assert(!setting_activate(s,&fake_game,0,false)&&games_export_status(game_root)==GAMES_ABSENT);
+ s->games_press_state=GAMES_ABSENT;s->games_pressed_generation=s->games_generation+1;assert(!setting_activate(s,&fake_game,0,false)&&games_export_status(game_root)==GAMES_ABSENT);
+ s->games_pressed_generation=s->games_generation;assert(!setting_activate(s,&fake_game,0,false)&&games_export_status(game_root)==GAMES_ENABLED&&!s->settings_present_valid);
+ s->display=NULL;g_unsetenv("HYPRLAND_INSTANCE_SIGNATURE");
+ char *game_file=g_build_filename(game_root,"generated","games.lua",NULL),*game_dir=g_build_filename(game_root,"generated",NULL);assert(!g_remove(game_file)&&!g_rmdir(game_dir));g_free(game_file);g_free(game_dir);g_free(game_root);
+ s->games_preview=0;settings_navigate(s,SG_PROFILE,0);
  assert(settings_group_page_count(SG_PROFILE_GROUP)==2&&settings_group_page(SG_PROFILE_GROUP,1)==SG_WORKSPACE_PROFILES);
  assert(settings_nav_hit(s,20,84+6*48+5)==20100+SG_DISPLAY_GROUP);click(s,20,84+6*48+5);assert(s->settings_tab==SG_PHYSICAL_DISPLAYS);
  assert(!setting_apply(s,SET_DISPLAY_INSPECT,1,1));
