@@ -96,7 +96,13 @@ static void check_niri_task_wire(void){
  assert(listenfd>=0);
  struct sockaddr_un a={.sun_family=AF_UNIX};strcpy(a.sun_path,niri);
  assert(bind(listenfd,(struct sockaddr*)&a,sizeof a)==0&&listen(listenfd,4)==0);
- int events[2];assert(socketpair(AF_UNIX,SOCK_STREAM,0,events)==0);eventfd=events[0];assert(fcntl(eventfd,F_SETFL,fcntl(eventfd,F_GETFL)|O_NONBLOCK)==0);
+ eventfd=dial_niri(niri,true);assert(eventfd>=0&&fcntl(eventfd,F_SETFL,fcntl(eventfd,F_GETFL)|O_NONBLOCK)==0);
+ int eventsfd=accept(listenfd,NULL,NULL);assert(eventsfd>=0&&niri_quiescent());
+ /* A partial queued event must prevent all actions, even before its membership is known. */
+ const char*part="{\"FutureEvent\":";assert(write(eventsfd,part,strlen(part))==(ssize_t)strlen(part));
+ assert(!niri_quiescent()&&ipc_task_focus_address("niri:7")<0&&used>0);
+ assert(ipc_focus(0)<0&&!ipc_keyboard_layout_cycle());
+ assert(write(eventsfd,"{} }\n",5)==5);ipc_events();assert(niri_quiescent());
  pid_t pid=fork();assert(pid>=0);
  if(!pid){
   alarm(5);const char*expected[]={"{\"Action\":{\"FocusWindow\":{\"id\":7}}}\n","{\"Action\":{\"CloseWindow\":{\"id\":7}}}\n","{\"Action\":{\"SwitchLayout\":{\"layout\":\"Next\"}}}\n"};
@@ -107,7 +113,10 @@ static void check_niri_task_wire(void){
  assert(ipc_keyboard_layout_cycle_can()&&ipc_keyboard_layout_cycle());
  assert(ipc_task_focus_address("niri:8")<0&&ipc_task_close_address("0x7")<0);
  int status;assert(waitpid(pid,&status,0)==pid&&WIFEXITED(status)&&WEXITSTATUS(status)==0);
- close(listenfd);close(events[1]);assert(ipc_task_focus_address("niri:7")<0);ipc_close();unlink(niri);rmdir(dir);kind=0;
+ /* An endpoint replacement cannot reuse the still-connected event stream's IDs. */
+ assert(unlink(niri)==0);int replacement=socket(AF_UNIX,SOCK_STREAM,0);assert(replacement>=0&&bind(replacement,(struct sockaddr*)&a,sizeof a)==0&&listen(replacement,1)==0);
+ assert(dial_niri(niri,false)<0&&ipc_task_focus_address("niri:7")<0);struct pollfd pending={.fd=replacement,.events=POLLIN};assert(poll(&pending,1,0)==0);
+ close(replacement);close(listenfd);close(eventsfd);assert(ipc_task_focus_address("niri:7")<0);ipc_close();unlink(niri);rmdir(dir);kind=0;
 }
 static void check_niri_focus(void){
  const char*replies[]={"{\"Ok\":\"Handled\"}","{\"Err\":\"workspace not found\"}",

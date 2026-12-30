@@ -6,6 +6,7 @@
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <sys/time.h>
+#include <sys/stat.h>
 #include <poll.h>
 #include <unistd.h>
 #include <fcntl.h>
@@ -36,6 +37,11 @@ static bool address_ok(const char*a){return a&&sangui_shm_service_address_valid(
 static struct niri_window {long long id,workspace;bool has_workspace,urgent;char title[256],app_id[128];} windows[128];
 static bool niri_windows_valid,niri_workspaces_valid,niri_stream_invalid;
 static bool niri_connected(void);
+static bool niri_quiescent(void);
+static dev_t niri_dev;
+static ino_t niri_ino;
+static pid_t niri_peer;
+static bool niri_identity_valid;
 static bool niri_action_handled(struct json_object*r);
 static int nw;static long long focused;
 static char layout[128]="—", layout_cycle_device[192], hyprpath[108], niri[108], eventbuf[262144];
@@ -98,10 +104,18 @@ static int dial(const char *path){
     struct timeval t={.tv_sec=0,.tv_usec=250000};setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&t,sizeof t);setsockopt(fd,SOL_SOCKET,SO_SNDTIMEO,&t,sizeof t);
     if(connect(fd,(struct sockaddr*)&a,sizeof a)<0){close(fd);return -1;}return fd;
 }
-static int dial_niri(const char*path){
- if(!path||path[0]!='/')return -1;int fd=dial(path);if(fd<0)return -1;
+static bool niri_socket_stat(const char*path,struct stat*out){
+ return path&&path[0]=='/'&&!lstat(path,out)&&S_ISSOCK(out->st_mode)&&out->st_uid==getuid();
+}
+static bool niri_socket_same(const struct stat*a,const struct stat*b){return a->st_dev==b->st_dev&&a->st_ino==b->st_ino;}
+static int dial_niri(const char*path,bool initial){
+ struct stat before,after;
+ if(!niri_socket_stat(path,&before)||(!initial&&(!niri_identity_valid||before.st_dev!=niri_dev||before.st_ino!=niri_ino)))return -1;
+ int fd=dial(path);if(fd<0)return -1;
  struct ucred peer={0};socklen_t n=sizeof peer;
- if(getsockopt(fd,SOL_SOCKET,SO_PEERCRED,&peer,&n)<0||n!=sizeof peer||peer.uid!=getuid()){close(fd);return -1;}return fd;
+ if(getsockopt(fd,SOL_SOCKET,SO_PEERCRED,&peer,&n)<0||n!=sizeof peer||peer.uid!=getuid()||peer.pid<=0||
+    !niri_socket_stat(path,&after)||!niri_socket_same(&before,&after)||(!initial&&peer.pid!=niri_peer)){close(fd);return -1;}
+ if(initial){niri_dev=before.st_dev;niri_ino=before.st_ino;niri_peer=peer.pid;niri_identity_valid=true;}return fd;
 }
 static struct json_object *niri_json(const char*data,size_t n){
  if(!data||!n||n>262143||memchr(data,0,n))return NULL;
@@ -110,7 +124,8 @@ static struct json_object *niri_json(const char*data,size_t n){
  json_tokener_free(t);if(!ok){if(o)json_object_put(o);return NULL;}return o;
 }
 static struct json_object *request(const char*path,const char*req,bool niri_protocol){
-    int fd=niri_protocol?dial_niri(path):dial(path);if(fd<0)return NULL;
+    int fd=niri_protocol?dial_niri(path,false):dial(path);if(fd<0)return NULL;
+    if(niri_protocol&&!niri_quiescent()){close(fd);return NULL;}
     if(send(fd,req,strlen(req),MSG_NOSIGNAL)!=(ssize_t)strlen(req)){close(fd);return NULL;}
     shutdown(fd,SHUT_WR);
     char b[262144];size_t n=0;ssize_t r;
@@ -311,10 +326,10 @@ static bool niri_event(const char*line){
 #include "ipc_mango.inc"
 int ipc_open(void){
     if(eventfd>=0)return eventfd;
-    retry_at=0;kind=0;
+    retry_at=0;kind=0;niri_identity_valid=false;
     const char*n=getenv("NIRI_SOCKET"),*h=getenv("HYPRLAND_INSTANCE_SIGNATURE"),*r=getenv("XDG_RUNTIME_DIR"),*m=getenv("MANGO_INSTANCE_SIGNATURE");
     if(m&&*m){if((n&&*n)||(h&&*h))return -1;kind=3;eventfd=mango_start(m);if(eventfd<0)retry_at=monotonic_ms()+1000;return eventfd;}
-    if(n&&*n&&!(h&&*h)&&strlen(n)<sizeof niri){kind=1;strcpy(niri,n);eventfd=dial_niri(niri);if(eventfd>=0){const char*q="\"EventStream\"\n";if(send(eventfd,q,strlen(q),MSG_NOSIGNAL)!=(ssize_t)strlen(q)){close(eventfd);eventfd=-1;}else shutdown(eventfd,SHUT_WR);}}
+    if(n&&*n&&!(h&&*h)&&strlen(n)<sizeof niri){kind=1;strcpy(niri,n);eventfd=dial_niri(niri,true);if(eventfd>=0){const char*q="\"EventStream\"\n";if(send(eventfd,q,strlen(q),MSG_NOSIGNAL)!=(ssize_t)strlen(q)){close(eventfd);eventfd=-1;}else shutdown(eventfd,SHUT_WR);}}
     else if(h&&*h&&r&&*r&&!(n&&*n)){
         char path[108];int len=snprintf(hyprpath,sizeof hyprpath,"%s/hypr/%s/.socket.sock",r,h);
         if(len<=0||len>=(int)sizeof hyprpath)return -1;
@@ -361,7 +376,7 @@ int ipc_events(void){
     }
     if(refresh)changed|=hypr_refresh(refresh);for(int i=0;i<nu;i++)changed|=mark_urgent(urgent[i]);return changed;
 }
-void ipc_close(void){mango_close();if(eventfd>=0)close(eventfd);eventfd=-1;retry_at=0;count=0;monitor_count=0;monitor_kind=0;view_name[0]=0;view_revision++;used=0;nw=0;niri_windows_valid=niri_workspaces_valid=niri_stream_invalid=false;focused=0;nt=0;task_revision++;task_snapshot_valid=false;wm_layout[0]=0;layout_checked=0;layout_event_seen=false;title[0]=0;strcpy(layout,"—");layout_cycle_device[0]=0;if(layouts)json_object_put(layouts);layouts=NULL;}
+void ipc_close(void){mango_close();if(eventfd>=0)close(eventfd);eventfd=-1;retry_at=0;count=0;monitor_count=0;monitor_kind=0;view_name[0]=0;view_revision++;used=0;nw=0;niri_windows_valid=niri_workspaces_valid=niri_stream_invalid=niri_identity_valid=false;focused=0;nt=0;task_revision++;task_snapshot_valid=false;wm_layout[0]=0;layout_checked=0;layout_event_seen=false;title[0]=0;strcpy(layout,"—");layout_cycle_device[0]=0;if(layouts)json_object_put(layouts);layouts=NULL;}
 int ipc_layout_tick(void){
     if(kind!=2||eventfd<0||!layout_poll_due(monotonic_ms(),layout_checked,layout_event_seen))return 0;
     return refresh_layout(false);
@@ -400,7 +415,7 @@ const char*ipc_layout(void){return layout;}
 int ipc_keyboard_layout_cycle_can(void){if(kind==1)return niri_connected()&&layouts&&json_object_is_type(layouts,json_type_array)&&json_object_array_length(layouts)>1&&strcmp(layout,"—");return kind==2&&layout_cycle_device[0]&&ipc_idle_supported();}
 int ipc_keyboard_layout_cycle(void){
  if(!ipc_keyboard_layout_cycle_can())return 0;
- if(kind==1){struct json_object*r=request(niri,"{\"Action\":{\"SwitchLayout\":{\"layout\":\"Next\"}}}\n",true);bool handled=niri_action_handled(r);if(r)json_object_put(r);return handled;}
+ if(kind==1){if(ipc_events()||!niri_quiescent()||!ipc_keyboard_layout_cycle_can())return 0;struct json_object*r=request(niri,"{\"Action\":{\"SwitchLayout\":{\"layout\":\"Next\"}}}\n",true);bool handled=niri_action_handled(r);if(r)json_object_put(r);return handled;}
  char expected[sizeof layout_cycle_device];snprintf(expected,sizeof expected,"%s",layout_cycle_device);
  InputCycleTarget observed;int result=input_layout_cycle(expected,&observed);
  layout_cycle_device[0]=0;
@@ -442,7 +457,7 @@ int ipc_workspace_read_only(void){return kind==3;}
 int ipc_focus(int i){
     i=ws_view_index(i);if(i<0)return -1;if(kind==3)return -1;char q[180];
     if(kind==1){
-        unsigned rev=view_revision;if(!niri_workspaces_valid||!niri_connected())return -1;ipc_events();if(rev!=view_revision||!niri_connected())return -1;
+        unsigned rev=view_revision;if(!niri_workspaces_valid||!niri_connected())return -1;ipc_events();if(rev!=view_revision||!niri_quiescent())return -1;
         snprintf(q,sizeof q,"{\"Action\":{\"FocusWorkspace\":{\"reference\":{\"Id\":%lld}}}}\n",workspaces[i].id);
         struct json_object*r=request(niri,q,true);bool handled=niri_action_handled(r);
         if(r)json_object_put(r);
@@ -482,8 +497,12 @@ int ipc_task_index(const char*address){
 static bool niri_connected(void){
  if(kind!=1||eventfd<0)return false;struct pollfd p={.fd=eventfd,.events=POLLIN|POLLRDHUP};int rc=poll(&p,1,0);return rc>=0&&!(p.revents&(POLLHUP|POLLRDHUP|POLLERR|POLLNVAL));
 }
+static bool niri_quiescent(void){
+ if(kind!=1||eventfd<0||used||!niri_identity_valid||niri_stream_invalid||!niri_workspaces_valid||!niri_windows_valid)return false;
+ struct pollfd p={.fd=eventfd,.events=POLLIN|POLLRDHUP};return poll(&p,1,0)==0;
+}
 static int niri_task_action(const char*token,bool close_window){
- unsigned rev=task_revision;if(!niri_connected())return -1;ipc_events();if(rev!=task_revision||!niri_connected())return -1;
+ unsigned rev=task_revision;if(!niri_connected())return -1;ipc_events();if(rev!=task_revision||!niri_quiescent())return -1;
  long long id;if(ipc_task_index(token)<0||!ipc_numeric_task_id(token,"niri:",&id))return -1;
  char q[120];snprintf(q,sizeof q,"{\"Action\":{\"%s\":{\"id\":%lld}}}\n",close_window?"CloseWindow":"FocusWindow",id);
  struct json_object*r=request(niri,q,true);bool handled=niri_action_handled(r);if(r)json_object_put(r);return handled?0:-1;
