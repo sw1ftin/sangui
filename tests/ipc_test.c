@@ -180,7 +180,20 @@ static void check_cursor(void){
  for(int i=0;i<4;i++){cursor=json_tokener_parse(invalid_cursor[i]);assert(!cursor_coordinates(cursor,&x,&y));json_object_put(cursor);}
  assert(!ipc_cursor_position(&x,&y));
 }
-int main(int argc,char**argv){
+static void check_mango_snapshot(void){
+ ipc_close();kind=3;eventfd=epoll_create1(EPOLL_CLOEXEC);assert(eventfd>=0);
+ int stream[2][2];for(int i=0;i<2;i++){assert(socketpair(AF_UNIX,SOCK_STREAM,0,stream[i])==0);mango_feeds[i].fd=stream[i][0];struct epoll_event e={.events=EPOLLIN|EPOLLRDHUP,.data.u32=(unsigned)i};assert(epoll_ctl(eventfd,EPOLL_CTL_ADD,stream[i][0],&e)==0);}
+ const char*m="{\"monitors\":[{\"name\":\"DP-1\",\"active\":true,\"active_tags\":[1,2],\"tags\":[{\"index\":1,\"is_active\":true},{\"index\":2,\"is_active\":true}],\"keyboardlayout\":\"US\",\"layout_symbol\":\"tile\"},{\"name\":\"DP-2\",\"active\":false,\"active_tags\":[2],\"tags\":[{\"index\":1,\"is_active\":false},{\"index\":2,\"is_active\":true}]}]}\n";
+ const char*c="{\"clients\":[{\"id\":42,\"monitor\":\"DP-1\",\"tags\":[1,2],\"title\":\"Editor\",\"appid\":\"editor\",\"is_visible\":true,\"is_focused\":true,\"is_urgent\":false},{\"id\":43,\"monitor\":\"DP-2\",\"tags\":[2],\"title\":\"Terminal\",\"appid\":\"term\",\"is_visible\":true,\"is_focused\":false,\"is_urgent\":true}]}\n";
+ assert(write(stream[0][1],m,strlen(m))==(ssize_t)strlen(m));assert(ipc_events()&&!ipc_task_snapshot_valid());
+ size_t cut=strlen(c)/2;assert(write(stream[1][1],c,cut)==(ssize_t)cut);assert(!ipc_events()&&!ipc_task_snapshot_valid());
+ assert(write(stream[1][1],c+cut,strlen(c)-cut)==(ssize_t)(strlen(c)-cut));assert(ipc_events()&&ipc_task_snapshot_valid());
+ assert(ipc_view_output("DP-1")&&ipc_count()==2&&ipc_active(0)&&ipc_active(1));assert(ipc_task_index("mango:42")==0&&ipc_task_index("0x42")==-1&&ipc_task_on_output(0)&&!ipc_task_on_output(1));assert(!strcmp(ipc_title(),"Editor")&&!strcmp(ipc_layout(),"US"));
+ assert(ipc_view_output("DP-2")&&ipc_count()==2&&!ipc_active(0)&&ipc_active(1));assert(ipc_task_urgent(1)&&!ipc_task_on_output(0)&&ipc_task_on_output(1));assert(!ipc_overview_supported()&&!ipc_idle_supported());
+ unsigned rev=ipc_task_revision();const char*bad="{\"clients\":[] } garbage\n";assert(write(stream[1][1],bad,strlen(bad))==(ssize_t)strlen(bad));assert(ipc_events()&&!ipc_task_snapshot_valid()&&ipc_task_revision()!=rev&&ipc_task_count()==0);
+ close(stream[0][1]);close(stream[1][1]);ipc_close();
+}
+int main(int argc,char**argv){check_mango_snapshot();
  check_keyboard_cycle_cache();
  if(argc==2&&!strcmp(argv[1],"--keyboard-cycle"))return 0;
  check_cursor();if(argc==2&&!strcmp(argv[1],"cursor-only"))return 0;

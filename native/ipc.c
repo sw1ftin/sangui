@@ -17,7 +17,7 @@
 #include <errno.h>
 #include <time.h>
 #include <math.h>
-#define MAX_WS 32
+#define MAX_WS 1024
 #define MAX_MONITORS 32
 #define CONNECTOR_LENGTH 128
 struct owner { long long id; bool has_id; char name[CONNECTOR_LENGTH]; };
@@ -260,10 +260,12 @@ static bool niri_event(const char*line){
     else changed=false;
     json_object_put(o);return changed;
 }
+#include "ipc_mango.inc"
 int ipc_open(void){
     if(eventfd>=0)return eventfd;
     retry_at=0;kind=0;
-    const char*n=getenv("NIRI_SOCKET"),*h=getenv("HYPRLAND_INSTANCE_SIGNATURE"),*r=getenv("XDG_RUNTIME_DIR");
+    const char*n=getenv("NIRI_SOCKET"),*h=getenv("HYPRLAND_INSTANCE_SIGNATURE"),*r=getenv("XDG_RUNTIME_DIR"),*m=getenv("MANGO_INSTANCE_SIGNATURE");
+    if(m&&*m){if((n&&*n)||(h&&*h))return -1;kind=3;eventfd=mango_start(m);if(eventfd<0)retry_at=monotonic_ms()+1000;return eventfd;}
     if(n&&*n&&!(h&&*h)&&strlen(n)<sizeof niri){kind=1;strcpy(niri,n);eventfd=dial(niri);if(eventfd>=0){const char*q="\"EventStream\"\n";if(send(eventfd,q,strlen(q),MSG_NOSIGNAL)!=(ssize_t)strlen(q)){close(eventfd);eventfd=-1;}else shutdown(eventfd,SHUT_WR);}}
     else if(h&&*h&&r&&*r&&!(n&&*n)){
         char path[108];int len=snprintf(hyprpath,sizeof hyprpath,"%s/hypr/%s/.socket.sock",r,h);
@@ -288,6 +290,7 @@ static int ipc_lost(void){
 }
 int ipc_events(void){
     if(eventfd<0)return retry_at&&monotonic_ms()>=retry_at&&ipc_open()>=0;
+    if(kind==3){int r=mango_drain();if(r<0)return ipc_lost();if(!r)return 0;task_revision++;view_revision++;if(!mango_commit()){count=nt=monitor_count=0;task_snapshot_valid=false;title[0]=wm_layout[0]=0;strcpy(layout,"—");}return 1;}
     bool changed=false;unsigned refresh=0;char urgent[64][40];int nu=0;
     for(int rounds=0;rounds<8;rounds++){
         if(used==sizeof eventbuf-1)return ipc_lost();
@@ -310,7 +313,7 @@ int ipc_events(void){
     }
     if(refresh)changed|=hypr_refresh(refresh);for(int i=0;i<nu;i++)changed|=mark_urgent(urgent[i]);return changed;
 }
-void ipc_close(void){if(eventfd>=0)close(eventfd);eventfd=-1;retry_at=0;count=0;monitor_count=0;monitor_kind=0;view_name[0]=0;view_revision++;used=0;nw=0;focused=0;nt=0;task_revision++;task_snapshot_valid=false;wm_layout[0]=0;layout_checked=0;layout_event_seen=false;title[0]=0;strcpy(layout,"—");layout_cycle_device[0]=0;if(layouts)json_object_put(layouts);layouts=NULL;}
+void ipc_close(void){mango_close();if(eventfd>=0)close(eventfd);eventfd=-1;retry_at=0;count=0;monitor_count=0;monitor_kind=0;view_name[0]=0;view_revision++;used=0;nw=0;focused=0;nt=0;task_revision++;task_snapshot_valid=false;wm_layout[0]=0;layout_checked=0;layout_event_seen=false;title[0]=0;strcpy(layout,"—");layout_cycle_device[0]=0;if(layouts)json_object_put(layouts);layouts=NULL;}
 int ipc_layout_tick(void){
     if(kind!=2||eventfd<0||!layout_poll_due(monotonic_ms(),layout_checked,layout_event_seen))return 0;
     return refresh_layout(false);
@@ -327,6 +330,7 @@ static int ws_view_index(int i){
 int ipc_count(void){int mon=selected_monitor(),n=0;for(int i=0;i<count;i++)if(ws_visible(i,mon))n++;return n;}
 int ipc_active(int i){
  int j=ws_view_index(i);if(j<0)return 0;
+ if(kind==3)return workspaces[j].active;
  int mon=selected_monitor();
  return sangui_shm_service_ws_active(mon,workspaces[j].active,mon>=0&&monitors[mon].has_active,workspaces[j].id,mon>=0?monitors[mon].active:0);
 }
@@ -383,7 +387,7 @@ static bool niri_action_handled(struct json_object*r){
         !strcmp(json_object_get_string(ok),"Handled");
 }
 int ipc_focus(int i){
-    i=ws_view_index(i);if(i<0)return -1;char q[180];
+    i=ws_view_index(i);if(i<0)return -1;if(kind==3)return mango_focus_ws(i);char q[180];
     if(kind==1){
         snprintf(q,sizeof q,"{\"Action\":{\"FocusWorkspace\":{\"reference\":{\"Id\":%lld}}}}\n",workspaces[i].id);
         struct json_object*r=request(niri,q,true);bool handled=niri_action_handled(r);
@@ -419,14 +423,16 @@ const char *ipc_task_initial_class(int i){return i>=0&&i<nt?tasks[i].initial_cla
 unsigned ipc_task_revision(void){return task_revision;}
 int ipc_task_snapshot_valid(void){return task_snapshot_valid;}
 int ipc_task_index(const char*address){
- if(!address_ok(address))return -1;for(int i=0;i<nt;i++)if(!strcmp(address,tasks[i].address))return i;return -1;
+ if(kind!=3&&!address_ok(address))return -1;if(!address)return -1;for(int i=0;i<nt;i++)if(!strcmp(address,tasks[i].address))return i;return -1;
 }
 int ipc_task_focus_address(const char*address){
+    if(kind==3)return mango_task_action(address,false);
     if(kind!=2||ipc_task_index(address)<0)return -1;
     char q[180];snprintf(q,sizeof q,"/dispatch hl.dsp.focus({ window = \"address:%s\" })",address);if(hypr_dispatch(q))return 0;
     snprintf(q,sizeof q,"/dispatch focuswindow address:%s",address);return hypr_dispatch(q)?0:-1;
 }
 int ipc_task_close_address(const char*address){
+    if(kind==3)return mango_task_action(address,true);
     if(kind!=2||ipc_task_index(address)<0)return -1;
     char q[180];snprintf(q,sizeof q,"/dispatch hl.dsp.window.close({ window = \"address:%s\" })",address);if(hypr_dispatch(q))return 0;
     snprintf(q,sizeof q,"/dispatch closewindow address:%s",address);return hypr_dispatch(q)?0:-1;
@@ -477,7 +483,8 @@ static int cursor_coordinates(struct json_object*reply,double*x,double*y){
  *x=xx;*y=yy;return 1;
 }
 int ipc_cursor_position(double*x,double*y){
- if(!x||!y||kind!=2||eventfd<0)return 0;
+ if(!x||!y||(kind!=2&&kind!=3)||eventfd<0)return 0;
+ if(kind==3){if(!mango_ready())return 0;struct json_object*r=mango_request("get cursorpos\n");int ok=cursor_coordinates(r,x,y);if(r)json_object_put(r);return ok;}
  struct json_object*a=request(hyprpath,"j/cursorpos",false);if(!a)return 0;
  int ok=cursor_coordinates(a,x,y);json_object_put(a);return ok;
 }
