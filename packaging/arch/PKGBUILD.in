@@ -12,6 +12,8 @@ depends=('glibc' 'cairo' 'freetype2' 'fontconfig' 'wayland' 'libxkbcommon' 'glib
 # The project pins this compiler ABI. Upgrade the pin with Sangui, not independently.
 makedepends=('blood-lang=0.0.26' 'clang' 'lld' 'curl' 'libsecret')
 checkdepends=('python' 'python-pillow' 'desktop-file-utils' 'ffmpeg')
+# Blood release outputs have no debugging information; do not emit an empty split package.
+options=('!debug')
 optdepends=('grim: screenshot capture'
             'slurp: select screenshot regions'
             'wl-clipboard: copy screenshots to the clipboard'

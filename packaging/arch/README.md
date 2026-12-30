@@ -25,7 +25,10 @@ optional. The locker requires the linked `pam` library, but **no PAM policy**
 is installed by this package. The separate, reviewed
 [locker setup](../../lockscreen/README.md#secure-lock-experimental) is required before
 enabling the locker. There are no system service hooks, privilege changes,
-user configuration edits or bundled self-updater.
+user configuration edits or bundled self-updater. Blood release builds do not
+contain debug information; the recipe disables only Arch's automatic empty
+debug split package and retains normal binary stripping. The gate intentionally
+requires exactly one package.
 
 Required: `glibc cairo freetype2 fontconfig wayland libxkbcommon glib2 json-c gdk-pixbuf2 librsvg
 ttf-dejavu hicolor-icon-theme shared-mime-info pam`. These cover linked native libraries,

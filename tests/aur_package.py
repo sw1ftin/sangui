@@ -72,9 +72,10 @@ with tempfile.TemporaryDirectory() as work:
     assert (out/'.SRCINFO').read_text()=='pkgbase = sangui\n'
     assert (out/'LICENSE').read_bytes()==(repo/'LICENSE').read_bytes()
     subprocess.run(['bash','-n',pkgbuild],check=True)
-    declarations=subprocess.check_output(['bash','-c','source "$1"; printf "%s\\n" "${depends[@]}"; printf "CHECK:%s\\n" "${checkdepends[@]}"; printf "LICENSE:%s\\n" "${license[@]}"','fixture',pkgbuild],text=True).splitlines()
+    declarations=subprocess.check_output(['bash','-c','source "$1"; printf "%s\\n" "${depends[@]}"; printf "CHECK:%s\\n" "${checkdepends[@]}"; printf "LICENSE:%s\\n" "${license[@]}"; printf "OPTION:%s\\n" "${options[@]}"','fixture',pkgbuild],text=True).splitlines()
     assert {'fontconfig','freetype2','shared-mime-info','CHECK:python-pillow'} <= set(declarations), declarations
     assert any('OFL-1.1' in x for x in declarations if x.startswith('LICENSE:'))
+    assert [x for x in declarations if x.startswith('OPTION:')]==['OPTION:!debug'], declarations
     # Arch Glycin needs its system loader registry when the actual .45 fixture
     # isolates XDG data. Only the exact setup lines may be added, never assertions.
     original=repo/'lockscreen/tests/preview.py'
