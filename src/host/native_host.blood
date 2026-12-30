@@ -306,6 +306,8 @@ priv extern service ShmHost {
     fn theme_border()->u32 = "sangui_shm_theme_border"
     fn app_theme_mask()->i32 = "sangui_shm_app_theme_mask"
     fn app_theme_revision()->u32 = "sangui_shm_app_theme_revision"
+    fn app_theme_font(mut out:[u8])->i32 = "sangui_shm_app_theme_font"
+    fn app_theme_font_scale()->i32 = "sangui_shm_app_theme_font_scale"
     fn app_theme_write(format:i32,content:[u8])->i32 = "sangui_shm_app_theme_write"
     fn theme_export_needed() -> i32 = "sangui_shm_theme_export_needed"
     fn theme_export_write(legacy:[u8],lua:[u8]) -> i32 = "sangui_shm_theme_export_write"

@@ -377,7 +377,7 @@ priv fn run_command(args:[str]) -> u8 needs { std.sys.Env, std.sys.Stdio, ShmHos
     }
     if args.len()>=2&&args[0]=="theme"&&args[1]=="export-apps" {
         let mask=if args.len()==2 {app_theme_mask("all")} else if args.len()==3 {app_theme_mask(args[2])} else {0}
-        if mask==0 {std.sys.Stdio.eprintln("usage: sangui theme export-apps [gtk|qt|kitty|wezterm|ghostty|hyprtoolkit|all]");return 2u8}
+        if mask==0 {std.sys.Stdio.eprintln("usage: sangui theme export-apps [gtk|qt|kitty|wezterm|ghostty|hyprtoolkit|hyprtoolkit-style|all]");return 2u8}
         if app_theme_export(mask)!=0 {std.sys.Stdio.eprintln("sangui: could not safely export one or more application palettes");return 2u8}
         std.sys.Stdio.eprintln("Generated application palette(s) in sangui/generated/. Include manually.")
         return 0u8

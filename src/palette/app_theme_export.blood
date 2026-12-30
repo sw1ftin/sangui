@@ -12,10 +12,15 @@ priv fn app_theme_auto_plan(mut state:AppThemeExportState,revision:u32,enabled:i
 priv fn app_theme_export(mask:i32)->i32 needs {ShmHost} {
     let palette=current_palette_target()
     let status=0
-    for i in 0..6 {
+    for i in 0..7 {
         let format=i.to_i32()
         if (mask&(1i32<<format))!=0 {
-            let text=app_theme_format(format,palette)
+            let text=if format==6 {
+                let font:[u8;129]=[0;129]
+                let n=ShmHost.app_theme_font(mut font)
+                let family=if n>0&&n<=128 {std.text.from_utf8_lossy(font[0..n.to_u64()])} else {"Sans Serif"}
+                app_hyprtoolkit_style(palette,family,ShmHost.app_theme_font_scale())
+            } else {app_theme_format(format,palette)}
             if ShmHost.app_theme_write(format,std.bytes.of_str(text))!=0 {status=-1}
         }
     }
