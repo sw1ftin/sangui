@@ -190,8 +190,8 @@ static int query(const struct sockaddr_un*a,int id,bool legacy,char*wire,size_t 
  close(fd);return n;
 }
 static int input_address(struct sockaddr_un*a){
- const char*sig=getenv("HYPRLAND_INSTANCE_SIGNATURE"),*runtime=getenv("XDG_RUNTIME_DIR"),*niri=getenv("NIRI_SOCKET");
- if(!sig||!*sig||!runtime||runtime[0]!='/'||(niri&&*niri)||!strcmp(sig,".")||!strcmp(sig,".."))return -1;
+ const char*sig=getenv("HYPRLAND_INSTANCE_SIGNATURE"),*runtime=getenv("XDG_RUNTIME_DIR"),*niri=getenv("NIRI_SOCKET"),*mango=getenv("MANGO_INSTANCE_SIGNATURE");
+ if(!sig||!*sig||!runtime||runtime[0]!='/'||(niri&&*niri)||(mango&&*mango)||!strcmp(sig,".")||!strcmp(sig,".."))return -1;
  for(const char*p=sig;*p;p++)if(!g_ascii_isalnum(*p)&&*p!='_'&&*p!='-'&&*p!='.')return -1;
  *a=(struct sockaddr_un){.sun_family=AF_UNIX};int n=snprintf(a->sun_path,sizeof a->sun_path,"%s/hypr/%s/.socket.sock",runtime,sig);
  if(n<0||(size_t)n>=sizeof a->sun_path)return -1;

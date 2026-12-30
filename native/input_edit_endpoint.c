@@ -36,8 +36,8 @@ static bool socket_same(Endpoint*e){struct stat st;return socket_identity(e,&st)
 static int remaining(Endpoint*e){gint64 left=e->end-g_get_monotonic_time();return left>=1000?(int)(left/1000):0;}
 static int endpoint_open(Endpoint*e,int timeout){
  *e=(Endpoint){.runtime=-1,.instance=-1,.lock=-1,.address={.sun_family=AF_UNIX}};
- const char*r=getenv("XDG_RUNTIME_DIR"),*s=getenv("HYPRLAND_INSTANCE_SIGNATURE"),*niri=getenv("NIRI_SOCKET");size_t n;
- if(timeout<=0||timeout>2000||getenv("WAYLAND_SOCKET")||(niri&&*niri)||!runtime_clean(r,&n)||input_edit_endpoint_path(r,s,e->address.sun_path,sizeof e->address.sun_path))return -1;
+ const char*r=getenv("XDG_RUNTIME_DIR"),*s=getenv("HYPRLAND_INSTANCE_SIGNATURE"),*niri=getenv("NIRI_SOCKET"),*mango=getenv("MANGO_INSTANCE_SIGNATURE");size_t n;
+ if(timeout<=0||timeout>2000||getenv("WAYLAND_SOCKET")||(niri&&*niri)||(mango&&*mango)||!runtime_clean(r,&n)||input_edit_endpoint_path(r,s,e->address.sun_path,sizeof e->address.sun_path))return -1;
  e->end=g_get_monotonic_time()+(gint64)timeout*1000;
  e->runtime=runtime_open(r,n);if(!owned_directory(e->runtime,true))goto refuse;
  int hypr=openat(e->runtime,"hypr",O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);if(!owned_directory(hypr,false)){if(hypr>=0)close(hypr);goto refuse;}

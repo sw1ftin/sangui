@@ -42,6 +42,7 @@ void ipc_preview_group(void);
 void ipc_preview_count(int count);
 void ipc_preview_drag(void);
 int ipc_focus(int i);
+int ipc_workspace_read_only(void);
 int ipc_idle_dpms(int on);
 int ipc_idle_supported(void);
 /* Canonical Hyprland overview (not the filtered panel output). */

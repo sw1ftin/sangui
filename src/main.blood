@@ -14,7 +14,8 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     }
     let compositor = detect_compositor(
         (std.sys.Env.var("NIRI_SOCKET") ?? "") != "",
-        (std.sys.Env.var("HYPRLAND_INSTANCE_SIGNATURE") ?? "") != ""
+        (std.sys.Env.var("HYPRLAND_INSTANCE_SIGNATURE") ?? "") != "",
+        (std.sys.Env.var("MANGO_INSTANCE_SIGNATURE") ?? "") != ""
     )
     if ShmHost.ctl_open() != 0 {
         std.sys.Stdio.eprintln("sangui: control socket unavailable or instance already running")
