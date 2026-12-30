@@ -1,15 +1,16 @@
 namespace sangui
 
 @derive(Copy, Eq)
-pub enum Compositor { Niri, Hyprland, Unknown }
-priv fn detect_compositor(niri: bool, hyprland: bool) -> Compositor {
-    if niri && !hyprland { return .Niri }
-    if hyprland && !niri { return .Hyprland }
+pub enum Compositor { Niri, Hyprland, Mango, Unknown }
+priv fn detect_compositor(niri: bool, hyprland: bool, mango: bool) -> Compositor {
+    if niri && !hyprland && !mango { return .Niri }
+    if hyprland && !niri && !mango { return .Hyprland }
+    if mango && !niri && !hyprland { return .Mango }
     .Unknown
 }
 
 pub fn compositor_name(compositor: Compositor) -> str {
-    match compositor { .Niri => "Niri", .Hyprland => "Hyprland", .Unknown => "Wayland" }
+    match compositor { .Niri => "Niri", .Hyprland => "Hyprland", .Mango => "Mango", .Unknown => "Wayland" }
 }
 
 pub fn clock_label(dt: std.time.DateTime) -> str {

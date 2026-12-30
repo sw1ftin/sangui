@@ -361,6 +361,7 @@ priv extern service ShmHost {
     fn panel_hover_color(h:u64,base:u32,hot:u32)->u32 = "sangui_shm_panel_hover_color"
     fn panel_glyph(h:u64,kind:i32,x:i32,y:i32,size:i32,color:u32) = "sangui_shm_panel_glyph"
     fn panel_string(kind:i32,row:i32,mut out:[u8])->i32 = "sangui_shm_panel_string"
+    fn panel_workspace_read_only()->i32 = "sangui_shm_panel_workspace_read_only"
     fn panel_workspace_active(i:i32)->i32 = "sangui_shm_panel_workspace_active"
     fn panel_task_state(i:i32)->i32 = "sangui_shm_panel_task_state"
     fn panel_task_hit(h:u64,i:i32,x:i32,w:i32) = "sangui_shm_panel_task_hit"

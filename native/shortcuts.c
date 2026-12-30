@@ -141,8 +141,8 @@ int shortcuts_fetch_fd(int fd,ShortcutSnapshot*out){
 int shortcuts_fetch(ShortcutSnapshot*out){
  if(!out)return -1;
  memset(out,0,sizeof *out);
- const char*sig=getenv("HYPRLAND_INSTANCE_SIGNATURE"),*runtime=getenv("XDG_RUNTIME_DIR"),*niri=getenv("NIRI_SOCKET");
- if(!sig||!*sig||!runtime||runtime[0]!='/'||(niri&&*niri))return -1;
+ const char*sig=getenv("HYPRLAND_INSTANCE_SIGNATURE"),*runtime=getenv("XDG_RUNTIME_DIR"),*niri=getenv("NIRI_SOCKET"),*mango=getenv("MANGO_INSTANCE_SIGNATURE");
+ if(!sig||!*sig||!runtime||runtime[0]!='/'||(niri&&*niri)||(mango&&*mango))return -1;
  for(const char*p=sig;*p;p++)if(!g_ascii_isalnum(*p)&&*p!='_'&&*p!='-'&&*p!='.')return -1;
  if(!strcmp(sig,".")||!strcmp(sig,".."))return -1;
  struct sockaddr_un a={.sun_family=AF_UNIX};

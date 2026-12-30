@@ -1609,7 +1609,7 @@ static int pointer_role(struct host*s){
  if(s->mode==1){if(s->start_scroll_drag)return POINTER_GRABBING;if(z==92)return POINTER_GRAB;if(z==90||z==91||(z>=100&&z<644&&z-100<s->folder_count+s->result_count))return POINTER_HAND;return POINTER_DEFAULT;}
  if(s->mode==2){int fy=runner_bottom(s)?s->height-60:0;return z>=200||in_rect(x,y,s->width-52,fy+18,36,24)?POINTER_HAND:POINTER_DEFAULT;}
  if(s->mode==0&&z>=1000){int i=(z-1000)/128;if(i>=s->module_count)return POINTER_DEFAULT;
-   int id=s->module_id[i];return id==M_START||id==M_RUNNER||id==M_TASKS||id==M_TRAY||id==M_WORKSPACES||id==M_SETTINGS||(id==M_LANGUAGE&&s->display&&ipc_keyboard_layout_cycle_can())||id==M_AGENT_HUB||id==M_CLIPBOARD||id==M_CLOCK||(id>=M_CPU&&id<=M_RESOURCES)||id==M_CONTROLS||(id==M_WEATHER&&s->module_w[i]>=24)||id>=M_PLUGIN?POINTER_HAND:POINTER_DEFAULT;}
+   int id=s->module_id[i];return id==M_START||id==M_RUNNER||id==M_TASKS||id==M_TRAY||(id==M_WORKSPACES&&!ipc_workspace_read_only())||id==M_SETTINGS||(id==M_LANGUAGE&&s->display&&ipc_keyboard_layout_cycle_can())||id==M_AGENT_HUB||id==M_CLIPBOARD||id==M_CLOCK||(id>=M_CPU&&id<=M_RESOURCES)||id==M_CONTROLS||(id==M_WEATHER&&s->module_w[i]>=24)||id>=M_PLUGIN?POINTER_HAND:POINTER_DEFAULT;}
  if(s->mode==4||s->mode==5||s->mode==6||s->mode==8)return z>=0?POINTER_HAND:POINTER_DEFAULT;
  return POINTER_DEFAULT;
 }
@@ -2231,8 +2231,8 @@ static const struct wl_seat_listener seat_listener = { .capabilities = seat_caps
 static void shm_format(void *d, struct wl_shm *shm, uint32_t format) { (void)d; (void)shm; (void)format; }
 static const struct wl_shm_listener shm_listener = { .format = shm_format };
 static bool preview_capable(const struct host*s){
- const char*hypr=getenv("HYPRLAND_INSTANCE_SIGNATURE"),*niri=getenv("NIRI_SOCKET");
- return s&&s->display&&s->shm&&hypr&&*hypr&&(!niri||!*niri)&&s->preview_foreign_global&&s->preview_mapping_global&&s->preview_export_global;
+ const char*hypr=getenv("HYPRLAND_INSTANCE_SIGNATURE"),*niri=getenv("NIRI_SOCKET"),*mango=getenv("MANGO_INSTANCE_SIGNATURE");
+ return s&&s->display&&s->shm&&hypr&&*hypr&&(!niri||!*niri)&&(!mango||!*mango)&&s->preview_foreign_global&&s->preview_mapping_global&&s->preview_export_global;
 }
 static void global(void *d, struct wl_registry *reg, uint32_t name, const char *iface, uint32_t version) {
     struct host *s = d;
@@ -4088,6 +4088,7 @@ int32_t sangui_shm_panel_string(int32_t kind,int32_t row,uint8_t*out,uint64_t ca
  const char*t=kind==0?ipc_label(row):kind==1?ipc_wm_layout():kind==2?ipc_layout():kind==3?taskbar_title(row):kind==4?cfg_sdk_plugin_text(row):"";
  size_t n=t?strlen(t):0;if(n>cap||!g_utf8_validate(t?t:"",n,NULL))return 0;if(n)memcpy(out,t,n);return (int32_t)n;
 }
+int32_t sangui_shm_panel_workspace_read_only(void){return ipc_workspace_read_only();}
 int32_t sangui_shm_panel_workspace_active(int32_t i){return ipc_active(i);}
 int32_t sangui_shm_panel_task_state(int32_t i){return taskbar_windows(i)|(taskbar_active(i)?256:0)|(taskbar_attention(i)?512:0);}
 void sangui_shm_panel_task_hit(uint64_t h,int32_t i,int32_t x,int32_t w){struct host*s=host(h);if(s->task_hit_count<TASKBAR_LIMIT){struct task_hit*t=&s->task_hits[s->task_hit_count++];t->x=x;t->w=w;snprintf(t->key,sizeof t->key,"%s",taskbar_key(i));}}
@@ -4220,7 +4221,7 @@ int32_t sangui_shm_panel_click(uint64_t h){
    if(id==M_WEATHER){if(w<24)return 0;s->popup_x=s->module_x[i]+w/2;return 77;}
    if(id==M_CLIPBOARD){s->popup_x=s->module_x[i]+w/2;return 72;}
    if(id==M_CONTROLS&&sangui_shm_cc_panel_hit(h)){s->popup_x=s->click_x;return 83;}
-   if(id==M_WORKSPACES&&dx>=4){int j=(dx-4)/36;if(j<ipc_count())ipc_focus(j);}
+   if(id==M_WORKSPACES&&!ipc_workspace_read_only()&&dx>=4){int j=(dx-4)/36;if(j<ipc_count())ipc_focus(j);}
    
    if(id>=M_PLUGIN)plugin_panel_click(cfg_module_name(id),cfg_plugin_label(id));
    return 0;
@@ -4250,6 +4251,7 @@ int32_t sangui_shm_popup_center(uint64_t h,int32_t mode){
 }
 static int module_pos(int id){for(int i=0;i<cfg_nmodules();i++)if(id>=10000?cfg_instance(i)==id:cfg_module(i)==id)return i;return -1;}
 static const char*module_title(int id){
+ if(id==M_WORKSPACES&&ipc_workspace_read_only())return "Tags (read-only)";
  if(id==M_CONTROLS)return "Device controls";if(id==M_WEATHER)return "Weather forecast";
  const char*n[]={NULL,"Workspaces","Start","Open windows","Window layout","Keyboard language","Clock","Settings","System tray","Flexible space","Screenshot","Quick run","Agent Hub","Clipboard history"};
  if(id==M_RESOURCES)return "Resources";

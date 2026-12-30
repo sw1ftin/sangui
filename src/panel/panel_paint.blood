@@ -132,7 +132,7 @@ priv fn panel_paint_module(h:u64,s:PanelSpec,x:i32,w:i32,d:PanelData) needs {Shm
         if d.workspaces==0 {panel_center(h,"—",Rect{x:x,y:0,w:w,h:height},13,0,muted)}
         let a=0i32;while a<d.workspaces&&a*36+34<=w {
             let xx=x+4+a*36;let active=ShmHost.panel_workspace_active(a)!=0
-            ShmHost.paint_round(h,xx,4,32,height-8,20,if active {accent} else if panel_hot(h,xx,4,32,height-8) {panel_focus_color(h,card)} else {card})
+            ShmHost.paint_round(h,xx,4,32,height-8,20,if active {accent} else if ShmHost.panel_workspace_read_only()==0&&panel_hot(h,xx,4,32,height-8) {panel_focus_color(h,card)} else {card})
             panel_center(h,panel_string(0,a),Rect{x:xx,y:4,w:32,h:height-8},14,1,if active {ShmHost.color(9)} else {fg});a=a+1
         }
     } else if id==2||id==11 {

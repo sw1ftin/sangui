@@ -1,10 +1,14 @@
 namespace sangui
 
 test "detect Niri and Hyprland without guessing" {
-    assert detect_compositor(true, false) == .Niri
-    assert detect_compositor(false, true) == .Hyprland
-    assert detect_compositor(false, false) == .Unknown
-    assert detect_compositor(true, true) == .Unknown
+    assert detect_compositor(true, false, false) == .Niri
+    assert detect_compositor(false, true, false) == .Hyprland
+    assert detect_compositor(false, false, false) == .Unknown
+    assert detect_compositor(true, true, false) == .Unknown
+    assert detect_compositor(false, false, true) == .Mango
+    assert detect_compositor(true, false, true) == .Unknown
+    assert detect_compositor(false, true, true) == .Unknown
+    assert detect_compositor(true, true, true) == .Unknown
 }
 
 test "wall clock is zero padded" {
