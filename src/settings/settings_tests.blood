@@ -82,3 +82,10 @@ test "Physical Displays is an embedded native editor without a generic Open acti
     for i in 2..6 {assert rows[i].kind==KIND_ACTION&&rows[i].code==390+i.to_i32()}
     assert rows[6].code==398&&rows[6].kind==KIND_ACTION&&rows[7].code==396&&rows[8].code==397
 }
+
+test "Gaming exports only two explicit actions" {
+    let rows=setting_slots(47,180,0,0)
+    assert rows.len()==2&&rows[0].code==410&&rows[1].code==411
+    assert rows[0].kind==KIND_ACTION&&rows[1].kind==KIND_ACTION
+    assert host_settings_total(47,false,0,0)==2
+}

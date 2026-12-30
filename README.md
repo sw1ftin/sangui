@@ -245,6 +245,10 @@ Open Settings → Displays to see the compositor's monitor arrangement. Drag one
 
 The optional wlr-output-management protocol is required for editing; unsupported or incomplete state is shown without applying changes. No compositor configuration files are rewritten. `sangui display` remains a standalone read-only inspector. See [display safety](docs/display-transactions.md) for the transaction details.
 
+### Gaming (Hyprland)
+
+Settings → Network & Devices → Gaming can export an optional focused-game pointer confinement rule for fullscreen and maximized games. Review and manually include the generated Lua file; Sangui never edits or reloads your compositor configuration. See [Gaming](docs/gaming.md) for the module path and exact per-game matches.
+
 ### Input devices (read-only)
 
 Run `sangui input` to inspect Hyprland's pointer devices, keyboard keymaps and
