@@ -26,7 +26,7 @@ jobs:
       SOURCE_TAG: v0.0.50 # test package version only; no tag is created
       SOURCE_COMMIT: 138d0f8b0b0d80faf9e78935ef5f94d60424562f
       RAW_SOURCE_SHA256: 8bb3bf1c9a8b8bda2afb792b8fd08070d9410283b944705293931960ed6d33aa
-      SOURCE_SHA256: 881d52b7c29d5d568ec140810b4c1db378dbb340c1ee9014e8f47f165150f409
+      SOURCE_SHA256: eebf6b5276fe9b8133f77eda9370510b300b904d1987ca9bfd554e740e246a75
     steps:
       - name: Provision official Arch build and verification tools
         run: |
@@ -66,30 +66,49 @@ jobs:
           # Normalize only the top-level name and metadata to satisfy the existing numeric-root validator.
           # Keep every file's bytes and mode; the independently generated normalized SHA is pinned.
           python3 - candidate.tar.gz "$archive" "sangui-$SOURCE_COMMIT" "sangui-${SOURCE_TAG#v}" <<'PYTHON'
-          import gzip
+          import binascii
+          import os
+          import struct
           import sys
           import tarfile
 
           incoming, outgoing, root, target = sys.argv[1:]
           seen = set()
-          with tarfile.open(incoming, 'r:gz') as source, open(outgoing, 'xb') as raw:
-              with gzip.GzipFile(filename='', mode='wb', fileobj=raw, mtime=0, compresslevel=0) as compressed:
-                  with tarfile.open(fileobj=compressed, mode='w', format=tarfile.GNU_FORMAT) as result:
-                      for member in source:
-                          name = member.name.rstrip('/')
-                          parts = name.split('/')
-                          if (parts[0] != root or any(p in ('', '.', '..') for p in parts)
-                                  or name in seen or not (member.isdir() or member.isfile())
-                                  or (name == root and not member.isdir())):
-                              raise SystemExit('invalid candidate source member')
-                          seen.add(name)
-                          entry = tarfile.TarInfo('/'.join([target, *parts[1:]]))
-                          entry.type = member.type
-                          entry.mode = member.mode
-                          entry.size = member.size
-                          result.addfile(entry, source.extractfile(member) if member.isfile() else None)
+          tar_path = outgoing + '.tar'
+          with tarfile.open(incoming, 'r:gz') as source, open(tar_path, 'xb') as raw:
+              with tarfile.open(fileobj=raw, mode='w', format=tarfile.GNU_FORMAT) as result:
+                  for member in source:
+                      name = member.name.rstrip('/')
+                      parts = name.split('/')
+                      if (parts[0] != root or any(p in ('', '.', '..') for p in parts)
+                              or name in seen or not (member.isdir() or member.isfile())
+                              or (name == root and not member.isdir())):
+                          raise SystemExit('invalid candidate source member')
+                      seen.add(name)
+                      entry = tarfile.TarInfo('/'.join([target, *parts[1:]]))
+                      entry.type = member.type
+                      entry.mode = member.mode
+                      entry.size = member.size
+                      result.addfile(entry, source.extractfile(member) if member.isfile() else None)
           if root not in seen or len(seen) < 2:
               raise SystemExit('missing candidate source root')
+          # Fixed RFC 1952 header and RFC 1951 stored blocks, independent of zlib's
+          # version-specific stored-block boundaries and compressor metadata.
+          crc = size = 0
+          with open(tar_path, 'rb') as source, open(outgoing, 'xb') as output:
+              output.write(bytes.fromhex('1f8b08000000000000ff'))
+              chunk = source.read(65535)
+              while chunk:
+                  following = source.read(65535)
+                  n = len(chunk)
+                  output.write(bytes([0 if following else 1]))
+                  output.write(struct.pack('<HH', n, n ^ 0xffff))
+                  output.write(chunk)
+                  crc = binascii.crc32(chunk, crc)
+                  size += n
+                  chunk = following
+              output.write(struct.pack('<II', crc, size & 0xffffffff))
+          os.unlink(tar_path)
           PYTHON
           printf '%s  %s\n' "$SOURCE_SHA256" "$archive" | sha256sum -c -
           bash "$WORKSPACE/packaging/arch/prepare-compiler-ci.sh" "$HOME/work/compiler"
