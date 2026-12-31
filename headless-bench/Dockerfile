@@ -1,6 +1,8 @@
 FROM docker.io/library/archlinux@sha256:2ae190ae22928877ca9c8c3b6f4843db3462597fea2c376958402e05715f731c
 # Installation is isolated to the build stage; no runner filesystem or credentials mounted.
-RUN set -eux; pacman-conf SigLevel | grep -qw Required; pacman -Syu --noconfirm --needed \
+RUN set -eux; printf '[options]\nArchitecture = auto\nSigLevel = Required DatabaseOptional TrustedOnly\n[core]\nInclude = /etc/pacman.d/mirrorlist\n[extra]\nInclude = /etc/pacman.d/mirrorlist\n' > /tmp/bench-pacman.conf; \
+    pacman-conf --config /tmp/bench-pacman.conf --repo extra SigLevel; \
+    pacman --config /tmp/bench-pacman.conf -Syu --noconfirm --needed \
     noctalia sway swaybg grim foot python python-pillow mesa libglvnd dbus curl ca-certificates \
     cairo glib2 json-c gdk-pixbuf2 librsvg libxkbcommon libsecret ttf-dejavu hicolor-icon-theme; \
     test "$(pacman -Q noctalia)" = 'noctalia 5.8.0-1'; \
