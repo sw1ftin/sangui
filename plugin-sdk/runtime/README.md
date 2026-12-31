@@ -1,6 +1,6 @@
 # Blood-native Plugin Host
 
-The production-target runtime is independent of the Python development reference and uses Blood 0.0.26, the system's bubblewrap and glibc. There is no Python, libseccomp, GUI toolkit, GPU, shell, or third-party language runtime dependency in its binary. It remains a standalone package, off by default; the actual shell must not enable execution until both live isolation and sandboxed sample invocation pass on the target system.
+The production-target runtime is independent of the Python development reference and uses Blood 0.0.28, the system's bubblewrap and glibc. There is no Python, libseccomp, GUI toolkit, GPU, shell, or third-party language runtime dependency in its binary. It remains a standalone package, off by default; the actual shell must not enable execution until both live isolation and sandboxed sample invocation pass on the target system.
 
 ## Build and verify
 

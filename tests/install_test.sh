@@ -27,7 +27,7 @@ case "$name" in
     clang) [[ $1 == -I/usr/include/test-multiarch ]] ;;
     blood)
         if [[ $1 == build ]]; then
-            [[ $BLOOD_TOOLCHAIN == 0.0.26 ]]
+            [[ $BLOOD_TOOLCHAIN == 0.0.28 ]]
             if [[ ${TEST_FAIL:-0} == 1 ]]; then exit 7; fi
             if [[ -n ${BLOOD_CC:-} ]]; then "$BLOOD_CC" -v; fi
             printf '#!/bin/sh\n' > "${@: -1}"

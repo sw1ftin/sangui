@@ -10,7 +10,7 @@ license=('WTFPL AND MIT AND BSD-3-Clause AND HPND-sell-variant AND Unicode-3.0 A
 depends=('glibc' 'cairo' 'freetype2' 'fontconfig' 'wayland' 'libxkbcommon' 'glib2' 'json-c' 'gdk-pixbuf2'
          'librsvg' 'ttf-dejavu' 'hicolor-icon-theme' 'shared-mime-info' 'pam')
 # The project pins this compiler ABI. Upgrade the pin with Sangui, not independently.
-makedepends=('blood-lang=0.0.26' 'clang' 'lld' 'curl' 'libsecret')
+makedepends=('blood-lang=0.0.28' 'clang' 'lld' 'curl' 'libsecret')
 checkdepends=('python' 'python-pillow' 'desktop-file-utils' 'ffmpeg')
 # Blood release outputs have no debugging information; do not emit an empty split package.
 options=('!debug')
@@ -49,11 +49,11 @@ build() (
   # Never invoke the toolchain installer or download anything during compilation.
   local _version
   _version=$(blood --version)
-  [[ $_version == 'blood 0.0.26' || $_version == 'blood 0.0.26 '* ]] || {
-    echo 'Sangui requires Blood 0.0.26' >&2
+  [[ $_version == 'blood 0.0.28' || $_version == 'blood 0.0.28 '* ]] || {
+    echo 'Sangui requires Blood 0.0.28' >&2
     return 1
   }
-  export BLOOD_TOOLCHAIN=0.0.26 BLOOD_CPU=generic
+  export BLOOD_TOOLCHAIN=0.0.28 BLOOD_CPU=generic
   XDG_CACHE_HOME=$(mktemp -d /tmp/sangui-aur-cache.XXXXXX) || return 1
   export XDG_CACHE_HOME
   trap 'rm -rf -- "$XDG_CACHE_HOME"' EXIT
@@ -110,7 +110,7 @@ check() (
   export XDG_CACHE_HOME
   trap 'rm -rf -- "$XDG_CACHE_HOME"' EXIT
   # Root discovery includes Pulse Lock tests; the nested plugin host is independent.
-  export BLOOD_TOOLCHAIN=0.0.26 BLOOD_CPU=generic
+  export BLOOD_TOOLCHAIN=0.0.28 BLOOD_CPU=generic
   blood test --engine vm
   (cd plugin-sdk/runtime && blood test --engine vm)
   env -u WAYLAND_DISPLAY python tests/preview.py ./sangui

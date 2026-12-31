@@ -2,15 +2,15 @@
 
 A push of an exact `vX.Y.Z` tag (at most nine digits per component) whose commit is already in `main` triggers the release workflow. Pre-1.0 tags are published as GitHub prereleases. The workflow never releases commits from a pull request or from manual dispatches. Changes to release tooling, tests or release notes on `main` automatically run a build-only check for v0.0.1. A manual run in Actions → Release → Run workflow (or `gh workflow run release.yml --ref main -f version=v0.0.1` with an authenticated maintainer account) also builds and uploads temporary test artifacts without publishing anything. GitHub ignores path filters on tag pushes.
 
-The runner uses the immutable Blood v0.0.26 release archive and the SHA-256 digest published by GitHub. The complete Blood workspace policy suite runs in the VM with cached verdicts disabled. Both application binaries are built and smoke-tested with actual native headless rendering (including bundled wallpaper lookup), staged in a versioned archive and accompanied by `SHA256SUMS`. No privileged installation, configuration changes or real PAM authentication take place.
+The runner uses the immutable Blood v0.0.28 release archive and the SHA-256 digest published by GitHub. The complete Blood workspace policy suite runs in the VM with cached verdicts disabled. Both application binaries are built and smoke-tested with actual native headless rendering (including bundled wallpaper lookup), staged in a versioned archive and accompanied by `SHA256SUMS`. No privileged installation, configuration changes or real PAM authentication take place.
 
-For a local equivalent, install the distribution's native build dependencies (including Clang 16+, LLD, PAM headers and Pillow), download the [official Blood release](https://github.com/anomalyco/blood/releases/tag/v0.0.26), and run the following from the checked-out Sangui repository:
+For a local equivalent, install the distribution's native build dependencies (including Clang 16+, LLD, PAM headers and Pillow), download the [official Blood release](https://github.com/anomalyco/blood/releases/tag/v0.0.28), and run the following from the checked-out Sangui repository:
 
 ```sh
-printf '%s  %s\n' '48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6' blood-0.0.26-linux-x86_64.tar.gz | sha256sum --check
-mkdir -p /tmp/blood-0.0.26
-tar -xzf blood-0.0.26-linux-x86_64.tar.gz -C /tmp/blood-0.0.26
-bash scripts/build-release.sh v0.0.1 /tmp/blood-0.0.26 /tmp/sangui-release
+printf '%s  %s\n' '6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b' blood-0.0.28-linux-x86_64.tar.gz | sha256sum --check
+mkdir -p /tmp/blood-0.0.28
+tar -xzf blood-0.0.28-linux-x86_64.tar.gz -C /tmp/blood-0.0.28
+bash scripts/build-release.sh v0.0.1 /tmp/blood-0.0.28 /tmp/sangui-release
 (cd /tmp/sangui-release && sha256sum --check SHA256SUMS)
 ```
 

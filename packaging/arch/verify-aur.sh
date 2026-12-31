@@ -24,7 +24,7 @@ version=${BASH_REMATCH[1]}
 for cmd in makepkg namcap pacman blood clang pkg-config ffmpeg python3 desktop-file-validate bsdtar readelf; do
   command -v "$cmd" >/dev/null || { echo "Missing prepared dependency: $cmd" >&2; exit 1; }
 done
-[[ $(pacman -Q blood-lang) =~ ^blood-lang\ 0\.0\.26-[0-9]+$ ]] || { echo 'Expected reviewed installed blood-lang 0.0.26 package' >&2; exit 1; }
+[[ $(pacman -Q blood-lang) =~ ^blood-lang\ 0\.0\.28-[0-9]+$ ]] || { echo 'Expected reviewed installed blood-lang 0.0.28 package' >&2; exit 1; }
 python3 -c 'from PIL import Image, ImageChops'
 pkg-config --exists libcurl libsecret-1
 # Inputs and dependencies are already verified and provisioned. Do not fetch or

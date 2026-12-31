@@ -39,7 +39,7 @@ with tempfile.TemporaryDirectory() as work:
     cc=shutil.which('clang') or shutil.which('cc')
     assert cc
     executable('clang',f'#!/usr/bin/env bash\nexec "{cc}" "$@"\n')
-    executable('blood','#!/usr/bin/env bash\nset -eu\nif [[ $* == --version ]]; then echo "blood 0.0.26 (fixture)"; else [[ $# == 5 && $1 == build && $2 == --release && $3 == --frozen && $4 == -o ]]; "${BLOOD_CC:-clang}" marker.c -o "$5"; fi\n')
+    executable('blood','#!/usr/bin/env bash\nset -eu\nif [[ $* == --version ]]; then echo "blood 0.0.28 (fixture)"; else [[ $# == 5 && $1 == build && $2 == --release && $3 == --frozen && $4 == -o ]]; "${BLOOD_CC:-clang}" marker.c -o "$5"; fi\n')
     out=root/'recipe'
     env=dict(os.environ,PATH=str(tools)+os.pathsep+os.environ['PATH'])
     env.pop('BLOOD_CC',None)

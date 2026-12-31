@@ -10,7 +10,7 @@ required. Source licensed under the repository WTFPL.
 
 ## Build and validate
 
-With Blood 0.0.26, clang/lld, and a C compiler:
+With Blood 0.0.28, clang/lld, and a C compiler:
 
 ```sh
 cd benchmarks/live-compare

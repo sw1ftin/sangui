@@ -85,28 +85,28 @@ jobs:
         run: |
           set -euo pipefail
           compiler=/home/sangui-package-ci/work/compiler
-          package="$compiler/out/blood-lang-0.0.26-1-x86_64.pkg.tar.zst"
+          package="$compiler/out/blood-lang-0.0.28-1-x86_64.pkg.tar.zst"
           [[ -f $package && ! -L $package && $(stat -c %s "$package") -le 2147483648 ]]
           read -r digest recorded < "$compiler/compiler-package.sha256"
           [[ $digest =~ ^[0-9a-f]{64}$ && $recorded == "$package" ]]
           # Freeze the locally built package in a root-owned container-only file.
           vetted=$(mktemp -d /tmp/sangui-compiler.XXXXXX)
-          install -m 600 "$package" "$vetted/blood-lang-0.0.26-1-x86_64.pkg.tar.zst"
-          package="$vetted/blood-lang-0.0.26-1-x86_64.pkg.tar.zst"
+          install -m 600 "$package" "$vetted/blood-lang-0.0.28-1-x86_64.pkg.tar.zst"
+          package="$vetted/blood-lang-0.0.28-1-x86_64.pkg.tar.zst"
           printf '%s  %s\n' "$digest" "$package" | sha256sum -c -
           # Validate types, paths, modes, links and extended metadata on the root-owned
           # frozen copy, not only the unprivileged builder's manifest. Bounded decode.
           (ulimit -f 2097152; zstd -dc -- "$package" > "$vetted/compiler.tar")
           python3 "$GITHUB_WORKSPACE/packaging/arch/verify-compiler-archive.py" "$vetted/compiler.tar"
           rm -- "$vetted/compiler.tar"
-          [[ $(pacman -Qp "$package") == 'blood-lang 0.0.26-1' ]]
+          [[ $(pacman -Qp "$package") == 'blood-lang 0.0.28-1' ]]
           pacman -U --noconfirm "$package"
           # The installed compiler is never executed as root.
           setpriv --reuid="$(id -u sangui-package-ci)" --regid="$(id -g sangui-package-ci)" \
             --init-groups --no-new-privs env -i HOME=/home/sangui-package-ci USER=sangui-package-ci \
             PATH=/usr/bin:/bin LANG=C.UTF-8 bash -euc '
               version=$(blood --version)
-              [[ $version == "blood 0.0.26" || $version == "blood 0.0.26 "* ]]
+              [[ $version == "blood 0.0.28" || $version == "blood 0.0.28 "* ]]
             '
 
       - name: Build, check and inspect Sangui as an unprivileged user
