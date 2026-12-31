@@ -17,8 +17,8 @@ A native, customizable Wayland desktop shell with a Blood event loop and layout 
 
 ```sh
 sudo pacman -S --needed base-devel clang lld git wayland cairo freetype2 fontconfig libxkbcommon glib2 json-c gdk-pixbuf2 librsvg ttf-dejavu hicolor-icon-theme
-# Install Blood 0.0.26 using https://github.com/anomalyco/blood#readme
-blood toolchain install 0.0.26
+# Install Blood 0.0.28 using https://github.com/anomalyco/blood#readme
+blood toolchain install 0.0.28
 unset BLOOD_CC
 blood test
 blood check

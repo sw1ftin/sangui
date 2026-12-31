@@ -14,7 +14,7 @@ blood_dist=$(realpath -- "$2")
 out=$(realpath -m -- "$3")
 blood="$blood_dist/blood"
 [[ -x $blood ]] || { echo "Missing compiler: $blood" >&2; exit 1; }
-[[ $("$blood" --version) == 'blood 0.0.26 '* ]] || { echo 'Blood 0.0.26 is required' >&2; exit 1; }
+[[ $("$blood" --version) == 'blood 0.0.28 '* ]] || { echo 'Blood 0.0.28 is required' >&2; exit 1; }
 
 python=${PYTHON:-python3}
 for tool in clang pkg-config "$python"; do
@@ -55,7 +55,7 @@ WRAPPER
 chmod 755 "$work/clang"
 export BLOOD_CC="$work/clang"
 export BLOOD_CPU=generic
-export BLOOD_TOOLCHAIN=0.0.26
+export BLOOD_TOOLCHAIN=0.0.28
 export BLOOD_JOBS=${BLOOD_JOBS:-2}
 export BLOOD_NO_VERDICT_CACHE=1
 export PATH="$blood_dist:$PATH"

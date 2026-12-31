@@ -135,7 +135,7 @@ sangui_install() {
         echo 'Experimental distro: dependency mappings are version-specific; see README for tested releases.'
     fi
     if ((!skip)); then printf 'Dependencies:'; printf ' %q' sudo "${deps[@]}"; printf '\n'; fi
-    echo 'Build: Blood 0.0.26 (Clang 16+), configure includes from pkg-config.'
+    echo 'Build: Blood 0.0.28 (Clang 16+), configure includes from pkg-config.'
     printf 'Install: %s/.local/bin/sangui, resources in %s\n' "$HOME" "$data_home"
     if ((dry)); then return; fi
 
@@ -166,7 +166,7 @@ sangui_install() {
     printf -v quoted_work "%q" "$work"
     trap "rm -rf -- $quoted_work" EXIT
     unset BLOOD_CC
-    # Blood 0.0.26 accepts a clang wrapper via BLOOD_CC. Resolve
+    # Blood accepts a clang wrapper via BLOOD_CC. Resolve
     # multiarch headers rather than altering the checked-in manifest.
     cat >"$work/clang" <<'WRAPPER'
 #!/usr/bin/env bash
@@ -181,8 +181,8 @@ WRAPPER
     chmod 755 "$work/clang"
     export SANGUI_CLANG="$(command -v clang)"
     export BLOOD_CC="$work/clang"
-    "$blood_bin" toolchain install 0.0.26 || return $?
-    BLOOD_TOOLCHAIN=0.0.26 "$blood_bin" build --release -o "$work/sangui" || return $?
+    "$blood_bin" toolchain install 0.0.28 || return $?
+    BLOOD_TOOLCHAIN=0.0.28 "$blood_bin" build --release -o "$work/sangui" || return $?
 
     # Publish in this shell, not a child subshell. A signal received during a
     # foreground rename is handled before EXIT cleanup and the caller returns.

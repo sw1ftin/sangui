@@ -1,7 +1,7 @@
 Package {
     name: "sangui-config-fixture"
     version: "0.1.0"
-    toolchain: "0.0.26"
+    toolchain: "0.0.28"
     caps: []
     ffi: .Some { value: Ffi {
         symbols: ["cfg_*", "fixture_*", "sangui_shm_cfg_*", "setting_*", "sangui_shm_settings_policy_*", "sangui_shm_settings_clock_seconds"]
