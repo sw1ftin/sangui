@@ -175,7 +175,8 @@ def proof(path, label):
     emit('SCREEN', {'label':label,'png_b64':base64.b64encode(path.read_bytes()).decode('ascii')})
 
 def changed(a,b,region):
-    diff=ImageChops.difference(a.crop(region),b.crop(region)).convert('L')
+    red,green,blue=ImageChops.difference(a.crop(region),b.crop(region)).split()
+    diff=ImageChops.lighter(ImageChops.lighter(red,green),blue)
     return sum(diff.histogram()[12:])
 
 def find_windows(node):
@@ -274,11 +275,11 @@ def trial(name, index):
                 for key, wanted in [('bar.main.start',['launcher']),('bar.main.center',[]),('bar.main.end',['clock'])]:
                     if tomllib.loads('v='+effective[key])['v'] != wanted:
                         raise RuntimeError(f'effective config mismatch: {key}')
-                for key, wanted in [('shell.setup_wizard_enabled','false'),('shell.offline_mode','true'),
-                                    ('shell.clipboard_enabled','false'),('wallpaper.enabled','false'),
-                                    ('system.monitor.enabled','false'),('bar.main.position','bottom'),
-                                    ('bar.main.thickness','40'),('bar.main.reserve_space','true'),('shell.launcher.layout','simple')]:
-                    if effective[key].strip('"') != wanted:
+                for key, wanted in [('shell.setup_wizard_enabled',False),('shell.offline_mode',True),
+                                    ('shell.clipboard_enabled',False),('wallpaper.enabled',False),
+                                    ('system.monitor.enabled',False),('bar.main.position','bottom'),
+                                    ('bar.main.thickness',40),('bar.main.reserve_space',True),('shell.launcher.layout','simple')]:
+                    if tomllib.loads('v='+effective[key])['v'] != wanted:
                         raise RuntimeError(f'effective config mismatch: {key}')
             live_tree=json.loads(run(['swaymsg','-t','get_tree','-r'],env))
             live_windows=find_windows(live_tree)
