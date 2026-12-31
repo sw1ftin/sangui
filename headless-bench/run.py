@@ -115,37 +115,45 @@ def pidstat(pid):
     try:
         f = (P('/proc')/str(pid)/'stat').read_text()
         v = f[f.rfind(')')+2:].split()
-        return int(v[1]), int(v[3]), int(v[19]), int(v[11])+int(v[12])
+        return int(v[1]), int(v[3]), int(v[19]), int(v[11])+int(v[12]), v[0]
     except (OSError, ValueError, IndexError):
         return None
 
 def proc_sample(root):
     stats = {int(p.name): pidstat(int(p.name)) for p in P('/proc').iterdir() if p.name.isdigit()}
     stats = {p:v for p,v in stats.items() if v is not None}
-    if root not in stats:
-        raise RuntimeError(f'missing process root {root}')
+    if root not in stats or stats[root][4] in ('Z','X','x'):
+        raise RuntimeError(f'missing or dead process root {root}')
     members = {root} | {p for p,v in stats.items() if v[1] == root}
     while True:
         children = {p for p,v in stats.items() if v[0] in members}
         if children <= members:
             break
         members |= children
+    # Zombies have no address space; smaps_rollup reports ESRCH. Never
+    # discard a live process, and track dead identities for CPU stability.
+    dead=sorted((p,stats[p][2]) for p in members if stats[p][4] in ('Z','X','x'))
+    members={p for p in members if stats[p][4] not in ('Z','X','x')}
     mem = [0,0]
     ticks = 0
     identities = []
     for p in sorted(members):
         v = stats[p]
+        try:
+            rollup=(P('/proc')/str(p)/'smaps_rollup').read_text()
+        except OSError as exc:
+            raise RuntimeError(f'live PID {p} state={v[4]} smaps_rollup read failed: {exc}; now={pidstat(p)}') from exc
         f = dict((line.split(':',1)[0], line.split(':',1)[1].strip().split()[0])
-                 for line in (P('/proc')/str(p)/'smaps_rollup').read_text().splitlines()
+                 for line in rollup.splitlines()
                  if line.startswith(('Pss:', 'Rss:')))
         fresh = pidstat(p)
-        if fresh is None or fresh[2] != v[2]:
+        if fresh is None or fresh[2] != v[2] or fresh[4] in ('Z','X','x'):
             raise RuntimeError('process changed during sampling')
         identities.append((p,v[2]))
         mem[0] += int(f['Pss'])
         mem[1] += int(f['Rss'])
         ticks += fresh[3]
-    return {'at':time.monotonic(), 'members':identities, 'ticks':ticks, 'pss_kib':mem[0], 'rss_kib':mem[1]}
+    return {'at':time.monotonic(), 'members':identities, 'dead':dead, 'ticks':ticks, 'pss_kib':mem[0], 'rss_kib':mem[1]}
 
 def measure(shell, compositor, env, scenario, label):
     start = time.monotonic()
@@ -158,8 +166,9 @@ def measure(shell, compositor, env, scenario, label):
         first,last = samples[0],samples[-1]
         stable = all(s['members']==first['members'] for s in samples)
         # Do not silently drop races or churn. Steady state only.
-        cpu = (last['ticks']-first['ticks']) / HZ / (last['at']-first['at']) * 100 if stable else None
-        emit('RESULT',{'trial':label,'scenario':scenario,'kind':kind,'stable':stable,
+        cpu_stable=stable and all(s['dead']==first['dead'] for s in samples) and last['ticks']>=first['ticks']
+        cpu = (last['ticks']-first['ticks']) / HZ / (last['at']-first['at']) * 100 if cpu_stable else None
+        emit('RESULT',{'trial':label,'scenario':scenario,'kind':kind,'stable':stable,'cpu_stable':cpu_stable,
              'pss_kib':statistics.median(s['pss_kib'] for s in samples) if stable else None,
              'rss_kib':statistics.median(s['rss_kib'] for s in samples) if stable else None,
              'cpu_core_pct':cpu,'samples':samples})
