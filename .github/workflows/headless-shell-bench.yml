@@ -1,0 +1,59 @@
+name: Disposable headless shell comparison
+on:
+  push:
+    branches: [verify/headless-shell-bench]
+    paths:
+      - '.github/workflows/headless-shell-bench.yml'
+      - 'headless-bench/**'
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.repository == 'sw1ftin/sangui' && github.ref == 'refs/heads/verify/headless-shell-bench'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Provision, compare and seal proof
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          proof="$RUNNER_TEMP/headless-bench.log"
+          image="headless-shell-bench:local"
+          status=0
+          # Only the four reviewed files in this directory enter Docker's context;
+          # no .git, runner workspace credentials, host volumes, or secrets.
+          if docker build --no-cache -t "$image" headless-bench >"$proof" 2>&1; then
+            echo "Provisioning verified."
+            if timeout 720 docker run --rm --network none --cap-drop ALL \
+              --security-opt=no-new-privileges --pids-limit 256 --memory 3g \
+              --read-only --tmpfs /tmp:rw,nosuid,nodev,exec,size=512m \
+              --tmpfs /home/bench:rw,nosuid,nodev,uid=10001,gid=10001,mode=0700 \
+              --user 10001:10001 "$image" >>"$proof" 2>&1; then
+              echo "Trial process completed."
+            else
+              status=1
+              echo "Trial process reported a failure; diagnostics are sealed."
+            fi
+          else
+            status=1
+            echo "Provisioning failed; diagnostics are sealed."
+          fi
+          mkdir -p "$RUNNER_TEMP/headless-proof"
+          gzip -c "$proof" | openssl cms -encrypt -binary -aes-256-gcm -outform DER \
+            -out "$RUNNER_TEMP/headless-proof/proof.cms" headless-bench/public.crt
+          rm -f "$proof"
+          printf '%s\n' "$status" >"$RUNNER_TEMP/headless-proof/status.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sealed-headless-proof
+          path: ${{ runner.temp }}/headless-proof/
+          retention-days: 1
+          if-no-files-found: error
+      - name: Gate
+        shell: bash
+        run: test "$(cat "$RUNNER_TEMP/headless-proof/status.txt")" = 0
