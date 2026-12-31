@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 import tomllib
+import traceback
 from PIL import Image, ImageChops
 
 TRIALS = 3
@@ -305,7 +306,7 @@ def trial(name, index):
                 emit('NA',{'trial':label,'scenario':'launcher_static','reason':repr(e)})
             return True
         except Exception as e:
-            emit('NA',{'trial':label,'scenario':'trial','reason':repr(e)})
+            emit('NA',{'trial':label,'scenario':'trial','reason':repr(e),'traceback':traceback.format_exc()})
             return False
         finally:
             # Stop only processes created for this synthetic trial.

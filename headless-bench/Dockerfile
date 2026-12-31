@@ -7,6 +7,9 @@ RUN set -eux; printf '[options]\nArchitecture = auto\nSigLevel = Required Databa
     cairo glib2 json-c gdk-pixbuf2 librsvg libxkbcommon libsecret ttf-dejavu hicolor-icon-theme; \
     test "$(pacman -Q noctalia)" = 'noctalia 5.8.0-1'; \
     pacman -Q > /opt/package-versions.txt; \
+    getcap /usr/bin/sway; \
+    if test -n "$(getcap /usr/bin/sway)"; then setcap -r /usr/bin/sway; fi; \
+    test -z "$(getcap /usr/bin/sway)"; \
     useradd --create-home --uid 10001 --shell /bin/bash bench; \
     chmod 755 /home/bench
 RUN set -eux; curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
