@@ -1,0 +1,98 @@
+name: Temporary Blood 0.0.30 native parity verification
+
+'on':
+  push:
+    branches: ['verify/blood030-parity']
+
+permissions:
+  contents: read
+
+jobs:
+  parity:
+    if: github.repository == 'sw1ftin/sangui' && github.ref == 'refs/heads/verify/blood030-parity'
+    runs-on: ubuntu-24.04
+    container: ubuntu:24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Provision native Ubuntu dependencies
+        run: |
+          set -euo pipefail
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential clang lld git pkg-config libwayland-dev libcairo2-dev libfreetype-dev libfontconfig1-dev \
+            libxkbcommon-dev libglib2.0-dev libjson-c-dev libgdk-pixbuf-2.0-dev librsvg2-common fonts-dejavu-core fonts-dejavu-mono \
+            hicolor-icon-theme libpam0g-dev curl libcurl4-openssl-dev libsecret-1-dev ca-certificates python3 python3-pil \
+            ffmpeg util-linux passwd dbus tzdata shared-mime-info python-is-python3
+          useradd --create-home --shell /bin/bash sangui-visual-ci
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: d532e2e56fd082c81655201d41baaf5a26e84845
+          persist-credentials: false
+      - name: Build candidate and compare with exact official v0.0.50
+        run: |
+          set -euo pipefail
+          chown -R sangui-visual-ci "$GITHUB_WORKSPACE"
+          setpriv --reuid="$(id -u sangui-visual-ci)" --regid="$(id -g sangui-visual-ci)" \
+            --init-groups --no-new-privs env -i HOME=/home/sangui-visual-ci USER=sangui-visual-ci PATH=/usr/bin:/bin \
+            LANG=C.UTF-8 WORKSPACE="$GITHUB_WORKSPACE" bash -s <<'SCRIPT'
+          set -euo pipefail
+          cd "$WORKSPACE"
+          [[ $(git rev-parse HEAD) == d532e2e56fd082c81655201d41baaf5a26e84845 ]]
+          umask 077
+          work=$(mktemp -d)
+          mkdir "$work/blood" "$work/before" "$work/after" "$work/fixture"
+          curl --fail --location --silent --show-error --retry 3 --proto '=https' --proto-redir '=https' \
+            "https://github.com/anomalyco/blood/releases/download/v0.0.30/blood-0.0.30-linux-x86_64.tar.gz" -o "$work/blood.tar.gz"
+          printf '%s  %s\n' 634709a5df3dcea0b6922ad6d48c426cfe92987f1457c4a13e678ab4915cf1ab "$work/blood.tar.gz" | sha256sum -c -
+          tar -xzf "$work/blood.tar.gz" -C "$work/blood"
+          "$work/blood/blood" --version
+          curl --fail --location --silent --show-error --retry 3 --proto '=https' --proto-redir '=https' \
+            "https://github.com/sw1ftin/sangui/releases/download/v0.0.50/sangui-v0.0.50-linux-x86_64.tar.gz" -o "$work/baseline.tar.gz"
+          printf '%s  %s\n' 85cac7c85db39dd492112e5d30d7f32b51eb6c8a5f1b217a67709ee40cbd34dc "$work/baseline.tar.gz" | sha256sum -c -
+          tar -xzf "$work/baseline.tar.gz" -C "$work/before"
+          baseline="$work/before/sangui-v0.0.50-linux-x86_64"
+          grep -Fxq 'commit=1ad8daf19114b0a6faec43d190bff9050ec363cf' "$baseline/RELEASE-METADATA.txt"
+          grep -Fxq 'official=1' "$baseline/RELEASE-METADATA.txt"
+          BLOOD_NO_VERDICT_CACHE=1 PYTHON=/usr/bin/python3 bash scripts/build-release.sh v0.0.51 "$work/blood" "$work/release"
+          (cd "$work/release" && sha256sum -c SHA256SUMS)
+          tar -xzf "$work/release/sangui-v0.0.51-linux-x86_64.tar.gz" -C "$work/after"
+          candidate="$work/after/sangui-v0.0.51-linux-x86_64"
+          grep -Fxq 'commit=d532e2e56fd082c81655201d41baaf5a26e84845' "$candidate/RELEASE-METADATA.txt"
+          grep -Fxq 'official=0' "$candidate/RELEASE-METADATA.txt"
+          for root in "$baseline" "$candidate"; do
+            for bin in sangui sangui-lock; do
+              ldd "$root/usr/bin/$bin" | tee "$work/ldd.txt"
+              ! grep -F 'not found' "$work/ldd.txt"
+            done
+          done
+          python3 - "$work/extra.json" <<'PYTHON'
+          import json, sys
+          cases = []
+          for width, scale in [(900,1),(900,2),(600,1)]:
+              for mode in range(4):
+                  cases.append(dict(name=f'gaming-{width}-{scale}x-{mode}',args=['--preview-settings-tab','47',str(mode),str(scale),str(width)],theme='Sangui',material='Soft',config='',exe='shell'))
+          with open(sys.argv[1],'w') as f: json.dump(cases, f)
+          PYTHON
+          python3 tests/visual_baseline.py render --shell "$baseline/usr/bin/sangui" --lock "$baseline/usr/bin/sangui-lock" --fixtures "$work/fixture" --output "$work/render-before" --extra "$work/extra.json" --revision 1ad8daf19114b0a6faec43d190bff9050ec363cf
+          python3 tests/visual_baseline.py render --shell "$candidate/usr/bin/sangui" --lock "$candidate/usr/bin/sangui-lock" --fixtures "$work/fixture" --output "$work/render-after" --extra "$work/extra.json" --revision d532e2e56fd082c81655201d41baaf5a26e84845
+          python3 tests/visual_baseline.py compare --before "$work/render-before" --after "$work/render-after" --diff "$work/diff"
+          python3 - "$work/diff/comparison.json" <<'PYTHON'
+          import json, sys
+          j=json.load(open(sys.argv[1]))
+          assert len(j['results'])==198 and not j['issues'] and all(r['changed_pixels']==0 for r in j['results']), 'Expected exact 198-case parity'
+          print('PASS: 198 native RGBA cases, 0 changed pixels')
+          PYTHON
+          mkdir "$WORKSPACE/parity-proof"
+          cp "$work/render-before/manifest.json" "$WORKSPACE/parity-proof/before.json"
+          cp "$work/render-after/manifest.json" "$WORKSPACE/parity-proof/after.json"
+          cp "$work/diff/comparison.json" "$WORKSPACE/parity-proof/comparison.json"
+          SCRIPT
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: blood030-native-parity
+          path: parity-proof
+          retention-days: 7
+          if-no-files-found: error
