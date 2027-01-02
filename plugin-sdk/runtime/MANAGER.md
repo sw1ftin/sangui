@@ -9,7 +9,7 @@ ROOT="$HOME/.local/share/sangui/managed-plugins"
 ./plugin-host manager list "$ROOT"
 ```
 
-Source compilation is explicit and independent of the shell. From the SDK directory use its trusted-local-source installer with pinned Blood 0.0.28 (see ../README.md). No package-provided scripts/dependencies are used. Select its completed local output directory; native import copies the manifest, exact digest-matching executable and digest into a new managed directory. It does not modify the original or run it. The trust flag confirms that the selected build was produced from reviewed trusted local source.
+Source compilation is explicit and independent of the shell. From the SDK directory use its trusted-local-source installer with pinned Blood 0.0.30 (see ../README.md). No package-provided scripts/dependencies are used. Select its completed local output directory; native import copies the manifest, exact digest-matching executable and digest into a new managed directory. It does not modify the original or run it. The trust flag confirms that the selected build was produced from reviewed trusted local source.
 
 ```sh
 ./plugin-host manager import "$ROOT" /absolute/reviewed/build-dir --trusted-local-build

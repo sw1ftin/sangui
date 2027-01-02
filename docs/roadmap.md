@@ -1,6 +1,6 @@
 # Current roadmap
 
-Sangui targets Hyprland first. The completed checkpoints are built with Blood 0.0.28 and native Wayland shared memory/Cairo. All listed completed features have headless/unit or synthetic native fixture coverage; this is not a certification of a live compositor session.
+Sangui targets Hyprland first. The completed checkpoints are built with Blood 0.0.30 and native Wayland shared memory/Cairo. All listed completed features have headless/unit or synthetic native fixture coverage; this is not a certification of a live compositor session.
 
 ## Implemented
 
