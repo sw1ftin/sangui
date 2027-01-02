@@ -4,7 +4,7 @@ A Blood plug-in is a local directory containing only `manifest.json` and `plugin
 
 ## Create and explicitly install
 
-Copy `examples/panel` and edit the name, id, settings and Blood code. A pinned Blood **0.0.28** installation, its bundled standard-library store and compatible Clang/LLD are needed only to install. The native runtime currently supports Linux x86_64 glibc, root-owned non-setuid bubblewrap with `--ro-bind-fd` and `--disable-userns`, and a kernel with the necessary namespace, memfd-sealing, seccomp and close_range support. Do not run with root or use sudo.
+Copy `examples/panel` and edit the name, id, settings and Blood code. A pinned Blood **0.0.30** installation, its bundled standard-library store and compatible Clang/LLD are needed only to install. The native runtime currently supports Linux x86_64 glibc, root-owned non-setuid bubblewrap with `--ro-bind-fd` and `--disable-userns`, and a kernel with the necessary namespace, memfd-sealing, seccomp and close_range support. Do not run with root or use sudo.
 
 Build only source that you wrote or explicitly audited and trust. The compiler runs outside the runtime sandbox, so the trusted-source flag is a real trust boundary. This SDK does **not** accept third-party build scripts, dependency manifests, automatic downloads or externally provided binaries. Its installer generates a package with only the Stdio capability, copies the single source file, uses the frozen compiler mode without dependencies and a sanitized environment. There is no on-startup compilation or auto enable.
 

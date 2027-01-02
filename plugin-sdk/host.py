@@ -299,10 +299,10 @@ def install(source, dest, blood, trusted, clang=None, cache=None):
         env.update(HOME=str(base), XDG_CACHE_HOME=str(cache), TMPDIR=str(base))
         # Toolchain store is part of the trusted installed distribution.
         version_out = subprocess.check_output([blood, "--version"], env=env, cwd=work, timeout=5)
-        need(version_out.startswith(b"blood 0.0.28 ("), "Blood 0.0.28 required")
+        need(version_out.startswith(b"blood 0.0.30 ("), "Blood 0.0.30 required")
         (work / "src").mkdir()
         (work / "src" / "plugin.blood").write_bytes(code)
-        (work / "package.blood").write_text('Package { name: "plugin", version: "0.1.0", entry: "plugin.main", toolchain: "0.0.28", caps: [.Stdio] }\n')
+        (work / "package.blood").write_text('Package { name: "plugin", version: "0.1.0", entry: "plugin.main", toolchain: "0.0.30", caps: [.Stdio] }\n')
         # Blood binds an explicit database to one workspace root.
         # The source root is temporary; the optional reusable XDG cache is not its database.
         subprocess.run([blood, "--db", str(base / "db"), "build", "--dev", "--frozen", "-o", str(work / "plugin")],

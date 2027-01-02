@@ -82,7 +82,7 @@ class Security(unittest.TestCase):
             compiler = directory / "blood"
             compiler.touch()
             with patch.object(host.os, "geteuid", return_value=1000), \
-                 patch.object(host.subprocess, "check_output", return_value=b"blood 0.0.28 (fixture)"), \
+                 patch.object(host.subprocess, "check_output", return_value=b"blood 0.0.30 (fixture)"), \
                  patch.object(host.subprocess, "run", side_effect=build):
                 for name in ("one", "two"):
                     host.install(source, directory/name, compiler, True, cache=cache)

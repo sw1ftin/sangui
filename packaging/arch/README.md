@@ -8,7 +8,7 @@ validated tag version for Settings, but always identifies itself as
 nonofficial/package-managed: updates remain the package manager’s responsibility,
 and the user-local update helper is neither installed nor trusted by this build.
 
-The AUR listed `blood-lang` **0.0.28-1** (anomalyco Blood) on 2026-12-31; recheck the listing before using it. Install
+The AUR listed `blood-lang` **0.0.30-2** (anomalyco Blood) on 2027-01-02; recheck the listing before using it. Install
 that build dependency first if makepkg cannot resolve it automatically. The
 similarly named `blood-bin` is an unrelated shell. `blood-lang-bin` is currently
 older and cannot satisfy the pinned compiler. Review AUR recipes before building;
@@ -97,7 +97,7 @@ recording the SHA-256. Do not publish the template directly.
    Arch chroot (AUR dependencies have to be built and supplied explicitly):
 
    ```sh
-   # Set BLOOD_PKG to the reviewed, locally built blood-lang 0.0.28 package file.
+   # Set BLOOD_PKG to the reviewed, locally built blood-lang 0.0.30 package file.
    mkarchroot ~/sangui-chroot/root base-devel
    makechrootpkg -c -r ~/sangui-chroot -I "$BLOOD_PKG"
    namcap PKGBUILD "sangui-$version-1-x86_64.pkg.tar.zst"
@@ -134,10 +134,10 @@ executing it for a new release.
    release), and compare it with an independently recorded SHA-256 for that
    exact tagged source. The binary release SHA is a different value. Place
    the source archive, reviewed package recipe checkout and a separately
-   reviewed `blood-lang` 0.0.28 package in the container; verify that compiler
+   reviewed `blood-lang` 0.0.30 package in the container; verify that compiler
    package's independently recorded checksum before any installation. The AUR
-   source recipe builds tag 0.0.28 (not the precompiled official compiler archive)
-   from a separately pinned 0.0.27 bootstrap seed. Review and verify both source
+   source recipe builds tag 0.0.30 (not the precompiled official compiler archive)
+   from a separately pinned 0.0.29 bootstrap seed. Review and verify both source
    digests before its unprivileged build in a separate clean environment; only
    then use the resulting package as the vetted compiler input.
 2. Provision only official build/check dependencies as root in the
@@ -152,13 +152,13 @@ executing it for a new release.
    # BLOOD_PKG and BLOOD_SHA256 refer to reviewed local inputs, not arbitrary URLs.
    # RECIPE is the reviewed checkout. Only install inside this disposable container.
    vetted=$(mktemp -d)
-   install -m 600 "$BLOOD_PKG" "$vetted/blood-lang-0.0.28-1-x86_64.pkg.tar.zst"
-   package="$vetted/blood-lang-0.0.28-1-x86_64.pkg.tar.zst"
+   install -m 600 "$BLOOD_PKG" "$vetted/blood-lang-0.0.30-2-x86_64.pkg.tar.zst"
+   package="$vetted/blood-lang-0.0.30-2-x86_64.pkg.tar.zst"
    printf '%s  %s\n' "$BLOOD_SHA256" "$package" | sha256sum -c -
    (ulimit -f 2097152; zstd -dc -- "$package" > "$vetted/compiler.tar")
    python3 "$RECIPE/packaging/arch/verify-compiler-archive.py" "$vetted/compiler.tar"
    rm -- "$vetted/compiler.tar"
-   [[ $(pacman -Qp "$package") == 'blood-lang 0.0.28-1' ]]
+   [[ $(pacman -Qp "$package") == 'blood-lang 0.0.30-2' ]]
    pacman -U --noconfirm "$package"
    useradd --create-home --shell /bin/bash sangui-package-ci
    install -d -m 700 -o sangui-package-ci -g sangui-package-ci /home/sangui-package-ci/work
@@ -196,11 +196,11 @@ runs only after review on this repository's main branch via `workflow_dispatch`:
 provide the reviewed `source_tag`, full `source_commit` and independently
 verified **tag-source** `source_sha256` (not the published binary SHA). It checks
 the tag, including annotated tag peeling, and source hash. The pinned AUR recipe
-commit is `e1cebecd30066dae77a6669e19273c599071bf32`, with exactly two
+commit is `813c7c5df7d65d0f5c3c28d3e0b2a5fa00f24ddb`, with exactly two
 source files:
 
-- `PKGBUILD`: SHA-256 `8f575a4d017ff6049121e1683594e5a19d7c46a4a18d64e486236c017bcf9bc9`
-- `.SRCINFO`: SHA-256 `2714b81e656ee0323945bb512e13059ac5d2a3dcb94c1cfe47f712d253f407d6`
+- `PKGBUILD`: SHA-256 `97e4d01dc3995ef22ed675a48250ae62e3a081354ac09daa9554a868e6b46f96`
+- `.SRCINFO`: SHA-256 `414babf02c4cc11c457eae2084fbe87f01fa02af7b81e0e053e14c4bb90124ee`
 
 The [compiler helper](prepare-compiler-ci.sh) checks both files, verifies the
 two upstream source archives, builds and tests the compiler without privileges,

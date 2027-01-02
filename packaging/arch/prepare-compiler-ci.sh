@@ -12,9 +12,9 @@ for program in git makepkg sha256sum pacman bsdtar; do command -v "$program" >/d
 umask 077
 mkdir -- "$work"
 mkdir -- "$work/recipe" "$work/src" "$work/out" "$work/build"
-readonly aur_commit=e1cebecd30066dae77a6669e19273c599071bf32
-readonly recipe_sha=8f575a4d017ff6049121e1683594e5a19d7c46a4a18d64e486236c017bcf9bc9
-readonly info_sha=2714b81e656ee0323945bb512e13059ac5d2a3dcb94c1cfe47f712d253f407d6
+readonly aur_commit=813c7c5df7d65d0f5c3c28d3e0b2a5fa00f24ddb
+readonly recipe_sha=97e4d01dc3995ef22ed675a48250ae62e3a081354ac09daa9554a868e6b46f96
+readonly info_sha=414babf02c4cc11c457eae2084fbe87f01fa02af7b81e0e053e14c4bb90124ee
 # Do not run checkout hooks or use arbitrary AUR references. Read only the two reviewed files.
 git init -q "$work/aur"
 git -C "$work/aur" -c credential.helper= fetch --no-tags --depth=1 \
@@ -31,16 +31,16 @@ export BLOOD_JOBS=2 MAKEFLAGS=-j2
 makepkg --verifysource
 # Verify both exact upstream files independently of makepkg's own source check.
 printf '%s  %s\n%s  %s\n' \
-  'e17887a617fc51a5b75e21d86ca3c5bb9fe53cf51bafbd142d64c20af16fdb31' "$SRCDEST/v0.0.28.tar.gz" \
-  'cf8ed8424b7a6bf28425c3464ba9f4d4c005bd0a3c424a14df612ece0e28878a' "$SRCDEST/blood-0.0.27-linux-x86_64.tar.gz" | sha256sum -c -
+  '29e0f3b40f6ef090eb334f1909a25c95c7194065a64277b2a367e8b742040b26' "$SRCDEST/v0.0.30.tar.gz" \
+  '9b79537d6096747979ea1d63d92a14aacd4a041ab8e1b4c6e8e74329ab421083' "$SRCDEST/blood-0.0.29-linux-x86_64.tar.gz" | sha256sum -c -
 # The AUR recipe itself checks the upstream seed pin and tests the source-built compiler.
 # No --syncdeps, sudo, --install, skip checksum/signature flags or user credentials.
 makepkg --cleanbuild --clean --noconfirm --log
 mapfile -t paths < <(makepkg --packagelist)
 (( ${#paths[@]} == 1 ))
-readonly package="$work/out/blood-lang-0.0.28-1-x86_64.pkg.tar.zst"
+readonly package="$work/out/blood-lang-0.0.30-2-x86_64.pkg.tar.zst"
 [[ ${paths[0]} == "$package" && -f $package && ! -L $package ]]
-[[ $(pacman -Qp "$package") == 'blood-lang 0.0.28-1' ]]
+[[ $(pacman -Qp "$package") == 'blood-lang 0.0.30-2' ]]
 bsdtar -tf "$package" | sed 's|^\./||' > "$work/compiler-manifest.txt"
 # Permit only the reviewed compiler/store/tools/license locations and standard metadata.
 while IFS= read -r name; do
